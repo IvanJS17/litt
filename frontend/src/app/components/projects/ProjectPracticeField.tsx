@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { PRACTICE_OPTIONS, projectPracticeLabel } from "../workflows/practices";
+import { PRACTICE_OPTIONS, projectPracticeLabel } from "../skills/practices";
 import { ModalSelect, type ModalSelectOption } from "../modals/ModalSelect";
 import { FormTextInput } from "../ui/form-field";
 import { useTranslations } from "next-intl";

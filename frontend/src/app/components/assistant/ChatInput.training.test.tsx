@@ -16,7 +16,7 @@ const NO_MODES = vi.hoisted(() => ({
 }));
 
 vi.mock("@/app/lib/mikeApi", () => ({
-    listWorkflows: vi.fn(async () => []),
+    listSkills: vi.fn(async () => []),
     getChatCredentialOptions: vi.fn(async () => ({ provider: "openai", options: [], default: null })),
     uploadProjectDocument: vi.fn(),
     uploadStandaloneDocument: vi.fn(),
@@ -59,7 +59,7 @@ vi.mock("../modals/AddDocumentsModal", () => ({
         </button>
     ),
 }));
-vi.mock("./AssistantWorkflowModal", () => ({ AssistantWorkflowModal: () => null }));
+vi.mock("./AssistantSkillModal", () => ({ AssistantSkillModal: () => null }));
 vi.mock("../popups/ApiKeyMissingPopup", () => ({ ApiKeyMissingPopup: () => null }));
 
 class ResizeObserverMock {

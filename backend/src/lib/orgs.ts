@@ -80,7 +80,7 @@ export const ORG_CONTENT_TABLES = [
     "documents",
     "chats",
     "tabular_reviews",
-    "workflows",
+    "skills",
 ] as const;
 
 export type InvitationStatus =
@@ -123,13 +123,13 @@ export type OrgResult<T> =
     | { ok: false; kind: "not_found" }
     | { ok: false; kind: "conflict"; detail: string; code?: string }
     | { ok: false; kind: "last_owner" }
-    // The member alone owns projects or workflows, and nobody was named to
+    // The member alone owns projects or skills, and nobody was named to
     // take them over. The counts let the client say what is waiting.
     | {
           ok: false;
           kind: "handover_required";
           projects: number;
-          workflows: number;
+          skills: number;
       }
     | { ok: false; kind: "expired" }
     // LiTT training: a mentor with pupils is not taken out of the
@@ -303,13 +303,13 @@ export async function deleteOrg(
 }
 
 /**
- * The organization's projects and workflows, as the CALLER may see them.
+ * The organization's projects and skills, as the CALLER may see them.
  *
  * Membership is what makes this list reachable, but it is not what decides
- * its contents. Inside an organization a project or workflow is private until
+ * its contents. Inside an organization a project or skill is private until
  * it is shared or made public, so most of what the organization holds is not
  * a given member's to see — and the columns here (a project's name and its
- * cm_number, a workflow's title) are exactly the detail privacy withholds.
+ * cm_number, a skill's title) are exactly the detail privacy withholds.
  * Listing a row whose link then 404s leaks the thing it was meant to hide.
  *
  * The verdict per row is resolveOrgContentRole, the same one the single-item
@@ -322,7 +322,7 @@ export async function listOrgResources(
 ): Promise<
     OrgResult<{
         projects: unknown[];
-        workflows: unknown[];
+        skills: unknown[];
     }>
 > {
     const role = await getOrgRole(params.userId, params.orgId, db);
@@ -334,17 +334,17 @@ export async function listOrgResources(
     // what admits a member to a private item.
     //
     // Every read is paged: PostgREST cuts an unpaged response at max_rows,
-    // so an organization past 1000 projects or workflows silently lost the
+    // so an organization past 1000 projects or skills silently lost the
     // rest (or, for the override tables, the grants that admit a member).
     type Row = { id?: unknown; user_id?: unknown; visibility?: unknown; created_at?: unknown };
     const pageBy = <T extends Record<string, unknown>>(label: string, key: string, build: () => unknown) =>
         selectAllByKey<T>(label, build, key);
     let projectRows: Row[];
-    let workflowRows: Row[];
+    let skillRows: Row[];
     let projectOverrideRows: Record<string, unknown>[];
-    let workflowOverrideRows: Record<string, unknown>[];
+    let skillOverrideRows: Record<string, unknown>[];
     try {
-        [projectRows, workflowRows, projectOverrideRows, workflowOverrideRows] =
+        [projectRows, skillRows, projectOverrideRows, skillOverrideRows] =
             await Promise.all([
                 pageBy<Row & Record<string, unknown>>("org projects", "id", () =>
                       db
@@ -353,9 +353,9 @@ export async function listOrgResources(
                         .eq("org_id", params.orgId)
                         .is("archived_at", null),
                 ),
-                pageBy<Row & Record<string, unknown>>("org workflows", "id", () =>
+                pageBy<Row & Record<string, unknown>>("org skills", "id", () =>
                       db
-                        .from("workflows")
+                        .from("skills")
                         .select(
                             "id, user_id, org_id, visibility, title, type, practice, created_at",
                         )
@@ -369,10 +369,10 @@ export async function listOrgResources(
                         .eq("org_id", params.orgId)
                         .eq("user_id", params.userId),
                 ),
-                pageBy("workflow overrides", "workflow_id", () =>
+                pageBy("skill overrides", "skill_id", () =>
                       db
-                        .from("workflow_org_access_overrides")
-                        .select("workflow_id, role")
+                        .from("skill_org_access_overrides")
+                        .select("skill_id, role")
                         .eq("org_id", params.orgId)
                         .eq("user_id", params.userId),
                 ),
@@ -389,7 +389,7 @@ export async function listOrgResources(
         String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")) ||
         String(a.id).localeCompare(String(b.id));
     projectRows.sort(newestFirst);
-    workflowRows.sort(newestFirst);
+    skillRows.sort(newestFirst);
 
     // Fail closed: an unreadable override table is an error above, never an
     // empty map — which would read as "no grants and no denials".
@@ -400,9 +400,9 @@ export async function listOrgResources(
                 .map((row) => [row[key] as string, row.role]),
         );
     const projectOverrideById = overridesBy(projectOverrideRows, "project_id");
-    const workflowOverrideById = overridesBy(
-        workflowOverrideRows,
-        "workflow_id",
+    const skillOverrideById = overridesBy(
+        skillOverrideRows,
+        "skill_id",
     );
 
     const ownerless = await loadOwnerlessOrgItemIds(
@@ -452,10 +452,10 @@ export async function listOrgResources(
             projectOverrideById,
             ownerless.projects,
         ),
-        workflows: visible(
-            workflowRows,
-            workflowOverrideById,
-            ownerless.workflows,
+        skills: visible(
+            skillRows,
+            skillOverrideById,
+            ownerless.skills,
         ),
     };
 }
@@ -640,12 +640,12 @@ async function loadMemberHandover(
     if (error) return { ok: false, detail: error.message };
     const handover: MemberHandover = {
         projects: [],
-        workflows: [],
+        skills: [],
         sharedChats: 0,
         sharedReviews: 0,
         sharedDocuments: 0,
         privateProjects: 0,
-        privateWorkflows: 0,
+        privateSkills: 0,
         chats: 0,
         reviews: 0,
         documents: 0,
@@ -659,13 +659,13 @@ async function loadMemberHandover(
         if (row.disposition === "transfer") {
             const item = { id: row.item_id, title: row.title === null ? "" : row.title?.trim() || "Untitled" };
             if (row.kind === "project") handover.projects.push(item);
-            else if (row.kind === "workflow") handover.workflows.push(item);
+            else if (row.kind === "skill") handover.skills.push(item);
             else if (row.kind === "chat") handover.sharedChats += 1;
             else if (row.kind === "tabular_review") handover.sharedReviews += 1;
             else if (row.kind === "document") handover.sharedDocuments += 1;
         } else if (row.disposition === "archive") {
             if (row.kind === "project") handover.privateProjects += 1;
-            else if (row.kind === "workflow") handover.privateWorkflows += 1;
+            else if (row.kind === "skill") handover.privateSkills += 1;
             else if (row.kind === "chat") handover.chats += 1;
             else if (row.kind === "tabular_review") handover.reviews += 1;
             else if (row.kind === "document") handover.documents += 1;
@@ -799,7 +799,7 @@ export async function removeMember(
         if (owners <= 1) return { ok: false, kind: "last_owner" };
     }
 
-    // Public projects and workflows without another explicit owner are
+    // Public projects and skills without another explicit owner are
     // handed to a named successor before the member goes.
     // Nothing is removed until that has been settled.
     const loaded = await loadMemberHandover(
@@ -868,12 +868,12 @@ export async function removeMember(
             // owned, and how much of what was private to them was archived.
             assigned_to: assignedTo,
             assigned_projects: handover.projects.length,
-            assigned_workflows: handover.workflows.length,
+            assigned_skills: handover.skills.length,
             assigned_chats: handover.sharedChats,
             assigned_reviews: handover.sharedReviews,
             assigned_documents: handover.sharedDocuments,
             archived_projects: handover.privateProjects,
-            archived_workflows: handover.privateWorkflows,
+            archived_skills: handover.privateSkills,
             archived_chats: handover.chats,
             archived_reviews: handover.reviews,
             archived_documents: handover.documents,

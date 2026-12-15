@@ -3,7 +3,7 @@ import { memoryDb, type Row } from "../../../__tests__/helpers/memoryDb";
 import { loadChatHistory } from "../chat.history";
 
 // What the web client sends with a continuation is its own transcript: each
-// stored message as `{ role, content, files, workflow, playbook }`, an answer
+// stored message as `{ role, content, files, skill, playbook }`, an answer
 // with its prose (and text cards) as `content`. The stored conversation, read
 // back, must give the model the same conversation.
 const CHAT = "c0000000-0000-4000-8000-000000000001";

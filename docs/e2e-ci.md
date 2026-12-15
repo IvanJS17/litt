@@ -23,7 +23,7 @@ tweaks — still surfaces), the single `e2e / playwright` job:
    that the supported upgrade path (its pinned baseline plus later migrations)
    converges with this fresh-install path;
 4. writes `backend/.env` and `frontend/.env.local` from the live Supabase values;
-5. builds the backend and runs the pinned `sync:workflows` release job, matching
+5. builds the backend and runs the pinned `sync:skills` release job, matching
    production ordering so the default and add-on catalog exists before startup;
 6. serves the production build (`next build` / `next start`) with the backend
    API (`:3001`) and web server (`:3000`) on isolated disposable services;
@@ -33,7 +33,7 @@ tweaks — still surfaces), the single `e2e / playwright` job:
    artifact on pass, fail, or timeout.
 
 Documentation-only changes (`docs/**` and root `*.md`) skip the suite;
-`docs/playbooks/**` still runs it because it seeds the workflow catalog. A newer
+`docs/playbooks/**` still runs it because it seeds the skill catalog. A newer
 push to the same PR cancels the superseded run; scheduled and dispatched runs
 are never cancelled. These limits keep Actions usage down (TD-024 in
 `docs/TECHNICAL_DEBT.md`).
@@ -47,7 +47,7 @@ pattern. Worker 0 is the historical `e2e@mike.local` (or `E2E_EMAIL` /
 (`workerAccount()` in `e2e/users.ts`). The worker-scoped fixture in
 `e2e/fixtures.ts` creates the account through the local Supabase admin API,
 signs in once, finishes onboarding and reuses the session for every test in
-that worker. Separate users have separate project, chat and workflow lists and
+that worker. Separate users have separate project, chat and skill lists and
 separate sessions, so workers can't race on each other's data. Tests inside a
 file still run in order. `e2e/auth.setup.ts` only creates the dedicated logout
 user, whose global sign-out must never revoke a shared session. No login secret
@@ -194,10 +194,10 @@ suite go green a few times (it is environment-sensitive by nature):
 3. Enable **Require branches to be up to date before merging**.
 4. In the checks search box add **`e2e / playwright`** and
    **`Word add-in / Typecheck and Playwright (chromium + webkit)`**. Jobs appear
-   in the list after they have run at least once on a PR. Both workflows are
+   in the list after they have run at least once on a PR. Both skills are
    path-filtered (documentation-only PRs skip e2e; the add-in check runs only
-   when `word-addin/`, the shared UI it bundles, `packages/` or its workflow
-   change). A required check whose workflow a path filter skipped never
+   when `word-addin/`, the shared UI it bundles, `packages/` or its skill
+   change). A required check whose skill a path filter skipped never
    reports and leaves the merge pending, so require them only if that
    trade-off is acceptable for docs-only PRs.
 5. Keep the existing unit/build, security and `license/cla` requirements.

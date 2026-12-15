@@ -349,7 +349,7 @@ export function useWordAssistantChat({
               role: "user",
               content: text,
               files: submission.files,
-              workflow: submission.workflow,
+              skill: submission.skill,
               playbook: submission.playbook,
               ...(submission.attempt ? { attempt: submission.attempt } : {}),
               ...(submission.training_mode
@@ -891,7 +891,7 @@ export function useWordAssistantChat({
                           ? assistantContentForModel(message)
                           : message.content,
                       files: message.files,
-                      workflow: message.workflow,
+                      skill: message.skill,
                       playbook: message.playbook,
                     })),
                     documentContext,

@@ -94,9 +94,9 @@ configureMikeApiClient({
 
 export {
   createQuickAction,
-  createWorkflow,
-  deleteWorkflow,
-  deleteWorkflowAsset,
+  createSkill,
+  deleteSkill,
+  deleteSkillAsset,
   failedUploadMessage,
   getApiKeyStatus,
   getWorkspaceKeys,
@@ -104,13 +104,13 @@ export {
   getLibraryFolderChildren,
   getProjectDirectoryLevel,
   getUserProfile,
-  getWorkflowAssetUrl,
+  getSkillAssetUrl,
   listOrgs,
   listProjects,
   listQuickActions,
   listPlaybooks,
-  listWorkflowAssets,
-  listWorkflows,
+  listSkillAssets,
+  listSkills,
   postWordChatToolResult,
   readSSE,
   streamWordChat,
@@ -119,12 +119,12 @@ export {
   updateLastSelectedChatModel,
   updateLastSelectedReasoningLevel,
   updateUiLocale,
-  updateWorkflow,
+  updateSkill,
   updateQuickAction,
   UploadBatchError,
   uploadStandaloneDocuments,
-  uploadWorkflowAssets,
-  uploadWorkflowAssetVersion,
+  uploadSkillAssets,
+  uploadSkillAssetVersion,
 } from "./client";
 export type {
   ApiKeyStatus,
@@ -466,7 +466,7 @@ interface WordChatServerMessage {
   role: "user" | "assistant";
   content: string | unknown[] | null;
   files?: { filename: string; document_id?: string }[] | null;
-  workflow?: { id: string; title: string } | null;
+  skill?: { id: string; title: string } | null;
   playbook?: { id: string; title: string } | null;
   citations?: unknown;
   review_refs?: number[] | null;
@@ -606,7 +606,7 @@ export async function getCloudWordChat(
           role: "user",
           content: typeof message.content === "string" ? message.content : "",
           files: message.files ?? undefined,
-          workflow: message.workflow ?? undefined,
+          skill: message.skill ?? undefined,
           playbook: message.playbook ?? undefined,
         };
       }

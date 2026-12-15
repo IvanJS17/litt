@@ -30,7 +30,7 @@ vi.mock("../../../../lib/storage", async (importOriginal) => {
 });
 
 // These tests are about what is copied; the room the copies fill is asked in
-// workflowAssetReplication.test.ts.
+// skillAssetReplication.test.ts.
 vi.mock("../../../../lib/storageQuota", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../../lib/storageQuota")>()),
     resolveUploadSpace: (...args: unknown[]) => space(...args),
@@ -77,7 +77,7 @@ vi.mock("../tools/documentOps", async (importOriginal) => ({
 import { runToolCalls } from "../tools/toolDispatcher";
 import type { DocIndex, DocStore } from "../types";
 
-// Same double as workflowAssetReplication.test.ts: documents echo their
+// Same double as skillAssetReplication.test.ts: documents echo their
 // client-generated ids; versions get deterministic new-version-N ids.
 // `sealRows` answers the facade's read of the copy source's pasante seal; a
 // sealed copy then reads its new document's organization back.
@@ -145,18 +145,18 @@ function replicationDb(sealRows: unknown[] = [UNSEALED]) {
     return { db, versionRows, sealReads };
 }
 
-// A DOCX workflow asset with no rendition — the exact case that pays for
+// A DOCX skill asset with no rendition — the exact case that pays for
 // LibreOffice inside replicate_document.
-const SOURCE_LABEL = "workflow-ref-workflow-1-1";
-function makeStore(sourceFilename = "Precedent.docx", kind: "workflow_asset" | "document" = "workflow_asset"): DocStore {
+const SOURCE_LABEL = "skill-ref-skill-1-1";
+function makeStore(sourceFilename = "Precedent.docx", kind: "skill_asset" | "document" = "skill_asset"): DocStore {
     return new Map([
         [
             SOURCE_LABEL,
             {
                 filename: sourceFilename,
                 file_type: "docx",
-                storage_path: "workflow-assets/precedent.docx",
-                ...(kind === "workflow_asset" ? { source_kind: "workflow_asset" as const } : {}),
+                storage_path: "skill-assets/precedent.docx",
+                ...(kind === "skill_asset" ? { source_kind: "skill_asset" as const } : {}),
             },
         ],
     ]);
@@ -170,7 +170,7 @@ async function replicate(
     projectId: string | null = null,
     newFilename: string | null = "Client precedent.docx",
     sourceFilename = "Precedent.docx",
-    kind: "workflow_asset" | "document" = "workflow_asset",
+    kind: "skill_asset" | "document" = "skill_asset",
 ) {
     return runToolCalls(
         [
@@ -286,7 +286,7 @@ describe("replicate_document rendition path", () => {
     });
 
     it.each([
-        ["a pasante's workflow-asset source keeps its author", [{ training_author_user_id: "pasante-1", training_stage: "pasante" }]],
+        ["a pasante's skill-asset source keeps its author", [{ training_author_user_id: "pasante-1", training_stage: "pasante" }]],
         ["an unsealed source stays unsealed", [UNSEALED]],
     ])("%s", async (_name, sealRows) => {
         process.env.ASYNC_DOCUMENT_CONVERSION = "true";
@@ -294,7 +294,7 @@ describe("replicate_document rendition path", () => {
 
         await replicate(db, {});
 
-        expect(sealReads).toEqual([["storage_path", "workflow-assets/precedent.docx"]]);
+        expect(sealReads).toEqual([["storage_path", "skill-assets/precedent.docx"]]);
         const row = versionRows[0][0];
         expect(row).not.toHaveProperty("authorship");
         if (sealRows[0].training_stage) expect(row).toMatchObject({ training_author_user_id: "pasante-1", training_stage: "pasante" });

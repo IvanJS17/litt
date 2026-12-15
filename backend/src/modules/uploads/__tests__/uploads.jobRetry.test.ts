@@ -75,7 +75,7 @@ const ORG = id(1);
 const ALICE = id(10);
 const COLLEAGUE = id(11);
 const PROJECT = id(100);
-const WORKFLOW = id(110);
+const SKILL = id(110);
 const DOCUMENT = id(120);
 const VERSION = id(130);
 const SESSION = id(200);
@@ -94,16 +94,16 @@ function world() {
       { org_id: ORG, user_id: COLLEAGUE, role: "member" },
     ],
     projects: [{ id: PROJECT, user_id: COLLEAGUE, org_id: ORG, visibility: "organization", archived_at: null }],
-    workflows: [{ id: WORKFLOW, user_id: COLLEAGUE, org_id: ORG, visibility: "organization", type: "assistant", archived_at: null }],
+    skills: [{ id: SKILL, user_id: COLLEAGUE, org_id: ORG, visibility: "organization", type: "assistant", archived_at: null }],
     documents: [
-      { id: DOCUMENT, user_id: ALICE, project_id: PROJECT, org_id: ORG, workflow_id: null, current_version_id: VERSION, archived_at: null },
+      { id: DOCUMENT, user_id: ALICE, project_id: PROJECT, org_id: ORG, skill_id: null, current_version_id: VERSION, archived_at: null },
     ],
     document_versions: [
       { id: VERSION, document_id: DOCUMENT, file_type: "pdf", deleted_at: null, storage_path: "current/path.pdf", pdf_storage_path: "current/path.pdf", content_sha256: null, version_number: 1 },
     ],
     matters: [],
     project_org_access_overrides: [],
-    workflow_org_access_overrides: [],
+    skill_org_access_overrides: [],
     upload_sessions: [],
     upload_session_files: [],
     upload_processing_jobs: [],
@@ -152,7 +152,7 @@ type World = ReturnType<typeof world>;
 type Kind = { purpose: string; destination: Row; resource: string };
 const KINDS: Record<string, Kind> = {
   create: { purpose: "document_create", destination: { scope: "project", project_id: PROJECT }, resource: RESOURCE },
-  createInWorkflow: { purpose: "document_create", destination: { scope: "workflow", workflow_id: WORKFLOW }, resource: RESOURCE },
+  createInSkill: { purpose: "document_create", destination: { scope: "skill", skill_id: SKILL }, resource: RESOURCE },
   newVersion: { purpose: "document_version_create", destination: { document_id: DOCUMENT }, resource: VRESOURCE },
   replace: { purpose: "document_version_replace", destination: { document_id: DOCUMENT, version_id: VERSION }, resource: VRESOURCE },
 };
@@ -580,7 +580,7 @@ describe("a read that fails during the destination check", () => {
     ["create", "projects"],
     ["create", "org_members"],
     ["create", "project_org_access_overrides"],
-    ["createInWorkflow", "workflows"],
+    ["createInSkill", "skills"],
     ["newVersion", "documents"],
   ])("%s / %s: retried, and the next attempt completes it", async (kindKey, failing) => {
     const kind = KINDS[kindKey];
@@ -663,7 +663,7 @@ describe("a real refusal in the worker", () => {
 
 describe("the cleanup of a failed created document", () => {
   const stored = (extra: Row = {}) => ({
-    id: RESOURCE, user_id: null, project_id: PROJECT, org_id: ORG, workflow_id: null,
+    id: RESOURCE, user_id: null, project_id: PROJECT, org_id: ORG, skill_id: null,
     status: "processing", current_version_id: null, archived_at: null, ...extra,
   });
   const failVersion = () =>
@@ -714,9 +714,9 @@ describe("the cleanup of a failed created document", () => {
     expect(statusWhenVersionWritten).toBe("processing");
   });
 
-  describe("a session opened by the previous release (workflow_reference_create)", () => {
+  describe("a session opened by the previous release (skill_reference_create)", () => {
     const legacy: Kind = {
-      purpose: "workflow_reference_create", destination: { workflow_id: WORKFLOW }, resource: RESOURCE,
+      purpose: "skill_reference_create", destination: { skill_id: SKILL }, resource: RESOURCE,
     };
     const rowOf = (w: World) => w.tables.documents.find((d) => d.id === RESOURCE);
 

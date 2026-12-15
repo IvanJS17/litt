@@ -55,9 +55,9 @@ function world(over: Record<string, unknown> = {}, extra: Record<string, Record<
             { id: "f-otro", project_id: "p2", name: "Otro asunto" },
         ],
         documents: [
-            { id: "d1", project_id: P, user_id: "u-ana", org_id: null, workflow_id: null, folder_id: "f-contratos", current_version_id: "v1", trashed_at: null, ...over },
-            { id: "doc-index", project_id: P, user_id: "u-ana", org_id: null, workflow_id: null, folder_id: null, current_version_id: "vi", trashed_at: null },
-            { id: "lib1", project_id: null, user_id: "u-ana", org_id: null, workflow_id: null, folder_id: null, current_version_id: "vl", trashed_at: null },
+            { id: "d1", project_id: P, user_id: "u-ana", org_id: null, skill_id: null, folder_id: "f-contratos", current_version_id: "v1", trashed_at: null, ...over },
+            { id: "doc-index", project_id: P, user_id: "u-ana", org_id: null, skill_id: null, folder_id: null, current_version_id: "vi", trashed_at: null },
+            { id: "lib1", project_id: null, user_id: "u-ana", org_id: null, skill_id: null, folder_id: null, current_version_id: "vl", trashed_at: null },
         ],
         document_versions: [
             { id: "v1", document_id: "d1", filename: "Contrato.docx", file_type: "docx", size_bytes: 10, deleted_at: null, storage_path: "p/v1" },
@@ -211,7 +211,7 @@ describe("listTrashedDocuments", () => {
     it("lists only what is in the Papelera, newest first, whatever its age: nothing leaves it by itself", async () => {
         const fake = world({ trashed_at: daysAgo(400), trashed_by: "u-ana", trashed_via: "web", trashed_from_folder_id: "f-contratos", folder_id: null });
         fake.tables.documents.push({
-            id: "d2", project_id: P, user_id: "u-ana", org_id: null, workflow_id: null, folder_id: null, current_version_id: "v2",
+            id: "d2", project_id: P, user_id: "u-ana", org_id: null, skill_id: null, folder_id: null, current_version_id: "v2",
             trashed_at: daysAgo(2), trashed_by: "u-bea", trashed_via: "mcp", trashed_from_folder_id: null,
         });
         fake.tables.document_versions.push({ id: "v2", document_id: "d2", filename: "Acuse.pdf", file_type: "pdf", size_bytes: 5, deleted_at: null, storage_path: "p/v2" });

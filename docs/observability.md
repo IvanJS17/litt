@@ -14,7 +14,7 @@ the code. This replaces the earlier rule of no telemetry to third parties.
 
 | Runtime | Sentry project | Variable | Read |
 | --- | --- | --- | --- |
-| API, worker thread, standalone worker, WhatsApp worker, `sync:workflows` | `litt-server` | `SENTRY_DSN` | at start |
+| API, worker thread, standalone worker, WhatsApp worker, `sync:skills` | `litt-server` | `SENTRY_DSN` | at start |
 | Next server and edge | `litt-frontend` | `SENTRY_DSN` | at start |
 | Browser (web app) | `litt-frontend` | `NEXT_PUBLIC_SENTRY_DSN` | **at build** (inlined) |
 | Word add-in pane | `litt-word-addin` | `REACT_APP_SENTRY_DSN` | **at build** (baked in) |

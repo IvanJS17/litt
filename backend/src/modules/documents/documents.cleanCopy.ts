@@ -50,7 +50,7 @@ export async function makeCleanCopy(
 
     const access = await ensureDocumentAccess(args.documentId, args.userId, args.userEmail, db, {
         select:
-            "id, user_id, project_id, org_id, workflow_id, current_version_id, folder_id, library_kind, library_folder_id, archived_at",
+            "id, user_id, project_id, org_id, skill_id, current_version_id, folder_id, library_kind, library_folder_id, archived_at",
     });
     if (!access.ok) {
         if (access.kind === "error") return internalFailure(access.error);
@@ -62,7 +62,7 @@ export async function makeCleanCopy(
     if (!version) return failure("not_found", "No file available");
     const releasable = await assertVersionReleasable(db, version);
     if (!releasable.ok) return releasable;
-    if ((version.file_type ?? "").toLowerCase() !== "docx" || doc.workflow_id || (doc.library_kind ?? "file") !== "file")
+    if ((version.file_type ?? "").toLowerCase() !== "docx" || doc.skill_id || (doc.library_kind ?? "file") !== "file")
         return failure("validation", "A clean copy needs a Word document.", CLEAN_COPY_NOT_SUPPORTED_CODE);
     if ((version.size_bytes ?? 0) > CONVERT_MAX_SOURCE_BYTES) return tooLarge();
 

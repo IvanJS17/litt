@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import type { Row } from "../helpers/memoryDb";
 
-// Changes to who can reach a matter, a conversation, a review or a workflow,
-// to a matter's or workflow's visibility, and to who mentors whom, over HTTP
+// Changes to who can reach a matter, a conversation, a review or a skill,
+// to a matter's or skill's visibility, and to who mentors whom, over HTTP
 // through the REAL requireAuth and requireMfaIfEnrolled: a signed-in account
 // that has a second factor must have verified it in this session before any of
 // them is written; an account with no factor is not asked for one.
@@ -59,8 +59,8 @@ function world() {
             { id: "r1", user_id: "owner", project_id: null, title: "Review" },
             { id: "r2", user_id: "owner", project_id: "p1", title: "Review in a matter" },
         ],
-        workflows: [{ id: "w1", user_id: "owner", org_id: null, title: "Workflow", visibility: "private" }],
-        workflow_shares: [{ id: "s1", workflow_id: "w1", shared_with_email: "reader@firm.example", role: "viewer" }],
+        skills: [{ id: "w1", user_id: "owner", org_id: null, title: "Skill", visibility: "private" }],
+        skill_shares: [{ id: "s1", skill_id: "w1", shared_with_email: "reader@firm.example", role: "viewer" }],
         training_mentors: [
             { org_id: FIRM, user_id: MENTOR2 },
             { org_id: FIRM, user_id: MENTOR3 },
@@ -122,9 +122,9 @@ const CHANGES: [string, () => request.Test, number, (t: Tables) => boolean][] = 
     ["review access revoke", () => send("delete", `/tabular-review/r1/access/${reader}`), 204, (t) => !t.tabular_review_access_grants.some((g) => g.email === "reader@firm.example")],
     ["review move into a matter", () => send("patch", "/tabular-review/r1", { project_id: "p1" }), 200, (t) => row(t, "tabular_reviews", "r1")?.project_id === "p1"],
     ["review move out of a matter", () => send("patch", "/tabular-review/r2", { project_id: null }), 200, (t) => row(t, "tabular_reviews", "r2")?.project_id === null],
-    ["workflow share", () => send("post", "/workflows/w1/share", { emails: ["new@firm.example"], role: "viewer" }), 204, (t) => t.workflow_shares.some((g) => g.shared_with_email === "new@firm.example")],
-    ["workflow share revoke", () => send("delete", "/workflows/w1/shares/s1"), 204, (t) => !t.workflow_shares.some((g) => g.id === "s1")],
-    ["workflow visibility", () => send("patch", "/workflows/w1", { visibility: "private" }), 200, (t) => row(t, "workflows", "w1")?.visibility === "private"],
+    ["skill share", () => send("post", "/skills/w1/share", { emails: ["new@firm.example"], role: "viewer" }), 204, (t) => t.skill_shares.some((g) => g.shared_with_email === "new@firm.example")],
+    ["skill share revoke", () => send("delete", "/skills/w1/shares/s1"), 204, (t) => !t.skill_shares.some((g) => g.id === "s1")],
+    ["skill visibility", () => send("patch", "/skills/w1", { visibility: "private" }), 200, (t) => row(t, "skills", "w1")?.visibility === "private"],
     ["mentor designation", () => send("post", `/orgs/${FIRM}/training/mentors`, { user_id: MEMBER }), 201, (t) => t.training_mentors.some((m) => m.user_id === MEMBER)],
     ["mentor removal", () => send("delete", `/orgs/${FIRM}/training/mentors/${MENTOR3}`), 204, (t) => !t.training_mentors.some((m) => m.user_id === MENTOR3)],
     ["pupil assignment", () => send("post", `/orgs/${FIRM}/training/pupils`, { user_id: MEMBER, mentor_user_id: MENTOR2 }), 201, (t) => t.training_pupils.some((m) => m.trainee_user_id === MEMBER)],
@@ -159,7 +159,7 @@ describe("second factor on changes to who can reach something", () => {
 
     it.each([
         ["matter", "/projects/p1", { name: "Renamed matter" }],
-        ["workflow", "/workflows/w1", { metadata: { title: "Renamed workflow" } }],
+        ["skill", "/skills/w1", { metadata: { title: "Renamed skill" } }],
         ["review", "/tabular-review/r1", { title: "Renamed review" }],
     ] as const)("a %s update that carries no visibility is not asked for the second factor", async (_name, path, body) => {
         h.assurance = { currentLevel: "aal1", nextLevel: "aal2" };

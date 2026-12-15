@@ -59,11 +59,14 @@ end;
 $$;
 rollback;
 
+-- Run from the repository root (as the schema-drift workflow does).
 -- Control 1: upstream's project_access_role (20261101_03, S2) without
 -- LiTT's first branch hands the matter project to the organization owner.
 begin;
 select pg_temp.litt_matter_fixture();
-\ir ../../../migrations/20261101_03_member_lookup_by_uuid.sql
+-- Migrations from before 20261210_02 name the tables they were written for; replayed over the renamed schema they are read with those names.
+\set mig `sed -e 's/workflow/skill/g' -e 's/Workflow/Skill/g' -e 's/WORKFLOW/SKILL/g' backend/migrations/20261101_03_member_lookup_by_uuid.sql`
+:mig
 do $$
 declare pm uuid := current_setting('litt.matter_project')::uuid; owner_id uuid := current_setting('litt.owner')::uuid;
 begin
@@ -87,7 +90,9 @@ rollback;
 -- matter exclusion lists the creator's matter project as a departure item.
 begin;
 select pg_temp.litt_matter_fixture();
-\ir ../../../migrations/20261101_08_departure_reverse_references.sql
+-- Migrations from before 20261210_02 name the tables they were written for; replayed over the renamed schema they are read with those names.
+\set mig `sed -e 's/workflow/skill/g' -e 's/Workflow/Skill/g' -e 's/WORKFLOW/SKILL/g' backend/migrations/20261101_08_departure_reverse_references.sql`
+:mig
 do $$
 begin
   assert exists(select 1 from public.org_members_departure_items(current_setting('litt.org')::uuid,array[current_setting('litt.creator')::uuid])
@@ -95,7 +100,9 @@ begin
     'control 2: upstream 20261101_08 alone must list the matter project (the fixture no longer exercises the guard)';
 end;
 $$;
-\ir ../../../migrations/20261101_51_litt_departure_private_matter.sql
+-- Migrations from before 20261210_02 name the tables they were written for; replayed over the renamed schema they are read with those names.
+\set mig `sed -e 's/workflow/skill/g' -e 's/Workflow/Skill/g' -e 's/WORKFLOW/SKILL/g' backend/migrations/20261101_51_litt_departure_private_matter.sql`
+:mig
 do $$
 begin
   assert not exists(select 1 from public.org_members_departure_items(current_setting('litt.org')::uuid,array[current_setting('litt.creator')::uuid])
@@ -109,7 +116,9 @@ rollback;
 -- without the matter exclusion list the creator's matter project again.
 begin;
 select pg_temp.litt_matter_fixture();
-\ir ../../../migrations/20261101_18_departure_root_candidates.sql
+-- Migrations from before 20261210_02 name the tables they were written for; replayed over the renamed schema they are read with those names.
+\set mig `sed -e 's/workflow/skill/g' -e 's/Workflow/Skill/g' -e 's/WORKFLOW/SKILL/g' backend/migrations/20261101_18_departure_root_candidates.sql`
+:mig
 do $$
 begin
   assert exists(select 1 from public.org_members_departure_items(current_setting('litt.org')::uuid,array[current_setting('litt.creator')::uuid])
@@ -117,7 +126,9 @@ begin
     'control 4: upstream 20261101_18 alone must list the matter project (the fixture no longer exercises the guard)';
 end;
 $$;
-\ir ../../../migrations/20261107_50_litt_departure_root_candidates_private_matter.sql
+-- Migrations from before 20261210_02 name the tables they were written for; replayed over the renamed schema they are read with those names.
+\set mig `sed -e 's/workflow/skill/g' -e 's/Workflow/Skill/g' -e 's/WORKFLOW/SKILL/g' backend/migrations/20261107_50_litt_departure_root_candidates_private_matter.sql`
+:mig
 do $$
 begin
   assert not exists(select 1 from public.org_members_departure_items(current_setting('litt.org')::uuid,array[current_setting('litt.creator')::uuid])
@@ -141,7 +152,9 @@ begin
   perform set_config('litt.ownerless_matter',pm::text,true);
 end;
 $$;
-\ir ../../../migrations/20261101_17_ownerless_items_set_based.sql
+-- Migrations from before 20261210_02 name the tables they were written for; replayed over the renamed schema they are read with those names.
+\set mig `sed -e 's/workflow/skill/g' -e 's/Workflow/Skill/g' -e 's/WORKFLOW/SKILL/g' backend/migrations/20261101_17_ownerless_items_set_based.sql`
+:mig
 do $$
 begin
   assert exists(select 1 from public.ownerless_org_item_ids(array[current_setting('litt.org')::uuid])
@@ -149,7 +162,9 @@ begin
     'control 5: upstream 20261101_17 alone must list the matter project (the fixture no longer exercises the guard)';
 end;
 $$;
-\ir ../../../migrations/20261107_51_litt_ownerless_items_private_matter.sql
+-- Migrations from before 20261210_02 name the tables they were written for; replayed over the renamed schema they are read with those names.
+\set mig `sed -e 's/workflow/skill/g' -e 's/Workflow/Skill/g' -e 's/WORKFLOW/SKILL/g' backend/migrations/20261107_51_litt_ownerless_items_private_matter.sql`
+:mig
 do $$
 begin
   assert not exists(select 1 from public.ownerless_org_item_ids(array[current_setting('litt.org')::uuid])

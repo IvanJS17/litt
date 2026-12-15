@@ -133,7 +133,7 @@ return to `/auth/callback`, which needs the browser that started the flow
 (PKCE). Production uses its own templates that open `/auth/confirm` instead and
 work in any browser (`deploy/prod/README.md`).
 
-Confirmation is on by default because project, chat, review, and workflow
+Confirmation is on by default because project, chat, review, and skill
 shares and organization invitations are addressed by email: with autoconfirm
 on, anyone who registers an address first inherits whatever was shared with
 it. The backend also ignores an unconfirmed address when it matches grants and

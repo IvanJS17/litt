@@ -93,7 +93,7 @@ export async function matterWorkspace(call: McpCall, matterId: string): Promise<
 // Untrusted text (design §7.6).
 // ---------------------------------------------------------------------------
 
-/** Who wrote a workflow's or a playbook's text, from the person's side: their own, their firm's, or another account's. */
+/** Who wrote a skill's or a playbook's text, from the person's side: their own, their firm's, or another account's. */
 export type TextOrigin = "own" | "firm" | "shared";
 
 /**
@@ -117,7 +117,7 @@ export function sharerNameOf(name: string | null | undefined): string | null {
 }
 
 /**
- * The origin of a workflow or playbook: the person's own when they made it,
+ * The origin of a skill or playbook: the person's own when they made it,
  * the firm's when it lives in a firm's workspace, and otherwise another
  * account's, shared with them (`shared_by`: see `sharerNameOf`).
  */
@@ -217,7 +217,7 @@ export async function loadDocument(
 
 /**
  * Of `documentIds`, those that lie outside the workspaces this connection
- * covers (a workflow's own files count where the workflow lives), or outside
+ * covers (a skill's own files count where the skill lives), or outside
  * `within` when a tool names the one workspace it works in. The batch form of
  * the fence `loadDocument` applies to one document: what builds a result from
  * several documents asks here instead of deciding for itself.
@@ -233,7 +233,7 @@ export async function documentsOutsideGrant(call: McpCall, documentIds: readonly
     for (const workspace of workspaces) {
         const notHere = new Set<string>();
         for (const batch of chunkArray(outside, ID_FILTER_BATCH_SIZE))
-            for (const id of await findDocumentsOutsideWorkspace(call.db, batch, workspace === PERSONAL_WORKSPACE ? null : workspace, { includeWorkflowAssets: true, reportMissing: true }))
+            for (const id of await findDocumentsOutsideWorkspace(call.db, batch, workspace === PERSONAL_WORKSPACE ? null : workspace, { includeSkillAssets: true, reportMissing: true }))
                 notHere.add(id);
         outside = outside.filter((id) => notHere.has(id));
     }

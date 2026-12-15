@@ -11,7 +11,7 @@ import type {
 import type { RedlineEdit } from "./redline";
 
 export type WordChatStorageMode = "cloud" | "local";
-export type WorkflowAttachment = { id: string; title: string };
+export type SkillAttachment = { id: string; title: string };
 export type PlaybookAttachment = { id: string; title: string };
 
 /**
@@ -78,7 +78,7 @@ export interface EditRuntimeState {
 interface RuntimeMessageBase {
   id: string;
   files?: SavedMessage["files"];
-  workflow?: SavedMessage["workflow"];
+  skill?: SavedMessage["skill"];
   playbook?: SavedMessage["playbook"];
   /** Only the current streamed turn may mutate the live Word document. */
   live?: boolean;
@@ -113,8 +113,8 @@ export type WordChatMessage = WordUserMessage | WordAssistantMessage;
 export interface WordChatSubmission {
   content: string;
   files?: { filename: string; document_id?: string }[];
-  workflow?: WorkflowAttachment;
-  /** A playbook to run, sent as `{ id, title }` like a workflow. */
+  skill?: SkillAttachment;
+  /** A playbook to run, sent as `{ id, title }` like a skill. */
   playbook?: PlaybookAttachment;
   model: string;
   reasoning: ReasoningLevel;

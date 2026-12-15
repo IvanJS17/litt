@@ -92,7 +92,7 @@ vi.mock("./ChatInput", () => ({
         dropUploadsToProject?: boolean;
     }) => {
         chatInputProjectId(projectId, dropUploadsToProject);
-        useImperativeHandle(ref, () => ({ addDoc, addFiles: vi.fn(), addExcerpt: vi.fn(), startWorkflow: vi.fn(), startWorkflowDocumentSelection: vi.fn(), attachPlaybook }));
+        useImperativeHandle(ref, () => ({ addDoc, addFiles: vi.fn(), addExcerpt: vi.fn(), startSkill: vi.fn(), startSkillDocumentSelection: vi.fn(), attachPlaybook }));
         return <button onClick={() => onDocumentClick?.(spreadsheet)}>
             Open Budget.xlsx
         </button>;
@@ -172,8 +172,8 @@ vi.mock("./QuickActionsModal", () => ({
     QuickActionsModal: ({ open }: { open: boolean }) =>
         open ? <div>Quick actions modal</div> : null,
 }));
-vi.mock("./AssistantWorkflowModal", () => ({
-    AssistantWorkflowModal: () => null,
+vi.mock("./AssistantSkillModal", () => ({
+    AssistantSkillModal: () => null,
 }));
 vi.mock("./ChatAccessModal", () => ({
     ChatAccessModal: ({ open }: { open: boolean }) =>

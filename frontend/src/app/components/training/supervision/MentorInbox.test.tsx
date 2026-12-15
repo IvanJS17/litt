@@ -60,11 +60,11 @@ describe("«Por revisar» works that share a title", () => {
         expect(lines).toEqual(["Started with: “¿Procede la rescisión?”", "Started with: “Revisa el RFC del arrendador”"]);
     });
 
-    it("names the workflow a chat started with, never its internal instruction", () => {
-        renderInbox([pupil({ works: [work({ title: "Carta", first_question: null, first_workflow: "Carta de rescisión por falta de pago" })] })]);
+    it("names the skill a chat started with, never its internal instruction", () => {
+        renderInbox([pupil({ works: [work({ title: "Carta", first_question: null, first_skill: "Carta de rescisión por falta de pago" })] })]);
         const lines = Array.from(document.querySelectorAll("[data-slot=inbox-work-question]")).map((el) => el.textContent);
-        expect(lines).toEqual(["Started with the workflow “Carta de rescisión por falta de pago”"]);
-        expect(document.body.textContent).not.toMatch(/implement workflow/i);
+        expect(lines).toEqual(["Started with the skill “Carta de rescisión por falta de pago”"]);
+        expect(document.body.textContent).not.toMatch(/implement skill/i);
     });
 });
 

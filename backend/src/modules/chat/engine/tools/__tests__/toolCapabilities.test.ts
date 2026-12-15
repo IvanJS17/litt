@@ -17,7 +17,7 @@ import {
   TABULAR_TOOLS,
   toolName,
   TOOLS,
-  WORKFLOW_TOOLS,
+  SKILL_TOOLS,
 } from "../toolSchemas";
 import { webToolsFor } from "../webSearchTools";
 import { WORD_CLIENT_TOOLS } from "../wordClientTools";
@@ -28,7 +28,7 @@ const OWN_TOOLS = [
   ...TOOLS,
   ...PROJECT_EXTRA_TOOLS,
   ...TABULAR_TOOLS,
-  ...WORKFLOW_TOOLS,
+  ...SKILL_TOOLS,
   ...PLAYBOOK_TOOLS,
   ...webToolsFor("tavily"),
   ...webToolsFor("provider"),
@@ -78,7 +78,7 @@ describe("tool capabilities", () => {
   it("keeps the whole reading surface for a read-only turn", () => {
     const names = withAllowedTools([...OWN_TOOLS], READ).map(toolName);
     expect(names).toEqual(
-      expect.arrayContaining(["read_document", "find_in_document", "list_documents", "fetch_documents", "list_workflows", "list_playbooks", "read_table_cells", "delegate"]),
+      expect.arrayContaining(["read_document", "find_in_document", "list_documents", "fetch_documents", "list_skills", "list_playbooks", "read_table_cells", "delegate"]),
     );
     for (const name of [...DOCUMENT_MUTATING_TOOL_NAMES]) expect(names).not.toContain(name);
   });

@@ -45,7 +45,7 @@ describe("prepareChatStream and documents from another workspace", () => {
                     {
                         id: "mine",
                         project_id: null,
-                        workflow_id: null,
+                        skill_id: null,
                         org_id: null,
                     },
                 ],
@@ -69,7 +69,7 @@ describe("prepareChatStream and documents from another workspace", () => {
                     {
                         id: "firm-file",
                         project_id: null,
-                        workflow_id: null,
+                        skill_id: null,
                         org_id: "org-1",
                     },
                 ],

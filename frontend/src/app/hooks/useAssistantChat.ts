@@ -551,7 +551,7 @@ export function useAssistantChat({
             ? assistantHistoryContent(currentMessage)
             : currentMessage.content,
         files: currentMessage.files,
-        workflow: currentMessage.workflow,
+        skill: currentMessage.skill,
         playbook: currentMessage.playbook,
       }));
 

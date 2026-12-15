@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { shippedMigration } from "../../../__tests__/helpers/shippedMigration";
 
 // GET /chat's set-based list (get_chats_overview) against the per-chat verdict,
 // LiTT's private-matter rule (C2) included. Opt in with
@@ -41,8 +42,8 @@ describe.skipIf(!container)("chat list access in PostgreSQL", () => {
     });
 
     const parity = () => read("src/modules/chat/__tests__/chat.overview.sql");
-    const upstream = () => read("migrations/20261029_01_chat_overview_candidates.sql");
-    const litt = () => read("migrations/20261106_53_litt_chat_overview_private_matter.sql");
+    const upstream = () => shippedMigration("20261029_01_chat_overview_candidates.sql");
+    const litt = () => shippedMigration("20261106_53_litt_chat_overview_private_matter.sql");
 
     it("lists exactly what the per-chat verdict grants, private matters included", () => {
         sql(parity());

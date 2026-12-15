@@ -142,10 +142,12 @@ async function runBetaEvidence({ db, input: rawInput, download } = {}) {
     // The definition is installed by the fixture through the production RPC.
     // Execution consumes the persisted active catalog and its exact prompt bytes,
     // never an in-memory registry or a fallback when the DB row is absent.
-    const catalogColumns = 'workflow_key,version,content_hash,source_commit,distribution,type,source,approval_provenance,active,prompt_md';
-    const catalogFilters = { workflow_key: MX_CIVIL_COMMERCIAL_CATALOG_ROW.workflow_key, active: true };
-    const catalogSource = await one(db, 'mike_workflows', catalogColumns, catalogFilters);
-    const catalog = parseGovernedWorkflowCatalogRow(catalogSource);
+    // The catalog table names its key `skill_key` (20261210_02); receipts keep `workflow_key`.
+    const catalogColumns = 'skill_key,version,content_hash,source_commit,distribution,type,source,approval_provenance,active,prompt_md';
+    const catalogFilters = { skill_key: MX_CIVIL_COMMERCIAL_CATALOG_ROW.workflow_key, active: true };
+    const catalogSource = await one(db, 'mike_skills', catalogColumns, catalogFilters);
+    const { skill_key: catalogKey, ...catalogFields } = catalogSource;
+    const catalog = parseGovernedWorkflowCatalogRow({ workflow_key: catalogKey, ...catalogFields });
     requireThat(catalog.ok && catalog.row.active);
     equal(catalog.row, MX_CIVIL_COMMERCIAL_CATALOG_ROW);
     requireThat(typeof catalogSource.prompt_md === 'string' && catalogSource.prompt_md.length <= MAX_INPUT_BYTES);
@@ -170,7 +172,7 @@ async function runBetaEvidence({ db, input: rawInput, download } = {}) {
       for (const key of ['id', 'project_id', 'user_id', 'current_version_id', 'status']) equal(current[key], document[key]);
       const currentVersion = await one(db, 'document_versions', versionColumns, versionFilters);
       for (const key of versionColumns.split(',')) equal(currentVersion[key], version[key]);
-      equal(await one(db, 'mike_workflows', catalogColumns, catalogFilters), catalogSource);
+      equal(await one(db, 'mike_skills', catalogColumns, catalogFilters), catalogSource);
     };
     await assertCurrent();
     phase = 'provider';
@@ -260,11 +262,11 @@ async function runBetaEvidence({ db, input: rawInput, download } = {}) {
       document_version_id: version.id, document_sha256: version.content_sha256, page_sha256: page.text_sha256,
       output_sha256: output.output_sha256, receipt_sha256: appended.receipt.receipt_sha256,
       workflow_key: pin.pin.workflow_key, workflow_content_hash: pin.pin.content_hash,
-      workflow_source_commit: pin.pin.source_commit, workflow_catalog: 'mike_workflows',
+      workflow_source_commit: pin.pin.source_commit, workflow_catalog: 'mike_skills',
       provider_calls: providerCalls,
       limitations: ['Synthetic fixture; one logical evidence page, no rendered pagination fidelity.',
         'Governed fake sender and fake credential fixture; no DB BYOK or real provider acceptance.',
-        'Persisted mike_workflows playbook; legal_validation pending.',
+        'Persisted mike_skills playbook; legal_validation pending.',
         'Human review, export and Drive out of scope.'] };
   } catch {
     const error = new Error('BETA_EVIDENCE_FAILED');

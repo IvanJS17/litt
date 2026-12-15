@@ -24,7 +24,7 @@ vi.mock("../../../../lib/storage", async (load) => ({
   headFile: async () => ({ size: 5 }),
 }));
 // These tests are about what is copied; the room the copies fill is asked in
-// workflowAssetReplication.test.ts.
+// skillAssetReplication.test.ts.
 vi.mock("../../../../lib/storageQuota", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../lib/storageQuota")>()),
   requireStorageRoom: async () => undefined,
@@ -202,9 +202,9 @@ describe("reading a stored document in a running turn", () => {
     nothingServed();
   });
 
-  it("reads the stored document behind a workflow asset only while the person may open it", async () => {
+  it("reads the stored document behind a skill asset only while the person may open it", async () => {
     const w = world();
-    const asset = () => store({ source_kind: "workflow_asset", asset_document_id: DOC });
+    const asset = () => store({ source_kind: "skill_asset", asset_document_id: DOC });
     const ok = await run([call("read_document", { doc_id: "doc-0" })], w, { docStore: asset(), docIndex: {} });
     expect(content(ok)).toContain(SOURCE_TEXT);
     w.state.readable.delete(DOC);

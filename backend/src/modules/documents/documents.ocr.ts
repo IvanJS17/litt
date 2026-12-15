@@ -63,7 +63,7 @@ async function openTarget(
   args: { documentId: string; userId: string; userEmail: string | undefined },
 ): Promise<ServiceResult<Target>> {
   const access = await ensureDocumentAccess(args.documentId, args.userId, args.userEmail, db, {
-    select: "id, user_id, project_id, org_id, workflow_id, current_version_id, archived_at",
+    select: "id, user_id, project_id, org_id, skill_id, current_version_id, archived_at",
   });
   if (!access.ok) {
     if (access.kind === "error") return internalFailure(access.error);

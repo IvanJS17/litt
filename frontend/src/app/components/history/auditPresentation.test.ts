@@ -304,3 +304,23 @@ describe("audit event presentation", () => {
     );
   });
 });
+
+describe("filter options", () => {
+  it("offer one option per label, the names from before the rename left to the server", () => {
+    for (const labels of [audit.auditActionFilterLabels(t), audit.auditSurfaceFilterLabels(t)]) {
+      const values = Object.values(labels);
+      expect(new Set(values).size).toBe(values.length);
+    }
+    expect(Object.keys(audit.auditActionFilterLabels(t))).toContain("skill.applied");
+    expect(Object.keys(audit.auditActionFilterLabels(t))).not.toContain("workflow.applied");
+    expect(Object.keys(audit.auditSurfaceFilterLabels(t))).toContain("skills");
+    expect(Object.keys(audit.auditSurfaceFilterLabels(t))).not.toContain("workflows");
+  });
+
+  it("still name a row recorded with the old values by the current label", () => {
+    const labels = audit.auditActionLabels(t);
+    expect(labels["workflow.applied"]).toBe(labels["skill.applied"]);
+    const surfaces = audit.auditSurfaceLabels(t);
+    expect(surfaces.workflows).toBe(surfaces.skills);
+  });
+});

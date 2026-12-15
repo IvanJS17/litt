@@ -17,8 +17,8 @@ export type DocStore = Map<
     file_type: string;
     filename: string;
     /** Identifies source material that must be copied before it is edited. */
-    source_kind?: "document" | "library_template" | "workflow_asset";
-    /** The stored document (filed under the workflow) behind a workflow asset handle. */
+    source_kind?: "document" | "library_template" | "skill_asset";
+    /** The stored document (filed under the skill) behind a skill asset handle. */
     asset_document_id?: string;
     /**
      * Request-scoped plain text that is already available in memory. Inline
@@ -38,7 +38,7 @@ export type DocStore = Map<
   }
 >;
 
-export type WorkflowStore = Map<
+export type SkillStore = Map<
   string,
   {
     title: string;
@@ -104,7 +104,7 @@ export type ChatMessage = {
     version_id?: string;
     version_number?: number;
   }[];
-  workflow?: { id: string; title: string };
+  skill?: { id: string; title: string };
   /** The playbook the user picked to run, shown as a pill. */
   playbook?: { id: string; title: string };
   /**

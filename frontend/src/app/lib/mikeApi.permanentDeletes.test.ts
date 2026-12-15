@@ -7,8 +7,8 @@ import {
     deleteProject,
     deleteProjectFolder,
     deleteTrashedDocument,
-    deleteWorkflow,
-    deleteWorkflowAsset,
+    deleteSkill,
+    deleteSkillAsset,
 } from "./mikeApi";
 import { setStepUpRunner } from "./stepUpRunner";
 
@@ -25,8 +25,8 @@ const CALLS: [string, () => Promise<unknown>, string][] = [
     ["deleteProject", () => deleteProject("p1"), "/projects/p1"],
     ["deleteLibraryFolder", () => deleteLibraryFolder("files", "f1"), "/library/files/folders/f1"],
     ["bulkDeleteLibraryDocuments", () => bulkDeleteLibraryDocuments("files", ["d1"]), "/library/files/documents/bulk-delete"],
-    ["deleteWorkflow", () => deleteWorkflow("w1"), "/workflows/w1"],
-    ["deleteWorkflowAsset", () => deleteWorkflowAsset("w1", "a1"), "/workflows/w1/assets/a1"],
+    ["deleteSkill", () => deleteSkill("w1"), "/skills/w1"],
+    ["deleteSkillAsset", () => deleteSkillAsset("w1", "a1"), "/skills/w1/assets/a1"],
 ];
 
 describe("permanent deletes", () => {

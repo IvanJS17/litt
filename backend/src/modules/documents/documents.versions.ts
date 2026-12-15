@@ -60,7 +60,7 @@ export async function listVersions(
         db,
         {
             select:
-                "id, current_version_id, user_id, project_id, org_id, workflow_id",
+                "id, current_version_id, user_id, project_id, org_id, skill_id",
         },
     );
     if (!access.ok) return { ok: false, detail: "Document not found" };
@@ -187,7 +187,7 @@ export async function createVersionFromDocument(
         db,
     );
     // Adding a version mutates the target, so read access is not enough:
-    // a viewer-only workflow share must not be able to write into it.
+    // a viewer-only skill share must not be able to write into it.
     if (!targetAccess.ok)
         return {
             ok: false,
@@ -520,13 +520,13 @@ export async function deleteVersion(
         userEmail,
         db,
         {
-            select: "id, user_id, project_id, org_id, workflow_id, current_version_id",
+            select: "id, user_id, project_id, org_id, skill_id, current_version_id",
         },
     );
     // Deleting a version is creator-scoped (with the admin heir once the
     // creator's account is gone) AND needs current content.edit, so a creator
-    // downgraded to Viewer cannot prune history (canManageDocument). Workflow
-    // documents are the exception: an editor on the workflow share manages
+    // downgraded to Viewer cannot prune history (canManageDocument). Skill
+    // documents are the exception: an editor on the skill share manages
     // its versions too. Versions carry no author column, so the scope is the
     // document's creator, who manages that document's history.
     //
@@ -612,7 +612,7 @@ export async function restorePreviousVersion(
 ): Promise<RestorePreviousResult> {
     const { documentId, fromVersionId, restoreVersionId, userId, userEmail } = params;
     const access = await ensureDocumentAccess(documentId, userId, userEmail, db, {
-        select: "id, current_version_id, user_id, project_id, org_id, workflow_id",
+        select: "id, current_version_id, user_id, project_id, org_id, skill_id",
     });
     if (!access.ok) return { ok: false, status: 404, detail: "Document not found" };
     if (!can(access.projectRole, "content.edit")) return { ok: false, status: 403, detail: DOCUMENT_EDIT_FORBIDDEN };

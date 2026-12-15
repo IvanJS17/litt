@@ -82,7 +82,7 @@ beforeEach(() => {
         user_id: "author",
         project_id: null,
         org_id: null,
-        workflow_id: null,
+        skill_id: null,
       },
     ],
     document_versions: [
@@ -253,12 +253,12 @@ describe.each(["display", "file"])("GET /single-documents/:id/%s (in-app view)",
   });
 });
 
-// A8: a pasante's document copied into a workflow is a workflow asset in the
-// workflow's organization, with no project. A lawyer who may edit the
-// workflow (or the pasante's mentor) approves it, and its download is released.
-describe("a pasante's copy in a workflow asset", () => {
+// A8: a pasante's document copied into a skill is a skill asset in the
+// skill's organization, with no project. A lawyer who may edit the
+// skill (or the pasante's mentor) approves it, and its download is released.
+describe("a pasante's copy in a skill asset", () => {
   beforeEach(() => {
-    Object.assign(tables.documents[0], { org_id: "org", workflow_id: "workflow" });
+    Object.assign(tables.documents[0], { org_id: "org", skill_id: "skill" });
     version().training_author_user_id = "pupil";
     tables.training_stages = [];
     tables.training_pupils = [];
@@ -268,7 +268,7 @@ describe("a pasante's copy in a workflow asset", () => {
     request(app).post("/single-documents/doc-1/versions/ver-2/training-approval");
 
   it.each([
-    ["a lawyer with content.edit on the workflow", "editor", false],
+    ["a lawyer with content.edit on the skill", "editor", false],
     ["the pupil's mentor without content.edit", "viewer", true],
   ])("is approved by %s and its download released", async (_who, projectRole, mentor) => {
     mocks.ensureDocAccess.mockResolvedValue({ ok: true, isCreator: false, projectRole });

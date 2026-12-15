@@ -35,7 +35,7 @@ export function auditPrivateAccess(
   if (!event.org_id || !value || typeof value !== "object") return null;
   const access = value as Record<string, unknown>;
   if (
-    !["project", "workflow", "chat", "tabular_review", "document"].includes(
+    !["project", "skill", "chat", "tabular_review", "document"].includes(
       String(access.kind),
     ) ||
     typeof access.item_id !== "string" ||
@@ -102,7 +102,9 @@ const ACTION_KEYS = {
   "document.generated": "documentGenerated",
   "document.edited": "documentEdited",
   "document.foundations_review_sent": "foundationsReviewSent",
-  "workflow.applied": "workflowApplied",
+  "skill.applied": "skillApplied",
+  // Recorded before skills were called skills: audit rows are never rewritten.
+  "workflow.applied": "skillApplied",
   "tabular.created": "reviewCreated",
   "tabular.generated": "reviewRunCompleted",
   "playbook.created": "playbookCreated",
@@ -138,7 +140,8 @@ const OPERATION_KEYS = {
   "document.uploaded": "documentUpload",
   "document.generated": "documentGeneration",
   "document.edited": "documentEdit",
-  "workflow.applied": "workflowApplication",
+  "skill.applied": "skillApplication",
+  "workflow.applied": "skillApplication",
   "tabular.created": "reviewCreation",
   "tabular.generated": "reviewRun",
   "playbook.created": "playbookCreation",
@@ -159,10 +162,19 @@ const SURFACE_KEYS = {
   word: "word",
   tabular: "tabular",
   playbooks: "playbooks",
-  workflows: "workflows",
+  skills: "skills",
+  workflows: "skills",
   account: "account",
   organization: "organization",
 } as const;
+
+/**
+ * Names audit rows were written with before skills were called skills. They are
+ * read as the current name (labels, icons) but are not filter options of their own:
+ * the server matches them when the current name is chosen.
+ */
+export const LEGACY_AUDIT_ACTIONS: ReadonlySet<string> = new Set(["workflow.applied"]);
+export const LEGACY_AUDIT_SURFACES: ReadonlySet<string> = new Set(["workflows"]);
 
 /** The label of each action the audit log knows, by its recorded name. */
 export function auditActionLabels(t: AuditTranslate): Record<string, string> {
@@ -182,6 +194,19 @@ export function auditWorkspace(event: AuditEvent, t: AuditTranslate): string {
 }
 
 /** The label of each application (surface) the audit log knows. */
+/** One filter option per label: the legacy names are left out. */
+export function auditActionFilterLabels(t: AuditTranslate): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(auditActionLabels(t)).filter(([value]) => !LEGACY_AUDIT_ACTIONS.has(value)),
+  );
+}
+
+export function auditSurfaceFilterLabels(t: AuditTranslate): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(auditSurfaceLabels(t)).filter(([value]) => !LEGACY_AUDIT_SURFACES.has(value)),
+  );
+}
+
 export function auditSurfaceLabels(t: AuditTranslate): Record<string, string> {
   return Object.fromEntries(
     Object.entries(SURFACE_KEYS).map(([surface, key]) => [surface, t(`history.audit.surface.${key}`)]),
@@ -266,7 +291,8 @@ const SUBJECT_KEYS = {
   organization: "organization",
   document: "document",
   chat: "chat",
-  workflow: "workflow",
+  skill: "skill",
+  workflow: "skill",
   review: "review",
   playbookRun: "playbookRun",
   playbook: "playbook",
@@ -298,7 +324,7 @@ function subjectCode(event: AuditEvent): SubjectCode | { kind: string } {
   if (action.startsWith("org.")) return "organization";
   if (action.startsWith("document.")) return "document";
   if (action.startsWith("chat.")) return "chat";
-  if (action.startsWith("workflow.")) return "workflow";
+  if (action.startsWith("skill.") || action.startsWith("workflow.")) return "skill";
   if (action.startsWith("tabular.") || action === "export.tabular") return "review";
   if (action.startsWith("playbook.run")) return "playbookRun";
   if (action.startsWith("playbook.")) return "playbook";

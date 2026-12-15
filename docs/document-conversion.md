@@ -80,7 +80,7 @@ The rules of downloading, plus one:
   the seal behind).
 - Creating the new document needs `content.edit` where the original lives; a
   viewer sees the notice but gets **403** on conversion.
-- Workflow documents and library templates cannot be converted
+- Skill documents and library templates cannot be converted
   (`convert_not_supported`).
 
 ## Routes

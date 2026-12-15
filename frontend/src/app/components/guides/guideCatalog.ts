@@ -10,7 +10,7 @@ export const FEATURE_GUIDE_IDS = [
     "legal_sources",
     "projects_documents",
     "tabular_review",
-    "playbooks_workflows",
+    "playbooks_skills",
     "donna_requests",
     "donna_email_intake",
     "donna_client_profile",

@@ -7,9 +7,9 @@ import { ReasoningBlock } from "../assistant/message/EventBlocks";
 import { TRMessageBubble } from "../tabular/TRChatPanel";
 import { TRSidePanel } from "../tabular/TRSidePanel";
 import { TabularCell } from "../tabular/TabularCell";
-import { WorkflowPickerContent } from "../workflows/WorkflowPickerContent";
-import { WFColumnViewModal } from "../workflows/WFColumnViewModal";
-import { WorkflowAddonPreviewModal } from "../workflows/WorkflowAddonPreviewModal";
+import { SkillPickerContent } from "../skills/SkillPickerContent";
+import { SkillColumnViewModal } from "../skills/SkillColumnViewModal";
+import { SkillAddonPreviewModal } from "../skills/SkillAddonPreviewModal";
 import { LegalDocument } from "../legal/LegalDocument";
 import { SignupLegal } from "../legal/SignupLegal";
 import type {
@@ -17,8 +17,8 @@ import type {
     Document,
     TabularCell as TabularCellData,
     TabularReviewRow,
-    Workflow,
-    WorkflowAddon,
+    Skill,
+    SkillAddon,
 } from "./types";
 
 // Text from a model or another person is drawn by many components. In each of
@@ -63,8 +63,8 @@ const cellWith = (summary: string) =>
         content: { summary, flag: "grey", reasoning: "" },
     }) as TabularCellData;
 
-const workflow = (skill_md: string): Workflow => ({
-    id: "workflow-1",
+const skill = (skill_md: string): Skill => ({
+    id: "skill-1",
     user_id: "user-1",
     metadata: {
         title: "Review agreement",
@@ -82,7 +82,7 @@ const workflow = (skill_md: string): Workflow => ({
     created_at: "2026-08-18T00:00:00Z",
 });
 
-const addon = (prompt_md: string): WorkflowAddon => ({
+const addon = (prompt_md: string): SkillAddon => ({
     id: "addon-1",
     addon_key: "draft",
     pack_key: null,
@@ -132,11 +132,11 @@ const SURFACES: [string, (md: string) => ReactElement, (() => void)?][] = [
     ],
     ["table cell", (md) => <TabularCell cell={cellWith(md)} onExpand={vi.fn()} onCitationClick={vi.fn()} />],
     [
-        "workflow picker preview",
+        "skill picker preview",
         (md) => (
-            <WorkflowPickerContent
-                workflows={[workflow(md)]}
-                selected={workflow(md)}
+            <SkillPickerContent
+                skills={[skill(md)]}
+                selected={skill(md)}
                 onSelect={vi.fn()}
                 search=""
                 onSearchChange={vi.fn()}
@@ -147,13 +147,13 @@ const SURFACES: [string, (md: string) => ReactElement, (() => void)?][] = [
         },
     ],
     [
-        "workflow column view",
-        (md) => <WFColumnViewModal col={{ ...column, prompt: md }} onClose={vi.fn()} />,
+        "skill column view",
+        (md) => <SkillColumnViewModal col={{ ...column, prompt: md }} onClose={vi.fn()} />,
     ],
     [
-        "workflow add-on preview",
+        "skill add-on preview",
         (md) => (
-            <WorkflowAddonPreviewModal
+            <SkillAddonPreviewModal
                 addon={addon(md)}
                 importing={false}
                 onClose={vi.fn()}

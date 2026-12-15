@@ -69,15 +69,15 @@ describe("account export: each place that leaves something out is counted under 
         expect((await buildUserChatsExport(makeExportDb(tables).db, holder, email, "org") as any).held_back.counts).toEqual({ table_review_chats: 1 });
     });
 
-    it("a project and a workflow of an organization the holder is no longer in", async () => {
+    it("a project and a skill of an organization the holder is no longer in", async () => {
         const tables = {
             organizations: [{ id: "org", kind: "team" }],
             org_members: [{ org_id: "org", user_id: "partner", role: "owner" }],
             projects: [{ id: "p-mine", user_id: holder, org_id: "org", visibility: "private", archived_at: null, name: "P-HELD-BACK" }],
-            workflows: [{ id: "w-mine", user_id: holder, org_id: "org", archived_at: null, title: "W-HELD-BACK" }],
+            skills: [{ id: "w-mine", user_id: holder, org_id: "org", archived_at: null, title: "W-HELD-BACK" }],
         };
         const out = await account(tables);
-        expect(out.held_back.counts).toEqual({ projects: 1, workflows: 1 });
+        expect(out.held_back.counts).toEqual({ projects: 1, skills: 1 });
         expect(JSON.stringify(out)).not.toMatch(/HELD-BACK/);
     });
 

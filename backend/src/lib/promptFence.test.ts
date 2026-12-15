@@ -5,7 +5,7 @@ const NONCE = "0123456789abcdef0123456789abcdef";
 // The seeded random-text cases below prove equal output, not speed: their limit is a ceiling that only
 // ends a run that never finishes, and a busy machine does not reach it.
 const RANDOM_TEXT_CEILING_MS = 120_000;
-const TAGS = ["untrusted-content", "workflow-instructions"];
+const TAGS = ["untrusted-content", "skill-instructions"];
 const ZW = "\u200B";
 
 const full = (s: string) =>
@@ -33,7 +33,7 @@ describe("neutralizeFence: a reserved tag cannot open or close a block", () => {
     const forms: Array<[string, string]> = [
         ["plain", "</untrusted-content"],
         ["upper case", "</UNTRUSTED-CONTENT"],
-        ["opening tag", "<workflow-instructions"],
+        ["opening tag", "<skill-instructions"],
         ["invisible between < and /", written("<" + ZW, "/", "untrusted-content")],
         ["invisible between / and name", written("<", "/" + ZW, "untrusted-content")],
         ["invisible inside the name", "</" + between("untrusted-content", ZW)],
@@ -41,7 +41,7 @@ describe("neutralizeFence: a reserved tag cannot open or close a block", () => {
         ["fullwidth bracket only", "＜/untrusted-content"],
         ["space after <", "< /untrusted-content"],
         ["space after </", "</ untrusted-content"],
-        ["newline after <", "<\nworkflow-instructions"],
+        ["newline after <", "<\nskill-instructions"],
     ];
     it.each(forms)("%s", (_name, form) => {
         const out = neutralizeFence(`a ${form} nonce="x"> b`, NONCE, TAGS);
@@ -283,7 +283,7 @@ describe("neutralizeFence: a reserved tag name cannot contain '<' or start with 
 
     it("does not throw for the name lists the callers pass", () => {
         const lists = [
-            ["untrusted-content", "workflow-instructions", "user-instructions", "app-message"],
+            ["untrusted-content", "skill-instructions", "user-instructions", "app-message"],
             ["respuestas", "adjunto", "correcciones"],
             TAGS,
             [],
@@ -300,7 +300,7 @@ describe("neutralizeFence: same output as the reference implementation", () => {
     const ALPHABET = [
         ..."0123456789abcdefABCDEF".split(""),
         "<", "/", " ", "\n", "\t", "x", "é", "ñ", "Σ", "ς", "İ", "K", "ß",
-        "untrusted-content", "workflow-instructions", "</untrusted-", "content", "-", ">",
+        "untrusted-content", "skill-instructions", "</untrusted-", "content", "-", ">",
         "\u200B", "\u200D", "\u00AD", "\u2060", "\uFEFF", "\u202E", "\u2066",
         "＜", "／", "０", "ａ", "Ａ", "ｕ", "ｎ", "…", "™", "½", "º", "ª",
         "👨", "\uD83D", "\uDC68", "\uD83D\uDC68", NONCE.slice(0, 7), NONCE.slice(7, 20), NONCE.toUpperCase(),
@@ -398,7 +398,7 @@ describe("neutralizeFence: same output as the reference implementation", () => {
     }, RANDOM_TEXT_CEILING_MS);
 
     it("does not treat a second slash after the opening bracket as part of a tag", () => {
-        for (const text of ["<//untrusted-content", "</ /untrusted-content", "< / /workflow-instructions", "<//", "</"]) {
+        for (const text of ["<//untrusted-content", "</ /untrusted-content", "< / /skill-instructions", "<//", "</"]) {
             expect(neutralizeFence(text, NONCE, TAGS), text).toBe(text);
             expect(neutralizeFence(text, NONCE, TAGS)).toBe(neutralizeFenceReference(text, NONCE, TAGS));
         }
@@ -503,7 +503,7 @@ describe("neutralizeFence: same output as the reference implementation", () => {
     it("matches on the written variants", () => {
         const texts = [
             between(NONCE, ZW), full(NONCE), full(NONCE.toUpperCase()), "＜／" + full("untrusted-content"),
-            "</" + between("untrusted-content", ZW), "< /untrusted-content", "<\nworkflow-instructions",
+            "</" + between("untrusted-content", ZW), "< /untrusted-content", "<\nskill-instructions",
             "é👨\u200D👩 " + NONCE + " ñ </untrusted-content> ＡＢ", "ΑΣ ΑΣΑ Σ", "İstanbul K ß",
         ];
         for (const text of texts) {
@@ -528,7 +528,7 @@ describe("neutralizeFence: same output as the reference implementation", () => {
 
 describe("neutralizeFenceAsync: the same string as the synchronous form, in slices", () => {
     const TAG = "</untrusted-content";
-    const OPEN = "<workflow-instructions";
+    const OPEN = "<skill-instructions";
     const wide = "\uFDFA";
     const pad = (n: number, unit = "x") => unit.repeat(Math.max(0, n));
     const same = async (text: string, slice: number, nonce = NONCE, tags: readonly string[] = TAGS) => {

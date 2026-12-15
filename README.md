@@ -32,7 +32,7 @@ code proposals go through pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md).
 - Chat about the documents in a matter or project.
 - Review documents and apply suggested edits, with a version history for each document.
 - Tabular review: ask the same questions of many documents and get one table.
-- Reusable assistant and tabular-review workflows, and playbooks for common drafting tasks.
+- Reusable assistant and tabular-review skills, and playbooks for common drafting tasks.
 - Organize work into projects, matters and a document library. Private matters are limited to their members.
 - Convert documents between Markdown, Word and PDF, and compare two Word documents; each result is a new document.
 - Split a PDF that holds several documents into one file per document.
@@ -148,11 +148,11 @@ Each production deployment is published as a
 | `docker-compose.yml` | Local application and infrastructure stack |
 | `docs/` | Development, deployment, testing and feature guides |
 
-## System workflows
+## System skills
 
-The assistant's system workflows and tabular-review workflows are maintained in
+The assistant's system skills and tabular-review skills are maintained in
 the [`Open-Legal-Products/mike-skills`](https://github.com/Open-Legal-Products/mike-skills)
-repository. See [Mike Workflows](CONTRIBUTING.md#mike-workflows) in CONTRIBUTING.md.
+repository. See [Mike Skills](CONTRIBUTING.md#mike-skills) in CONTRIBUTING.md.
 
 ## Security
 

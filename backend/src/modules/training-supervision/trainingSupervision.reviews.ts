@@ -252,21 +252,21 @@ const MESSAGE_TABLE: Partial<Record<TurnNoteSurface, string>> = {
     tabular: "tabular_review_chat_messages",
 };
 
-/** What the workflow modal sends as a chat's first message; internal, never shown as a pupil's question. */
-const WORKFLOW_INSTRUCTION = "implement workflow";
+/** What the skill modal sends as a chat's first message; internal, never shown as a pupil's question. */
+const SKILL_INSTRUCTION = "implement skill";
 
-function isWorkflowInstruction(line: string): boolean {
-    return line.trim().toLowerCase() === WORKFLOW_INSTRUCTION;
+function isSkillInstruction(line: string): boolean {
+    return line.trim().toLowerCase() === SKILL_INSTRUCTION;
 }
 
-/** The title a user message stores for the workflow it started with, or null. */
-function storedWorkflowTitle(workflow: unknown): string | null {
-    const title = workflow && typeof workflow === "object" ? (workflow as { title?: unknown }).title : null;
+/** The title a user message stores for the skill it started with, or null. */
+function storedSkillTitle(skill: unknown): string | null {
+    const title = skill && typeof skill === "object" ? (skill as { title?: unknown }).title : null;
     return typeof title === "string" && title.trim() !== "" ? title.trim() : null;
 }
 
-/** What a mentor is shown of a work's first message: the pupil's line, or the workflow it started with; never an internal string. */
-export type FirstQuestion = { question: string | null; workflow: string | null };
+/** What a mentor is shown of a work's first message: the pupil's line, or the skill it started with; never an internal string. */
+export type FirstQuestion = { question: string | null; skill: string | null };
 
 /** The first line of a user message's content (a string, or a list of text parts), cut to a short line; null when there is none. */
 export function firstQuestionLine(content: unknown): string | null {
@@ -284,8 +284,8 @@ export function firstQuestionLine(content: unknown): string | null {
                     )
                     .join(" ")
               : "";
-    // The workflow modal's fixed instruction is the app talking to the model, never the pupil's words.
-    const line = text.split("\n").map((l) => l.trim()).find((l) => l !== "" && !isWorkflowInstruction(l));
+    // The skill modal's fixed instruction is the app talking to the model, never the pupil's words.
+    const line = text.split("\n").map((l) => l.trim()).find((l) => l !== "" && !isSkillInstruction(l));
     if (!line) return null;
     return line.length > FIRST_QUESTION_MAX_CHARS ? `${[...line].slice(0, FIRST_QUESTION_MAX_CHARS - 1).join("").trimEnd()}…` : line;
 }
@@ -304,7 +304,7 @@ export async function firstQuestionOf(
     ref: { surface: TurnNoteSurface; chatId: string },
     traineeId: string,
 ): Promise<FirstQuestion> {
-    const none: FirstQuestion = { question: null, workflow: null };
+    const none: FirstQuestion = { question: null, skill: null };
     const table = MESSAGE_TABLE[ref.surface];
     if (!table) return none;
     try {
@@ -312,21 +312,21 @@ export async function firstQuestionOf(
         // (a message with no author is from before chats were shared, one person's).
         const { data, error } = await db
             .from(table)
-            .select(table === "chat_messages" ? "content, author_user_id, workflow" : "content, author_user_id")
+            .select(table === "chat_messages" ? "content, author_user_id, skill" : "content, author_user_id")
             .eq("chat_id", ref.chatId)
             .eq("role", "user")
             .order("created_at", { ascending: true })
             .limit(FIRST_QUESTION_SCAN);
         if (error || !Array.isArray(data)) return none;
-        const own = (data as { content?: unknown; author_user_id?: string | null; workflow?: unknown }[]).find(
+        const own = (data as { content?: unknown; author_user_id?: string | null; skill?: unknown }[]).find(
             (row) => row.author_user_id == null || row.author_user_id === traineeId,
         );
         if (!own) return none;
-        const workflow = storedWorkflowTitle(own.workflow);
-        const startsWithWorkflow =
-            typeof own.content === "string" && own.content.trimStart().toLowerCase().startsWith(WORKFLOW_INSTRUCTION);
-        if (workflow && startsWithWorkflow) return { question: null, workflow };
-        return { question: firstQuestionLine(own.content), workflow: null };
+        const skill = storedSkillTitle(own.skill);
+        const startsWithSkill =
+            typeof own.content === "string" && own.content.trimStart().toLowerCase().startsWith(SKILL_INSTRUCTION);
+        if (skill && startsWithSkill) return { question: null, skill };
+        return { question: firstQuestionLine(own.content), skill: null };
     } catch {
         return none;
     }
@@ -395,7 +395,7 @@ export async function listPupilWorks(
             project_id: place.place.projectId,
             title: place.place.title,
             first_question: questions.get(key)?.question ?? null,
-            first_workflow: questions.get(key)?.workflow ?? null,
+            first_skill: questions.get(key)?.skill ?? null,
             notes: work?.notes.length ?? 0,
             // The date of the last turn of the work: a note or a verification turn.
             last_note_at: last,

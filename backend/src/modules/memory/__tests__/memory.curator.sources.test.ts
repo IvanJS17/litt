@@ -30,11 +30,11 @@ const ACTOR = "actor";
 const DOC_IN = "00000000-0000-4000-8000-0000000000b1"; // filed in the project
 const DOC_Q = "00000000-0000-4000-8000-0000000000b2"; // filed in another project
 const DOC_LIB = "00000000-0000-4000-8000-0000000000b3"; // the actor's own library
-const ASSET = "00000000-0000-4000-8000-0000000000b4"; // a stored file of workflow WF
+const ASSET = "00000000-0000-4000-8000-0000000000b4"; // a stored file of skill WF
 const WF = "00000000-0000-4000-8000-0000000000c1";
 const PAST = "2026-11-01T10:00:00.000Z";
 
-function world(messages: Row[], { workflowOpen = true }: { workflowOpen?: boolean } = {}) {
+function world(messages: Row[], { skillOpen = true }: { skillOpen?: boolean } = {}) {
   const tables: Record<string, Row[]> = {
     memory_consolidation_states: [{ id: "st", surface: "chat", conversation_id: "chat-1", actor_user_id: ACTOR, project_id: "P", generation: 2, processed_generation: 1, latest_turn_id: "a2", status: "scheduled" }],
     memory_conversation_activity: [{ id: "act", surface: "chat", conversation_id: "chat-1", generation: 5, quiet_until: PAST, deleted_at: null }],
@@ -46,12 +46,12 @@ function world(messages: Row[], { workflowOpen = true }: { workflowOpen?: boolea
       { id: "P", user_id: "partner", org_id: "org", visibility: "organization", archived_at: null },
       { id: "Q", user_id: "partner", org_id: "org", visibility: "organization", archived_at: null },
     ],
-    workflows: [{ id: WF, user_id: "partner", org_id: "org", visibility: workflowOpen ? "organization" : "private", archived_at: null }],
+    skills: [{ id: WF, user_id: "partner", org_id: "org", visibility: skillOpen ? "organization" : "private", archived_at: null }],
     documents: [
       { id: DOC_IN, user_id: "partner", project_id: "P", org_id: "org", archived_at: null },
       { id: DOC_Q, user_id: "partner", project_id: "Q", org_id: "org", archived_at: null },
       { id: DOC_LIB, user_id: ACTOR, project_id: null, org_id: "org", archived_at: null },
-      { id: ASSET, user_id: "partner", project_id: null, workflow_id: WF, org_id: "org", archived_at: null },
+      { id: ASSET, user_id: "partner", project_id: null, skill_id: WF, org_id: "org", archived_at: null },
     ],
     chats: [{ id: "chat-1", user_id: ACTOR, project_id: "P", org_id: "org", model: "claude-sonnet-5-5" }],
     chat_messages: messages.map((m) => ({ chat_id: "chat-1", author_user_id: ACTOR, files: null, citations: null, memory_app_eligible_at: null, ...m })),
@@ -148,10 +148,10 @@ describe("what project memory is handed to learn from", () => {
     });
   });
 
-  describe("workflow files", () => {
-    const applied = { type: "workflow_applied", workflow_id: WF, title: "WF" };
+  describe("skill files", () => {
+    const applied = { type: "skill_applied", skill_id: WF, title: "WF" };
 
-    it("keeps learning from a turn that read a workflow's file, however the read was stored", async () => {
+    it("keeps learning from a turn that read a skill's file, however the read was stored", async () => {
       for (const events of [
         [applied, { type: "doc_read", filename: "plantilla.docx", document_id: ASSET }],
         [applied, { type: "doc_read", filename: "plantilla.docx" }],
@@ -162,14 +162,14 @@ describe("what project memory is handed to learn from", () => {
       }
     });
 
-    it("keeps learning from a turn that cited a workflow's file", async () => {
-      const citation = { type: "citation_data", doc_id: `workflow-asset-${WF}-1`, document: { document_id: `workflow-asset-${WF}-1` } };
+    it("keeps learning from a turn that cited a skill's file", async () => {
+      const citation = { type: "citation_data", doc_id: `skill-asset-${WF}-1`, document: { document_id: `skill-asset-${WF}-1` } };
       expect(await projectTranscript(world(secondTurn([applied], { citations: [citation] })))).toContain("FACT-2");
     });
 
-    it("learns nothing from a workflow the person may not use, or a file it cannot be traced to", async () => {
+    it("learns nothing from a skill the person may not use, or a file it cannot be traced to", async () => {
       const read = { type: "doc_read", filename: "plantilla.docx", document_id: ASSET };
-      expect(await projectTranscript(world(secondTurn([applied, read]), { workflowOpen: false }))).not.toContain("FACT-2");
+      expect(await projectTranscript(world(secondTurn([applied, read]), { skillOpen: false }))).not.toContain("FACT-2");
       expect(await projectTranscript(world(secondTurn([{ type: "doc_read", filename: "plantilla.docx" }])))).not.toContain("FACT-2");
     });
   });

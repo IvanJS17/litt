@@ -78,8 +78,8 @@ const REQUESTS: Array<[family: string, method: "get" | "post" | "put" | "delete"
     ["settings write", "put", "/user/custom-instructions"],
     ["playbooks read", "get", "/playbooks"],
     ["playbooks write", "post", "/playbooks"],
-    ["workflows read", "get", "/workflows"],
-    ["workflows write", "post", "/workflows"],
+    ["skills read", "get", "/skills"],
+    ["skills write", "post", "/skills"],
     ["connected-application approval", "get", `/mcp-connect/authorizations/${ID}`],
     ["streaming route", "get", `/chat/${ID}/turn/${ID}/stream`],
 ];

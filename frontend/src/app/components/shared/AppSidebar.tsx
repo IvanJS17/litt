@@ -52,7 +52,7 @@ import {
     LibrarySkeuoIcon,
     TabularReviewSkeuoIcon,
     TabularReviewCompleteIcon,
-    WorkflowSkeuoIcon,
+    SkillSkeuoIcon,
     PlaybookSkeuoIcon,
     OrganizationSkeuoIcon,
     SettingsSkeuoIcon,
@@ -103,7 +103,7 @@ const NAV_ITEMS = [
         labelKey: "shared.appSidebar.navTabularReview",
         icon: TabularReviewSkeuoIcon,
     },
-    { href: "/workflows", labelKey: "shared.appSidebar.navWorkflows", icon: WorkflowSkeuoIcon },
+    { href: "/skills", labelKey: "shared.appSidebar.navSkills", icon: SkillSkeuoIcon },
     { href: "/playbooks", labelKey: "shared.appSidebar.navPlaybooks", icon: PlaybookSkeuoIcon },
     // Ayuda: always last, in the same place (WCAG 3.2.6 consistent help).
     { href: "/help", labelKey: "shared.appSidebar.navHelp", icon: CircleHelp },

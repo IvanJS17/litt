@@ -6,7 +6,7 @@ import { GlassCardUI, PillButtonUI } from "@mike/ui";
 import { ModalSelect } from "@/app/components/modals/ModalSelect";
 import { ConfirmPopup } from "@/app/components/popups/ConfirmPopup";
 import { FormTextInput } from "@/app/components/ui/form-field";
-import { PRACTICE_OPTIONS } from "@/app/components/workflows/practices";
+import { PRACTICE_OPTIONS } from "@/app/components/skills/practices";
 import {
     createDefense,
     generateDefenseQuestions,

@@ -7,7 +7,7 @@ import { TOUCH_TARGET_CLASS } from "./touchTargetUI.styles";
 
 /**
  * The labels of what travels with a message (owner decision, 2026-11-13,
- * option "C"). What is switched on, a workflow or a playbook, is a pill with
+ * option "C"). What is switched on, a skill or a playbook, is a pill with
  * a firm outline (3.87:1 in light, 4.46:1 in dark) and its type written in a
  * segment of its own, "Flujo" or "Playbook". What is attached, documents and
  * quoted passages, is the soft sheet with the icon of its file type. Nothing
@@ -16,9 +16,9 @@ import { TOUCH_TARGET_CLASS } from "./touchTargetUI.styles";
  * between the two when they share a line.
  *
  * For a screen reader the row is two named lists, "Active" and "Attached
- * documents". A workflow's or a playbook's × reads "Deactivate …" and a
+ * documents". A skill's or a playbook's × reads "Deactivate …" and a
  * document's reads "Remove …". Switching one on or off is announced in a
- * polite live region, and a summary line ("Active: 1 workflow, 1 playbook ·
+ * polite live region, and a summary line ("Active: 1 skill, 1 playbook ·
  * Attached: 2 documents") is for the screen reader only. The colors are the
  * `--litt-composer-*` tokens in `DesignTokensUI.css`.
  */
@@ -121,7 +121,7 @@ export function AttachmentChipUI({
     );
 }
 
-type ActiveKind = "workflow" | "playbook";
+type ActiveKind = "skill" | "playbook";
 
 export interface ActiveChipProps {
     kind: ActiveKind;
@@ -152,7 +152,7 @@ const ACTIVE_NAME_CLASS =
     "min-w-0 max-w-[180px] truncate pl-[7px] pr-0.5 pointer-coarse:max-w-[9.5em]";
 
 /**
- * A workflow or a playbook that is switched on for the next message: an
+ * A skill or a playbook that is switched on for the next message: an
  * outlined pill with its type in a segment of its own. The type is never
  * cut; the name is, when the line is short.
  */
@@ -164,18 +164,18 @@ export function ActiveChipUI({
     onDeactivate,
 }: ActiveChipProps): React.ReactElement {
     const t = useTranslations();
-    const Icon = kind === "workflow" ? Waypoints : ClipboardCheck;
+    const Icon = kind === "skill" ? Waypoints : ClipboardCheck;
     const typeLabel =
-        kind === "workflow"
-            ? t("ui.composerChips.workflowType")
+        kind === "skill"
+            ? t("ui.composerChips.skillType")
             : t("ui.composerChips.playbookType");
     const openLabel =
-        kind === "workflow"
-            ? t("ui.composerChips.openWorkflow", { title })
+        kind === "skill"
+            ? t("ui.composerChips.openSkill", { title })
             : t("ui.composerChips.openPlaybook", { title });
     const deactivateLabel =
-        kind === "workflow"
-            ? t("ui.composerChips.deactivateWorkflow", { title })
+        kind === "skill"
+            ? t("ui.composerChips.deactivateSkill", { title })
             : t("ui.composerChips.deactivatePlaybook", { title });
     const body = (
         <>
@@ -244,24 +244,24 @@ interface ActiveItem {
 }
 
 /**
- * The announcement of switching a workflow or a playbook on or off. It speaks
+ * The announcement of switching a skill or a playbook on or off. It speaks
  * only for a change after the first render, never for what was already there.
  */
 function useActivationAnnouncement(
-    workflow: string | null,
+    skill: string | null,
     playbook: string | null,
 ): string {
     const t = useTranslations();
-    const [seen, setSeen] = React.useState({ workflow, playbook });
+    const [seen, setSeen] = React.useState({ skill, playbook });
     const [message, setMessage] = React.useState("");
-    if (seen.workflow !== workflow || seen.playbook !== playbook) {
+    if (seen.skill !== skill || seen.playbook !== playbook) {
         const parts: string[] = [];
-        if (seen.workflow !== workflow) {
+        if (seen.skill !== skill) {
             parts.push(
-                workflow
-                    ? t("ui.composerChips.workflowActivated", { title: workflow })
-                    : t("ui.composerChips.workflowDeactivated", {
-                          title: seen.workflow ?? "",
+                skill
+                    ? t("ui.composerChips.skillActivated", { title: skill })
+                    : t("ui.composerChips.skillDeactivated", {
+                          title: seen.skill ?? "",
                       }),
             );
         }
@@ -274,7 +274,7 @@ function useActivationAnnouncement(
                       }),
             );
         }
-        setSeen({ workflow, playbook });
+        setSeen({ skill, playbook });
         setMessage(parts.join(". "));
     }
     // A stale announcement is not left in the page for a later reader.
@@ -293,20 +293,20 @@ function useActivationAnnouncement(
  * region.
  */
 export function ComposerChipsUI({
-    workflow,
+    skill,
     playbook,
     attached = [],
     className,
     justify = "start",
     announce = false,
 }: {
-    workflow?: ActiveItem | null;
+    skill?: ActiveItem | null;
     playbook?: ActiveItem | null;
     attached?: readonly { key: string; node: React.ReactNode }[];
     className?: string;
     justify?: "start" | "end";
     /**
-     * A composer: switching a workflow or a playbook on or off is announced
+     * A composer: switching a skill or a playbook on or off is announced
      * in a polite live region, which stays in the page even with no label.
      */
     announce?: boolean;
@@ -315,10 +315,10 @@ export function ComposerChipsUI({
     const rowRef = React.useRef<HTMLDivElement>(null);
     const [sameLine, setSameLine] = React.useState(false);
     const announcement = useActivationAnnouncement(
-        workflow?.title ?? null,
+        skill?.title ?? null,
         playbook?.title ?? null,
     );
-    const hasActive = !!workflow || !!playbook;
+    const hasActive = !!skill || !!playbook;
     const hasAttached = attached.length > 0;
 
     // The short rule between the two lists only when they share a line.
@@ -357,8 +357,8 @@ export function ComposerChipsUI({
     if (!hasActive && !hasAttached) return <>{null}{liveRegion}</>;
 
     const activeParts: string[] = [];
-    if (workflow) {
-        activeParts.push(t("ui.composerChips.summaryWorkflows", { count: 1 }));
+    if (skill) {
+        activeParts.push(t("ui.composerChips.summarySkills", { count: 1 }));
     }
     if (playbook) {
         activeParts.push(t("ui.composerChips.summaryPlaybooks", { count: 1 }));
@@ -388,9 +388,9 @@ export function ComposerChipsUI({
                         aria-label={t("ui.composerChips.activeList")}
                         className="m-0 flex min-w-0 max-w-full list-none flex-wrap items-center gap-1.5 p-0"
                     >
-                        {workflow && (
+                        {skill && (
                             <li className="m-0 flex min-w-0 max-w-full">
-                                <ActiveChipUI kind="workflow" {...workflow} title={workflow.title} />
+                                <ActiveChipUI kind="skill" {...skill} title={skill.title} />
                             </li>
                         )}
                         {playbook && (

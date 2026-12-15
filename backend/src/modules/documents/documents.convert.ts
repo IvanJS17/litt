@@ -143,7 +143,7 @@ export type DocRow = {
     user_id: string | null;
     project_id: string | null;
     org_id?: string | null;
-    workflow_id?: string | null;
+    skill_id?: string | null;
     current_version_id?: string | null;
     folder_id?: string | null;
     library_kind?: string | null;
@@ -204,7 +204,7 @@ async function openSource(
 
     const access = await ensureDocumentAccess(args.documentId, args.userId, args.userEmail, db, {
         select:
-            "id, user_id, project_id, org_id, workflow_id, current_version_id, folder_id, library_kind, library_folder_id, archived_at",
+            "id, user_id, project_id, org_id, skill_id, current_version_id, folder_id, library_kind, library_folder_id, archived_at",
     });
     if (!access.ok) {
         if (access.kind === "error") return internalFailure(access.error);
@@ -219,8 +219,8 @@ async function openSource(
     const doc = access.doc as DocRow;
     const sourceType = sourceTypeOf(version.file_type);
     const pair = `${sourceType}>${args.target}`;
-    // Workflow files and library templates are not filed like a person's documents.
-    const filedAsDocument = !doc.workflow_id && (doc.library_kind ?? "file") === "file";
+    // Skill files and library templates are not filed like a person's documents.
+    const filedAsDocument = !doc.skill_id && (doc.library_kind ?? "file") === "file";
     if (!sourceType || !(pair in CONVERSION_LOSSES) || !filedAsDocument)
         return failure(
             "validation",

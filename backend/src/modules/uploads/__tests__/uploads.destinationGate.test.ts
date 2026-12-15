@@ -59,7 +59,7 @@ const ALICE = id(10);
 const COLLEAGUE = id(11);
 const PROJECT = id(100);
 const MATTER_PROJECT = id(101);
-const WORKFLOW = id(110);
+const SKILL = id(110);
 const DOCUMENT = id(120);
 const MATTER_DOCUMENT = id(121);
 const VERSION = id(130);
@@ -100,19 +100,19 @@ function world() {
       { id: PROJECT, user_id: COLLEAGUE, org_id: ORG, visibility: "organization", archived_at: null },
       { id: MATTER_PROJECT, user_id: COLLEAGUE, org_id: ORG, visibility: "organization", archived_at: null },
     ],
-    workflows: [
+    skills: [
       {
-        id: WORKFLOW, user_id: COLLEAGUE, org_id: ORG, visibility: "organization",
+        id: SKILL, user_id: COLLEAGUE, org_id: ORG, visibility: "organization",
         type: "assistant", archived_at: null,
       },
     ],
     documents: [
       {
-        id: DOCUMENT, user_id: ALICE, project_id: PROJECT, org_id: ORG, workflow_id: null,
+        id: DOCUMENT, user_id: ALICE, project_id: PROJECT, org_id: ORG, skill_id: null,
         current_version_id: VERSION, archived_at: null,
       },
       {
-        id: MATTER_DOCUMENT, user_id: ALICE, project_id: MATTER_PROJECT, org_id: ORG, workflow_id: null,
+        id: MATTER_DOCUMENT, user_id: ALICE, project_id: MATTER_PROJECT, org_id: ORG, skill_id: null,
         current_version_id: VERSION, archived_at: null,
       },
     ],
@@ -126,7 +126,7 @@ function world() {
     workspaces: [{ id: id(901), organization_id: ORG }],
     matter_memberships: [{ matter_id: id(900), user_id: ALICE, status: "active" }],
     project_org_access_overrides: [],
-    workflow_org_access_overrides: [],
+    skill_org_access_overrides: [],
     upload_sessions: [],
     upload_session_files: [],
   };
@@ -175,9 +175,9 @@ const roleBelowEdit = (override: string): Loss => ({
   name: "role lowered below edit",
   status: 403,
   apply: (tables, kind) => {
-    const table = kind.container === "workflow" ? "workflow_org_access_overrides" : "project_org_access_overrides";
+    const table = kind.container === "skill" ? "skill_org_access_overrides" : "project_org_access_overrides";
     tables[table].push({
-      [kind.container === "workflow" ? "workflow_id" : "project_id"]: kind.containerId,
+      [kind.container === "skill" ? "skill_id" : "project_id"]: kind.containerId,
       org_id: ORG, user_id: ALICE, role: override,
     });
   },
@@ -194,7 +194,7 @@ type Kind = {
   name: string;
   purpose: string;
   destination: Record<string, unknown>;
-  container: "project" | "workflow" | "own";
+  container: "project" | "skill" | "own";
   containerId: string;
   losses: Loss[];
 };
@@ -211,8 +211,8 @@ const KINDS: Kind[] = [
     losses: [leaveMatter, leaveOrganization],
   },
   {
-    name: "workflow (create)", purpose: "document_create", container: "workflow", containerId: WORKFLOW,
-    destination: { scope: "workflow", workflow_id: WORKFLOW },
+    name: "skill (create)", purpose: "document_create", container: "skill", containerId: SKILL,
+    destination: { scope: "skill", skill_id: SKILL },
     losses: [leaveOrganization, roleBelowEdit("viewer")],
   },
   {
@@ -483,7 +483,7 @@ describe("a retry of an upload whose earlier attempt finished the document", () 
       const w = world();
       openSession(w, kind, "processing");
       w.tables.documents.push({
-        id: RESOURCE, user_id: ALICE, project_id: kind.containerId, org_id: ORG, workflow_id: null,
+        id: RESOURCE, user_id: ALICE, project_id: kind.containerId, org_id: ORG, skill_id: null,
         status: "ready", current_version_id: FINISHED_VERSION, archived_at: null,
       });
       w.tables.document_versions.push({
@@ -516,7 +516,7 @@ describe("a retry of an upload whose earlier attempt finished the document", () 
     const w = world();
     openSession(w, KINDS[0], "processing");
     w.tables.documents.push({
-      id: RESOURCE, user_id: ALICE, project_id: PROJECT, org_id: ORG, workflow_id: null,
+      id: RESOURCE, user_id: ALICE, project_id: PROJECT, org_id: ORG, skill_id: null,
       archived_at: null, ...row,
     });
     landsAtTheUpsert(w);

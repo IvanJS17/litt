@@ -5,7 +5,7 @@ import { buildSystemPrompt } from "../../modules/chat/engine/prompts";
 import {
   PLAYBOOK_TOOLS,
   TOOLS,
-  WORKFLOW_TOOLS,
+  SKILL_TOOLS,
 } from "../../modules/chat/engine/tools/toolSchemas";
 
 // CourtListener (US case law) is not a Mexican authority and was removed from
@@ -57,7 +57,7 @@ describe("CourtListener exclusion", () => {
   );
 
   it("advertises no case-law tool to the model", () => {
-    const names = [...TOOLS, ...WORKFLOW_TOOLS, ...PLAYBOOK_TOOLS]
+    const names = [...TOOLS, ...SKILL_TOOLS, ...PLAYBOOK_TOOLS]
       .map((tool) => ("function" in tool ? tool.function.name : ""))
       .filter(Boolean);
     expect(names.length).toBeGreaterThan(0);

@@ -29,7 +29,7 @@ vi.mock("../../../lib/trainingRelease", async (original) => ({
 import { describeDocumentExport, readDocumentExport } from "../documents.download";
 
 const world = (trashedAt: string | null) =>
-    tableDb({ documents: [{ id: "d1", user_id: "u1", project_id: null, org_id: null, workflow_id: null, archived_at: null, trashed_at: trashedAt }] }).db;
+    tableDb({ documents: [{ id: "d1", user_id: "u1", project_id: null, org_id: null, skill_id: null, archived_at: null, trashed_at: trashedAt }] }).db;
 const ask = { documentId: "d1", userId: "u1", userEmail: "ana@firm.test", versionId: null };
 
 describe("export_document and a matter's Papelera", () => {

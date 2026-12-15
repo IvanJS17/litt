@@ -45,10 +45,10 @@ vi.mock("../../modules/library/library.service", async (importOriginal) => ({
     deleteLibraryFolder: h.spy("deleteLibraryFolder", { ok: true, data: null }),
     bulkDeleteLibraryDocuments: h.spy("bulkDeleteLibraryDocuments", { ok: true, data: { deletedIds: ["d1"] } }),
 }));
-vi.mock("../../modules/workflows/workflows.service", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../../modules/workflows/workflows.service")>()),
-    deleteWorkflow: h.spy("deleteWorkflow", { ok: true }),
-    deleteWorkflowAsset: h.spy("deleteWorkflowAsset", { ok: true }),
+vi.mock("../../modules/skills/skills.service", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../modules/skills/skills.service")>()),
+    deleteSkill: h.spy("deleteSkill", { ok: true }),
+    deleteSkillAsset: h.spy("deleteSkillAsset", { ok: true }),
 }));
 import { app } from "../../app";
 import { memoryDb } from "../helpers/memoryDb";
@@ -93,8 +93,8 @@ const DESTROYS: [string, () => request.Test, string][] = [
     ["delete a whole matter", () => send("delete", `/projects/${P}`), "deleteProject"],
     ["delete a library folder with its documents", () => send("delete", `/library/file/folders/${F}`), "deleteLibraryFolder"],
     ["bulk delete library documents (a POST)", () => send("post", "/library/files/documents/bulk-delete").send({ ids: [D] }), "bulkDeleteLibraryDocuments"],
-    ["delete a workflow with its attached documents", () => send("delete", `/workflows/${W}`), "deleteWorkflow"],
-    ["delete a workflow's attached document", () => send("delete", `/workflows/${W}/assets/${A}`), "deleteWorkflowAsset"],
+    ["delete a skill with its attached documents", () => send("delete", `/skills/${W}`), "deleteSkill"],
+    ["delete a skill's attached document", () => send("delete", `/skills/${W}/assets/${A}`), "deleteSkillAsset"],
 ];
 
 describe("second factor on permanently destroying document bytes", () => {

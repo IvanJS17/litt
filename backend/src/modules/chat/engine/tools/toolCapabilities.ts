@@ -26,7 +26,7 @@ export type ToolCapability = "read" | "run" | "write" | "connector" | "person";
 export const TOOL_CAPABILITIES: Readonly<Record<string, readonly ToolCapability[]>> = {
   // A question to the person pauses the turn until they answer it in LiTT.
   ask_inputs: ["read", "person"],
-  // Reads: documents, workflows, tables, the web.
+  // Reads: documents, skills, tables, the web.
   create_text_card: ["read"],
   // Records what the answer cites; nothing leaves the server and nothing is written.
   cite_sources: ["read"],
@@ -35,8 +35,8 @@ export const TOOL_CAPABILITIES: Readonly<Record<string, readonly ToolCapability[
   find_in_document: ["read"],
   list_documents: ["read"],
   fetch_documents: ["read"],
-  list_workflows: ["read"],
-  read_workflow: ["read"],
+  list_skills: ["read"],
+  read_skill: ["read"],
   list_playbooks: ["read"],
   read_table_cells: ["read"],
   list_firm_criteria: ["read"],

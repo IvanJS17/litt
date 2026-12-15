@@ -36,8 +36,8 @@ describe("which tools hand out a task", () => {
         const chatFollow = { reader: "chat_turn", args: { chat_id: CHAT, turn_id: TURN } };
         for (const tool of ["start_chat", "send_chat_message", "start_project_chat", "send_project_chat_message", "run_quick_action"])
             expect(TASK_FOLLOWS[tool](answers.chat, {}), tool).toMatchObject(chatFollow);
-        expect(TASK_FOLLOWS.run_workflow({ kind: "assistant", ...answers.chat }, {})).toMatchObject(chatFollow);
-        expect(TASK_FOLLOWS.run_workflow({ kind: "tabular", review_id: REVIEW, run: answers.run }, {})).toMatchObject({ reader: "tabular_run", args: { review_id: REVIEW } });
+        expect(TASK_FOLLOWS.run_skill({ kind: "assistant", ...answers.chat }, {})).toMatchObject(chatFollow);
+        expect(TASK_FOLLOWS.run_skill({ kind: "tabular", review_id: REVIEW, run: answers.run }, {})).toMatchObject({ reader: "tabular_run", args: { review_id: REVIEW } });
         expect(TASK_FOLLOWS.run_tabular_review({ ...answers.run, generation_id: "g" }, {})).toMatchObject({ reader: "tabular_run", args: { review_id: REVIEW } });
         expect(TASK_FOLLOWS.send_tabular_chat_message({ review_id: REVIEW, chat_id: CHAT, turn_id: TURN, status: "generating" }, {})).toMatchObject({
             reader: "tabular_chat_turn",
@@ -58,8 +58,8 @@ describe("which tools hand out a task", () => {
         for (const status of ["completed", "needs_input", "stopped", "failed", "interrupted"]) expect(working("start_chat", { ...answers.chat, status }), status).toBe(false);
         expect(working("run_tabular_review", { review_id: REVIEW, status: "running" })).toBe(true);
         expect(working("run_tabular_review", { review_id: REVIEW, status: "completed" })).toBe(false);
-        expect(working("run_workflow", { kind: "tabular", review_id: REVIEW, run: { status: "running" } })).toBe(true);
-        expect(working("run_workflow", { kind: "tabular", review_id: REVIEW, run: { status: "completed" } })).toBe(false);
+        expect(working("run_skill", { kind: "tabular", review_id: REVIEW, run: { status: "running" } })).toBe(true);
+        expect(working("run_skill", { kind: "tabular", review_id: REVIEW, run: { status: "completed" } })).toBe(false);
         expect(working("run_playbook_review", { run_id: "r", status: "running" })).toBe(true);
         expect(working("run_playbook_review", { run_id: "r", status: "failed" })).toBe(false);
         expect(working("read_scanned_document", { document_id: "d", status: "processing" })).toBe(true);

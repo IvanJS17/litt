@@ -52,8 +52,8 @@ describe("Separar expediente in the document panel", () => {
         expect(screen.getByText("can split")).toBeInTheDocument();
     });
 
-    it("is not offered for a workflow's document or a library template", () => {
-        renderPanel({ ...pdf, workflow_id: "wf-1", project_id: null });
+    it("is not offered for a skill's document or a library template", () => {
+        renderPanel({ ...pdf, skill_id: "wf-1", project_id: null });
         expect(screen.getByText("cannot split")).toBeInTheDocument();
     });
 

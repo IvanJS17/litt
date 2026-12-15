@@ -53,7 +53,7 @@ let texts: Record<string, Stored>;
 function setup() {
   tables = {
     documents: [
-      { id: "doc-1", current_version_id: "ver-3", user_id: "pupil", project_id: "project", org_id: "org", workflow_id: null },
+      { id: "doc-1", current_version_id: "ver-3", user_id: "pupil", project_id: "project", org_id: "org", skill_id: null },
     ],
     document_versions: [
       { id: "ver-1", document_id: "doc-1", version_number: 1, source: "upload", created_at: "2026-11-01T10:00:00Z", deleted_at: null, training_author_user_id: null, training_stage: null },

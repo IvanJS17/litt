@@ -163,8 +163,11 @@ describe("Civil/Mercantile MX governed content", () => {
   });
 
   it("materializes the frozen identity and exact prompt as bounded addon metadata", () => {
+    // The catalog table names its key skill_key; the receipts keep workflow_key.
+    const { workflow_key: key, ...catalogFields } = MX_CIVIL_COMMERCIAL_CATALOG_ROW;
     expect(MX_CIVIL_COMMERCIAL_SYNC_ENTRY).toEqual({
-      ...MX_CIVIL_COMMERCIAL_CATALOG_ROW,
+      skill_key: key,
+      ...catalogFields,
       title: "Triaje acotado Civil/Mercantil MX",
       description:
         "Triaje documental acotado Civil/Mercantil de México para R4, R6 y R9; validación legal pendiente.",

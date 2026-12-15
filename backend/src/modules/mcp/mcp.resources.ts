@@ -1,13 +1,13 @@
 // MCP resources (design §2.3, layer 2): the context a person attaches from
 // their AI app instead of waiting for the model to ask for it.
 //
-//   litt://workflows/{id}                       a workflow's instructions   (get_workflow)
+//   litt://skills/{id}                       a skill's instructions   (get_skill)
 //   litt://playbooks/{id}                       a playbook's rules          (get_playbook)
 //   litt://workspaces/{id}/firm-profile         the firm's profile          (get_firm_profile)
 //   litt://matters/{id}/client-profile          a retainer matter's confirmed client profile (get_client_profile)
 //
 // resources/list shows the connection's firms (their profile) and the default
-// workspace's workflows and playbooks, a page at a time; the matter's client
+// workspace's skills and playbooks, a page at a time; the matter's client
 // profile is a template only (a person has many matters: the app names one).
 // There are no resource subscriptions (Claude does not support them): the
 // capability is declared without `subscribe` or `listChanged`.
@@ -59,7 +59,7 @@ export function registerMcpResources(server: McpServer, principal: McpPrincipal)
             resources: [
                 ...firms,
                 ...page.items.map((item) => ({
-                    uri: item.kind === "workflow" ? resourceUri.workflow(item.id) : resourceUri.playbook(item.id),
+                    uri: item.kind === "skill" ? resourceUri.skill(item.id) : resourceUri.playbook(item.id),
                     name: `${item.kind}-${item.id}`,
                     title: clip(item.title, 200),
                     ...(item.description ? { description: clip(item.description, 200) } : {}),
@@ -79,8 +79,8 @@ export function registerMcpResources(server: McpServer, principal: McpPrincipal)
         const target = parseResourceUri(uri);
         if (!target) throw new ResourceNotFoundError(uri, "That resource was not found.");
         const read =
-            target.kind === "workflow"
-                ? await readThroughTool(toolFor.workflow, principal, { workflow_id: target.id })
+            target.kind === "skill"
+                ? await readThroughTool(toolFor.skill, principal, { skill_id: target.id })
                 : target.kind === "playbook"
                   ? await readThroughTool(toolFor.playbook, principal, { playbook_id: target.id })
                   : target.kind === "firm-profile"

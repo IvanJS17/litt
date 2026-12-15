@@ -115,11 +115,11 @@ function world(rows: Row[], table: "word_chat_messages" | "chat_messages" = "wor
         documents: [
             { id: OPEN_DOC, user_id: READER, project_id: null, org_id: null },
             { id: CLOSED_DOC, user_id: COLLEAGUE, project_id: null, org_id: null },
-            { id: THEIR_WF_FILE, user_id: COLLEAGUE, project_id: null, org_id: null, workflow_id: THEIR_WF },
-            { id: MY_WF_FILE, user_id: READER, project_id: null, org_id: null, workflow_id: MY_WF },
+            { id: THEIR_WF_FILE, user_id: COLLEAGUE, project_id: null, org_id: null, skill_id: THEIR_WF },
+            { id: MY_WF_FILE, user_id: READER, project_id: null, org_id: null, skill_id: MY_WF },
         ],
-        workflows: [THEIR_WF, MY_WF, NO_FILE_WF].map((wf) => ({ id: wf, user_id: wf === THEIR_WF ? COLLEAGUE : READER, org_id: null, visibility: "private", archived_at: null, title: "A playbook" })),
-        workflow_shares: [],
+        skills: [THEIR_WF, MY_WF, NO_FILE_WF].map((wf) => ({ id: wf, user_id: wf === THEIR_WF ? COLLEAGUE : READER, org_id: null, visibility: "private", archived_at: null, title: "A playbook" })),
+        skill_shares: [],
         chats: [{ id: CHAT, user_id: READER, project_id: null, title: "A chat" }],
         chat_messages: [],
         word_documents: [{ id: WORD_ROW, user_id: READER, client_document_id: WORD_DOC }],
@@ -149,7 +149,7 @@ const answer = (chatId: string, events: Row[], citations: Row[] | null = null): 
     message(chatId, 3, { role: "user", content: "and now?" }),
     message(chatId, 4, { content: [{ type: "content", text: "ANSWER_TWO" }] }),
 ];
-const applied = (workflowId: string): Row => ({ type: "workflow_applied", workflow_id: workflowId, title: "playbook" });
+const applied = (skillId: string): Row => ({ type: "skill_applied", skill_id: skillId, title: "playbook" });
 const delegation = (events: Row[]): Row => ({ type: "delegation", delegation_id: "d1", status: "done", events });
 
 const readWord = async () => await request(app).get(`/word-chat/${WCHAT}?document_id=${WORD_DOC}`);
@@ -215,11 +215,11 @@ describe("a Word chat answer that names the document open in Word, read by the o
         await expectWhole(answer(WCHAT, [delegation([await findEventOnOpenDocument()])]));
     });
 
-    it("serves whole a search of the open document in an answer that applied workflows none of which has a stored file", async () => {
+    it("serves whole a search of the open document in an answer that applied skills none of which has a stored file", async () => {
         await expectWhole(answer(WCHAT, [applied(NO_FILE_WF), await findEventOnOpenDocument()]));
     });
 
-    it("serves whole a search of the open document in an answer that applied a workflow of the owner's with a file and one without", async () => {
+    it("serves whole a search of the open document in an answer that applied a skill of the owner's with a file and one without", async () => {
         await expectWhole(answer(WCHAT, [applied(MY_WF), applied(NO_FILE_WF), await findEventOnOpenDocument()]));
     });
 
@@ -229,7 +229,7 @@ describe("a Word chat answer that names the document open in Word, read by the o
 });
 
 describe("a Word chat answer that still names something the owner cannot open", () => {
-    it("withholds, and refuses reattaching, a search with no document in an answer that applied a workflow with a file the owner lost", async () => {
+    it("withholds, and refuses reattaching, a search with no document in an answer that applied a skill with a file the owner lost", async () => {
         await expectWithheld(answer(WCHAT, [applied(THEIR_WF), applied(NO_FILE_WF), await findEventOnOpenDocument()]), "no_access", 404);
     });
 

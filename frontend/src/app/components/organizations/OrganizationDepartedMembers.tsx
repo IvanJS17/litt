@@ -27,7 +27,7 @@ import {
   LibrarySkeuoIcon,
   OrganizationSkeuoIcon,
   TabularReviewSkeuoIcon,
-  WorkflowSkeuoIcon,
+  SkillSkeuoIcon,
 } from "@/app/components/shared/AppSidebarSkeuoIcons";
 import { FileTypeIcon } from "@/app/components/shared/FileTypeIcon";
 import {
@@ -73,7 +73,7 @@ type Kind = OrgDepartureItem["kind"];
 /** The types of work, in the order a departure lists them. */
 const KIND_GROUPS: { kind: Kind }[] = [
   { kind: "project" },
-  { kind: "workflow" },
+  { kind: "skill" },
   { kind: "chat" },
   { kind: "tabular_review" },
   { kind: "document" },
@@ -86,10 +86,10 @@ const KIND_KEYS = {
     owned: "organizations.organizationDepartedMembers.kind.project.owned",
     ownedName: "organizations.organizationDepartedMembers.kind.project.ownedName",
   },
-  workflow: {
-    label: "organizations.organizationDepartedMembers.kind.workflow.label",
-    owned: "organizations.organizationDepartedMembers.kind.workflow.owned",
-    ownedName: "organizations.organizationDepartedMembers.kind.workflow.ownedName",
+  skill: {
+    label: "organizations.organizationDepartedMembers.kind.skill.label",
+    owned: "organizations.organizationDepartedMembers.kind.skill.owned",
+    ownedName: "organizations.organizationDepartedMembers.kind.skill.ownedName",
   },
   chat: {
     label: "organizations.organizationDepartedMembers.kind.chat.label",
@@ -137,7 +137,7 @@ function deadline(t: Translate, formatDate: DateFormatter, expiresAt: string, no
   };
 }
 
-/** What a project or workflow holds; nothing for the other kinds. */
+/** What a project or skill holds; nothing for the other kinds. */
 function contentsLabel(t: Translate, item: OrgDepartureItem) {
   if (!item.contents) return "";
   const parts = [
@@ -149,7 +149,7 @@ function contentsLabel(t: Translate, item: OrgDepartureItem) {
       t("organizations.organizationDepartedMembers.itemContents.reviews", { count: item.contents.tabular_reviews }),
   ].filter(Boolean);
   if (parts.length) return parts.join(", ");
-  // A workflow with no files of its own still has its steps.
+  // A skill with no files of its own still has its steps.
   return item.kind === "project"
     ? t("organizations.organizationDepartedMembers.itemContents.empty")
     : "";
@@ -188,7 +188,7 @@ function KindIcon({
     ) : (
       <ClosedProjectSvgIcon className={ICON_CLASS} />
     );
-  if (kind === "workflow") return <WorkflowSkeuoIcon className={ICON_CLASS} />;
+  if (kind === "skill") return <SkillSkeuoIcon className={ICON_CLASS} />;
   if (kind === "chat") return <ChatSkeuoIcon className={ICON_CLASS} />;
   if (kind === "tabular_review")
     return <TabularReviewSkeuoIcon className={ICON_CLASS} />;

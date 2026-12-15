@@ -8,7 +8,7 @@ import {
     EventDisclosureButton,
     EventLabel,
 } from "@/app/components/assistant/message/EventDisclosure";
-import { WorkflowSkeuoIcon } from "@/app/components/shared/AppSidebarSkeuoIcons";
+import { SkillSkeuoIcon } from "@/app/components/shared/AppSidebarSkeuoIcons";
 import { VersionChip } from "@/app/components/shared/VersionChip";
 import { getTokenDownload } from "@/app/lib/mikeApi";
 import { downloadBlob } from "@/app/lib/downloadDocument";
@@ -567,7 +567,7 @@ export function DocDownloadBlock({
     );
 }
 
-export function WorkflowAppliedBlock({
+export function SkillAppliedBlock({
     title,
     showConnector,
     onClick,
@@ -585,15 +585,15 @@ export function WorkflowAppliedBlock({
                     <button
                         type="button"
                         onClick={onClick}
-                        aria-label={t("assistant.eventBlocks.openWorkflowTitle", { title })}
+                        aria-label={t("assistant.eventBlocks.openSkillTitle", { title })}
                         className="flex min-w-0 cursor-pointer items-center gap-1.5 text-left transition-colors hover:text-gray-700"
                     >
-                        <WorkflowSkeuoIcon className="h-3.5 w-3.5 shrink-0" />
+                        <SkillSkeuoIcon className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate">{title}</span>
                     </button>
                 ) : (
                     <span className="flex min-w-0 items-center gap-1.5">
-                        <WorkflowSkeuoIcon className="h-3.5 w-3.5 shrink-0" />
+                        <SkillSkeuoIcon className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate">{title}</span>
                     </span>
                 )}

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { shippedMigration } from "../helpers/shippedMigration";
 
 // Changing who carries an asunto (20261209_03_litt_change_project_carrier.sql), in
 // PostgreSQL: the migration re-runs; a firm owner or admin hands an asunto from
@@ -49,7 +50,7 @@ const GRANTED_PROJECT = 43; // private asunto where Pedrito also holds an explic
 const IGUALA = 44; // an iguala: a private matter with a team
 const ARCHIVED = 45;
 const LEAVER_PROJECT = 46; // open to the firm, carried by a member who is about to leave
-const LEAVER_WORKFLOW = 47;
+const LEAVER_SKILL = 47;
 
 const change = (actor: number, project: number, target: number) =>
     psql(`select public.change_project_carrier(${q(actor)}, ${q(project)}, ${q(target)})`);
@@ -71,10 +72,10 @@ describe.skipIf(!container)("who carries an asunto, in PostgreSQL", () => {
             create function auth.uid() returns uuid language sql stable as
                 $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`);
         psql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
-        const migration = readFileSync(resolve(process.cwd(), "migrations", "20261209_03_litt_change_project_carrier.sql"), "utf8");
+        const migration = shippedMigration("20261209_03_litt_change_project_carrier.sql");
         psql(migration);
         psql(migration);
-        const noTrainee = readFileSync(resolve(process.cwd(), "migrations", "20261209_04_litt_no_trainee_carrier.sql"), "utf8");
+        const noTrainee = shippedMigration("20261209_04_litt_no_trainee_carrier.sql");
         psql(noTrainee);
         psql(noTrainee);
         psql(`insert into auth.users(id, email) select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, 'u' || n || '@example.test' from generate_series(1, 9) n;
@@ -95,8 +96,8 @@ describe.skipIf(!container)("who carries an asunto, in PostgreSQL", () => {
               (${q(GRANTED_PROJECT)}, 'Con permiso', ${q(ORG)}, ${q(PEDRITO)}, 'private'),
               (${q(IGUALA)}, 'Iguala', ${q(ORG)}, ${q(PEDRITO)}, 'private'),
               (${q(LEAVER_PROJECT)}, 'Del saliente', ${q(ORG)}, ${q(LEAVER)}, 'organization');
-            insert into public.workflows(id, user_id, org_id, title, visibility, type)
-              values (${q(LEAVER_WORKFLOW)}, ${q(LEAVER)}, ${q(ORG)}, 'Flujo', 'organization', 'assistant');
+            insert into public.skills(id, user_id, org_id, title, visibility, type)
+              values (${q(LEAVER_SKILL)}, ${q(LEAVER)}, ${q(ORG)}, 'Flujo', 'organization', 'assistant');
             insert into public.projects(id, name, org_id, user_id, visibility, archived_at)
               values (${q(ARCHIVED)}, 'Archivado', ${q(ORG)}, ${q(PEDRITO)}, 'private', now());
             insert into public.project_org_access_overrides(project_id, org_id, user_id, role)
@@ -197,8 +198,8 @@ describe.skipIf(!container)("who carries an asunto, in PostgreSQL", () => {
 
     it("the handover function refuses an asunto for a person in training and still hands over the rest", () => {
         expect(failure(`select public.assign_org_departure_item(${q(ORG)}, 'project', ${q(LEAVER_PROJECT)}, ${q(PUPIL)}, ${q(OWNER)})`)).toContain("in training");
-        psql(`select public.assign_org_departure_item(${q(ORG)}, 'workflow', ${q(LEAVER_WORKFLOW)}, ${q(PUPIL)}, ${q(OWNER)})`);
-        expect(psql(`select role from public.workflow_org_access_overrides where workflow_id = ${q(LEAVER_WORKFLOW)} and user_id = ${q(PUPIL)}`)).toBe("owner");
+        psql(`select public.assign_org_departure_item(${q(ORG)}, 'skill', ${q(LEAVER_SKILL)}, ${q(PUPIL)}, ${q(OWNER)})`);
+        expect(psql(`select role from public.skill_org_access_overrides where skill_id = ${q(LEAVER_SKILL)} and user_id = ${q(PUPIL)}`)).toBe("owner");
         expect(psql(`select count(*) from public.project_org_access_overrides where project_id = ${q(LEAVER_PROJECT)} and user_id = ${q(PUPIL)}`)).toBe("0");
     });
 

@@ -45,7 +45,7 @@ function row(extra: Partial<React.ComponentProps<typeof ComposerChipsUI>> = {}) 
     return (
         <ComposerChipsUI
             announce
-            workflow={{ title: "Revisar NDA", onOpen: () => {}, onDeactivate: () => {} }}
+            skill={{ title: "Revisar NDA", onOpen: () => {}, onDeactivate: () => {} }}
             playbook={{
                 title: "Arrendamiento comercial",
                 onOpen: () => {},
@@ -76,7 +76,7 @@ describe("the labels row", () => {
     it("leaves out a list that has nothing", () => {
         const { rerender } = render(row({ attached: [] }));
         expect(screen.getAllByRole("list")).toHaveLength(1);
-        rerender(row({ workflow: null, playbook: null }));
+        rerender(row({ skill: null, playbook: null }));
         expect(screen.getAllByRole("list").map((l) => l.getAttribute("aria-label"))).toEqual([
             "Attached documents",
         ]);
@@ -85,26 +85,26 @@ describe("the labels row", () => {
     it("says the whole row once, for the screen reader only", () => {
         render(row());
         const summary = screen.getByText(
-            "Active: 1 workflow, 1 playbook · Attached: 2 documents",
+            "Active: 1 skill, 1 playbook · Attached: 2 documents",
         );
         expect(summary).toHaveClass("sr-only");
     });
 
     it("says only what is there in the summary", () => {
-        render(row({ workflow: null, attached: docs.slice(0, 1) }));
+        render(row({ skill: null, attached: docs.slice(0, 1) }));
         expect(screen.getByText("Active: 1 playbook · Attached: 1 document")).toHaveClass(
             "sr-only",
         );
     });
 
-    it("deactivates a workflow or a playbook, and removes a document", async () => {
+    it("deactivates a skill or a playbook, and removes a document", async () => {
         const user = userEvent.setup();
-        const onDeactivateWorkflow = vi.fn();
+        const onDeactivateSkill = vi.fn();
         const onDeactivatePlaybook = vi.fn();
         const onRemove = vi.fn();
         render(
             row({
-                workflow: { title: "Revisar NDA", onDeactivate: onDeactivateWorkflow },
+                skill: { title: "Revisar NDA", onDeactivate: onDeactivateSkill },
                 playbook: { title: "Arrendamiento comercial", onDeactivate: onDeactivatePlaybook },
                 attached: [
                     {
@@ -122,7 +122,7 @@ describe("the labels row", () => {
             }),
         );
         await user.click(
-            screen.getByRole("button", { name: "Deactivate the workflow Revisar NDA" }),
+            screen.getByRole("button", { name: "Deactivate the skill Revisar NDA" }),
         );
         await user.click(
             screen.getByRole("button", {
@@ -130,17 +130,17 @@ describe("the labels row", () => {
             }),
         );
         await user.click(screen.getByRole("button", { name: "Remove Contrato marco.docx" }));
-        expect(onDeactivateWorkflow).toHaveBeenCalledOnce();
+        expect(onDeactivateSkill).toHaveBeenCalledOnce();
         expect(onDeactivatePlaybook).toHaveBeenCalledOnce();
         expect(onRemove).toHaveBeenCalledOnce();
         // "Quitar" is for documents only.
-        expect(screen.queryByRole("button", { name: /^Remove (the )?(workflow|playbook)/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /^Remove (the )?(skill|playbook)/ })).toBeNull();
     });
 
     it("names what each opening button opens", () => {
         render(row());
         expect(
-            screen.getByRole("button", { name: "Open the active workflow Revisar NDA" }),
+            screen.getByRole("button", { name: "Open the active skill Revisar NDA" }),
         ).toBeInTheDocument();
         expect(
             screen.getByRole("button", {
@@ -151,31 +151,31 @@ describe("the labels row", () => {
 
     it("announces switching one on or off, but not what was there at the start", () => {
         const { rerender } = render(
-            row({ workflow: null, playbook: null, attached: [] }),
+            row({ skill: null, playbook: null, attached: [] }),
         );
         const region = live();
         expect(region).toHaveAttribute("aria-live", "polite");
         expect(region).toHaveTextContent("");
         rerender(
             row({
-                workflow: { title: "Revisar NDA", onDeactivate: () => {} },
+                skill: { title: "Revisar NDA", onDeactivate: () => {} },
                 playbook: null,
                 attached: [],
             }),
         );
-        expect(live()).toHaveTextContent("Workflow activated: Revisar NDA");
+        expect(live()).toHaveTextContent("Skill activated: Revisar NDA");
         rerender(
             row({
-                workflow: { title: "Revisar NDA", onDeactivate: () => {} },
+                skill: { title: "Revisar NDA", onDeactivate: () => {} },
                 playbook: { title: "Arrendamiento", onDeactivate: () => {} },
                 attached: [],
             }),
         );
         expect(live()).toHaveTextContent("Playbook activated: Arrendamiento");
-        rerender(row({ workflow: null, playbook: null, attached: [] }));
+        rerender(row({ skill: null, playbook: null, attached: [] }));
         // The last label went away: the region is still in the page to say so.
         expect(live()).toHaveTextContent(
-            "Workflow deactivated: Revisar NDA. Playbook deactivated: Arrendamiento",
+            "Skill deactivated: Revisar NDA. Playbook deactivated: Arrendamiento",
         );
     });
 
@@ -183,22 +183,22 @@ describe("the labels row", () => {
         // A region that mounts already holding its text is not announced
         // reliably, so the node must survive the first label and the last.
         const { rerender } = render(
-            row({ workflow: null, playbook: null, attached: [] }),
+            row({ skill: null, playbook: null, attached: [] }),
         );
         const region = live();
         rerender(
             row({
-                workflow: { title: "Revisar NDA", onDeactivate: () => {} },
+                skill: { title: "Revisar NDA", onDeactivate: () => {} },
                 playbook: null,
                 attached: [],
             }),
         );
         expect(live()).toBe(region);
-        rerender(row({ workflow: null, playbook: null, attached: [] }));
+        rerender(row({ skill: null, playbook: null, attached: [] }));
         expect(live()).toBe(region);
         expect(document.querySelectorAll("[aria-live]")).toHaveLength(1);
         // An attached document alone (no label) keeps it too.
-        rerender(row({ workflow: null, playbook: null }));
+        rerender(row({ skill: null, playbook: null }));
         expect(live()).toBe(region);
     });
 
@@ -211,7 +211,7 @@ describe("the labels row", () => {
         expect(attached.className).toContain("p-0");
     });
 
-    it("starts with a workflow already on and says nothing", () => {
+    it("starts with a skill already on and says nothing", () => {
         render(row());
         expect(live()).toHaveTextContent("");
     });
@@ -219,7 +219,7 @@ describe("the labels row", () => {
     it("has no ×, no live region and no buttons in a sent message", () => {
         render(
             <ComposerChipsUI
-                workflow={{ title: "Revisar NDA" }}
+                skill={{ title: "Revisar NDA" }}
                 playbook={{ title: "Arrendamiento comercial" }}
                 attached={[
                     {
@@ -233,7 +233,7 @@ describe("the labels row", () => {
         expect(screen.queryByRole("button")).toBeNull();
         // Still two lists, and still typed.
         expect(screen.getAllByRole("list")).toHaveLength(2);
-        expect(screen.getByRole("img", { name: "Workflow: Revisar NDA" })).toBeInTheDocument();
+        expect(screen.getByRole("img", { name: "Skill: Revisar NDA" })).toBeInTheDocument();
         expect(screen.getByRole("img", { name: "Playbook: Arrendamiento comercial" })).toBeInTheDocument();
     });
 });
@@ -260,16 +260,16 @@ describe("an active label", () => {
     });
 
     it("reads Flujo in es-MX by catalog key", () => {
-        render(<ActiveChipUI kind="workflow" title="Revisar NDA" />);
-        // The test locale is en-US: the key resolves to "Workflow".
-        expect(screen.getByRole("img", { name: "Workflow: Revisar NDA" })).toBeInTheDocument();
+        render(<ActiveChipUI kind="skill" title="Revisar NDA" />);
+        // The test locale is en-US: the key resolves to "Skill".
+        expect(screen.getByRole("img", { name: "Skill: Revisar NDA" })).toBeInTheDocument();
     });
 
     it("has a firm outline, no fill and no amber", () => {
         const { container } = render(
-            <ActiveChipUI kind="workflow" title="Revisar NDA" onDeactivate={() => {}} />,
+            <ActiveChipUI kind="skill" title="Revisar NDA" onDeactivate={() => {}} />,
         );
-        const chip = container.querySelector("[data-chip='workflow']")!;
+        const chip = container.querySelector("[data-chip='skill']")!;
         expect(chip.className).toContain("var(--litt-composer-active-ring)");
         expect(chip.className).not.toMatch(
             /\bbg-(?!transparent)|amber|ambar|bg-gray|bg-interactive\b|bg-black|bg-white/,

@@ -73,7 +73,7 @@ beforeEach(() => {
         ],
         documents: [
             { id: "d1", user_id: "ana", library_kind: "file", filename: "secret-contract.pdf" },
-            { id: "d2", user_id: "ana", library_kind: "workflow_asset" },
+            { id: "d2", user_id: "ana", library_kind: "skill_asset" },
             { id: "d3", user_id: "gone", library_kind: "file" },
         ],
         document_versions: [

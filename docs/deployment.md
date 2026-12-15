@@ -186,12 +186,12 @@ existing installation in this order:
    `get_projects_overview` argument. Starting the new backend before these
    migrations makes those requests fail.
 3. Reload the PostgREST schema cache after the migrations (`notify pgrst,
-   'reload schema';` in SQL), run the workflow sync release job described
+   'reload schema';` in SQL), run the skill sync release job described
    below, and deploy the backend and any separate workers.
 4. Deploy the frontend and Word add-in. Check project-directory search,
    document conversion completion, and reopening an existing Word chat.
 
-Compose's `db-init` and `workflow-sync` dependencies perform the database and
+Compose's `db-init` and `skill-sync` dependencies perform the database and
 catalog steps before starting the backend. Manual or independently hosted
 components need the same ordering. A new frontend can poll an older backend
 using individual document reads when its batch endpoint is unavailable.
@@ -238,6 +238,38 @@ publication outcome is unknown (a lost response or timeout) is kept and may
 remain an unreferenced object. Never remove an object merely because a review
 row is missing after a timeout: history can be deleted after a successful
 publication while its document version stays.
+
+### Workflows renamed to skills
+
+`20261210_02_rename_workflows_to_skills.sql` renames the workflow tables,
+columns and functions to their skill names (`workflows` becomes `skills`,
+`workflow_id` becomes `skill_id`, and so on) and converts the stored values
+that used the old name. The backend before this release cannot find its tables
+once the migration has run, and the backend from this release cannot find them
+before it, so this upgrade is not a rolling one: stop the API and worker
+processes, apply the migration, reload the PostgREST schema cache, then start
+the new backend, frontend and Word add-in together. A backend rollback needs a
+database restore; take the backup first.
+
+The migration rewrites saved answers that applied a workflow, so on a large
+`chat_messages` table it runs for as long as one pass over that table takes.
+
+What changes for an operator:
+
+- The API paths are `/skills` and `/skill-addons`. The old `/workflows` and
+  `/workflow-addons` paths are gone: there is no redirect and no alias.
+- The release job is `npm run sync:skills`, and the Compose service is
+  `skill-sync`. `npm run sync:workflows` still runs the same job.
+- `WORKFLOW_CONTRIBUTIONS_ENABLED` and
+  `NEXT_PUBLIC_WORKFLOW_CONTRIBUTIONS_ENABLED` are now
+  `SKILL_CONTRIBUTIONS_ENABLED` and `NEXT_PUBLIC_SKILL_CONTRIBUTIONS_ENABLED`.
+  The old names are read when the new ones are unset.
+- `MIKE_WORKFLOWS_REPOSITORY`, `MIKE_WORKFLOWS_REF` and
+  `MIKE_WORKFLOWS_GITHUB_TOKEN` are now `MIKE_SKILLS_REPOSITORY`,
+  `MIKE_SKILLS_REF` and `MIKE_SKILLS_GITHUB_TOKEN` (the catalog repository
+  is `mike-skills`). The old names are read when the new ones are unset.
+  Object-storage keys under `workflow-references/` and `mike-workflows/`
+  are unchanged.
 
 ### Adopting the ledger on an older deployment
 
@@ -317,28 +349,30 @@ add them to the organization) if they should still have it, and otherwise do
 nothing. The table is a record, not a queue — nothing reads it, and rows may
 be deleted once every recipient has been dealt with.
 
-Apply the workflow catalog migration before deploying the matching backend
+Apply the skill catalog migration before deploying the matching backend
 release, then run the dedicated ingestion job from the built backend artifact:
 
 ```bash
 cd backend
-npm run sync:workflows
+npm run sync:skills
 ```
 
 The catalog repository was renamed from `mike-workflows` to
 [`Open-Legal-Products/mike-skills`](https://github.com/Open-Legal-Products/mike-skills),
-and that is now the default. The settings keep their names
+and that is now the default. The settings are `MIKE_SKILLS_REPOSITORY`,
+`MIKE_SKILLS_REF` and `MIKE_SKILLS_GITHUB_TOKEN`; the earlier names
 (`MIKE_WORKFLOWS_REPOSITORY`, `MIKE_WORKFLOWS_REF` and
-`MIKE_WORKFLOWS_GITHUB_TOKEN`). A deployment that sets
-`MIKE_WORKFLOWS_REPOSITORY=Open-Legal-Products/mike-workflows` should change
+`MIKE_WORKFLOWS_GITHUB_TOKEN`) are still read when the new ones are unset. A
+deployment that sets
+`MIKE_SKILLS_REPOSITORY=Open-Legal-Products/mike-workflows` should change
 the value to `Open-Legal-Products/mike-skills`: the earlier name resolves only
 while GitHub redirects it. The folders inside the repository
 (`assistant-workflows/`, `tabular-review-workflows/`) keep their names.
 
-The job resolves `MIKE_WORKFLOWS_REF`, downloads and validates the raw
+The job resolves `MIKE_SKILLS_REF`, downloads and validates the raw
 `Open-Legal-Products/mike-skills` archive, uploads reference assets to the
 configured S3-compatible storage, and transactionally replaces the active
-`mike_workflows` catalog. Temporary archive and JSON files are deleted when the
+`mike_skills` catalog. Temporary archive and JSON files are deleted when the
 job exits. Run this as a release job before directing traffic to the new
 backend; backend startup itself only reads the database. Docker Compose runs
 this sequence automatically for local/self-hosted deployments.
@@ -743,7 +777,7 @@ completion endpoint. The client retries that control request and then polls the
 session, whose status is derived from its file rows; there is no separate
 session-wide completion request.
 
-A session's owner may write to its destination (project, workflow, document
+A session's owner may write to its destination (project, skill, document
 or own space) only while their access holds, not only when the session was
 opened: completing a file, signing new upload URLs and the worker, right
 before it writes the document, the new version or the replacement, each ask
@@ -866,7 +900,7 @@ each member who has accepted, shared by the whole firm (pending invitations add
 nothing), and a personal space is `STORAGE_QUOTA_PERSONAL_BYTES` (default 2 GiB).
 A total exactly equal to what is left is accepted. The session decides which
 limit applies by what it creates: a session that creates documents
-(`document_create`, and the older workflow-file purpose) is checked against the
+(`document_create`, and the older skill-file purpose) is checked against the
 limit; a session that adds a new version to an existing document (the purposes
 `document_version_create` and `document_version_replace`, which name a document
 the person may edit and cannot create one) is checked against the limit plus a
@@ -889,9 +923,9 @@ document gets neither field.
 The web shows one notice per batch and per space until the page is reloaded,
 and the new files are not held back by it; the Word add-in and the MCP upload
 tool ignore both fields. When the use cannot be read the level is `"ok"`.
-Copying a document into a project or into workflow assets, taking a new
+Copying a document into a project or into skill assets, taking a new
 version from another document, the assistant's copies of a document and the
-import of a workflow add-on are asked at the same door: before any object is
+import of a skill add-on are asked at the same door: before any object is
 copied the destination space must have room for the stored size of everything
 the request adds (all the copies of one request are asked once; a move that
 stays inside one space is not asked, because its source is deleted right
@@ -900,8 +934,8 @@ after), with the same limit, the same margin for a new version and the same
 were not made because the storage space is full); a figure that cannot be read
 refuses the copy. A copy records the size it was asked with. The copy into a
 project, the new version taken from another document and the copy into
-workflow assets are made inside the object store; the assistant's copies and
-the import of a workflow add-on download the bytes and upload them again. The
+skill assets are made inside the object store; the assistant's copies and
+the import of a skill add-on download the bytes and upload them again. The
 question is not atomic against an upload opened at the same moment. When a space is full, opening a new upload is refused at the limit; saving work already in the product (an edited document, a text edit, a document the assistant generates or a document derived from one already stored) is allowed up to `STORAGE_QUOTA_VERSION_MARGIN_PERCENT` (10 % by default) above the limit and only then refused, with the same message as an upload; a rewrite in place counts only what it adds. These writers ask before they write: the files the assistant generates, the Markdown save, the assistant's tracked edits, the publication of a review's edits and the approved review report export, the documents made by conversion, comparison, split or a note, and accepting or rejecting a tracked change, which replaces the edited version in place or, when that version is sealed, writes a new one. A refused review fails with the same message and publishes nothing; run it again after freeing space.
 Two reads report the figures of the use without refusing anything: `GET /user/storage` answers a
 person's own personal space, and `GET /orgs/:orgId/storage` answers a firm's space

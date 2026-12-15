@@ -22,7 +22,7 @@ export const ACCOUNT_DELETION_RECEIPT: AccountDeletionReceiptContent = {
     deleted: [
         "Personal documents, their versions, extracted text and search index",
         "Personal projects, chats, tabular reviews and Word conversations",
-        "Private workflows, playbooks, playbook reviews and quick actions",
+        "Private skills, playbooks, playbook reviews and quick actions",
         "Memory, preferences and custom instructions",
         "Connections: Google accounts and MCP connectors, with their tokens",
         "Personal AI provider keys",
@@ -30,7 +30,7 @@ export const ACCOUNT_DELETION_RECEIPT: AccountDeletionReceiptContent = {
     ],
     retained: [
         {
-            item: "Work you created in your firm's matters: documents, versions, chats, reviews, and the firm's shared workflows and playbooks",
+            item: "Work you created in your firm's matters: documents, versions, chats, reviews, and the firm's shared skills and playbooks",
             reason: "It belongs to the firm. It now shows “Deleted user” as its author.",
         },
         {

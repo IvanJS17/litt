@@ -16,8 +16,8 @@
 export type KeyClass = "default-key" | "key-bag" | "pinned-key" | "third-party-key" | "no-litt-key";
 
 const classes = {
-    // run_workflow: its tabular branch uses the workspace's key bag, its assistant branch takes the default key.
-    "default-key": ["start_chat", "start_project_chat", "send_tabular_chat_message", "run_workflow", "run_quick_action", "run_playbook_review", "create_playbook_draft", "import_playbook"],
+    // run_skill: its tabular branch uses the workspace's key bag, its assistant branch takes the default key.
+    "default-key": ["start_chat", "start_project_chat", "send_tabular_chat_message", "run_skill", "run_quick_action", "run_playbook_review", "create_playbook_draft", "import_playbook"],
     "key-bag": ["run_tabular_review"],
     "pinned-key": ["send_chat_message", "send_project_chat_message"],
     "third-party-key": ["read_scanned_document", "propose_case_file_split"],
@@ -28,7 +28,7 @@ const classes = {
         "submit_playbook_review", "list_tabular_reviews", "create_tabular_review", "get_tabular_review", "read_tabular_cells",
         "get_tabular_run_status", "stop_tabular_run", "get_chat_turn", "stop_chat_turn", "list_chats", "get_chat", "list_tabular_chats",
         "get_tabular_chat_turn", "stop_tabular_chat_turn", "get_firm_profile", "list_retainer_requests", "get_client_profile",
-        "get_deadline_radar", "get_retainer_report", "list_workflows", "get_workflow", "list_quick_actions", "compare_documents",
+        "get_deadline_radar", "get_retainer_report", "list_skills", "get_skill", "list_quick_actions", "compare_documents",
         "preview_document_conversion", "convert_document", "get_scan_reading_state", "get_case_file_split_state", "create_split_documents",
         "edit_document", "list_document_changes", "resolve_document_changes",
         "list_matter_tree", "create_folder", "move_documents", "rename_document", "propose_organization", "apply_organization", "undo_last_organization",

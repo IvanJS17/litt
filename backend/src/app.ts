@@ -44,9 +44,9 @@ import { mediaRouter } from "./modules/media/media.routes";
 import { sourceDocumentsRouter } from "./modules/source-documents/sourceDocuments.routes";
 import { libraryRouter } from "./modules/library/library.routes";
 import { tabularRouter } from "./modules/tabular/tabular.routes";
-import { workflowsRouter } from "./modules/workflows/workflows.routes";
+import { skillsRouter } from "./modules/skills/skills.routes";
 import { quickActionsRouter } from "./modules/quick-actions/quickActions.routes";
-import { workflowAddonsRouter } from "./modules/workflows/workflowAddons.routes";
+import { skillAddonsRouter } from "./modules/skills/skillAddons.routes";
 import { userRouter } from "./modules/user/user.routes";
 import { modelsRouter } from "./modules/models/models.routes";
 import { downloadsRouter } from "./modules/downloads/downloads.routes";
@@ -302,10 +302,10 @@ const exportLimiter = makeLimiter({
   message: "Too many export requests. Please try again later.",
 });
 
-const workflowImportLimiter = makeLimiter({
+const skillImportLimiter = makeLimiter({
   windowMs: hours(envInt("RATE_LIMIT_UPLOAD_WINDOW_HOURS", 1)),
   max: envInt("RATE_LIMIT_UPLOAD_MAX", 50),
-  message: "Too many workflow imports. Please try again later.",
+  message: "Too many skill imports. Please try again later.",
 });
 
 const playbookImportLimiter = makeLimiter({
@@ -597,7 +597,7 @@ app.put("/training/me/retakes/:retakeId/answer", chatLimiter);
 // A gym case draft is one model call on the mentor's key.
 app.post("/orgs/:orgId/training/gym/cases/draft", chatLimiter);
 app.post("/chat/create", chatCreateLimiter);
-app.post("/workflow-addons/:addonId/import", workflowImportLimiter);
+app.post("/skill-addons/:addonId/import", skillImportLimiter);
 app.post(
   // A draft from the questionnaire, or changes proposed for a copy, is one
   // compile, like an import.
@@ -724,9 +724,9 @@ app.use("/library", libraryRouter);
 // without that router knowing about it.
 app.use("/tabular-review/:reviewId/training-audit", reviewAuditRouter);
 app.use("/tabular-review", tabularRouter);
-app.use("/workflows", workflowsRouter);
+app.use("/skills", skillsRouter);
 app.use("/quick-actions", quickActionsRouter);
-app.use("/workflow-addons", workflowAddonsRouter);
+app.use("/skill-addons", skillAddonsRouter);
 app.use("/user/memory", userMemoryRouter);
 app.use("/user", userRouter);
 app.use("/download", downloadsRouter);

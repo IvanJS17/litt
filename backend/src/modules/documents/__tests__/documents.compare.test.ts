@@ -200,7 +200,7 @@ describe("who may compare", () => {
     ["an other that is Markdown", { otherType: "md" }],
     ["documents of different projects", { otherDoc: { project_id: "proj-2" } }],
     ["documents outside any project", { baseDoc: { project_id: null }, otherDoc: { project_id: null } }],
-    ["a workflow file", { otherDoc: { workflow_id: "w" } }],
+    ["a skill file", { otherDoc: { skill_id: "w" } }],
     ["a library template", { baseDoc: { library_kind: "template" } }],
   ])("answers compare_not_supported for %s", async (_label, options) => {
     const fake = seed(options as Seed);

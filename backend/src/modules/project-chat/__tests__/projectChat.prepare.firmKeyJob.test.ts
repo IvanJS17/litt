@@ -86,11 +86,11 @@ describe("prepareProjectChatStream and the firm's key", () => {
         expect(w.tables.chat_messages).toHaveLength(0);
     });
 
-    it("counts a message that picks a workflow as a workflow run", async () => {
+    it("counts a message that picks a skill as a skill run", async () => {
         const w = world("limit");
         await prepareProjectChatStream(
             w.db,
-            turn({ messages: [{ role: "user", content: "hola", workflow: { id: "w1", title: "Revisión" } }] }),
+            turn({ messages: [{ role: "user", content: "hola", skill: { id: "w1", title: "Revisión" } }] }),
         );
         expect(calls[0]).toMatchObject({ job: JOB, kind: "workflow" });
     });

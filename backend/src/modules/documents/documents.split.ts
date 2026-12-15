@@ -49,7 +49,7 @@ type Target = { doc: DocRow; version: ActiveVersion; canEdit: boolean };
 /** Open the document the way a download does; a PDF filed as a document, and not held for training. */
 async function openTarget(db: Db, args: Args): Promise<ServiceResult<Target>> {
     const access = await ensureDocumentAccess(args.documentId, args.userId, args.userEmail, db, {
-        select: "id, user_id, project_id, org_id, workflow_id, current_version_id, folder_id, library_kind, library_folder_id, archived_at",
+        select: "id, user_id, project_id, org_id, skill_id, current_version_id, folder_id, library_kind, library_folder_id, archived_at",
     });
     if (!access.ok) {
         if (access.kind === "error") return internalFailure(access.error);
@@ -61,7 +61,7 @@ async function openTarget(db: Db, args: Args): Promise<ServiceResult<Target>> {
     const releasable = await assertVersionReleasable(db, version);
     if (!releasable.ok) return releasable;
     const doc = access.doc as DocRow;
-    const filedAsDocument = !doc.workflow_id && (doc.library_kind ?? "file") === "file";
+    const filedAsDocument = !doc.skill_id && (doc.library_kind ?? "file") === "file";
     if ((version.file_type ?? "").toLowerCase() !== "pdf" || !filedAsDocument)
         return failure("validation", "Only a PDF can be split.", SPLIT_NOT_SUPPORTED_CODE);
     return ok({ doc, version, canEdit: can(access.projectRole, "content.edit") });

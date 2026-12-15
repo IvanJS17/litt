@@ -115,8 +115,13 @@ export const MX_CIVIL_COMMERCIAL_CATALOG_ROW = Object.freeze({
 } satisfies GovernedWorkflowCatalogRow);
 
 /** Full metadata for the existing atomic catalog replacement. */
+// The catalog table names its key `skill_key` (20261210_02); the receipts that pin the
+// playbook keep `workflow_key` (MX_CIVIL_COMMERCIAL_CATALOG_ROW above).
+const { workflow_key: MX_CIVIL_COMMERCIAL_SKILL_KEY, ...MX_CIVIL_COMMERCIAL_CATALOG_FIELDS } =
+  MX_CIVIL_COMMERCIAL_CATALOG_ROW;
 export const MX_CIVIL_COMMERCIAL_SYNC_ENTRY = Object.freeze({
-  ...MX_CIVIL_COMMERCIAL_CATALOG_ROW,
+  skill_key: MX_CIVIL_COMMERCIAL_SKILL_KEY,
+  ...MX_CIVIL_COMMERCIAL_CATALOG_FIELDS,
   title: "Triaje acotado Civil/Mercantil MX",
   description:
     "Triaje documental acotado Civil/Mercantil de México para R4, R6 y R9; validación legal pendiente.",

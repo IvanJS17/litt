@@ -100,7 +100,7 @@ const text = (value: unknown): string | null => (typeof value === "string" && va
 const objectOf = (value: unknown): Record<string, unknown> | null =>
     value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 
-/** A chat turn the assistant is writing (a conversation, a matter's conversation, a workflow, a quick action). */
+/** A chat turn the assistant is writing (a conversation, a matter's conversation, a skill, a quick action). */
 const chatTurn = (answer: Record<string, unknown>): Follow | null => {
     const chat_id = text(answer.chat_id);
     const turn_id = text(answer.turn_id);
@@ -123,8 +123,8 @@ export const TASK_FOLLOWS: Record<string, (answer: Record<string, unknown>, args
     start_project_chat: chatTurn,
     send_project_chat_message: chatTurn,
     run_quick_action: chatTurn,
-    // An assistant workflow is a chat turn; a tabular one made a review and started its run (`run` is the run's own answer).
-    run_workflow: (answer) => {
+    // An assistant skill is a chat turn; a tabular one made a review and started its run (`run` is the run's own answer).
+    run_skill: (answer) => {
         if (answer.kind !== "tabular") return chatTurn(answer);
         const run = objectOf(answer.run) ?? {};
         return tabularRun({ review_id: answer.review_id ?? run.review_id, status: run.status });

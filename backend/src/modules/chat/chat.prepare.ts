@@ -26,7 +26,7 @@ import {
 } from "../../lib/webSearch";
 import { resolveRequestTimeZone } from "../../lib/userTime";
 import { loadFirmProfileFor } from "../../lib/firmProfileStore";
-import { createAssistantHistoryLoader, attachPriorReasoning, buildDocContext, buildMessages, buildUserPersonalisationPrompt, buildFirmProfilePrompt, devLog, enrichWithPriorEvents, loadUserMessageSentTimes, loadAppWrittenUserMessages, buildWorkflowStore, appendAskInputsResponseToAssistantMessage, checkAskInputsResponse, runApprovedConnectorActions, generateSpotlightNonce, type AskInputsResponseRequest, type ChatMessage, type SubagentRoutePlan } from "./engine/index";
+import { createAssistantHistoryLoader, attachPriorReasoning, buildDocContext, buildMessages, buildUserPersonalisationPrompt, buildFirmProfilePrompt, devLog, enrichWithPriorEvents, loadUserMessageSentTimes, loadAppWrittenUserMessages, buildSkillStore, appendAskInputsResponseToAssistantMessage, checkAskInputsResponse, runApprovedConnectorActions, generateSpotlightNonce, type AskInputsResponseRequest, type ChatMessage, type SubagentRoutePlan } from "./engine/index";
 import type { McpToolEvent } from "@mike/contracts";
 import {
     chatRouteColumns,
@@ -77,7 +77,7 @@ import type { CreatedTurnNote } from "../../lib/trainingNotes";
 //
 // This performs the DB work that precedes the SSE stream: resolving or creating
 // the chat, persisting the user message, opening the memory conversation turn,
-// building doc context + messages, and assembling the workflow store. It
+// building doc context + messages, and assembling the skill store. It
 // RETURNS the prepared data; chat.turn.ts owns the runLLMStream loop and
 // persistence, and the route only attaches the response.
 
@@ -107,7 +107,7 @@ export type PreparedChatStream = {
     docIndex: Awaited<ReturnType<typeof buildDocContext>>["docIndex"];
     docStore: Awaited<ReturnType<typeof buildDocContext>>["docStore"];
     apiMessages: ReturnType<typeof buildMessages>;
-    workflowStore: Awaited<ReturnType<typeof buildWorkflowStore>>;
+    skillStore: Awaited<ReturnType<typeof buildSkillStore>>;
     webSearch: WebSearchPlan | null;
     /** The search service's own key, from the user's saved keys; never part of `apiKeys`. */
     webSearchAccount: WebSearchAccount | null;
@@ -482,7 +482,7 @@ export async function prepareChatStream(
     const reserved = await reserveIfFirmKey(db, {
         userId,
         credentialRef: route.credentialRef,
-        kind: lastUser?.workflow ? "workflow" : "chat",
+        kind: lastUser?.skill ? "workflow" : "chat",
         jobRef: args.jobRef,
     });
     if (!reserved.ok) return { ok: false, status: reserved.status, ...(reserved.code ? { code: reserved.code } : {}), detail: reserved.detail };
@@ -630,7 +630,7 @@ export async function prepareChatStream(
                 role: "user",
                 content: lastUser.content,
                 files: lastUser.files ?? null,
-                workflow: lastUser.workflow ?? null,
+                skill: lastUser.skill ?? null,
                 playbook: lastUser.playbook ?? null,
                 author_user_id: userId,
                 ...chatOriginColumns(args.origin),
@@ -663,7 +663,7 @@ export async function prepareChatStream(
         });
     }
 
-    // From here on a throw (document context, workflow store) would strand
+    // From here on a throw (document context, skill store) would strand
     // the conversation turn opened above: the route's finally block only runs
     // once this function has returned it. Release on the way out instead.
     try {
@@ -682,7 +682,7 @@ export async function prepareChatStream(
             filename: info.filename,
         }));
         // Generate the nonce before enriching prior events so document filenames
-        // and workflow titles replayed from earlier turns are fenced as well.
+        // and skill titles replayed from earlier turns are fenced as well.
         const nonce = generateSpotlightNonce(chatId);
         const historyWithFiles = replaysReasoning(selectedModel)
             ? await attachPriorReasoning(messages, chatId, db, "chat_messages", history, { userId, userEmail })
@@ -749,7 +749,7 @@ export async function prepareChatStream(
             recordForUser,
         );
 
-        const workflowStore = await buildWorkflowStore(userId, userEmail, db, contentOrgId);
+        const skillStore = await buildSkillStore(userId, userEmail, db, contentOrgId);
 
         return {
             ok: true,
@@ -768,7 +768,7 @@ export async function prepareChatStream(
                 docIndex,
                 docStore,
                 apiMessages,
-                workflowStore,
+                skillStore,
                 webSearch,
                 webSearchAccount: webSearchAccountFor(webSearch, modelSettings.api_keys),
                 apiKeys,

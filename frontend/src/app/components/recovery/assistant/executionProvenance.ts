@@ -14,8 +14,8 @@ export type ExecutionProvenancePresentation = Readonly<{
     model: string;
     credential_ref: string;
   }>;
-  workflow: Readonly<{
-    workflow_key: string;
+  skill: Readonly<{
+    skill_key: string;
     version: string;
     content_hash: string;
     source_commit: string;
@@ -32,7 +32,7 @@ type RecordValue = Record<string, unknown>;
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const SOURCE_COMMIT = /^[0-9a-f]{40}$/;
-const WORKFLOW_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SKILL_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ERROR_CLASS = /^[a-z][a-z0-9_.-]*$/;
 
 function isRecord(value: unknown): value is RecordValue {
@@ -72,7 +72,7 @@ export function parseExecutionProvenance(
         "output_hashes",
         "citation_hashes",
         "route",
-        "workflow",
+        "skill",
         "status",
       ],
       ["error_class"],
@@ -83,7 +83,7 @@ export function parseExecutionProvenance(
 
   const tenantScopeInput = input.tenant_scope;
   const routeInput = input.route;
-  const workflowInput = input.workflow;
+  const skillInput = input.skill;
   if (
     !isRecord(tenantScopeInput) ||
     !hasExactKeys(
@@ -105,9 +105,9 @@ export function parseExecutionProvenance(
     !isNonEmptyString(routeInput.provider) ||
     !isNonEmptyString(routeInput.model) ||
     !isNonEmptyString(routeInput.credential_ref) ||
-    !isRecord(workflowInput) ||
-    !hasExactKeys(workflowInput, [
-      "workflow_key",
+    !isRecord(skillInput) ||
+    !hasExactKeys(skillInput, [
+      "skill_key",
       "version",
       "content_hash",
       "source_commit",
@@ -116,18 +116,18 @@ export function parseExecutionProvenance(
       "source",
       "approval_provenance",
     ]) ||
-    typeof workflowInput.workflow_key !== "string" ||
-    !WORKFLOW_KEY.test(workflowInput.workflow_key) ||
-    !isNonEmptyString(workflowInput.version) ||
-    typeof workflowInput.content_hash !== "string" ||
-    !SHA256.test(workflowInput.content_hash) ||
-    typeof workflowInput.source_commit !== "string" ||
-    !SOURCE_COMMIT.test(workflowInput.source_commit) ||
-    (workflowInput.distribution !== "default" &&
-      workflowInput.distribution !== "addon") ||
-    (workflowInput.type !== "assistant" && workflowInput.type !== "tabular") ||
-    !isNonEmptyString(workflowInput.source) ||
-    !isNonEmptyString(workflowInput.approval_provenance) ||
+    typeof skillInput.skill_key !== "string" ||
+    !SKILL_KEY.test(skillInput.skill_key) ||
+    !isNonEmptyString(skillInput.version) ||
+    typeof skillInput.content_hash !== "string" ||
+    !SHA256.test(skillInput.content_hash) ||
+    typeof skillInput.source_commit !== "string" ||
+    !SOURCE_COMMIT.test(skillInput.source_commit) ||
+    (skillInput.distribution !== "default" &&
+      skillInput.distribution !== "addon") ||
+    (skillInput.type !== "assistant" && skillInput.type !== "tabular") ||
+    !isNonEmptyString(skillInput.source) ||
+    !isNonEmptyString(skillInput.approval_provenance) ||
     (input.status !== "completed" && input.status !== "failed") ||
     (input.status === "completed" && input.error_class !== undefined) ||
     (input.status === "failed" &&
@@ -140,14 +140,14 @@ export function parseExecutionProvenance(
 
   const tenantScope = Object.freeze({ ...tenantScopeInput });
   const route = Object.freeze({ ...routeInput });
-  const workflow = Object.freeze({ ...workflowInput });
+  const skill = Object.freeze({ ...skillInput });
   return Object.freeze({
     tenant_scope: tenantScope,
     input_hashes: Object.freeze([...input.input_hashes]),
     output_hashes: Object.freeze([...input.output_hashes]),
     citation_hashes: Object.freeze([...input.citation_hashes]),
     route,
-    workflow,
+    skill,
     status: input.status,
     ...(input.error_class === undefined
       ? {}

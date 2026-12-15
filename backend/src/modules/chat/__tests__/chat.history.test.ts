@@ -35,7 +35,7 @@ describe("assistantText", () => {
 describe("loadChatHistory", () => {
     it("shapes the stored messages the way the web sends them, without empty answers", async () => {
         const { db } = world([
-            msg("m1", { role: "user", content: "Pregunta", files: [{ filename: "a.docx" }], workflow: { id: "w", title: "W" }, playbook: { id: "p", title: "P" } }),
+            msg("m1", { role: "user", content: "Pregunta", files: [{ filename: "a.docx" }], skill: { id: "w", title: "W" }, playbook: { id: "p", title: "P" } }),
             msg("m2", { content: [{ type: "content", text: "Respuesta" }] }),
             msg("m3", { role: "user", content: null }),
             msg("m4", { content: [{ type: "doc_read" }] }),
@@ -43,7 +43,7 @@ describe("loadChatHistory", () => {
             msg("m6", { role: "system", content: "x" }),
         ]);
         expect(await loadChatHistory(db, CHAT, { userId: USER, userEmail: null })).toEqual([
-            { role: "user", content: "Pregunta", files: [{ filename: "a.docx" }], workflow: { id: "w", title: "W" }, playbook: { id: "p", title: "P" } },
+            { role: "user", content: "Pregunta", files: [{ filename: "a.docx" }], skill: { id: "w", title: "W" }, playbook: { id: "p", title: "P" } },
             { role: "assistant", content: "Respuesta" },
             { role: "user", content: null },
         ]);

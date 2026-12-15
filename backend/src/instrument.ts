@@ -29,7 +29,7 @@ function detectRole(): SentryRole {
   if (!isMainThread) return "worker-thread";
   const entry = path.basename(process.argv[1] ?? "");
   if (entry.startsWith("worker") || entry.startsWith("whatsapp")) return "worker";
-  if (/^(?:syncWorkflows|backfillDocumentText|fillVersionSizes)\b/.test(entry)) return "job";
+  if (/^(?:syncSkills|backfillDocumentText|fillVersionSizes)\b/.test(entry)) return "job";
   return "api";
 }
 

@@ -563,7 +563,7 @@ cost test (`expectLinearCost`) and a size limit.
   `access` (project/document authorization), `audit` (audit-row writes),
   `documentTypes`, `documentVersions`, `modelSelection`, `routerModels`,
   `providerCredentials/` (owner-aware encrypted keys and settings, via `index.ts`),
-  `routerModelValidation`, `userLookup`, `workflowCatalog*` (used by the chat tools), `sourceDocuments`
+  `routerModelValidation`, `userLookup`, `skillCatalog*` (used by the chat tools), `sourceDocuments`
   and pure shared utilities. Document-version reads can join across domains;
   mutations have one owner in the documents module.
 
@@ -608,10 +608,10 @@ queue adapters in `application/jobs/`. The registry imports these adapters direc
 `orgs.deletion.ts` retains recovery-period organization suspension.
 `application/exports/` validates/enqueues requests and builds artifacts, checking
 permissions again when a queued request executes. No domain facade re-exports
-these workflows. Every JSON download (account, chats only, table reviews only)
+these skills. Every JSON download (account, chats only, table reviews only)
 carries a top-level `held_back` field, in Spanish and English with a count per
 kind and never a name or an id, only when it left something out because the
-holder cannot open it, or what it was drawn from, today (projects, workflows,
+holder cannot open it, or what it was drawn from, today (projects, skills,
 conversations and Word chats, table reviews, their chats and cells, projects
 and table reviews shared with the holder, documents, playbook runs, training
 records, matter requests and other matter records). A row kept with content
@@ -680,7 +680,7 @@ choose their transport and whether a missing rendition is optional or fatal.
 
 The lifecycle primitives are trusted persistence operations, not permission
 checks. Callers must authorize the destination and separately authorize a copy
-source. Project, library, workflow, and upload-session policies remain explicit.
+source. Project, library, skill, and upload-session policies remain explicit.
 
 For changes to these rules, add a test of the shared operation and verify the
 caller-specific permissions and response contracts. The rename route and
@@ -724,7 +724,7 @@ Existing module-local error unions remain supported. New operations use
    typecheck. A feature that adds a job also supplies its handler and failure
    hook through its domain facade to the composition root.
 
-For example, a new “copy a library document into a workflow” feature should need
-an authorized workflow operation, calls to `copyDocumentVersionFiles` and
+For example, a new “copy a library document into a skill” feature should need
+an authorized skill operation, calls to `copyDocumentVersionFiles` and
 `createDocumentVersion`, a route adapter, and tests of scope and response behavior.
 It should not add another version counter, pointer update, or cleanup walker.

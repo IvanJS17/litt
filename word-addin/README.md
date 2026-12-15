@@ -1,10 +1,10 @@
 # Mike Word Add-in
 
-The Mike Word add-in brings document-aware chat, workflows, quick actions, and
+The Mike Word add-in brings document-aware chat, skills, quick actions, and
 tracked-edit review into a Word task pane.
 
 It uses the same backend-managed HttpOnly cookie session, Mike API, model
-providers, and workflow library as the web app. Word conversations are stored
+providers, and skill library as the web app. Word conversations are stored
 separately from the web assistant's chat history.
 
 The pane works in one workspace at a time: **Personal** or a firm the person is
@@ -18,7 +18,7 @@ A chat belongs to the workspace it was started in, fixed at creation. Switching
 workspace only changes where new chats start and which chats the history lists;
 a chat already started keeps its own. A firm's chat runs on a key the firm
 allows (the model and key are fixed for the conversation, with no fallback to
-the person's own key), draws only on that firm's documents, workflows, quick
+the person's own key), draws only on that firm's documents, skills, quick
 actions and playbooks, and learns into the person's memory for that firm. It is
 saved to the account: with **Save chats in the cloud** off, a firm shows why it
 has no chats instead of listing device-only (Personal) ones. A person who leaves
@@ -78,14 +78,14 @@ Use `npm start` when you explicitly want automatic sideloading. The
 ## What it supports
 
 - Chat about the open Word document with streamed responses
-- Attach Mike library documents and assistant workflows
+- Attach Mike library documents and assistant skills
 - Choose from the same supported model providers as the web app
 - Apply suggested revisions as tracked changes, then accept or reject them
 - Add the assistant's comments to the document (`add_word_comments`, `Range.insertComment`):
   they are Word comments, not changes, and need `WordApi 1.4`; a Word without it says so
   plainly and the document is not touched
 - Run configurable quick actions such as Proofread and Compare documents
-- Create and edit assistant workflows
+- Create and edit assistant skills
 - Store chat history in Mike Cloud or on the current device only
 
 The add-in requires `WordApi 1.6` for tracked-change review (comments alone: `WordApi 1.4`).
@@ -128,4 +128,4 @@ for:
 - production builds and CORS configuration;
 - cloud and device-only chat-storage behavior;
 - automated and keyless testing; and
-- certificate, login, upload, workflow, and tracked-edit troubleshooting.
+- certificate, login, upload, skill, and tracked-edit troubleshooting.

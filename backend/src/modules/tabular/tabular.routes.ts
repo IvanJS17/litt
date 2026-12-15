@@ -223,7 +223,7 @@ tabularRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
         title,
         document_ids,
         columns_config,
-        workflow_id,
+        skill_id,
         project_id,
         org_id,
         document_grouping,
@@ -232,7 +232,7 @@ tabularRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
         title?: string;
         document_ids: string[];
         columns_config: { index: number; name: string; prompt: string }[];
-        workflow_id?: string;
+        skill_id?: string;
         project_id?: string;
         org_id?: unknown;
         document_grouping?: DocumentGrouping;
@@ -245,7 +245,7 @@ tabularRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
         title,
         document_ids,
         columns_config,
-        workflow_id,
+        skill_id,
         project_id,
         org_id,
         document_grouping,

@@ -15,7 +15,8 @@
  * resolved contract lives in `authorization/onboardingProvisioning.ts`.
  */
 
-import type { WorkflowCatalogRow } from "../workflowCatalog";
+// Receipts keep the vocabulary they were recorded with ("workflow"): see docs/UPSTREAM_COMPATIBILITY_LEDGER.md, skills rename.
+import type { SkillCatalogRow as WorkflowCatalogRow } from "../skillCatalog";
 
 /** Credential domains that must remain semantically separate. */
 export const CREDENTIAL_DOMAINS = [

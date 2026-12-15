@@ -364,7 +364,7 @@ export async function runProjectChatTurn(
         docIndex,
         docStore,
         apiMessages,
-        workflowStore,
+        skillStore,
         webSearch,
         webSearchAccount,
         apiKeys,
@@ -429,8 +429,8 @@ export async function runProjectChatTurn(
             const titleMessage = lastUser
                 ? [
                       lastUser.content,
-                      lastUser.workflow
-                          ? `Workflow: ${lastUser.workflow.title}`
+                      lastUser.skill
+                          ? `Skill: ${lastUser.skill.title}`
                           : "",
                       lastUser.files?.length
                           ? `Files: ${lastUser.files.map((file) => file.filename).join(", ")}`
@@ -491,13 +491,13 @@ export async function runProjectChatTurn(
                 extraTools: PROJECT_EXTRA_TOOLS,
                 // Read-only collaborators keep the conversational surface
                 // (read_document, find_in_document, list/fetch_documents and the
-                // workflow tools) and lose only the writers.
+                // skill tools) and lose only the writers.
                 allowDocumentMutation,
                 allowOrganizeWrites,
                 allowedCapabilities: started.allowedCapabilities,
                 connectionCheck: started.connectionCheck,
                 trainingPlan: trainingEnginePlan(trainingPlan),
-                workflowStore,
+                skillStore,
                 webSearch,
                 webSearchAccount,
                 subagentRuns,

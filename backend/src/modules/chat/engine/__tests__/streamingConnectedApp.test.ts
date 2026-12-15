@@ -155,7 +155,7 @@ describe("runLLMStream: a turn narrowed to what a connection allows", () => {
     const offered = toolNames(h.streamChatWithTools.mock.calls[0][0]);
     for (const name of ["edit_document", "replicate_document", "generate_docx", "generate_excel", "generate_ppt", "run_playbook", "mcp_dummymail_send_message"])
       expect(offered, name).not.toContain(name);
-    expect(offered).toEqual(expect.arrayContaining(["read_document", "find_in_document", "list_documents", "fetch_documents", "list_workflows"]));
+    expect(offered).toEqual(expect.arrayContaining(["read_document", "find_in_document", "list_documents", "fetch_documents", "list_skills"]));
     expect(touched()).toEqual({ edit: 0, review: 0, docx: 0, mail: 0 });
     expect(answers[0].map((r) => r.content)).toEqual(ASKS.map((c) => JSON.stringify({ error: `Tool '${c.name}' is not available.` })));
   });

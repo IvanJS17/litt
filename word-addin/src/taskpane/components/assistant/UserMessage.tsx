@@ -13,18 +13,18 @@ const COLLAPSED_CONTENT_HEIGHT = 144;
 
 /**
  * Right-aligned user bubble, duplicated from the web app's UserMessage
- * including the same file/workflow chips used by the frontend assistant.
+ * including the same file/skill chips used by the frontend assistant.
  * Memoized: user turns never change while an answer streams below them.
  */
 function UserMessageImpl({
   content,
   files,
-  workflow,
+  skill,
   playbook,
 }: {
   content: string;
   files?: { filename: string; document_id?: string }[];
-  workflow?: { id: string; title: string };
+  skill?: { id: string; title: string };
   /** The playbook this message ran, as the web thread shows it. */
   playbook?: { id: string; title: string };
 }): React.ReactElement {
@@ -112,14 +112,14 @@ function UserMessageImpl({
             )}
           </div>
         )}
-        {(workflow ||
+        {(skill ||
           playbook ||
           (files && files.length > 0) ||
           excerpts.length > 0) && (
           <ComposerChipsUI
             justify="end"
             className={body ? "mt-3" : ""}
-            workflow={workflow ? { title: workflow.title } : null}
+            skill={skill ? { title: skill.title } : null}
             playbook={playbook ? { title: playbook.title } : null}
             attached={[
               ...excerpts.map((excerpt, index) => ({

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-type Options = { includeWorkflowAssets?: boolean; reportMissing?: boolean };
+type Options = { includeSkillAssets?: boolean; reportMissing?: boolean };
 const finder = vi.hoisted(() => ({
     calls: [] as { ids: string[]; org: string | null | undefined; options: unknown }[],
     outside: (_ids: string[], _org: string | null | undefined): string[] => [],
@@ -33,9 +33,9 @@ describe("documentsOutsideGrant", () => {
         expect(Math.max(...finder.calls.map((call) => call.ids.length))).toBeLessThanOrEqual(50);
     });
 
-    it("asks for the workflow's files and for a document that cannot be found to be reported, so it never counts as inside", async () => {
+    it("asks for the skill's files and for a document that cannot be found to be reported, so it never counts as inside", async () => {
         await documentsOutsideGrant(callOf(["org-a"]), [uuid(1)]);
-        expect(finder.calls[0].options).toEqual({ includeWorkflowAssets: true, reportMissing: true });
+        expect(finder.calls[0].options).toEqual({ includeSkillAssets: true, reportMissing: true });
     });
 
     it("counts a document that is inside any covered workspace as inside, and honors a single named workspace", async () => {

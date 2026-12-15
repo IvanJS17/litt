@@ -615,7 +615,7 @@ async function assertPlaybookModelAvailable(
 }
 
 /**
- * Governed BYOK for playbook work (ledger 16.3, "Workflow catalog, add-ons
+ * Governed BYOK for playbook work (ledger 16.3, "Skill catalog, add-ons
  * and playbooks"): a review or an import is fixed, when it is requested, to
  * one provider + model + credential, stored with it; the work that runs later
  * (a queued job, a retry) uses exactly that route and fails closed if the
@@ -2497,7 +2497,7 @@ async function loadReviewDocument(
   const missing = () => new PlaybookRequestError("Document not found.", 404);
   const { data: doc, error } = await db
     .from("documents")
-    .select("id, user_id, project_id, org_id, workflow_id, trashed_at")
+    .select("id, user_id, project_id, org_id, skill_id, trashed_at")
     .eq("id", documentId)
     .maybeSingle();
   if (error) throw error;

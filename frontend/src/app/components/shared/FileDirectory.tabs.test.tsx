@@ -46,7 +46,7 @@ describe("FileDirectory tabs", () => {
         await user.click(screen.getByRole("button", { name: "Plantillas" }));
         expect(
             screen.getByText(
-                "Tus plantillas de Biblioteca › Plantillas: documentos base para redactar. No son flujos de trabajo ni playbooks.",
+                "Tus plantillas de Biblioteca › Plantillas: documentos base para redactar. No son skills ni playbooks.",
             ),
         ).toBeInTheDocument();
 

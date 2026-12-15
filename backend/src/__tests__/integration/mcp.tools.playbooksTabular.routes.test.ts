@@ -1077,7 +1077,7 @@ describe("review fixes", () => {
 describe("results respect the connection's workspaces", () => {
     const FOREIGN_DOC = randomUUID();
     const FOREIGN_ASSET = randomUUID();
-    const FOREIGN_WORKFLOW = randomUUID();
+    const FOREIGN_SKILL = randomUUID();
     const FOREIGN_NAME = "expediente-cliente-b.docx";
     const document = (id: string, extra: Record<string, unknown>) => ({
         id, project_id: null, org_id: ORG2, user_id: PEOPLE.narrow.id, status: "ready", folder_id: null, library_kind: "file",
@@ -1085,8 +1085,8 @@ describe("results respect the connection's workspaces", () => {
     });
     const seedForeign = () => {
         const t = tables();
-        t.workflows = [{ id: FOREIGN_WORKFLOW, org_id: ORG2, visibility: "organization", user_id: PEOPLE.outsider.id }];
-        for (const doc of [document(FOREIGN_DOC, {}), document(FOREIGN_ASSET, { workflow_id: FOREIGN_WORKFLOW, user_id: PEOPLE.outsider.id })])
+        t.skills = [{ id: FOREIGN_SKILL, org_id: ORG2, visibility: "organization", user_id: PEOPLE.outsider.id }];
+        for (const doc of [document(FOREIGN_DOC, {}), document(FOREIGN_ASSET, { skill_id: FOREIGN_SKILL, user_id: PEOPLE.outsider.id })])
             t.documents.push(doc);
         for (const id of [FOREIGN_DOC, FOREIGN_ASSET])
             t.document_versions.push({ id: `${id.slice(0, 8)}-0000-4000-8000-0000000000ff`, document_id: id, storage_path: `p/${id}`, pdf_storage_path: null, source: "upload", version_number: 1, filename: FOREIGN_NAME, file_type: "docx", size_bytes: 10, page_count: 1, textless_page_count: 0, content_sha256: "d".repeat(64), training_stage: null, deleted_at: null, text_revision: "r", created_at: "2026-11-03T10:00:00Z" });
@@ -1125,7 +1125,7 @@ describe("results respect the connection's workspaces", () => {
         });
     });
 
-    describe("a review the web built over another firm's workflow file", () => {
+    describe("a review the web built over another firm's skill file", () => {
         const seedRow = () => {
             seedForeign();
             const review = tables().tabular_reviews.find((r) => r.id === REVIEW_PUBLIC)!;

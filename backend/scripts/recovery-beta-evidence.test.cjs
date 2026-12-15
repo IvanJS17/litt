@@ -22,7 +22,7 @@ async function fixture() {
   }));
   const state = { reads: [], auth: [], downloads: 0, rpcs: 0, batch: null, fault: null };
   const rows = {
-    mike_workflows: [structuredClone(MX_CIVIL_COMMERCIAL_SYNC_ENTRY)],
+    mike_skills: [structuredClone(MX_CIVIL_COMMERCIAL_SYNC_ENTRY)],
     org_members: [{ user_id: input.owner_user_id,
       org_id: input.organization_id, role: 'owner',
       organizations: { authorization_epoch: 1 } }],
@@ -133,8 +133,8 @@ test('composes production services: one fake call, atomic append and persisted r
 test('requires the persisted active catalog identity and exact prompt before egress', async () => {
   for (const fault of ['missing', 'inactive', 'hash', 'source', 'prompt']) {
     const f = await fixture();
-    const row = f.rows.mike_workflows[0];
-    if (fault === 'missing') f.rows.mike_workflows = [];
+    const row = f.rows.mike_skills[0];
+    if (fault === 'missing') f.rows.mike_skills = [];
     if (fault === 'inactive') row.active = false;
     if (fault === 'hash') row.content_hash = 'a'.repeat(64);
     if (fault === 'source') row.source_commit = 'a'.repeat(40);

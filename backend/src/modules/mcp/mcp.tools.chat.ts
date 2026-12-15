@@ -279,8 +279,8 @@ export async function presentTurn(
 
 /**
  * One assistant turn: start it, wait a little, report. Shared by the chat tools
- * and by the tools that open a chat with a workflow (`run_workflow`,
- * `run_quick_action`): the picked workflow and the documents travel on the
+ * and by the tools that open a chat with a skill (`run_skill`,
+ * `run_quick_action`): the picked skill and the documents travel on the
  * message exactly as the web's composer sends them.
  */
 export async function runTurn(
@@ -290,8 +290,8 @@ export async function runTurn(
         matterId?: string;
         workspace: string;
         message: string;
-        /** The workflow picked for this message, as the web sends it (`lastUser.workflow`). */
-        workflow?: { id: string; title: string };
+        /** The skill picked for this message, as the web sends it (`lastUser.skill`). */
+        skill?: { id: string; title: string };
         /** Documents attached to this message. */
         files?: { filename: string; document_id: string }[];
         model?: string;
@@ -311,7 +311,7 @@ export async function runTurn(
             {
                 role: "user",
                 content: args.message,
-                ...(args.workflow ? { workflow: args.workflow } : {}),
+                ...(args.skill ? { skill: args.skill } : {}),
                 ...(args.files?.length ? { files: args.files } : {}),
             },
         ],

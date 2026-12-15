@@ -36,12 +36,12 @@ export interface MemberDepartureResult {
 
 const COUNT_KEYS = {
   project: "organizations.memberDepartureDialog.count.project",
-  workflow: "organizations.memberDepartureDialog.count.workflow",
+  skill: "organizations.memberDepartureDialog.count.skill",
   sharedChat: "organizations.memberDepartureDialog.count.sharedChat",
   sharedTabularReview: "organizations.memberDepartureDialog.count.sharedTabularReview",
   document: "organizations.memberDepartureDialog.count.document",
   privateProject: "organizations.memberDepartureDialog.count.privateProject",
-  privateWorkflow: "organizations.memberDepartureDialog.count.privateWorkflow",
+  privateSkill: "organizations.memberDepartureDialog.count.privateSkill",
   privateChat: "organizations.memberDepartureDialog.count.privateChat",
   tabularReview: "organizations.memberDepartureDialog.count.tabularReview",
 } as const satisfies Record<string, SettingsKey>;
@@ -134,21 +134,21 @@ export function MemberDepartureDialog({
   );
 
   const projects = handover?.projects ?? [];
-  const workflows = handover?.workflows ?? [];
+  const skills = handover?.skills ?? [];
   const privateProjects = handover?.privateProjects ?? 0;
-  const privateWorkflows = handover?.privateWorkflows ?? 0;
+  const privateSkills = handover?.privateSkills ?? 0;
   const chats = handover?.chats ?? 0;
   const reviews = handover?.reviews ?? 0;
   const documents = handover?.documents ?? 0;
   const sharedChats = handover?.sharedChats ?? 0;
   const sharedReviews = handover?.sharedReviews ?? 0;
   const sharedDocuments = handover?.sharedDocuments ?? 0;
-  const owed = projects.length + workflows.length + sharedChats + sharedReviews + sharedDocuments;
+  const owed = projects.length + skills.length + sharedChats + sharedReviews + sharedDocuments;
   const defaultSuccessor = (roster ?? []).find((member) => member.role === "owner" &&
     !leftOut.has(member.user_id) &&
     !departing.some((gone) => gone.user_id === member.user_id))?.user_id ?? "";
   const selectedSuccessor = successor || defaultSuccessor;
-  const titles = [...projects, ...workflows]
+  const titles = [...projects, ...skills]
     .map((item) => item.title.trim()).filter(Boolean);
 
   const several = departing.length > 1;
@@ -170,14 +170,14 @@ export function MemberDepartureDialog({
         });
   const owedSummary = joinCounts([
     ...(projects.length ? [countOf("project", projects.length)] : []),
-    ...(workflows.length ? [countOf("workflow", workflows.length)] : []),
+    ...(skills.length ? [countOf("skill", skills.length)] : []),
     ...(sharedChats ? [countOf("sharedChat", sharedChats)] : []),
     ...(sharedReviews ? [countOf("sharedTabularReview", sharedReviews)] : []),
     ...(sharedDocuments ? [countOf("document", sharedDocuments)] : []),
   ]);
   const archivedSummary = joinCounts([
     ...(privateProjects ? [countOf("privateProject", privateProjects)] : []),
-    ...(privateWorkflows ? [countOf("privateWorkflow", privateWorkflows)] : []),
+    ...(privateSkills ? [countOf("privateSkill", privateSkills)] : []),
     ...(chats ? [countOf("privateChat", chats)] : []),
     ...(reviews ? [countOf("tabularReview", reviews)] : []),
     ...(documents ? [countOf("document", documents)] : []),

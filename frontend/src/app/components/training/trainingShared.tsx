@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import type { AppTranslate } from "@/i18n/Translate";
 import type { OrgMember } from "@/app/lib/mikeApi";
 import { practiceAreaLabel } from "@/app/onboarding/options";
-import { PRACTICE_OPTIONS } from "@/app/components/workflows/practices";
+import { PRACTICE_OPTIONS } from "@/app/components/skills/practices";
 
 // LiTT training (docs/training.md): labels and identity shared by the
 // training settings pages.

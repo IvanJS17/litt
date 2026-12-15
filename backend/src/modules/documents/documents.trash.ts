@@ -52,7 +52,7 @@ type DocRow = {
     user_id: string | null;
     project_id: string | null;
     org_id: string | null;
-    workflow_id: string | null;
+    skill_id: string | null;
     folder_id: string | null;
     current_version_id: string | null;
     trashed_at: string | null;
@@ -60,7 +60,7 @@ type DocRow = {
 };
 
 const COLUMNS =
-    "id, user_id, project_id, org_id, workflow_id, folder_id, current_version_id, trashed_at, trashed_from_folder_id";
+    "id, user_id, project_id, org_id, skill_id, folder_id, current_version_id, trashed_at, trashed_from_folder_id";
 
 /** Is the document's undo window still open at `now`? */
 export const withinUndoWindow = (trashedAt: string, now = Date.now()): boolean =>

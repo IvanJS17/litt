@@ -2,6 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { shippedMigration } from "../helpers/shippedMigration";
 
 // Nobody who carries an asunto (projects.user_id) or holds a matter_owner seat can
 // be put in training (SQLSTATE LT005), in PostgreSQL: assigning a pupil and setting
@@ -66,7 +67,7 @@ describe.skipIf(!container)("nobody who carries an asunto is put in training, in
                 $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`);
         psql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
         for (const file of ["20261209_03_litt_change_project_carrier.sql", "20261209_04_litt_no_trainee_carrier.sql", "20261209_05_litt_trainee_carries_asunto.sql", "20261209_06_litt_trainee_project_mentor_carries.sql"]) {
-            const sql = readFileSync(resolve(process.cwd(), "migrations", file), "utf8");
+            const sql = shippedMigration(file);
             psql(sql);
             psql(sql);
         }

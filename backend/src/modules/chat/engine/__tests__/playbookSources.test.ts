@@ -53,7 +53,7 @@ function tables(readable: boolean, events: Row[], inProject: boolean): Record<st
       { id: "W", user_id: "partner", org_id: "org", visibility: "organization", archived_at: null },
     ],
     project_org_access_overrides: readable ? [] : [{ project_id: "W", org_id: "org", user_id: H, role: "deny" }],
-    workflows: [],
+    skills: [],
     documents: [{ id: DOC, user_id: "partner", project_id: readable && inProject ? "P" : "W", org_id: "org", archived_at: null }],
     chats: [{ id: "c1", user_id: H, org_id: "org", project_id: "P", title: "TITLE", created_at: "2026-01-01T00:00:00Z" }],
     chat_messages: [

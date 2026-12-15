@@ -8,7 +8,7 @@ do $$
 declare
   owner_id uuid:=gen_random_uuid(); admin_id uuid:=gen_random_uuid(); member_id uuid:=gen_random_uuid(); outsider_id uuid:=gen_random_uuid();
   org uuid:=gen_random_uuid(); other_org uuid:=gen_random_uuid(); personal_org uuid;
-  project uuid:=gen_random_uuid(); workflow uuid:=gen_random_uuid(); chat uuid:=gen_random_uuid(); review uuid:=gen_random_uuid(); doc uuid:=gen_random_uuid();
+  project uuid:=gen_random_uuid(); skill uuid:=gen_random_uuid(); chat uuid:=gen_random_uuid(); review uuid:=gen_random_uuid(); doc uuid:=gen_random_uuid();
   personal_doc uuid:=gen_random_uuid(); foreign_doc uuid:=gen_random_uuid(); attached_doc uuid:=gen_random_uuid();
   item record; before_count integer;
 begin
@@ -18,7 +18,7 @@ begin
   select id into personal_org from public.organizations where kind='personal' and created_by=member_id limit 1;
   perform pg_temp.assert_true(personal_org is not null,'fixture has a personal workspace');
   insert into public.projects(id,org_id,user_id,name) values(project,org,member_id,'Private project');
-  insert into public.workflows(id,org_id,user_id,title,type) values(workflow,org,member_id,'Private workflow','assistant');
+  insert into public.skills(id,org_id,user_id,title,type) values(skill,org,member_id,'Private skill','assistant');
   insert into public.chats(id,org_id,user_id,title) values(chat,org,member_id,'Private chat');
   insert into public.documents(id,org_id,user_id) values(doc,org,member_id),(personal_doc,personal_org,member_id),(foreign_doc,other_org,outsider_id),(attached_doc,org,member_id);
   insert into public.tabular_reviews(id,org_id,user_id,title,document_ids) values(review,org,member_id,'Private review',jsonb_build_array(attached_doc::text,personal_doc::text,foreign_doc::text));

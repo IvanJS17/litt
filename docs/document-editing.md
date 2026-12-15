@@ -308,8 +308,8 @@ list itself is kept by hand): the
 assistant's edit (when a reply ends), a decision on a card and a right-click decision, «Volver a la
 versión anterior», a Word save (`useDocxSave`), «Cargar la versión actual» in the Word viewer (`DocxView.loadCurrent`,
 which announces the version it read as current), a Markdown save (`MarkdownView`), an upload of a
-new version or «save as new version» from another document (`DocTable`, `WorkflowAssets`) and
-deleting a version (`DocTable`, `WorkflowAssets`: `cause: "delete"`, announcing the version that became
+new version or «save as new version» from another document (`DocTable`, `SkillAssets`) and
+deleting a version (`DocTable`, `SkillAssets`: `cause: "delete"`, announcing the version that became
 current). Not announced because the current version keeps its id: renaming a version, replacing a
 version's file in place and approving a version for training. The guard test fails when a mikeApi
 write to `/versions` is in neither list, or when a CALL of one of the guarded functions has no

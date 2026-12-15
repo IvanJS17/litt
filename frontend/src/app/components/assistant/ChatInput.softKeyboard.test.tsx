@@ -6,7 +6,7 @@ import { resetPhysicalKeyboardForTests } from "@/app/hooks/useSoftKeyboard";
 import { ChatInput } from "./ChatInput";
 
 vi.mock("@/app/lib/mikeApi", () => ({
-    listWorkflows: vi.fn(async () => []),
+    listSkills: vi.fn(async () => []),
     uploadStandaloneDocument: vi.fn(),
     uploadProjectDocuments: vi.fn(),
     uploadStandaloneDocuments: vi.fn(),
@@ -28,7 +28,7 @@ vi.mock("./ModelToggle", async (importOriginal) => ({
 vi.mock("./UploadOverlay", () => ({ UploadOverlay: () => null }));
 vi.mock("../shared/FileTypeIcon", () => ({ FileTypeIcon: () => null }));
 vi.mock("../modals/AddDocumentsModal", () => ({ AddDocumentsModal: () => null }));
-vi.mock("./AssistantWorkflowModal", () => ({ AssistantWorkflowModal: () => null }));
+vi.mock("./AssistantSkillModal", () => ({ AssistantSkillModal: () => null }));
 vi.mock("../playbooks/PlaybookPickerModal", () => ({ PlaybookPickerModal: () => null }));
 vi.mock("../popups/ApiKeyMissingPopup", () => ({ ApiKeyMissingPopup: () => null }));
 

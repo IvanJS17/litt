@@ -74,7 +74,7 @@ export async function saveMarkdownEdit(
         return failure("validation", "text and base_version_id are required.");
 
     const access = await ensureDocumentAccess(documentId, userId, userEmail, db, {
-        select: "id, current_version_id, user_id, project_id, org_id, workflow_id",
+        select: "id, current_version_id, user_id, project_id, org_id, skill_id",
     });
     if (!access.ok) {
         if (access.kind === "error") return internalFailure(access.error);

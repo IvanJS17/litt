@@ -758,7 +758,7 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
     docIndex,
     docStore,
     apiMessages,
-    workflowStore,
+    skillStore,
     apiKeys,
     credentialRef,
     orgId,
@@ -906,7 +906,7 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
       userEmail,
       db,
       write,
-      workflowStore,
+      skillStore,
       includeAskInputs: false,
       trainingPlan: trainingEnginePlan(trainingPlan),
       ...(clientToolsEnabled

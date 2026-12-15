@@ -4,7 +4,7 @@ import {
   ChatSkeuoIcon,
   OrganizationSkeuoIcon,
   TabularReviewSkeuoIcon,
-  WorkflowSkeuoIcon,
+  SkillSkeuoIcon,
 } from "@/app/components/shared/AppSidebarSkeuoIcons";
 import { FileTypeIcon } from "@/app/components/shared/FileTypeIcon";
 import { ClosedProjectSvgIcon } from "@/app/components/shared/FolderSvgIcon";
@@ -18,7 +18,8 @@ export const HISTORY_APPLICATION_ICONS: Partial<
     <FileTypeIcon fileType="docx" className={className} />
   ),
   tabular: TabularReviewSkeuoIcon,
-  workflows: WorkflowSkeuoIcon,
+  skills: SkillSkeuoIcon,
+  workflows: SkillSkeuoIcon,
   account: ({ className }) => (
     <UserRound aria-hidden="true" className={className} />
   ),

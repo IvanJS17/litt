@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, it } from "vitest";
+import { shippedMigration } from "../../../__tests__/helpers/shippedMigration";
 
 // Uses the same disposable-database convention as the document text lifecycle test:
 // set MIKE_TEST_POSTGRES_CONTAINER to a throwaway PostgreSQL container.
@@ -25,7 +26,7 @@ describe.skipIf(!container)("the matter's Papelera in PostgreSQL", () => {
   });
   it("leaves what is in the Papelera out of text search, reads, directory search and counts, replays, and keeps its bytes", () => {
     const assertions = readFileSync(resolve(process.cwd(), "src/modules/documents/__tests__/documents.trash.sql"), "utf8");
-    const migration = readFileSync(resolve(process.cwd(), "migrations/20261206_10_litt_matter_papelera.sql"), "utf8");
+    const migration = shippedMigration("20261206_10_litt_matter_papelera.sql");
     sql(assertions);
     // The migration is safe to run again and the assertions still hold.
     sql(migration);

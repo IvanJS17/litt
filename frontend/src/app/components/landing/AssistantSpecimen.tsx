@@ -56,7 +56,7 @@ export function FileGlyph({ label, className = "" }: { label: string; className?
 
 /**
  * The hero's example: the assistant at work in a project. It reads two
- * documents, uses a workflow, drafts a letter and answers with three
+ * documents, uses a skill, drafts a letter and answers with three
  * citations; the source of the citation you point at is the panel beside it.
  * Fictitious data, fixed text, no request (SPEC v2 §3.3). Hovering (a fine
  * pointer only), focusing or tapping a citation shows its source; the active

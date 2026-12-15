@@ -139,7 +139,7 @@ async function loadReviewWhole(call: McpCall, reviewId: string): Promise<{ detai
 
 /**
  * The review with its rows and cells, once the person can open it AND the grant
- * covers its workspace. A review the web built may hold a workflow's files from
+ * covers its workspace. A review the web built may hold a skill's files from
  * another workspace, or a row whose document is gone: those rows (and their
  * cells and documents) are not here, because where their document lies cannot
  * be shown to be inside the connection.
@@ -303,8 +303,8 @@ export const listTabularReviewsTool = defineMcpTool({
 
 /**
  * Creates a review in the call's workspace through `createTabularReview`, the
- * web's service. Shared by `create_tabular_review` and `run_workflow` (a
- * tabular workflow): the model is the one named or the person's saved one;
+ * web's service. Shared by `create_tabular_review` and `run_skill` (a
+ * tabular skill): the model is the one named or the person's saved one;
  * with neither the service answers `model_required` and nothing picks one.
  */
 export async function createReviewFor(
@@ -315,7 +315,7 @@ export async function createReviewFor(
         columns: { name: string; prompt: string; format?: string; tags?: string[] }[];
         matterId?: string;
         model?: string;
-        workflowId?: string;
+        skillId?: string;
     },
 ) {
     const userId = call.principal.userId;
@@ -346,7 +346,7 @@ export async function createReviewFor(
         project_id: args.matterId,
         org_id: args.matterId ? undefined : orgId ?? undefined,
         model,
-        ...(args.workflowId ? { workflow_id: args.workflowId } : {}),
+        ...(args.skillId ? { skill_id: args.skillId } : {}),
     });
     if (!created.ok) refuse(created);
     const review = created.data as unknown as Review;
@@ -540,7 +540,7 @@ export const readTabularCells = defineMcpTool({
 
 /**
  * Starts LiTT's extraction of a review (the web's generation) and waits a
- * little. Shared by `run_tabular_review` and `run_workflow` (a tabular workflow).
+ * little. Shared by `run_tabular_review` and `run_skill` (a tabular skill).
  */
 export async function runReviewFor(call: McpCall, reviewId: string) {
     const userId = call.principal.userId;

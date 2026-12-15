@@ -26,15 +26,15 @@ import {
 import { UploadOverlay } from "./UploadOverlay";
 import { DocumentPill } from "../shared/DocumentPill";
 import { AddDocumentsModal } from "../modals/AddDocumentsModal";
-import { AssistantWorkflowModal } from "./AssistantWorkflowModal";
-import { WORKFLOW_SLASH_MENU_ID, WorkflowSlashMenu } from "./WorkflowSlashMenu";
+import { AssistantSkillModal } from "./AssistantSkillModal";
+import { SKILL_SLASH_MENU_ID, SkillSlashMenu } from "./SkillSlashMenu";
 import {
-    exactSlashWorkflow,
-    matchingSlashWorkflows,
+    exactSlashSkill,
+    matchingSlashSkills,
     slashCommandQuery,
     withoutSlashCommand,
-    workflowSlashCommand,
-} from "./workflowSlashCommands";
+    skillSlashCommand,
+} from "./skillSlashCommands";
 import { ApiKeyMissingPopup } from "../popups/ApiKeyMissingPopup";
 import { ModelToggle, type ReasoningLevel } from "./ModelToggle";
 import { NoModelsWarningPopup } from "../popups/NoModelsWarningPopup";
@@ -72,7 +72,7 @@ import {
     isModelAvailable,
     type ModelProvider,
 } from "@/app/lib/modelAvailability";
-import type { Document, Message, Workflow } from "../shared/types";
+import type { Document, Message, Skill } from "../shared/types";
 import type { DirectoryTab } from "../shared/useDirectoryData";
 import { cn } from "@/app/lib/utils";
 import {
@@ -85,7 +85,7 @@ import {
     failedUploadMessage,
     askTrainingHint,
     getTrainingCardHints,
-    listWorkflows,
+    listSkills,
     putTrainingTurnAttempt,
     putTrainingTurnKind,
     uploadProjectDocuments,
@@ -131,12 +131,12 @@ export interface ChatInputHandle {
     addFiles: (files: File[]) => void;
     /** Quotes a passage of an assistant response above the next message. */
     addExcerpt: (excerpt: MessageExcerpt) => void;
-    startWorkflow: (
-        workflow: { id: string; title: string },
+    startSkill: (
+        skill: { id: string; title: string },
         prompt?: string,
     ) => void;
-    startWorkflowDocumentSelection: (
-        workflow: { id: string; title: string },
+    startSkillDocumentSelection: (
+        skill: { id: string; title: string },
         prompt?: string,
         options?: { initialDocumentTab?: DirectoryTab },
     ) => void;
@@ -169,7 +169,7 @@ interface Props {
      */
     chatLoading?: boolean;
     hideAddDocButton?: boolean;
-    hideWorkflowButton?: boolean;
+    hideSkillButton?: boolean;
     projectName?: string;
     projectCmNumber?: string | null;
     projectId?: string;
@@ -228,11 +228,11 @@ interface Props {
      */
     counterpartOffer?: boolean;
     /**
-     * LiTT training: the message the stance is held for started from a workflow
-     * (the workflow modal sent it), so the card asks what the work should say
+     * LiTT training: the message the stance is held for started from a skill
+     * (the skill modal sent it), so the card asks what the work should say
      * instead of calling it an answer to a question.
      */
-    stanceWorkflowRun?: boolean;
+    stanceSkillRun?: boolean;
 }
 
 /**
@@ -289,7 +289,7 @@ function ChatInputForChatImpl(
         canSend = true,
         chatLoading = false,
         hideAddDocButton,
-        hideWorkflowButton,
+        hideSkillButton,
         projectName,
         projectCmNumber,
         projectId,
@@ -308,7 +308,7 @@ function ChatInputForChatImpl(
         trainingKindSurface,
         stanceLater = false,
         counterpartOffer = false,
-        stanceWorkflowRun = false,
+        stanceSkillRun = false,
     }: Props,
     ref: ForwardedRef<ChatInputHandle>,
 ) {
@@ -354,7 +354,7 @@ function ChatInputForChatImpl(
     const [openExcerpt, setOpenExcerpt] = useState<MessageExcerpt | null>(
         null,
     );
-    const [selectedWorkflow, setSelectedWorkflow] = useState<{
+    const [selectedSkill, setSelectedSkill] = useState<{
         id: string;
         title: string;
     } | null>(null);
@@ -673,8 +673,8 @@ function ChatInputForChatImpl(
     const [docSelectorOpen, setDocSelectorOpen] = useState(false);
     const [docSelectorInitialTab, setDocSelectorInitialTab] =
         useState<DirectoryTab>("files");
-    const [workflowModalOpen, setWorkflowModalOpen] = useState(false);
-    // A playbook picked to run on the attached documents, like a workflow.
+    const [skillModalOpen, setSkillModalOpen] = useState(false);
+    // A playbook picked to run on the attached documents, like a skill.
     const [selectedPlaybook, setSelectedPlaybook] = useState<{
         id: string;
         title: string;
@@ -683,9 +683,9 @@ function ChatInputForChatImpl(
     const [playbookModalInitialId, setPlaybookModalInitialId] = useState<
         string | undefined
     >(undefined);
-    // Set when the modal is opened from a pill, so it lands on that workflow
+    // Set when the modal is opened from a pill, so it lands on that skill
     // instead of the picker's default listing.
-    const [workflowModalInitialId, setWorkflowModalInitialId] = useState<
+    const [skillModalInitialId, setSkillModalInitialId] = useState<
         string | undefined
     >(undefined);
     const [apiKeyModalProvider, setApiKeyModalProvider] =
@@ -707,7 +707,7 @@ function ChatInputForChatImpl(
     >([]);
     const [uploadWarning, setUploadWarning] = useState<string | null>(null);
     const [droppedDocuments, setDroppedDocuments] = useState<Document[]>([]);
-    const [slashWorkflows, setSlashWorkflows] = useState<Workflow[] | null>(
+    const [slashSkills, setSlashSkills] = useState<Skill[] | null>(
         null,
     );
     const [activeSlashIndex, setActiveSlashIndex] = useState(0);
@@ -759,19 +759,19 @@ function ChatInputForChatImpl(
         (chatModel === undefined || chatReasoningLevel === undefined);
 
     const slashQuery = slashCommandQuery(value);
-    const matchingWorkflows = matchingSlashWorkflows(
-        slashWorkflows ?? [],
+    const matchingSkills = matchingSlashSkills(
+        slashSkills ?? [],
         slashQuery,
     );
-    const slashCommandsLoading = slashQuery !== null && slashWorkflows === null;
+    const slashCommandsLoading = slashQuery !== null && slashSkills === null;
     const slashMenuOpen =
         !slashMenuDismissed &&
-        !selectedWorkflow &&
+        !selectedSkill &&
         slashQuery !== null &&
-        matchingWorkflows.length > 0;
+        matchingSkills.length > 0;
     const resolvedSlashIndex = Math.min(
         activeSlashIndex,
-        Math.max(0, matchingWorkflows.length - 1),
+        Math.max(0, matchingSkills.length - 1),
     );
 
     useEffect(() => {
@@ -788,12 +788,12 @@ function ChatInputForChatImpl(
         if (!slashCommandsLoading) return;
 
         let cancelled = false;
-        listWorkflows("assistant", workspace ?? "personal")
-            .then((workflows) => {
-                if (!cancelled) setSlashWorkflows(workflows);
+        listSkills("assistant", workspace ?? "personal")
+            .then((skills) => {
+                if (!cancelled) setSlashSkills(skills);
             })
             .catch(() => {
-                if (!cancelled) setSlashWorkflows([]);
+                if (!cancelled) setSlashSkills([]);
             });
 
         return () => {
@@ -976,13 +976,13 @@ function ChatInputForChatImpl(
             setSelectedPlaybook(playbook);
             requestAnimationFrame(() => textareaRef.current?.focus());
         },
-        startWorkflow: (workflow, prompt) => {
-            setSelectedWorkflow(workflow);
+        startSkill: (skill, prompt) => {
+            setSelectedSkill(skill);
             if (prompt !== undefined) setValue(prompt);
             requestAnimationFrame(() => textareaRef.current?.focus());
         },
-        startWorkflowDocumentSelection: (workflow, prompt, options) => {
-            setSelectedWorkflow(workflow);
+        startSkillDocumentSelection: (skill, prompt, options) => {
+            setSelectedSkill(skill);
             setDocSelectorInitialTab(options?.initialDocumentTab ?? "files");
             if (prompt !== undefined) {
                 setValue(prompt);
@@ -1067,7 +1067,7 @@ function ChatInputForChatImpl(
 
     const submitMessage = (
         typed: string,
-        workflow: { id: string; title: string } | null,
+        skill: { id: string; title: string } | null,
         mode?: TrainingTurnMode,
     ) => {
         // A round asked for before the position goes out in its mode once the
@@ -1145,7 +1145,7 @@ function ChatInputForChatImpl(
         setAttachedDocs([]);
         setKindChoice(null);
         setVoluntaryAttempt(false);
-        setSelectedWorkflow(null);
+        setSelectedSkill(null);
         setSelectedPlaybook(null);
         setExcerpts([]);
         setModeErrorAt(null);
@@ -1162,7 +1162,7 @@ function ChatInputForChatImpl(
             role: "user",
             content: serializeExcerpts(excerpts, query),
             files: files.length > 0 ? files : undefined,
-            workflow: workflow ?? undefined,
+            skill: skill ?? undefined,
             playbook: selectedPlaybook ?? undefined,
             model: hintChat?.model || model,
             ...(offerCredentialChoice && !routeFixedNow && credential.value
@@ -1180,11 +1180,11 @@ function ChatInputForChatImpl(
         });
     };
 
-    const selectSlashWorkflow = (workflow: Workflow) => {
-        if (!workflowSlashCommand(workflow)) return;
-        setSelectedWorkflow({
-            id: workflow.id,
-            title: workflow.metadata.title,
+    const selectSlashSkill = (skill: Skill) => {
+        if (!skillSlashCommand(skill)) return;
+        setSelectedSkill({
+            id: skill.id,
+            title: skill.metadata.title,
         });
         setValue((current) => withoutSlashCommand(current));
         setSlashMenuDismissed(true);
@@ -1197,14 +1197,14 @@ function ChatInputForChatImpl(
     const handleSubmit = () => {
         const query = value.trim();
         if (!composerOpen || slashCommandsLoading) return;
-        const slashWorkflow = slashQuery
-            ? exactSlashWorkflow(slashWorkflows ?? [], slashQuery)
+        const slashSkill = slashQuery
+            ? exactSlashSkill(slashSkills ?? [], slashQuery)
             : undefined;
-        if (slashWorkflow) {
-            selectSlashWorkflow(slashWorkflow);
+        if (slashSkill) {
+            selectSlashSkill(slashSkill);
             return;
         }
-        submitMessage(query, selectedWorkflow);
+        submitMessage(query, selectedSkill);
     };
 
     // «Pedir una pista» and the round with the counterparty's lawyer send the
@@ -1218,7 +1218,7 @@ function ChatInputForChatImpl(
             textareaRef.current?.focus();
             return;
         }
-        submitMessage(value.trim(), selectedWorkflow, mode);
+        submitMessage(value.trim(), selectedSkill, mode);
     };
 
     const handleActionClick = () => {
@@ -1230,25 +1230,25 @@ function ChatInputForChatImpl(
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-        if (slashMenuOpen && matchingWorkflows.length > 0) {
+        if (slashMenuOpen && matchingSkills.length > 0) {
             if (e.key === "ArrowDown") {
                 e.preventDefault();
                 setActiveSlashIndex(
-                    (resolvedSlashIndex + 1) % matchingWorkflows.length,
+                    (resolvedSlashIndex + 1) % matchingSkills.length,
                 );
                 return;
             }
             if (e.key === "ArrowUp") {
                 e.preventDefault();
                 setActiveSlashIndex(
-                    (resolvedSlashIndex - 1 + matchingWorkflows.length) %
-                        matchingWorkflows.length,
+                    (resolvedSlashIndex - 1 + matchingSkills.length) %
+                        matchingSkills.length,
                 );
                 return;
             }
             if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                selectSlashWorkflow(matchingWorkflows[resolvedSlashIndex]);
+                selectSlashSkill(matchingSkills[resolvedSlashIndex]);
                 return;
             }
         }
@@ -1270,10 +1270,10 @@ function ChatInputForChatImpl(
         <>
             <div className="relative w-full">
                 {slashMenuOpen && (
-                    <WorkflowSlashMenu
-                        workflows={matchingWorkflows}
+                    <SkillSlashMenu
+                        skills={matchingSkills}
                         activeIndex={resolvedSlashIndex}
-                        onSelect={selectSlashWorkflow}
+                        onSelect={selectSlashSkill}
                     />
                 )}
                 {roundOffered ? (
@@ -1309,7 +1309,7 @@ function ChatInputForChatImpl(
                         COMPOSER_SURFACE_CLASS,
                     )}
                 >
-                    {/* What is switched on (workflow, playbook), then what is
+                    {/* What is switched on (skill, playbook), then what is
                         attached (documents, uploads, quoted passages). */}
                     {reviewMarked ? (
                         <p data-testid="training-review-marked" className="mx-4 mt-4 text-xs text-muted-foreground">
@@ -1346,18 +1346,18 @@ function ChatInputForChatImpl(
                     <ComposerChipsUI
                         announce
                         className="px-2.5 pt-2.5"
-                        workflow={
-                            selectedWorkflow
+                        skill={
+                            selectedSkill
                                 ? {
-                                      title: selectedWorkflow.title,
+                                      title: selectedSkill.title,
                                       onOpen: () => {
-                                          setWorkflowModalInitialId(
-                                              selectedWorkflow.id,
+                                          setSkillModalInitialId(
+                                              selectedSkill.id,
                                           );
-                                          setWorkflowModalOpen(true);
+                                          setSkillModalOpen(true);
                                       },
                                       onDeactivate: () =>
-                                          setSelectedWorkflow(null),
+                                          setSelectedSkill(null),
                                   }
                                 : null
                         }
@@ -1454,7 +1454,7 @@ function ChatInputForChatImpl(
                                 id={trainingAttemptId}
                                 className={TRAINING_CARD_CLASS}
                                 revealOnOpen
-                                workflowRun={stanceWorkflowRun}
+                                skillRun={stanceSkillRun}
                                 attempt={attempt}
                                 onAttemptChange={(next) => {
                                     setAttempt(next);
@@ -1604,13 +1604,13 @@ function ChatInputForChatImpl(
                             aria-autocomplete="list"
                             aria-controls={
                                 slashMenuOpen
-                                    ? WORKFLOW_SLASH_MENU_ID
+                                    ? SKILL_SLASH_MENU_ID
                                     : undefined
                             }
                             aria-expanded={slashMenuOpen}
                             aria-activedescendant={
-                                slashMenuOpen && matchingWorkflows.length > 0
-                                    ? `${WORKFLOW_SLASH_MENU_ID}-${resolvedSlashIndex}`
+                                slashMenuOpen && matchingSkills.length > 0
+                                    ? `${SKILL_SLASH_MENU_ID}-${resolvedSlashIndex}`
                                     : undefined
                             }
                             className="w-full resize-none overflow-x-hidden overflow-y-auto border-0 text-base p-0 bg-transparent outline-none placeholder:text-gray-400 leading-6 max-h-48"
@@ -1635,18 +1635,18 @@ function ChatInputForChatImpl(
                                         setDocSelectorInitialTab("files");
                                         setDocSelectorOpen(true);
                                     }}
-                                    onWorkflows={
-                                        hideWorkflowButton
+                                    onSkills={
+                                        hideSkillButton
                                             ? undefined
                                             : () => {
-                                                  setWorkflowModalInitialId(
+                                                  setSkillModalInitialId(
                                                       undefined,
                                                   );
-                                                  setWorkflowModalOpen(true);
+                                                  setSkillModalOpen(true);
                                               }
                                     }
                                     onPlaybooks={
-                                        hideWorkflowButton
+                                        hideSkillButton
                                             ? undefined
                                             : () => {
                                                   setPlaybookModalInitialId(
@@ -1758,24 +1758,24 @@ function ChatInputForChatImpl(
                 projectId={dropUploadsToProject ? projectId : undefined}
                 uploadStateId={`assistant-chat:${projectId ?? "standalone"}`}
                 breadcrumb={
-                    selectedWorkflow
-                        ? [t("assistant.chatInput.assistant"), selectedWorkflow.title, t("assistant.chatInput.addDocuments")]
+                    selectedSkill
+                        ? [t("assistant.chatInput.assistant"), selectedSkill.title, t("assistant.chatInput.addDocuments")]
                         : [t("assistant.chatInput.assistant"), t("assistant.chatInput.addDocuments")]
                 }
             />
-            <AssistantWorkflowModal
-                open={workflowModalOpen}
-                onClose={() => setWorkflowModalOpen(false)}
-                onSelect={(wf) => {
-                    setSelectedWorkflow({
-                        id: wf.id,
-                        title: wf.metadata.title,
+            <AssistantSkillModal
+                open={skillModalOpen}
+                onClose={() => setSkillModalOpen(false)}
+                onSelect={(picked) => {
+                    setSelectedSkill({
+                        id: picked.id,
+                        title: picked.metadata.title,
                     });
-                    setWorkflowModalOpen(false);
+                    setSkillModalOpen(false);
                 }}
                 projectName={projectName}
                 projectCmNumber={projectCmNumber}
-                initialWorkflowId={workflowModalInitialId}
+                initialSkillId={skillModalInitialId}
             />
             <PlaybookPickerModal
                 open={playbookModalOpen}

@@ -15,7 +15,7 @@ const NO_MODES = vi.hoisted(() => ({
 }));
 
 vi.mock("@/app/lib/mikeApi", () => ({
-    listWorkflows: vi.fn(async () => []),
+    listSkills: vi.fn(async () => []),
     getChatCredentialOptions: vi.fn(async () => ({ provider: "openai", options: [], default: null })),
     uploadProjectDocument: vi.fn(),
     uploadStandaloneDocument: vi.fn(),
@@ -60,7 +60,7 @@ vi.mock("../modals/AddDocumentsModal", () => ({
         </button>
     ),
 }));
-vi.mock("./AssistantWorkflowModal", () => ({ AssistantWorkflowModal: () => null }));
+vi.mock("./AssistantSkillModal", () => ({ AssistantSkillModal: () => null }));
 vi.mock("../popups/ApiKeyMissingPopup", () => ({ ApiKeyMissingPopup: () => null }));
 
 class ResizeObserverMock {
@@ -76,17 +76,17 @@ const REVEAL = "See the answer";
 function Composer({
     onSubmit,
     stanceLater = true,
-    workflowRun = false,
+    skillRun = false,
 }: {
     onSubmit: (message: unknown) => void;
     stanceLater?: boolean;
-    workflowRun?: boolean;
+    skillRun?: boolean;
 }) {
     return (
         <ChatInput
             trainingTurns
             stanceLater={stanceLater}
-            stanceWorkflowRun={workflowRun}
+            stanceSkillRun={skillRun}
             projectId="p1"
             chatKey="chat-1"
             chatId="chat-1"
@@ -154,14 +154,14 @@ describe("ChatInput — «Mientras LiTT trabaja»", () => {
         expect(screen.queryByRole("status")).toBeNull();
     });
 
-    // The chat page sent a workflow's message for the person: the card is about
+    // The chat page sent a skill's message for the person: the card is about
     // its work (a draft), and the question it asks fits.
-    it("a workflow's held message gets a card about its work, not about an answer", () => {
+    it("a skill's held message gets a card about its work, not about an answer", () => {
         vi.mocked(useTrainingStage).mockReturnValue(owed);
         vi.mocked(useTrainingStanceHold).mockReturnValue(PREPARING);
-        render(<Composer onSubmit={vi.fn()} workflowRun />);
+        render(<Composer onSubmit={vi.fn()} skillRun />);
         expect(screen.getByRole("heading", { name: "Before you see what LiTT prepares: what should it say?" })).toBeInTheDocument();
-        expect(screen.getByText(/LiTT is already preparing the workflow's work/)).toBeInTheDocument();
+        expect(screen.getByText(/LiTT is already preparing the skill's work/)).toBeInTheDocument();
         expect(screen.queryByText(/already working on your question/)).toBeNull();
         expect(screen.queryByText("Before you see the answer: what would you say?")).toBeNull();
     });

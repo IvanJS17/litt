@@ -58,10 +58,10 @@ import type {
     TabularCell,
     TabularReview,
     TabularReviewRow,
-    Workflow,
+    Skill,
 } from "../shared/types";
 import { AddColumnModal } from "./AddColumnModal";
-import { TRWorkflowModal } from "./TRWorkflowModal";
+import { TRSkillModal } from "./TRSkillModal";
 import { AddDocumentsModal } from "../modals/AddDocumentsModal";
 import { AccessModal } from "../modals/AccessModal";
 import { PermissionDeniedPopup } from "../popups/PermissionDeniedPopup";
@@ -202,8 +202,8 @@ export function TRView({ reviewId, projectId }: Props) {
     const [accessOrgId, setAccessOrgId] = useState<string | null | undefined>(
         undefined,
     );
-    const [workflowModalOpen, setWorkflowModalOpen] = useState(false);
-    const [applyingWorkflow, setApplyingWorkflow] = useState(false);
+    const [skillModalOpen, setSkillModalOpen] = useState(false);
+    const [applyingSkill, setApplyingSkill] = useState(false);
     const [deleteReviewConfirmOpen, setDeleteReviewConfirmOpen] =
         useState(false);
     const [deleteReviewStatus, setDeleteReviewStatus] = useState<
@@ -1661,20 +1661,20 @@ export function TRView({ reviewId, projectId }: Props) {
         }
     }
 
-    function requestWorkflow() {
-        if (!requireStructure("apply a workflow")) return;
-        setWorkflowModalOpen(true);
+    function requestSkill() {
+        if (!requireStructure("apply a skill")) return;
+        setSkillModalOpen(true);
     }
 
-    async function handleApplyWorkflow(workflow: Workflow) {
-        if (!workflow.columns_config?.length) return;
-        const nextColumns = workflow.columns_config.map((column, index) => ({
+    async function handleApplySkill(skill: Skill) {
+        if (!skill.columns_config?.length) return;
+        const nextColumns = skill.columns_config.map((column, index) => ({
             ...column,
             index,
         }));
         const previousColumns = columnsRef.current;
         const previousCells = cellStore.values();
-        setApplyingWorkflow(true);
+        setApplyingSkill(true);
         applyColumns(() => nextColumns);
         setCells([]);
         try {
@@ -1691,14 +1691,14 @@ export function TRView({ reviewId, projectId }: Props) {
                     notifyError(err, {
                         action: t("tabular.clearThePreviousResults"),
                         fallback:
-                            t("tabular.theWorkflowsColumnsWereAppliedBut"),
+                            t("tabular.theSkillsColumnsWereAppliedBut"),
                     });
                 }
             }
             // The writes succeeded. A failed read must not roll them back
             // locally or offer to repeat them (and clear newly generated cells).
-            setWorkflowModalOpen(false);
-            const refreshAppliedWorkflow = async () => {
+            setSkillModalOpen(false);
+            const refreshAppliedSkill = async () => {
                 try {
                     const detail = await getTabularReview(reviewId);
                     setReview(detail.review);
@@ -1706,25 +1706,25 @@ export function TRView({ reviewId, projectId }: Props) {
                     setCells(detail.cells);
                 } catch (err) {
                     notifyError(err, {
-                        action: t("tabular.refreshTheAppliedWorkflow"),
-                        fallback: t("tabular.theWorkflowWasAppliedBut"),
-                        onRetry: refreshAppliedWorkflow,
+                        action: t("tabular.refreshTheAppliedSkill"),
+                        fallback: t("tabular.theSkillWasAppliedBut"),
+                        onRetry: refreshAppliedSkill,
                     });
                 }
             };
-            await refreshAppliedWorkflow();
+            await refreshAppliedSkill();
         } catch (err) {
             applyColumns(() => previousColumns);
             setCells(previousCells);
             notifyError(err, {
-                action: t("tabular.applyTheWorkflow"),
-                supportNote: `Workflow ${workflow.metadata.title}`,
+                action: t("tabular.applyTheSkill"),
+                supportNote: `Skill ${skill.metadata.title}`,
                 onRetry: () => {
-                    void handleApplyWorkflow(workflow);
+                    void handleApplySkill(skill);
                 },
             });
         } finally {
-            setApplyingWorkflow(false);
+            setApplyingSkill(false);
         }
     }
 
@@ -1848,9 +1848,9 @@ export function TRView({ reviewId, projectId }: Props) {
                                                 disabled: !roleKnown,
                                             },
                                             {
-                                                label: t("tabular.applyWorkflow"),
+                                                label: t("tabular.applySkill"),
                                                 icon: WandSparkles,
-                                                onSelect: requestWorkflow,
+                                                onSelect: requestSkill,
                                                 disabled: !roleKnown,
                                             },
                                             ...(canAuditQuestions
@@ -2354,13 +2354,13 @@ export function TRView({ reviewId, projectId }: Props) {
                 }}
             />
 
-            <TRWorkflowModal
-                open={workflowModalOpen}
+            <TRSkillModal
+                open={skillModalOpen}
                 onClose={() => {
-                    if (applyingWorkflow) return;
-                    setWorkflowModalOpen(false);
+                    if (applyingSkill) return;
+                    setSkillModalOpen(false);
                 }}
-                onApply={handleApplyWorkflow}
+                onApply={handleApplySkill}
                 breadcrumbs={[
                     ...(project
                         ? [
@@ -2373,9 +2373,9 @@ export function TRView({ reviewId, projectId }: Props) {
                         : []),
                     t("tabular.tabularReviews"),
                     review?.title || t("tabular.untitledReview"),
-                    t("tabular.addWorkflow"),
+                    t("tabular.addSkill"),
                 ]}
-                applying={applyingWorkflow}
+                applying={applyingSkill}
             />
 
             <ConfirmPopup

@@ -30,7 +30,7 @@ import {
     uploadReviewDocument,
     uploadStandaloneDocument,
     uploadStandaloneDocuments,
-    uploadWorkflowAssets,
+    uploadSkillAssets,
 } from "./mikeApi";
 import { uploadProcessingPollDelayMs } from "@mike/client";
 
@@ -1100,10 +1100,10 @@ describe("direct upload sessions", () => {
             destination: { document_id: "document-1", version_id: "version-1" },
         },
         {
-            name: "workflow asset",
-            run: (file: File) => uploadWorkflowAssets("workflow-1", [{ file }]),
+            name: "skill asset",
+            run: (file: File) => uploadSkillAssets("skill-1", [{ file }]),
             purpose: "document_create",
-            destination: { scope: "workflow", workflow_id: "workflow-1" },
+            destination: { scope: "skill", skill_id: "skill-1" },
         },
         {
             name: "an editor save: a new version on top of its base, no PDF generation",

@@ -10,11 +10,11 @@
 //
 // The assistant's searches name the documents they returned (`document_ids` on
 // the event). A search stored before that was recorded names none: what it
-// says of itself decides (see `searchWithoutIds`). A workflow's own files are
-// stored documents filed under the workflow, so a read or a citation of one is
-// judged by the same rule that lets a person open the workflow's documents
-// (ensureDocAccess: the workflow's access); a reference that leads to no
-// workflow file is unknown.
+// says of itself decides (see `searchWithoutIds`). A skill's own files are
+// stored documents filed under the skill, so a read or a citation of one is
+// judged by the same rule that lets a person open the skill's documents
+// (ensureDocAccess: the skill's access); a reference that leads to no
+// skill file is unknown.
 //
 // A later answer is written over the whole earlier transcript, so it can
 // repeat anything an earlier message drew on: an answer's sources are the
@@ -86,17 +86,17 @@ const citesOpenWordDocument = (citation: Row): boolean => {
 
 /**
  * The snapshot form of a read or a search: it names no document and carries
- * the version fields as null. It is also how a workflow's file read was stored
- * before documents were recorded: in an answer that applied workflows it is the
+ * the version fields as null. It is also how a skill's file read was stored
+ * before documents were recorded: in an answer that applied skills it is the
  * open document unless one of them has a stored file (`ifFile`).
  */
 const readsSnapshot = (event: Row): boolean =>
     (event.type === "doc_read" || event.type === "doc_find") && !event.document_id && event.version_id === null && event.version_number === null;
 
-const WORKFLOW_ASSET_ID = /^workflow-asset-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-\d+$/i;
-const WORKFLOW = "workflow:";
-/** `workflows-if-file:<id>,<id>`: the open document, unless one of these workflows has a stored file, then those that have one. */
-const IF_FILE = "workflows-if-file:";
+const SKILL_ASSET_ID = /^skill-asset-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-\d+$/i;
+const SKILL = "skill:";
+/** `skills-if-file:<id>,<id>`: the open document, unless one of these skills has a stored file, then those that have one. */
+const IF_FILE = "skills-if-file:";
 
 /** A search stored without its documents: does it name something, and where from? */
 function searchWithoutIds(event: Row, gate: Gate | undefined): boolean {
@@ -119,7 +119,7 @@ function searchWithoutIds(event: Row, gate: Gate | undefined): boolean {
 
 function scan(message: Row, gate?: Gate, wordChat = false) {
     const refs = new Map<string, ChatSourceRef>();
-    const workflows = new Set<string>();
+    const skills = new Set<string>();
     const ifFile = new Set<string>();
     let unknown = false;
     const take = (value: unknown, version: Row = {}) => {
@@ -133,8 +133,8 @@ function scan(message: Row, gate?: Gate, wordChat = false) {
             refs.set(refKey(ref), ref);
             return;
         }
-        const asset = gate && typeof value === "string" ? WORKFLOW_ASSET_ID.exec(value) : null;
-        if (asset) workflows.add(asset[1].toLowerCase());
+        const asset = gate && typeof value === "string" ? SKILL_ASSET_ID.exec(value) : null;
+        if (asset) skills.add(asset[1].toLowerCase());
         else unknown = true;
     };
     // The assistant takes nothing from an attachment that names no document.
@@ -148,8 +148,8 @@ function scan(message: Row, gate?: Gate, wordChat = false) {
         event.type === "delegation" ? [event, ...rows(event.events)] : [event],
     );
     const applied = events.flatMap((event) =>
-        event.type === "workflow_applied" && typeof event.workflow_id === "string" && isUuid(event.workflow_id)
-            ? [event.workflow_id.toLowerCase()]
+        event.type === "skill_applied" && typeof event.skill_id === "string" && isUuid(event.skill_id)
+            ? [event.skill_id.toLowerCase()]
             : [],
     );
     for (const event of events) {
@@ -161,8 +161,8 @@ function scan(message: Row, gate?: Gate, wordChat = false) {
         }
         if (wordChat && readsSnapshot(event)) continue;
         if (gate && (event.type === "doc_read" || event.type === "doc_find") && !event.document_id && applied.length) {
-            // A workflow's file read before its document was recorded: one of the workflows this answer applied.
-            for (const id of applied) workflows.add(id);
+            // A skill's file read before its document was recorded: one of the skills this answer applied.
+            for (const id of applied) skills.add(id);
         } else if (DOCUMENT_EVENTS.has(event.type)) take(event.document_id, event);
         else if (event.type === "doc_replicated")
             for (const copy of rows(event.copies)) take(copy.document_id, copy);
@@ -171,64 +171,64 @@ function scan(message: Row, gate?: Gate, wordChat = false) {
             else if (searchWithoutIds(event, gate)) unknown = true;
         }
     }
-    return { refs, workflows, ifFile, unknown };
+    return { refs, skills, ifFile, unknown };
 }
 
-/** The sources the gate judges: document ids, and `workflow:<id>` for the files of a workflow. */
+/** The sources the gate judges: document ids, and `skill:<id>` for the files of a skill. */
 function gateSources(message: Row, gate: Gate, wordChat = false): readonly string[] | null {
-    const { refs, workflows, ifFile, unknown } = scan(message, gate, wordChat);
+    const { refs, skills, ifFile, unknown } = scan(message, gate, wordChat);
     if (unknown) return null;
-    return [...new Set([...refs.values()].map((ref) => ref.documentId)), ...[...workflows].map((id) => WORKFLOW + id), ...ifFile];
+    return [...new Set([...refs.values()].map((ref) => ref.documentId)), ...[...skills].map((id) => SKILL + id), ...ifFile];
 }
 
-/** Of `documentIds`, the stored files of a workflow. */
-async function filesOfWorkflows(db: Db, documentIds: readonly string[]): Promise<Set<string>> {
-    type FileRow = { id: string; workflow_id: string | null };
-    const found = await selectInBatches<FileRow>("workflow file lookup", documentIds, (batch) =>
-        db.from("documents").select("id, workflow_id").in("id", batch),
+/** Of `documentIds`, the stored files of a skill. */
+async function filesOfSkills(db: Db, documentIds: readonly string[]): Promise<Set<string>> {
+    type FileRow = { id: string; skill_id: string | null };
+    const found = await selectInBatches<FileRow>("skill file lookup", documentIds, (batch) =>
+        db.from("documents").select("id, skill_id").in("id", batch),
     );
-    return new Set(found.filter((row) => row.workflow_id).map((row) => row.id));
+    return new Set(found.filter((row) => row.skill_id).map((row) => row.id));
 }
 
-/** The workflow ids a `workflow:<id>` or `workflows-if-file:<ids>` key names. */
-const workflowIdsOf = (key: string): string[] =>
-    key.startsWith(WORKFLOW) ? [key.slice(WORKFLOW.length)] : key.startsWith(IF_FILE) ? key.slice(IF_FILE.length).split(",") : [];
+/** The skill ids a `skill:<id>` or `skills-if-file:<ids>` key names. */
+const skillIdsOf = (key: string): string[] =>
+    key.startsWith(SKILL) ? [key.slice(SKILL.length)] : key.startsWith(IF_FILE) ? key.slice(IF_FILE.length).split(",") : [];
 
-/** One stored file of each of `workflowIds` that has any, in one batched lookup. */
-async function workflowFileMap(db: Db, workflowIds: readonly string[]): Promise<Map<string, string>> {
+/** One stored file of each of `skillIds` that has any, in one batched lookup. */
+async function skillFileMap(db: Db, skillIds: readonly string[]): Promise<Map<string, string>> {
     const fileOf = new Map<string, string>();
-    if (workflowIds.length) {
-        type FileRow = { id: string; workflow_id: string };
-        const found = await selectInBatches<FileRow>("workflow file lookup", workflowIds, (batch) =>
-            selectAllByKey<FileRow>("workflow file lookup", () =>
-                db.from("documents").select("id, workflow_id").in("workflow_id", batch),
+    if (skillIds.length) {
+        type FileRow = { id: string; skill_id: string };
+        const found = await selectInBatches<FileRow>("skill file lookup", skillIds, (batch) =>
+            selectAllByKey<FileRow>("skill file lookup", () =>
+                db.from("documents").select("id, skill_id").in("skill_id", batch),
             ),
         );
-        for (const file of found) if (!fileOf.has(file.workflow_id)) fileOf.set(file.workflow_id, file.id);
+        for (const file of found) if (!fileOf.has(file.skill_id)) fileOf.set(file.skill_id, file.id);
     }
     return fileOf;
 }
 
-/** The keys a list stands for once the files are known: an `if-file` key is the `workflow:` keys of those of its workflows that have a file (a workflow with none cannot have had its file read), else nothing. */
+/** The keys a list stands for once the files are known: an `if-file` key is the `skill:` keys of those of its skills that have a file (a skill with none cannot have had its file read), else nothing. */
 const settleIfFile = (keys: readonly string[], fileOf: ReadonlyMap<string, string>): string[] =>
     keys.flatMap((key) => {
         if (!key.startsWith(IF_FILE)) return [key];
-        const ids = workflowIdsOf(key);
-        return ids.filter((id) => fileOf.has(id)).map((id) => WORKFLOW + id);
+        const ids = skillIdsOf(key);
+        return ids.filter((id) => fileOf.has(id)).map((id) => SKILL + id);
     });
 
 /**
- * Replace each `workflow:<id>` by one stored file of that workflow: every file
- * of a workflow is judged by the workflow's access, so one stands for all. A
- * list naming a workflow with no file left is unknown (null).
+ * Replace each `skill:<id>` by one stored file of that skill: every file
+ * of a skill is judged by the skill's access, so one stands for all. A
+ * list naming a skill with no file left is unknown (null).
  */
-async function withWorkflowFiles(db: Db, lists: readonly (readonly string[] | null)[]): Promise<(string[] | null)[]> {
-    const fileOf = await workflowFileMap(db, lists.flatMap((list) => (list ?? []).flatMap(workflowIdsOf)));
+async function withSkillFiles(db: Db, lists: readonly (readonly string[] | null)[]): Promise<(string[] | null)[]> {
+    const fileOf = await skillFileMap(db, lists.flatMap((list) => (list ?? []).flatMap(skillIdsOf)));
     return lists.map((list) => {
         if (!list) return null;
         const out: string[] = [];
         for (const id of settleIfFile(list, fileOf)) {
-            const file = id.startsWith(WORKFLOW) ? fileOf.get(id.slice(WORKFLOW.length)) : id;
+            const file = id.startsWith(SKILL) ? fileOf.get(id.slice(SKILL.length)) : id;
             if (!file) return null;
             out.push(file);
         }
@@ -255,7 +255,7 @@ function cumulative<T>(messages: readonly Row[], own: (message: Row) => readonly
  * concerned, each chat oldest first): what a message can repeat. null once any
  * of them is unknown. Serves a caller that needs the version a source names
  * and judges provenance strictly: no gate, so a search stored without its
- * documents that had results, and a workflow's file, are unknown.
+ * documents that had results, and a skill's file, are unknown.
  */
 export const cumulativeChatSourceRefs = (messages: readonly Row[]): (ChatSourceRef[] | null)[] =>
     cumulative(
@@ -283,7 +283,7 @@ export async function readableByOwnSources<M extends Row>(
     /** The table `rows` come from: a Word chat's open document is no stored source. */
     table: MessageTable = "chat_messages",
 ): Promise<Set<M>> {
-    const resolved = await withWorkflowFiles(db, rows.map((row) => gateSources(row, "live", table === "word_chat_messages")));
+    const resolved = await withSkillFiles(db, rows.map((row) => gateSources(row, "live", table === "word_chat_messages")));
     const resolvedOf = new Map(rows.map((row, index) => [row, resolved[index]]));
     return new Set(await keepReadableDerived(db, reader, rows, (row) => resolvedOf.get(row) ?? null));
 }
@@ -312,14 +312,14 @@ async function liveReasons(db: Db, reader: DerivedReader, messages: readonly Row
     // A person's own message names its attachments only; one that cannot be
     // identified holds the later answers back from a reader who is not the owner.
     const named = messages.map((message) => {
-        const { refs, workflows, ifFile, unknown } = scan(message, "live", table === "word_chat_messages");
-        return { keys: [...new Set([...[...refs.values()].map((ref) => ref.documentId), ...[...workflows].map((id) => WORKFLOW + id)])], ifFile: [...ifFile], unknown };
+        const { refs, skills, ifFile, unknown } = scan(message, "live", table === "word_chat_messages");
+        return { keys: [...new Set([...[...refs.values()].map((ref) => ref.documentId), ...[...skills].map((id) => SKILL + id)])], ifFile: [...ifFile], unknown };
     });
-    // A snapshot read in an answer that applied workflows names them only if one of them has a stored file.
-    const workflowFiles = await workflowFileMap(db, named.flatMap((entry) => [...entry.keys, ...entry.ifFile].flatMap(workflowIdsOf)));
-    for (const entry of named) entry.keys = [...new Set(settleIfFile([...entry.keys, ...entry.ifFile], workflowFiles))];
+    // A snapshot read in an answer that applied skills names them only if one of them has a stored file.
+    const skillFiles = await skillFileMap(db, named.flatMap((entry) => [...entry.keys, ...entry.ifFile].flatMap(skillIdsOf)));
+    for (const entry of named) entry.keys = [...new Set(settleIfFile([...entry.keys, ...entry.ifFile], skillFiles))];
     const keys = [...new Set(named.flatMap((entry) => entry.keys))];
-    const fileOf = new Map(keys.map((key) => [key, key.startsWith(WORKFLOW) ? workflowFiles.get(key.slice(WORKFLOW.length)) ?? null : key]));
+    const fileOf = new Map(keys.map((key) => [key, key.startsWith(SKILL) ? skillFiles.get(key.slice(SKILL.length)) ?? null : key]));
     const fileIds = [...new Set([...fileOf.values()].filter((id): id is string => id !== null))];
     const open = new Set(await filterAccessibleDocumentIds(fileIds, reader.userId, reader.userEmail, db));
     const closedIds = fileIds.filter((id) => !open.has(id));
@@ -383,7 +383,7 @@ export async function readableChatMessages<M extends Row>(
             : [{ sources: cumulative[index] }],
     );
     const units = unitsOf.flat();
-    const resolved = await withWorkflowFiles(db, units.map((unit) => unit.sources));
+    const resolved = await withSkillFiles(db, units.map((unit) => unit.sources));
     const resolvedOf = new Map(units.map((unit, index) => [unit, resolved[index]]));
     const kept = new Set(await keepReadableDerived(db, reader, units, (unit) => resolvedOf.get(unit) ?? null));
     // A transcript read now says why it withholds each answer, and lets the
@@ -445,20 +445,20 @@ export async function filterChatMemoryEvidence<T extends { id: string }>(
     const sourcesById = new Map(history.map((row, index) => [row.id, cumulative[index]]));
     const inProject = await documentIdsInProject(
         db,
-        cumulative.flatMap((sources) => (sources ?? []).filter((id) => !id.startsWith(WORKFLOW))),
+        cumulative.flatMap((sources) => (sources ?? []).filter((id) => !id.startsWith(SKILL))),
         projectId,
     );
-    // A workflow's file is not filed in a project: it is the workflow's, and
+    // A skill's file is not filed in a project: it is the skill's, and
     // the person whose turn it was must still be allowed to use it.
-    const workflowFiles = await filesOfWorkflows(
+    const skillFiles = await filesOfSkills(
         db,
-        cumulative.flatMap((sources) => (sources ?? []).filter((id) => !id.startsWith(WORKFLOW) && !inProject.has(id))),
+        cumulative.flatMap((sources) => (sources ?? []).filter((id) => !id.startsWith(SKILL) && !inProject.has(id))),
     );
     const eligible = messages.map((message) => {
         const sources = sourcesById.get(message.id) ?? null;
-        return sources && sources.every((id) => id.startsWith(WORKFLOW) || inProject.has(id) || workflowFiles.has(id)) ? sources : null;
+        return sources && sources.every((id) => id.startsWith(SKILL) || inProject.has(id) || skillFiles.has(id)) ? sources : null;
     });
-    const resolved = await withWorkflowFiles(db, eligible);
+    const resolved = await withSkillFiles(db, eligible);
     const resolvedOf = new Map(messages.map((message, index) => [message, resolved[index]]));
     return keepReadableDerived(db, reader, messages, (message) => resolvedOf.get(message) ?? null);
 }

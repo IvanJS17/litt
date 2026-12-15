@@ -63,7 +63,7 @@ export async function loadChatHistory(
                 role: "user",
                 content: typeof message.content === "string" ? message.content : null,
                 ...(Array.isArray(message.files) && message.files.length ? { files: message.files } : {}),
-                ...(message.workflow && typeof message.workflow === "object" ? { workflow: message.workflow } : {}),
+                ...(message.skill && typeof message.skill === "object" ? { skill: message.skill } : {}),
                 ...(message.playbook && typeof message.playbook === "object" ? { playbook: message.playbook } : {}),
             } as ChatMessage);
         } else if (message.role === "assistant") {

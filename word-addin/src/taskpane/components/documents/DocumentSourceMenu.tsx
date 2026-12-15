@@ -17,7 +17,7 @@ interface DocumentSourceMenuProps {
   uploading?: boolean;
   onLocalFiles: () => void;
   onWebFiles: () => void;
-  onWorkflows: () => void;
+  onSkills: () => void;
   onPlaybooks: () => void;
 }
 
@@ -27,7 +27,7 @@ export function DocumentSourceMenu({
   uploading = false,
   onLocalFiles,
   onWebFiles,
-  onWorkflows,
+  onSkills,
   onPlaybooks,
 }: DocumentSourceMenuProps): React.ReactElement {
   const t = useTranslations();
@@ -76,9 +76,9 @@ export function DocumentSourceMenu({
           />
           {t("word.webFiles")}
         </DropdownItem>
-        <DropdownItem onSelect={onWorkflows}>
+        <DropdownItem onSelect={onSkills}>
           <Waypoints className="h-4 w-4 shrink-0 text-gray-500" />
-          {t("word.workflows")}
+          {t("word.skills")}
         </DropdownItem>
         <DropdownItem onSelect={onPlaybooks}>
           <ClipboardCheck

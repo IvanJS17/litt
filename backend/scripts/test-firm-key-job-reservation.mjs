@@ -70,7 +70,7 @@ try {
   assert.equal(await lastLine(reserveNow(orgA, three, "chat", first)), "ok");
   assert.equal(await count(orgA, three), 3);
   // The same reference under another kind is another job.
-  assert.equal(await lastLine(reserveNow(orgA, three, "workflow", first)), "limit");
+  assert.equal(await lastLine(reserveNow(orgA, three, "skill", first)), "limit");
 
   // 0 is a valid limit: nothing runs on the firm's key.
   assert.equal(await lastLine(reserveNow(orgA, zero, "chat", randomUUID())), "limit");
