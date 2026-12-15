@@ -576,6 +576,15 @@ se termina de dos maneras, y ninguna depende de que el lector coopere:
   conversión): el proceso, con un hilo propio, termina su grupo de procesos, LibreOffice
   incluido. Se mantiene porque es lo que termina al grupo cuando la API misma muere.
 
+LibreOffice, además, arranca con un perfil propio de cada conversión (`registrymodifications.xcu`,
+en `src/lib/convert.ts`): no carga imágenes, objetos ni secciones enlazados de un documento, no
+actualiza vínculos, no ejecuta macros y manda HTTP(S) a un proxy en el puerto 9 del propio
+contenedor, donde no hay nada, así que el convertidor no sale a la red. El importador se elige
+por los bytes del archivo (Word, PowerPoint o RTF, de cualquier generación), nunca por su
+nombre; un archivo de otro formato no se entrega a LibreOffice y la conversión falla como
+`conversion_failed`. No hay jaula `chroot`: exigiría que el contenedor corriera como root con
+`CAP_SYS_CHROOT`, y LibreOffice ya corre como `litt-reader`, sin capacidades.
+
 Cada proceso de `litt-reader` se inicia con un tope de procesos del usuario
 (`prlimit --nproc`, 256 por defecto; `EXTRACTION_READER_PROCESS_LIMIT`, 0 lo quita): el tope
 cuenta procesos e hilos de todos los lectores juntos, y su razón es que un lector que se

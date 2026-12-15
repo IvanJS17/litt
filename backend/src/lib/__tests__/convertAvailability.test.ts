@@ -4,7 +4,7 @@
 // soffice inside the app bundle and adds nothing to PATH, so the worker
 // declared LibreOffice missing on a machine that had it.
 import fs from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir as osTmpdir } from "node:os";
 import { join } from "node:path";
 import { EventEmitter } from "node:events";
@@ -40,12 +40,14 @@ function fakeChildThatCannotStart(binary: string) {
 let workDirectory: string;
 beforeAll(async () => {
   workDirectory = await mkdtemp(join(osTmpdir(), "mike-convert-avail-"));
+  await writeFile(join(workDirectory, "source.docx"), RTF);
 });
 afterAll(async () => {
   await rm(workDirectory, { recursive: true, force: true });
 });
 const tmpdir = () => workDirectory;
 import { diagnosticErrorTags } from "../observability/diagnostics";
+import { RTF } from "./officeFixtures";
 
 const MAC_BUNDLE_SOFFICE = "/Applications/LibreOffice.app/Contents/MacOS/soffice";
 
@@ -70,7 +72,7 @@ describe("soffice discovery", () => {
     const { officeFileToPdf } = await freshConverter();
 
     const failure = await officeFileToPdf(
-      "source.docx",
+      join(tmpdir(), "source.docx"),
       tmpdir(),
     ).catch((error: unknown) => error);
 

@@ -1,6 +1,8 @@
-import { writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { RTF } from "./officeFixtures";
 
 // A fake LibreOffice process for the file-based conversion: it stays open
 // until the test closes it, so the test can count how many are alive at once.
@@ -36,6 +38,12 @@ vi.mock("node:child_process", async (importOriginal) => {
   };
 });
 
+function sourceFile(directory: string, index: number): string {
+  const file = path.join(directory, `in-${index}.docx`);
+  writeFileSync(file, RTF);
+  return file;
+}
+
 let docxToPdf: typeof import("../convert").docxToPdf;
 let officeFileToPdf: typeof import("../convert").officeFileToPdf;
 let ExtractionBusyError: typeof import("../extraction/limits").ExtractionBusyError;
@@ -64,7 +72,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 80));
 describe("conversion admission", () => {
   it("runs a few conversions at once, queues some, and refuses the rest instead of starting more", async () => {
     const calls = Array.from({ length: 40 }, () =>
-      docxToPdf(Buffer.from("x")).then(
+      docxToPdf(Buffer.from(RTF)).then(
         () => "done",
         (error: Error) => error.message,
       ),
@@ -101,7 +109,7 @@ describe("conversion admission", () => {
   });
 
   it("refuses with its own busy error, not the generic conversion failure", async () => {
-    const calls = Array.from({ length: 40 }, () => docxToPdf(Buffer.from("x")).catch((error: unknown) => error));
+    const calls = Array.from({ length: 40 }, () => docxToPdf(Buffer.from(RTF)).catch((error: unknown) => error));
     await tick();
     const refusals = (await Promise.all(calls.map((call) => Promise.race([call, Promise.resolve("pending")])))).filter(
       (outcome) => outcome instanceof Error,
@@ -111,10 +119,10 @@ describe("conversion admission", () => {
   });
 
   it("refuses a queued conversion that has waited its fixed time without a place", async () => {
-    const running = [docxToPdf(Buffer.from("x")), docxToPdf(Buffer.from("x"))];
+    const running = [docxToPdf(Buffer.from(RTF)), docxToPdf(Buffer.from(RTF))];
     await vi.waitFor(() => expect(converter.started).toBe(2));
     vi.useFakeTimers();
-    const waiting = docxToPdf(Buffer.from("x")).then(
+    const waiting = docxToPdf(Buffer.from(RTF)).then(
       () => "done",
       (error: unknown) => error,
     );
@@ -125,14 +133,14 @@ describe("conversion admission", () => {
   });
 
   it("takes a queued conversion out of the queue when its request is aborted", async () => {
-    const running = [docxToPdf(Buffer.from("x")), docxToPdf(Buffer.from("x"))];
+    const running = [docxToPdf(Buffer.from(RTF)), docxToPdf(Buffer.from(RTF))];
     await tick();
     const request = new AbortController();
-    const aborted = docxToPdf(Buffer.from("x"), { signal: request.signal }).then(
+    const aborted = docxToPdf(Buffer.from(RTF), { signal: request.signal }).then(
       () => "done",
       (error: unknown) => error,
     );
-    const next = docxToPdf(Buffer.from("x"));
+    const next = docxToPdf(Buffer.from(RTF));
     await tick();
     request.abort();
     expect(await aborted).toBeInstanceOf(Error);
@@ -147,8 +155,10 @@ describe("conversion admission", () => {
   });
 
   it("limits the file-based conversion the upload worker uses to the same few at once", async () => {
+    const sources = mkdtempSync(path.join(tmpdir(), "litt-admission-"));
+    onTestFinished(() => rmSync(sources, { recursive: true, force: true }));
     const calls = Array.from({ length: 12 }, (_, index) =>
-      officeFileToPdf(`/tmp/in-${index}.docx`, `/tmp/mike-convert-admission-${index}`).catch((error: unknown) => error),
+      officeFileToPdf(sourceFile(sources, index), path.join(sources, `out-${index}`)).catch((error: unknown) => error),
     );
     // Wait for the first conversions to start, however busy the machine is.
     for (let waited = 0; waited < 200 && processes.peak === 0; waited++) await tick();

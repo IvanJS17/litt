@@ -5,6 +5,7 @@ import { join, parse } from "node:path";
 import { spawnSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ANSWER_IDENTITY_COMMAND, beAnotherUserThanTheReaders } from "../extraction/__tests__/readerStandIn";
+import { RTF } from "./officeFixtures";
 
 const timing = vi.hoisted(() => ({ timeoutMs: 120_000 }));
 vi.mock("../runtimeConfig", async (importOriginal) => {
@@ -49,7 +50,7 @@ beforeEach(async () => {
   vi.stubEnv("PATH", `${join(directory, "bin")}:${process.env.PATH}`);
   vi.stubEnv("SOFFICE_BINARY_PATH", join(directory, "bin", "soffice"));
   vi.stubEnv("TMPDIR", join(directory, "scratch"));
-  await writeFile(join(directory, "source.docx"), "synthetic document bytes");
+  await writeFile(join(directory, "source.docx"), RTF);
   vi.resetModules();
   ({ officeFileToPdf } = await import("../convert.js"));
 });
@@ -72,7 +73,7 @@ describe.skipIf(process.platform !== "linux")("office conversion as the reader u
     const out = join(directory, "work");
     const pdf = await officeFileToPdf(join(directory, "source.docx"), out);
     expect(pdf).toBe(join(out, "source.pdf"));
-    expect(await readFile(pdf, "utf8")).toBe("synthetic document bytes");
+    expect(await readFile(pdf, "utf8")).toBe(RTF);
     const calls = (await readFile(join(directory, "setpriv.log"), "utf8")).split("\n").filter(Boolean);
     expect(calls.some((line) => line.startsWith(`--reuid ${me} --regid ${me} --clear-groups --inh-caps -all --ambient-caps -all --no-new-privs -- `))).toBe(true);
     expect(await leftovers()).toEqual([]);
@@ -82,11 +83,11 @@ describe.skipIf(process.platform !== "linux")("office conversion as the reader u
   it("converts a file whatever its name is and returns the PDF under the name callers expect", async () => {
     const names = ["Contrato de arrendamiento año 2.1.final.docx", "-.hidden file ñ.pptx", "résumé (copy) #3.doc", "no-extension"];
     for (const name of names) {
-      await writeFile(join(directory, name), `bytes of ${name}`);
+      await writeFile(join(directory, name), RTF);
       const out = join(directory, "work", String(names.indexOf(name)));
       const pdf = await officeFileToPdf(join(directory, name), out);
       expect(pdf).toBe(join(out, `${parse(name).name}.pdf`));
-      expect(await readFile(pdf, "utf8")).toBe(`bytes of ${name}`);
+      expect(await readFile(pdf, "utf8")).toBe(RTF);
     }
     expect(await leftovers()).toEqual([]);
   }, 60_000);
@@ -95,6 +96,15 @@ describe.skipIf(process.platform !== "linux")("office conversion as the reader u
     await standIn("soffice", "exit 0");
     const failure = await officeFileToPdf(join(directory, "source.docx"), join(directory, "work")).catch((error) => error);
     expect(failure).toMatchObject({ kind: "conversion.no_output", code: "conversion_failed" });
+    expect(await leftovers()).toEqual([]);
+  }, 60_000);
+
+  it("refuses a file that is not Word, PowerPoint or RTF before LibreOffice starts, even under a Word name", async () => {
+    await standIn("soffice", `touch "${directory}/soffice.started"\n${SOFFICE_WRITES_PDF}`);
+    await writeFile(join(directory, "report.docx"), '<?xml version="1.0"?><office:document office:mimetype="application/vnd.oasis.opendocument.text"/>');
+    const failure = await officeFileToPdf(join(directory, "report.docx"), join(directory, "work")).catch((error) => error);
+    expect(failure).toMatchObject({ kind: "conversion.failed", code: "conversion_failed" });
+    expect(existsSync(join(directory, "soffice.started"))).toBe(false);
     expect(await leftovers()).toEqual([]);
   }, 60_000);
 
