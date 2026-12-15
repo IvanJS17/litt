@@ -2298,3 +2298,14 @@ Sentry and desktop.
 
 - A later upstream commit that renames the `MIKE_WORKFLOWS_*` settings: keep LiTT's names until the skills rename is approved as its own topic.
 - A later upstream commit on `PersonalisationFields.tsx` is taken on top of this file; keep the catalog keys and the matching by the interface-language name.
+
+## 40. Topic 5 of the 2026-12-14 intake: weekly Dependabot batches (2026-12-14)
+
+Owner approval (2026-12-14): topic 5 after group 1. `e31199bdf` #1035 is taken as **adapt**, by hand
+(the file differs too much for a pick): one npm entry with `directories` for the four LiTT workspaces,
+groups `security-fixes`, `weekly-npm` (minor and patch), `weekly-npm-majors`, a seven-day cooldown and
+`weekly-actions`; `SECURITY.md` follows. Kept from LiTT: no `/desktop` directory (no desktop app);
+`docxodus` out of both weekly groups, so it still arrives alone (`docs/document-compare.md`); the
+Docker base-image entry (now `weekly-images`, with the same cooldown) and its Node-major ignore. The
+TypeScript-major ignore now covers every workspace, because ignore rules apply to a whole entry.
+Older ledger rows keep the `priority-1/2/3` group names as history.
