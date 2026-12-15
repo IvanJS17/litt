@@ -2,6 +2,8 @@
 import "dotenv/config";
 // Before anything can log: provider errors carry the prompt and the reply.
 import "./logRedaction";
+// Error reporting to LiTT's own Sentry project; a no-op without SENTRY_DSN. Before Express and http load.
+import "./instrument";
 import type { Server } from "node:http";
 import { Worker as ThreadWorker } from "node:worker_threads";
 import path from "node:path";

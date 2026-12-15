@@ -1,4 +1,5 @@
 import "dotenv/config";
+import "../instrument";
 import { AppError } from "../lib/appError";
 import { createServerSupabase } from "../lib/supabase";
 import {

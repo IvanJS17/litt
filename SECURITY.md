@@ -56,8 +56,10 @@ in each PR title and gives the review order:
    Monday.
 3. **weekly-npm-majors:** major npm updates for all workspaces in one pull
    request. Expect breaking changes; review each changelog.
-4. **docxodus:** the document comparison engine arrives alone, so its redlines
-   are compared before it moves (`docs/document-compare.md`).
+
+The document comparison engine, `docxodus`, arrives in a pull request of its
+own, without a group name, so its redlines are compared before it moves
+(`docs/document-compare.md`).
 
 Version updates wait until a release is seven days old. Security fixes do not.
 

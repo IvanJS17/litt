@@ -48,12 +48,31 @@ function storageOrigin(env) {
   }
 }
 
+// The one origin the pane may post error reports to: the DSN's own, from the
+// SENTRY_DSN the container gets at run time (the same project's DSN the bundle
+// was built with). Null without a DSN, so a pane that does not report opens
+// nothing.
+export function errorReportingOrigin(env) {
+  const raw = env.SENTRY_DSN?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    const isDsn = url.username.length > 0 && /\/\d+$/.test(url.pathname);
+    return isDsn && (url.protocol === "https:" || url.protocol === "http:")
+      ? url.origin
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 // The policy of the pane's pages. No inline script (webpack emits external
 // files and Office.js is a Microsoft script), so scripts need no nonce. Styles
 // keep 'unsafe-inline': style-loader injects <style> elements. Office frames
 // the pane, so there is no X-Frame-Options (it cannot name several origins).
 export function protectionHeaders(env, secure) {
   const storage = storageOrigin(env);
+  const reporting = errorReportingOrigin(env);
   const directives = [
     ["default-src", "'self'"],
     ["script-src", "'self'", ...OFFICE_SCRIPT_ORIGINS],
@@ -65,6 +84,7 @@ export function protectionHeaders(env, secure) {
       "'self'",
       ...OFFICE_SCRIPT_ORIGINS,
       ...(storage ? [storage] : []),
+      ...(reporting ? [reporting] : []),
     ],
     ["worker-src", "'self'", "blob:"],
     ["object-src", "'none'"],

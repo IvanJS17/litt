@@ -18,6 +18,7 @@
 import "dotenv/config";
 // The environment first (lib/log.ts reads NODE_ENV when imported), then, before anything can log: provider errors carry the prompt and the reply.
 import "./logRedaction";
+import "./instrument";
 
 import { enforceDocumentLifecycleMigration } from "./lib/dbq/lifecycleGuard";
 import { removeLeftoverReaderScratch } from "./lib/extraction/readerUser";

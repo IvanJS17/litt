@@ -323,6 +323,13 @@ services:
       # litt-word) delante del backend. El Caddy y una CDN no cuentan: el salto
       # reenvía exactamente una dirección (README §Dirección del cliente).
       TRUST_PROXY_HOPS: '1'
+      # Informes de errores al proyecto propio de LiTT en Sentry (docs/observability.md,
+      # README §Informes de errores). Vacío = apagado: no arranca nada ni se envía nada.
+      SENTRY_DSN: ${LITT_SENTRY_DSN_SERVER:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-}
+      SENTRY_MAX_REPEAT_EVENTS_PER_DAY: ${SENTRY_MAX_REPEAT_EVENTS_PER_DAY:-}
+      SENTRY_MAX_EVENTS_PER_DAY: ${SENTRY_MAX_EVENTS_PER_DAY:-}
       # Beta por invitación (README §Decisiones): vacío = registro abierto.
       PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
       # Silencio máximo entre salidas de un modelo (README §3, "Tiempos del
@@ -542,6 +549,12 @@ services:
       # Cifra la sesión de WhatsApp guardada (la misma llave que las credenciales de conectores).
       USER_API_KEYS_ENCRYPTION_SECRET: ${USER_API_KEYS_ENCRYPTION_SECRET:?required}
       WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
+      # Mismos informes de errores que el servicio `backend` (el proceso importa instrument.ts).
+      SENTRY_DSN: ${LITT_SENTRY_DSN_SERVER:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-}
+      SENTRY_MAX_REPEAT_EVENTS_PER_DAY: ${SENTRY_MAX_REPEAT_EVENTS_PER_DAY:-}
+      SENTRY_MAX_EVENTS_PER_DAY: ${SENTRY_MAX_EVENTS_PER_DAY:-}
       # Despachos que un proceso mantiene conectados a la vez. Vacío o inválido: 10.
       WHATSAPP_MAX_SESSIONS: ${WHATSAPP_MAX_SESSIONS:-}
       # Lo más que Donna responde a un grupo por hora (docs/whatsapp.md, «Donna answers in the group»). Vacío o inválido: 20.
@@ -594,6 +607,15 @@ services:
       # modo de reporte (vacío = se aplica).
       R2_ENDPOINT_URL: ${R2_ENDPOINT_URL:?required}
       LITT_CSP_REPORT_ONLY: ${LITT_CSP_REPORT_ONLY:-}
+      # Informes de errores al proyecto `litt-frontend` (README §Informes de errores):
+      # el servidor de Next arranca con este DSN y la política de contenido deja al
+      # navegador llegar solo a su origen. El navegador usa el mismo DSN, horneado en
+      # la imagen con --build-arg NEXT_PUBLIC_SENTRY_DSN. Vacío = apagado.
+      SENTRY_DSN: ${LITT_SENTRY_DSN_FRONTEND:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-}
+      SENTRY_MAX_REPEAT_EVENTS_PER_DAY: ${SENTRY_MAX_REPEAT_EVENTS_PER_DAY:-}
+      SENTRY_MAX_EVENTS_PER_DAY: ${SENTRY_MAX_EVENTS_PER_DAY:-}
     healthcheck:
       test:
       - CMD
@@ -632,6 +654,10 @@ services:
       # Igual que litt-web: origen del almacén y modo de reporte de la política.
       R2_ENDPOINT_URL: ${R2_ENDPOINT_URL:?required}
       LITT_CSP_REPORT_ONLY: ${LITT_CSP_REPORT_ONLY:-}
+      # Proyecto `litt-word-addin`: el panel manda sus informes directo a Sentry con el DSN
+      # horneado en el paquete (--build-arg REACT_APP_SENTRY_DSN); este mismo DSN solo
+      # fija el único origen que la política de contenido del panel le permite. Vacío = apagado.
+      SENTRY_DSN: ${LITT_SENTRY_DSN_WORD_ADDIN:-}
       # Servidor HTTP del complemento: mismos nombres y defaults que el backend. Vacío: el default.
       HTTP_HEADERS_TIMEOUT_MS: ${HTTP_HEADERS_TIMEOUT_MS:-}
       HTTP_REQUEST_TIMEOUT_MS: ${HTTP_REQUEST_TIMEOUT_MS:-}

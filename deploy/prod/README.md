@@ -76,6 +76,8 @@ test -z "$(git status --porcelain)"                                   # árbol l
 git fetch origin && git merge-base --is-ancestor "$SHA" origin/main   # publicado en main
 gh api "repos/IvanJS17/litt/commits/$SHA" --jq .sha                   # == $SHA (visible en GitHub)
 docker build -f backend/Dockerfile  --build-arg GIT_SHA="$SHA" -t "litt-backend:$SHA" .
+# Informes de errores (§Informes de errores): con --build-arg NEXT_PUBLIC_SENTRY_DSN="$FRONTEND_DSN" (y
+# REACT_APP_SENTRY_DSN="$WORD_DSN" en el complemento) el navegador reporta; sin ellos, no.
 docker build -f frontend/Dockerfile --build-arg GIT_SHA="$SHA" -t "litt-frontend:$SHA" .
 # Complemento de Word (§9). REACT_APP_API_BASE_URL=/api lo fija el Dockerfile.
 docker build -f word-addin/Dockerfile --build-arg GIT_SHA="$SHA" \
@@ -228,6 +230,38 @@ variable de estas familias que `compose.yaml` no pasa. `TRUST_PROXY_HOPS` queda 
 La migración `backend/migrations/20261203_01_litt_legal_sources_flag.sql` agrega el interruptor por
 espacio (`organizations.legal_sources_enabled`, `user_profiles.legal_sources_enabled`); la aplica
 `db-init` en el despliegue. No toca ningún servidor de ContextLex MX.
+
+### Informes de errores (Sentry propio)
+
+LiTT puede mandar sus fallas al proyecto propio de LiTT en Sentry (organización
+`asteroitt`; proyectos `litt-server`, `litt-frontend`, `litt-word-addin`). **Apagado por
+defecto: sin DSN no arranca nada ni se envía nada.** Qué se manda y qué nunca
+(sin texto ni nombres de documentos, sin cuerpos de solicitudes, cookies ni cabeceras, sin
+personas, sin grabación de pantalla): [`../../docs/observability.md`](../../docs/observability.md).
+
+| Variable de `/srv/litt/.env` | Pasa a | Origen |
+|---|---|---|
+| `LITT_SENTRY_DSN_SERVER` | `backend` y `litt-whatsapp` como `SENTRY_DSN` | BWS `LITT_SENTRY_DSN_SERVER` |
+| `LITT_SENTRY_DSN_FRONTEND` | `litt-web` como `SENTRY_DSN` | BWS `LITT_SENTRY_DSN_FRONTEND` |
+| `LITT_SENTRY_DSN_WORD_ADDIN` | `litt-word` como `SENTRY_DSN` | BWS `LITT_SENTRY_DSN_WORD_ADDIN` |
+| `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_MAX_REPEAT_EVENTS_PER_DAY`, `SENTRY_MAX_EVENTS_PER_DAY` | `backend`, `litt-whatsapp`, `litt-web` | opcionales (vacío = `production`, 0.1, 25 y 500) |
+
+Para encenderlo, en este orden (cada paso se puede omitir y deja esa parte apagada):
+
+1. Pegar los tres DSN en `/srv/litt/.env` sin imprimirlos (`bws run`), y recrear
+   `backend`, `litt-whatsapp`, `litt-web` y `litt-word` (`up -d`). El servidor ya reporta y la
+   política de contenido de las páginas abre al navegador **solo el origen del DSN**
+   (`connect-src`); sin DSN no abre ninguno.
+2. Construir las imágenes del navegador con el mismo DSN (§1): `--build-arg NEXT_PUBLIC_SENTRY_DSN`
+   en `frontend/Dockerfile` y `--build-arg REACT_APP_SENTRY_DSN` en `word-addin/Dockerfile`. El DSN
+   de la imagen y el del contenedor deben ser del mismo proyecto; si no, la política bloquea el envío.
+3. Verificar en el contenedor: la línea `[sentry] enabled for api (environment …, release <SHA>)` del
+   log del backend, y `sentry issue list asteroitt/litt-server` tras provocar un error de prueba.
+
+Los DSN se pueden hornear en la imagen y verse en el paquete del navegador: un DSN solo permite
+enviar eventos, no leer; aun así no se escribe en Git ni en el chat. Los mapas de fuente (trazas
+legibles en el navegador y en el complemento) **no** se suben: eso exige `SENTRY_AUTH_TOKEN` en el
+build y queda para otro cambio.
 
 ### Checklist: de dónde sale cada secreto
 
@@ -1048,7 +1082,9 @@ el administrador lo actualiza desde «Aplicaciones integradas» (ver la guía).
   serie antigua `*_recovery_*` y su orden manual ya no existen.
 - **Colas de trabajo**: sin Redis. El backend usa la cola en PostgreSQL y corre
   los workers en un hilo propio (`WORKERS_MODE` por defecto).
-- **Telemetría**: ninguna. El árbol no incluye SDK de Sentry ni variables de
-  telemetría de terceros.
+- **Telemetría**: ninguna de uso ni analítica. Los errores pueden ir al proyecto
+  propio de LiTT en Sentry (decisión del dueño, 2026-12-14), solo si hay DSN y
+  ya filtrados; sin grabación de pantalla y nunca a la cuenta del proyecto
+  original (§Informes de errores).
 - **Egreso de `auth`**: GoTrue está en la red `egress` solo para el SMTP
   saliente; el resto del stack, salvo el backend, sigue en la red interna.

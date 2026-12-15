@@ -3,6 +3,7 @@ import path from "node:path";
 import type { NextConfig } from "next";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import createNextIntlPlugin from "next-intl/plugin";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { resolveSourceCommit as ResolveSourceCommit } from "@mike/client";
 import { NOINDEX_DIRECTIVE, noindexHeaderSource } from "./src/app/lib/searchIndexing";
 import { apiHeadersRule, protectionHeadersRule } from "./src/app/lib/securityHeaders";
@@ -23,7 +24,19 @@ const nextConfig: NextConfig = {
     // The production image (frontend/Dockerfile) sets NEXT_OUTPUT=standalone
     // so it ships only the traced server files, not the full dependency tree.
     // `next start` (e2e, local) keeps the default output.
-    ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
+    ...(process.env.NEXT_OUTPUT === "standalone"
+        ? {
+              output: "standalone" as const,
+              // Sentry registers its Node diagnostics hook by file URL, so the
+              // standalone trace otherwise omits the hook's ESM dependencies.
+              outputFileTracingIncludes: {
+                  "/*": [
+                      "./node_modules/@sentry/{server-runtime-injection,core,server-utils}/build/esm/**/*.{js,json}",
+                      "./node_modules/@sentry/conventions/dist/*.mjs",
+                  ],
+              },
+          }
+        : {}),
     typescript: {
         // `next build` type-checks this program instead of tsconfig.json. It
         // excludes test files, so the production image (built from an
@@ -98,5 +111,17 @@ export default async function config(phase: string): Promise<NextConfig> {
                 stdio: ["ignore", "pipe", "ignore"],
             }),
     });
-    return withNextIntl({ ...nextConfig, env: { LITT_SOURCE_COMMIT: sourceCommit } });
+    // Sentry's build plugin wires the instrumentation files into the bundle.
+    // Nothing leaves the build machine: no telemetry about the build, and no
+    // source maps are generated or uploaded (that needs SENTRY_AUTH_TOKEN at
+    // build time and is left for a later change). The release is the commit.
+    return withSentryConfig(
+        withNextIntl({ ...nextConfig, env: { LITT_SOURCE_COMMIT: sourceCommit } }),
+        {
+            silent: true,
+            telemetry: false,
+            release: { name: sourceCommit },
+            sourcemaps: { disable: true },
+        },
+    );
 }

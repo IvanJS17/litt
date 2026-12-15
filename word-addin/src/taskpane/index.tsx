@@ -2,6 +2,7 @@
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { notifyError } from "./lib/notify";
+import { initErrorReporting, tagOfficeHost } from "./lib/errorReporting";
 import { ToastViewportUI } from "@mike/ui";
 // Inter, Newsreader and Departure Mono, served from this add-in (no Google
 // Fonts). Sets --font-inter, --font-newsreader and --font-departure-mono.
@@ -14,6 +15,10 @@ import { initialLocale } from "./i18n/locale";
 import { LocaleProvider } from "./i18n/LocaleProvider";
 import { loadLocale } from "./i18n/loadLocale";
 import { OutsideOfficeNotice } from "./components/shell/OutsideOfficeNotice";
+
+// Error reports to LiTT's own Sentry project: started only when the bundle was
+// built with REACT_APP_SENTRY_DSN, and before anything else can fail.
+initErrorReporting("taskpane");
 
 // A rejected promise nobody awaited used to vanish into the WebView console,
 // which a user in Word cannot open. This is the user's side of it — one
@@ -32,6 +37,7 @@ const PANE_CLASS =
   "@container h-full w-full bg-background text-foreground font-sans antialiased";
 
 Office.onReady(async (info) => {
+  tagOfficeHost(info.host, info.platform);
   const container = document.getElementById("root");
   if (!container) {
     throw new Error("Root element #root not found in DOM");

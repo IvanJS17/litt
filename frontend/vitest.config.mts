@@ -86,6 +86,9 @@ export default defineConfig({
             // word-addin/node_modules is absent on CI.
             "react-markdown",
             "remark-gfm",
+            // The add-in's error reporting starts @sentry/react; the web app
+            // carries the same pinned copy through @sentry/nextjs.
+            "@sentry/react",
         ],
     },
     server: {
