@@ -6227,9 +6227,18 @@ export async function getSkillAddon(
     return apiRequest<SkillAddon>("skills.import_addon", `/skill-addons/${addonId}`);
 }
 
-export async function importSkillAddon(addonId: string): Promise<Skill> {
+export async function importSkillAddon(
+    addonId: string,
+    orgId?: string,
+): Promise<Skill> {
     return apiRequest<Skill>("skills.import_addon", `/skill-addons/${addonId}/import`, {
         method: "POST",
+        ...(orgId
+            ? {
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ org_id: orgId }),
+              }
+            : {}),
     });
 }
 

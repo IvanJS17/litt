@@ -12,6 +12,7 @@ import { StorageQuotaExceededError } from "../../lib/storageQuota";
 
 import crypto from "crypto";
 import { AppError } from "../../lib/appError";
+import { resolveSkillWorkspace } from "./skills.crud";
 import type { Db } from "../../lib/supabase";
 import { downloadFile, headFile, storageKey, uploadFile } from "../../lib/storage";
 import { enqueueStorageCleanup } from "../../lib/dbq/enqueue";
@@ -225,7 +226,7 @@ export type ImportSkillAddonResult =
  */
 export async function importSkillAddon(
   db: Db,
-  params: { addonId: string; userId: string },
+  params: { addonId: string; userId: string; orgId?: unknown },
 ): Promise<ImportSkillAddonResult> {
   const { userId } = params;
   const { data: addon, error: addonError } = await db
@@ -240,6 +241,11 @@ export async function importSkillAddon(
   if (addonError) return internalFailure(addonError);
   if (!addon) return failure("not_found", "Add-on not found");
 
+  // Same workspace rule as creating a skill; the import is private there
+  // until someone shares it (PATCH, with step-up).
+  const workspace = await resolveSkillWorkspace(db, userId, params.orgId);
+  if (!workspace.ok) return failure("validation", workspace.detail);
+
   const { data: skill, error } = await db
     .from("skills")
     .insert({
@@ -253,6 +259,8 @@ export async function importSkillAddon(
       language: addon.language ?? "English",
       practice: addon.practice ?? "General Transactions",
       jurisdictions: addon.jurisdictions ?? ["General"],
+      org_id: workspace.orgId,
+      visibility: "private",
     })
     .select("*")
     .single();

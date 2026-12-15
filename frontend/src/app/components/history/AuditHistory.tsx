@@ -74,6 +74,7 @@ import {
   auditActionFilterLabels,
   auditStatusLabel,
   auditSurfaceFilterLabels,
+  auditSurfaceLabel,
   auditSurfaceLabels,
   auditWorkspace,
   auditAction,
@@ -97,6 +98,7 @@ import {
   DropdownTrigger,
 } from "@mike/ui";
 import { useFormatter, useTranslations } from "next-intl";
+import { useIsPhone } from "@/app/hooks/useIsPhone";
 import { PERSONAL_WORKSPACE, PERSONAL_WORKSPACE_LABEL, useWorkspace } from "@/app/contexts/WorkspaceContext";
 import type { DateFormatter } from "@/app/lib/dateText";
 
@@ -253,6 +255,9 @@ export function AuditHistory({
   const [workspace, setWorkspace] = useState<string | null>(null);
   const workspaceFilter = orgId ? undefined : (workspace ?? undefined);
   const { organizations } = useWorkspace();
+  // Under md a row is two lines (what happened, then when and where), not
+  // seven columns the person has to scroll to.
+  const phone = useIsPhone();
   const [sort, setSort] = useState<{
     key: AuditSortKey;
     direction: TableSortDirection;
@@ -429,6 +434,26 @@ export function AuditHistory({
       className: "whitespace-normal! [overflow-wrap:anywhere]",
     })),
   ];
+  // Something is narrowing the list: an empty result is then the filter's
+  // doing, not «no activity».
+  const filterNames = [
+    workspace ? workspaceOptions.find((option) => option.value === workspace)?.label : null,
+    action ? actionOptions.find((option) => option.value === action)?.label : null,
+    surface ? surfaceFilterLabels[surface] : null,
+    status ? statusOptions.find((option) => option.value === status)?.label : null,
+    actor ? (actor.display_name ?? actor.email ?? null) : null,
+    debouncedSearch ? `“${debouncedSearch}”` : null,
+  ].filter((name): name is string => Boolean(name));
+  const filtered = filterNames.length > 0;
+  const clearFilters = () => {
+    setWorkspace(null);
+    setAction(null);
+    setSurface(null);
+    setStatus(null);
+    setSearch("");
+    setDebouncedSearch("");
+    if (orgId) setActorSelection({ orgId, user: null });
+  };
   const selectedEvents = events.filter((event) => selectedIds.has(event.id));
   const allSelected =
     events.length > 0 && selectedEvents.length === events.length;
@@ -730,11 +755,25 @@ export function AuditHistory({
                 className="mb-4 h-14 w-14"
               />
               <p className="font-serif text-2xl font-medium text-gray-900">
-                {orgId ? t("history.noAuditEventsYet") : t("history.noActivityYet")}
+                {filtered
+                  ? t("history.noActivityForFilters", {
+                      filters: filterNames.join(", "),
+                      from: format.dateTime(new Date(`${from}T00:00:00`), { day: "numeric", month: "short" }),
+                      to: format.dateTime(new Date(`${to}T00:00:00`), { day: "numeric", month: "short" }),
+                    })
+                  : orgId
+                    ? t("history.noAuditEventsYet")
+                    : t("history.noActivityYet")}
               </p>
-              <p className="mt-1 text-xs text-gray-400">
-                {orgId ? t("history.actionsTakenInThisOrganizationAppear") : t("history.actionsAppearHereAsYouUse")}
-              </p>
+              {filtered ? (
+                <PillButtonUI tone="white" className="mt-4" onClick={clearFilters}>
+                  {t("history.removeFilters")}
+                </PillButtonUI>
+              ) : (
+                <p className="mt-1 text-xs text-gray-400">
+                  {orgId ? t("history.actionsTakenInThisOrganizationAppear") : t("history.actionsAppearHereAsYouUse")}
+                </p>
+              )}
             </TableEmptyState>
           </TableBody>
         ) : (
@@ -759,7 +798,7 @@ export function AuditHistory({
                   tabIndex={0}
                   aria-haspopup="dialog"
                   aria-label={t("history.viewDetailsFor", { name: subject.name === "-" ? auditAction(event, t) : subject.name })}
-                  className="h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+                  className={`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${phone ? "h-auto min-w-0" : "h-10"}`}
                   onClick={(click) => {
                     click.currentTarget.focus();
                     setPreviewDocument(false);
@@ -775,21 +814,49 @@ export function AuditHistory({
                   }}
                 >
                   <TablePrimaryCell
-                    widthClassName="w-52 shrink-0"
+                    widthClassName={phone ? "w-12 shrink-0" : "w-52 shrink-0"}
                     className="items-center"
                     selected={selected}
                     onSelectionChange={() => toggleSelection(event.id)}
                     checkboxTitle={t("history.selectName", { name: event.title ?? auditAction(event, t) })}
                   >
-                    <time
-                      dateTime={event.created_at}
-                      title={auditTimestamp(event.created_at, true, t, format)}
-                      className="whitespace-nowrap text-xs text-gray-700"
-                    >
-                      {auditTimestamp(event.created_at, false, t, format)}
-                    </time>
+                    {!phone && (
+                      <time
+                        dateTime={event.created_at}
+                        title={auditTimestamp(event.created_at, true, t, format)}
+                        className="whitespace-nowrap text-xs text-gray-700"
+                      >
+                        {auditTimestamp(event.created_at, false, t, format)}
+                      </time>
+                    )}
                   </TablePrimaryCell>
-                  {orgId && (
+                  {phone && (
+                    <div className="min-w-0 flex-1 py-1.5">
+                      <p className="flex min-w-0 items-baseline gap-1.5 text-xs text-gray-900">
+                        <span className="shrink-0 font-medium">{auditAction(event, t)}</span>
+                        {subject.name !== "-" && (
+                          <span className="truncate text-gray-700">{subject.name}</span>
+                        )}
+                      </p>
+                      <p className="truncate text-[11px] text-gray-500">
+                        <time
+                          dateTime={event.created_at}
+                          title={auditTimestamp(event.created_at, true, t, format)}
+                        >
+                          {auditTimestamp(event.created_at, false, t, format)}
+                        </time>
+                        {[
+                          orgId ? actor : null,
+                          showWorkspace ? auditWorkspace(event, t) : null,
+                          event.status !== "completed" ? auditStatusLabel(event.status, t) : null,
+                        ]
+                          .filter(Boolean)
+                          .map((part) => ` · ${part}`)
+                          .join("")}
+                      </p>
+                    </div>
+                  )}
+                  {!phone && orgId && (
                     <TableCell
                       className="w-64 pr-4 text-xs text-gray-700"
                       title={[
@@ -812,7 +879,7 @@ export function AuditHistory({
                       </span>
                     </TableCell>
                   )}
-                  {showWorkspace && (
+                  {!phone && showWorkspace && (
                     <TableCell
                       className="w-48 pr-4 text-xs text-gray-700"
                       title={auditWorkspace(event, t)}
@@ -820,6 +887,8 @@ export function AuditHistory({
                       {auditWorkspace(event, t)}
                     </TableCell>
                   )}
+                  {!phone && (
+                    <>
                   <TableCell
                     className="w-48 pr-4 text-xs text-gray-700"
                     title={auditAction(event, t)}
@@ -842,7 +911,7 @@ export function AuditHistory({
                       <span className="flex min-w-0 items-center gap-2">
                         <HistoryApplicationIcon surface={event.surface} />
                         <span className="truncate">
-                          {surfaceLabels[event.surface] ?? event.surface}
+                          {auditSurfaceLabel(event.surface, t)}
                         </span>
                       </span>
                     ) : (
@@ -859,6 +928,8 @@ export function AuditHistory({
                       {auditStatusLabel(event.status, t)}
                     </span>
                   </TableCell>
+                    </>
+                  )}
                   <TableCell className="w-10">
                     <RowActions
                       ariaLabel={t("history.actionsFor", { name: event.title ?? auditAction(event, t) })}

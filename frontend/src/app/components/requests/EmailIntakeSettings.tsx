@@ -83,7 +83,9 @@ const firmApi = {
 };
 const personalApi = {
   load: async (orgId: string): Promise<Loaded> => {
-    const [personal, inbox] = await Promise.all([getEmailIntakePersonal(orgId), getEmailIntakePersonalInbox(orgId)]);
+    // One after the other: a member who is refused the mailbox is not asked for its messages too.
+    const personal = await getEmailIntakePersonal(orgId);
+    const inbox = await getEmailIntakePersonalInbox(orgId);
     return { settings: { mailbox: personal.mailbox, rules: personal.rules }, matters: personal.matters, inbox };
   },
   test: null,

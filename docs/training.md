@@ -101,7 +101,7 @@ matter.
 | Data | The person | Their current mentor | Anyone else |
 |---|---|---|---|
 | Stage and mentor | yes | yes (their pupils' stages) | owners and admins see who mentors whom, never the stage; anyone else gets `404` |
-| Turn notes: approach, contrast, mark, verdict, hints | yes | yes, in matters they can open | no: `404` |
+| Turn notes: approach, contrast, mark, verdict, hints | yes | yes, in matters they can open | no: `200` with an empty list |
 | Work reviews, defenses, urgency passes | yes (a defense's questions once its outcome is recorded) | yes, they write them | no: `404` |
 | Map, calibration, retakes | yes | yes, only from notes and retakes in matters they can open | no: `404` |
 | Gym cases (fictitious) | no | only their own: each mentor reads and manages only the cases they wrote | no: `404` |
@@ -564,7 +564,9 @@ it does not touch the surfaces again.
 participants of the chat and a previous mentor cannot. The mentor reads the
 notes of a chat inside a matter only while they can open that matter's project
 (`checkProjectAccess`), as with the layer-2 reviews. Any other case, and any
-chat without readable notes, is the same `404`. Notes are deleted with the
+chat without readable notes, is the same `200` with `{ notes: [] }`: "no notes"
+is not an error, and a caller cannot tell a chat with notes they may not read
+from one without. A malformed id is still `404`. Notes are deleted with the
 membership, with the chat, and with the account.
 
 Beside a message the panel finds its note by the message id. A message sent

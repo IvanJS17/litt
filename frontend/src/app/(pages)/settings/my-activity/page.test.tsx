@@ -187,7 +187,8 @@ describe("MyActivitySettingsPage", () => {
     vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0));
     vi.clearAllMocks();
     window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: true,
+      // Everything but the phone width: these tests read the wide table.
+      matches: !query.includes("max-width"),
       media: query,
       onchange: null,
       addListener: vi.fn(),
@@ -792,6 +793,26 @@ describe("MyActivitySettingsPage", () => {
       "src",
       expect.stringContaining("/icons/features/history.svg"),
     );
+  });
+
+  it("says a filter is why the list is empty, and clears it", async () => {
+    const user = userEvent.setup();
+    mockedGetAuditHistory.mockImplementation(async (params) => ({
+      events: params.surface ? [] : [EVENT],
+      total: params.surface ? 0 : 1,
+      page: 1,
+      pageSize: 50,
+    }));
+
+    render(<MyActivitySettingsPage />);
+    await screen.findByText(EVENT.title!);
+    await user.click(screen.getByRole("button", { name: "Filter by application" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Skills" }));
+
+    expect(await screen.findByText(/^No activity for Skills between/)).toBeInTheDocument();
+    expect(screen.queryByText("No activity yet")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(await screen.findByText(EVENT.title!)).toBeInTheDocument();
   });
 
   it("keeps the email visible when the profile has no display name", async () => {

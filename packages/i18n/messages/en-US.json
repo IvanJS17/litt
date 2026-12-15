@@ -2243,7 +2243,12 @@
         "reviewCreated": "Review created",
         "reviewExported": "Review exported",
         "reviewRunCompleted": "Review run completed",
-        "skillApplied": "Skill applied"
+        "skillApplied": "Skill applied",
+        "termsAccepted": "Terms accepted",
+        "personLoadRead": "Workload viewed",
+        "requestCountsRead": "Request counts viewed",
+        "llmEgress": "Text sent to an AI provider",
+        "systemAction": "System action"
       },
       "dateUnavailable": "Date unavailable",
       "deletedUser": "Deleted user",
@@ -2339,7 +2344,8 @@
         "project": "Project",
         "tabular": "Tabular",
         "word": "Word",
-        "skills": "Skills"
+        "skills": "Skills",
+        "system": "System"
       },
       "unknownUser": "Unknown user",
       "yes": "Yes",
@@ -2449,7 +2455,9 @@
     "yyyyMmDd": "YYYY-MM-DD",
     "workspace": "Workspace",
     "filterByWorkspace": "Filter by workspace",
-    "allWorkspaces": "All workspaces"
+    "allWorkspaces": "All workspaces",
+    "noActivityForFilters": "No activity for {filters} between {from} and {to}.",
+    "removeFilters": "Clear filters"
   },
   "ide": {
     "integratedDraftingEnvironment": "Integrated Drafting Environment",

@@ -93,7 +93,7 @@ describe("getChatTurnNotes", () => {
         ["another member of the organization", OTHER_MEMBER],
         ["an owner or admin who is not the mentor", ADMIN],
         ["the former mentor, once the pupil has another", FORMER_MENTOR],
-    ])("answers %s the same 404 as for an unknown chat", async (_label, actorId) => {
+    ])("answers %s the same empty list as for an unknown chat", async (_label, actorId) => {
         const { db, tables } = setup();
         tables.training_pupils.push({ org_id: ORG, trainee_user_id: OTHER_MEMBER, mentor_user_id: FORMER_MENTOR });
         const denied = await getChatTurnNotes(db, { actorId, chatId: CHAT });
@@ -101,31 +101,22 @@ describe("getChatTurnNotes", () => {
             actorId,
             chatId: "00000000-0000-4000-8000-0000000000ff",
         });
-        expect(denied).toMatchObject({ ok: false, kind: "not_found" });
+        expect(denied).toEqual({ ok: true, data: { notes: [] } });
         expect(denied).toEqual(unknown);
     });
 
     it("stops serving the mentor once the pupil is released or reassigned", async () => {
         const { db, tables } = setup();
         tables.training_pupils[0].mentor_user_id = FORMER_MENTOR;
-        expect(await getChatTurnNotes(db, { actorId: MENTOR, chatId: CHAT })).toMatchObject({
-            ok: false,
-            kind: "not_found",
-        });
+        expect(await getChatTurnNotes(db, { actorId: MENTOR, chatId: CHAT })).toEqual({ ok: true, data: { notes: [] } });
         tables.training_pupils.length = 0;
-        expect(await getChatTurnNotes(db, { actorId: FORMER_MENTOR, chatId: CHAT })).toMatchObject({
-            ok: false,
-            kind: "not_found",
-        });
+        expect(await getChatTurnNotes(db, { actorId: FORMER_MENTOR, chatId: CHAT })).toEqual({ ok: true, data: { notes: [] } });
     });
 
     it("does not extend a mentor of another organization to this one", async () => {
         const { db, tables } = setup();
         tables.training_pupils[0].org_id = "00000000-0000-4000-8000-000000000099";
-        expect(await getChatTurnNotes(db, { actorId: MENTOR, chatId: CHAT })).toMatchObject({
-            ok: false,
-            kind: "not_found",
-        });
+        expect(await getChatTurnNotes(db, { actorId: MENTOR, chatId: CHAT })).toEqual({ ok: true, data: { notes: [] } });
     });
 
     it("serves a mentor a chat inside a matter only while they can open the matter", async () => {
@@ -144,14 +135,14 @@ describe("getChatTurnNotes", () => {
         expect(allowed.ok && allowed.data.notes.map((n) => n.id)).toEqual(["n1"]);
     });
 
-    it("narrows to one message and rejects malformed ids with the same 404", async () => {
+    it("narrows to one message (none there: an empty list) and rejects malformed ids with a 404", async () => {
         const { db } = setup();
         const other = await getChatTurnNotes(db, {
             actorId: AUTHOR,
             chatId: CHAT,
             messageId: "00000000-0000-4000-8000-0000000000ee",
         });
-        expect(other).toMatchObject({ ok: false, kind: "not_found" });
+        expect(other).toEqual({ ok: true, data: { notes: [] } });
         expect(await getChatTurnNotes(db, { actorId: AUTHOR, chatId: "nope" })).toMatchObject({
             ok: false,
             kind: "not_found",
@@ -306,12 +297,12 @@ describe("getChatTurnNotes", () => {
             ["another member", OTHER_MEMBER],
             ["an owner or admin who is not the mentor", ADMIN],
             ["the former mentor", FORMER_MENTOR],
-        ])("keeps them from %s: the same 404", async (_label, actorId) => {
+        ])("keeps them from %s: the same empty list", async (_label, actorId) => {
             const { db, tables } = setup();
             Object.assign(tables.training_turn_notes[0], judged);
             tables.training_pupils.push({ org_id: ORG, trainee_user_id: OTHER_MEMBER, mentor_user_id: FORMER_MENTOR });
             const denied = await getChatTurnNotes(db, { actorId, chatId: CHAT });
-            expect(denied).toMatchObject({ ok: false, kind: "not_found" });
+            expect(denied).toEqual({ ok: true, data: { notes: [] } });
             expect(JSON.stringify(denied)).not.toContain("rescisión");
         });
 

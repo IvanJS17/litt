@@ -152,9 +152,10 @@ function makeDb(
         eq: [string, unknown][];
         order?: [string, { ascending: boolean; nullsFirst: boolean }];
         ilike?: [string, string];
+        not: [string, string, unknown][];
         profileUserIds?: string[];
         grantEmail?: unknown;
-    } = { eq: [], in: [] };
+    } = { eq: [], in: [], not: [] };
 
     const memberships = org.memberships ?? [];
     const orgProjects = org.projects ?? [];
@@ -229,6 +230,10 @@ function makeDb(
             },
             ilike: (column: string, pattern: string) => {
                 calls.ilike = [column, pattern];
+                return b;
+            },
+            not: (col: string, op: string, val: unknown) => {
+                calls.not.push([col, op, val]);
                 return b;
             },
             gte: () => b,
@@ -421,6 +426,18 @@ describe("queryEvents visibility scoping", () => {
         ]);
     });
 
+    it("keeps the app's own reads out of a person's activity", async () => {
+        const { db, calls } = makeDb([], []);
+        await queryEvents(db as never, "u1", "u1@x.test", {
+            orgId: undefined,
+            page: 1,
+            limit: 50,
+            sortBy: "created_at",
+            sortDirection: "desc",
+        } as never);
+        expect(calls.not).toEqual([["action", "like", "%.read"]]);
+    });
+
     it("resolves names and addresses from the live profile, for only the users on the page", async () => {
         const events = [
             // Rows written before 20261024_51 still carry an address; newer
@@ -503,7 +520,7 @@ describe("queryEvents visibility scoping", () => {
 describe("queryEvents independent of project access", () => {
     it("does not query project access tables for personal activity", async () => {
         const builder: any = {};
-        for (const method of ["select", "eq", "order"]) builder[method] = () => builder;
+        for (const method of ["select", "eq", "not", "order"]) builder[method] = () => builder;
         builder.range = async () => ({ data: [], count: 0, error: null });
         const db: any = { from: (table: string) => {
             if (table !== "audit_events") throw new Error("Project access unavailable");

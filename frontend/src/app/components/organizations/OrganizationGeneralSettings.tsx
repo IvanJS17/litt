@@ -2,7 +2,7 @@
 
 import { isAbortError } from "@mike/client";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut, Trash2, Upload } from "lucide-react";
 import { ConfirmPopup } from "@/app/components/popups/ConfirmPopup";
@@ -30,6 +30,7 @@ import {
   deleteOrg,
   deleteOrgLogo,
   isMfaRequiredError,
+  listEmailIntakeAuthorizations,
   saveOrgLogo,
   updateOrg,
 } from "@/app/lib/mikeApi";
@@ -170,6 +171,27 @@ export function OrganizationGeneralSettings() {
   }
 
   const canRename = !!org && isOrgAdmin(org.role);
+  // A personal mailbox is for the members an owner or admin authorized, the
+  // owner and admins included: the list says whether this person is one, so
+  // the page does not ask for a mailbox it would be refused.
+  const [authorizedFor, setAuthorizedFor] = useState<{ orgId: string; own: boolean } | null>(null);
+  const orgIdForMailbox = org?.id;
+  const userIdForMailbox = user?.id;
+  useEffect(() => {
+    if (!orgIdForMailbox || !canRename) return;
+    let current = true;
+    listEmailIntakeAuthorizations(orgIdForMailbox)
+      .then((granted) => {
+        if (current) setAuthorizedFor({ orgId: orgIdForMailbox, own: !!userIdForMailbox && granted.user_ids.includes(userIdForMailbox) });
+      })
+      .catch(() => {
+        if (current) setAuthorizedFor({ orgId: orgIdForMailbox, own: false });
+      });
+    return () => {
+      current = false;
+    };
+  }, [orgIdForMailbox, userIdForMailbox, canRename]);
+  const showPersonalMailbox = !!org && (canRename ? authorizedFor?.orgId === org.id && authorizedFor.own : true);
   const canDelete = !!org && isOrgOwner(org.role);
   const trimmedName = name.trim();
 
@@ -389,7 +411,7 @@ export function OrganizationGeneralSettings() {
       {org && canRename ? <RequestCountsSeries orgId={org.id} /> : null}
       {org && canRename ? <DonnaUsageSettings orgId={org.id} /> : null}
       {org && canRename ? <EmailIntakeSettings orgId={org.id} /> : null}
-      {org ? <EmailIntakeSettings orgId={org.id} personal /> : null}
+      {org && showPersonalMailbox ? <EmailIntakeSettings orgId={org.id} personal /> : null}
 
       <section aria-labelledby="org-general-membership" className="space-y-3">
         <SettingsHeading id="org-general-membership">

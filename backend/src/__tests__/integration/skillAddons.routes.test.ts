@@ -31,6 +31,14 @@ vi.mock("../../lib/supabase", () => ({
   } }),
 }));
 
+// Membership is the whole workspace rule, the one creating a skill uses.
+vi.mock("../../lib/access", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/access")>()),
+  getOrgRole: async (_userId: string, orgId: string) =>
+    orgId === "org-firm" ? "member" : null,
+}));
+vi.mock("../../lib/personalOrgs", () => ({ isPersonalOrg: async () => false }));
+
 vi.mock("../../middleware/auth", () => ({
   requireAuth: async (
     _req: unknown,
@@ -264,6 +272,37 @@ describe("skill add-on catalog routes", () => {
       }),
     ]);
     expect(docxToPdf).toHaveBeenCalledOnce();
+  });
+
+  it("imports into the active firm workspace as private, and refuses a workspace the caller cannot create in", async () => {
+    const inserted: Record<string, unknown>[] = [];
+    from.mockImplementation((table: string) => {
+      if (table === "mike_skills")
+        return singleQueryReturning({
+          id: "c0a7a1e1-0000-4000-8000-000000000001",
+          title: "Design Partner Draft",
+          type: "tabular",
+          prompt_md: null,
+          columns_config: null,
+        });
+      if (table === "skills") {
+        const query = singleQueryReturning({ id: "skill-1", user_id: "u1", org_id: "org-firm" });
+        query.insert = vi.fn((value: Record<string, unknown>) => (inserted.push(value), query));
+        return query;
+      }
+      if (table === "mike_skill_assets") return queryReturning([]);
+      throw new Error(`Unexpected table ${table}`);
+    });
+    const path = "/skill-addons/c0a7a1e1-0000-4000-8000-000000000001/import";
+
+    const imported = await request(app).post(path).send({ org_id: "org-firm" });
+    expect(imported.status, JSON.stringify(imported.body)).toBe(201);
+    expect(inserted).toEqual([expect.objectContaining({ org_id: "org-firm", visibility: "private" })]);
+
+    const refused = await request(app).post(path).send({ org_id: "org-other" });
+    expect(refused.status).toBe(400);
+    expect(refused.body.detail).toBe("You are not a member of that organization.");
+    expect(inserted).toHaveLength(1);
   });
 
   it("answers 413 with the storage code when the assets do not fit, and copies nothing", async () => {

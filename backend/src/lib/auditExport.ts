@@ -317,6 +317,7 @@ type EventsResult = {
 type EventsQuery = {
     eq(column: string, value: unknown): EventsQuery;
     is(column: string, value: null): EventsQuery;
+    not(column: string, operator: string, value: unknown): EventsQuery;
     in(column: string, values: unknown[]): EventsQuery;
     ilike(column: string, pattern: string): EventsQuery;
     gte(column: string, value: unknown): EventsQuery;
@@ -481,7 +482,10 @@ export async function queryEvents(
                 },
             };
         }
-        let query = base().eq("user_id", userId);
+        // Reading something is not something the person did: the reads the
+        // app records of itself (`person_load.read`, …) stay in the
+        // firm's audit and never fill the person's own activity.
+        let query = base().eq("user_id", userId).not("action", "like", "%.read");
         if (q.workspace === PERSONAL_WORKSPACE) query = query.is("org_id", null);
         else if (q.workspace) query = query.eq("org_id", q.workspace);
         if (eventIds) query = query.in("id", eventIds);

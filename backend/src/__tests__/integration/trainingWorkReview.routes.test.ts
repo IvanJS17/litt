@@ -315,7 +315,9 @@ describe("works in a matter the mentor cannot open", () => {
         expect(list.body.works_without_access).toBe(1);
         expect(JSON.stringify(list.body)).not.toContain(MATTER_CHAT);
         expect((await as(MENTOR).post(review(MATTER_CHAT)).send({})).status).toBe(404);
-        expect((await as(MENTOR).get(`/training-notes/chats/${MATTER_CHAT}`)).status).toBe(404);
+        const notes = await as(MENTOR).get(`/training-notes/chats/${MATTER_CHAT}`);
+        expect(notes.status).toBe(200);
+        expect(notes.body).toEqual({ notes: [] });
         // The pupil still reads their own notes there.
         expect((await as(PUPIL).get(`/training-notes/chats/${MATTER_CHAT}`)).status).toBe(200);
         expect(completeText).not.toHaveBeenCalled();

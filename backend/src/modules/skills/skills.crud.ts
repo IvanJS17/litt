@@ -21,6 +21,31 @@ export type CreateSkillResult =
   | { ok: false; kind: "validation"; detail: string }
   | { ok: false; kind: "db_error"; error: unknown };
 
+/**
+ * The workspace a new skill lands in — the ONE rule for creating a skill and
+ * for importing an add-on. An explicit org_id must be one the caller belongs
+ * to; its absence means personal (org_id stays NULL). A person's own
+ * organization is not named here: it answers as one they do not belong to.
+ */
+export async function resolveSkillWorkspace(
+  db: Db,
+  userId: string,
+  org_id: unknown,
+): Promise<{ ok: true; orgId: string | null } | { ok: false; detail: string }> {
+  let orgId: string | null = null;
+  if (org_id != null) {
+    if (typeof org_id !== "string" || !org_id.trim())
+      return { ok: false, detail: "org_id must be a non-empty string" };
+    const role = await getOrgRole(userId, org_id, db);
+    if (!role || (await isPersonalOrg(db, org_id)))
+      return { ok: false, detail: "You are not a member of that organization." };
+    orgId = org_id;
+  }
+  // No organization: a personal skill, closed to a managed account.
+  if (!orgId) assertPersonalWorkspaceAllowed(userId);
+  return { ok: true, orgId };
+}
+
 export async function createSkill(
   db: Db,
   params: {
@@ -49,25 +74,10 @@ export async function createSkill(
   // personal). A person's own organization is not named here: it answers as
   // one they do not belong to. Skills have no project to inherit from, so
   // an explicit id is the only context available.
-  let orgId: string | null = null;
-  if (org_id != null) {
-    if (typeof org_id !== "string" || !org_id.trim())
-      return {
-        ok: false,
-        kind: "validation",
-        detail: "org_id must be a non-empty string",
-      };
-    const role = await getOrgRole(userId, org_id, db);
-    if (!role || (await isPersonalOrg(db, org_id)))
-      return {
-        ok: false,
-        kind: "validation",
-        detail: "You are not a member of that organization.",
-      };
-    orgId = org_id;
-  }
-  // No organization: a personal skill, closed to a managed account.
-  if (!orgId) assertPersonalWorkspaceAllowed(userId);
+  const workspace = await resolveSkillWorkspace(db, userId, org_id);
+  if (!workspace.ok)
+    return { ok: false, kind: "validation", detail: workspace.detail };
+  const orgId = workspace.orgId;
   // An organization's skill is private unless its creator opens it to the
   // whole organization; a personal skill never can be.
   const requestedVisibility = parseContentVisibility(params.visibility, orgId);

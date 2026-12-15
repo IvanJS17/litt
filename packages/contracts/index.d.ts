@@ -1354,7 +1354,7 @@ export type TrainingTurnMode =
 export type TrainingNoteMode = "hint" | TrainingTurnMode;
 // --- Training layer 3, card 6 (end) ---
 
-/** GET /training-notes/chats/:chatId (404 when the caller may read none). */
+/** GET /training-notes/chats/:chatId (200 with an empty list when the caller may read none). */
 export interface TrainingTurnNotes {
   notes: TrainingTurnNote[];
 }

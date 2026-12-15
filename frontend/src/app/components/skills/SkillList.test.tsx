@@ -275,7 +275,8 @@ describe("SkillList pack toolbar", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "Import" }));
 
-    expect(importSkillAddon).toHaveBeenCalledWith("addon-1");
+    // No workspace provider here: nothing narrows the import.
+    expect(importSkillAddon).toHaveBeenCalledWith("addon-1", undefined);
     expect(
       await screen.findByRole("button", { name: "Imported" }),
     ).toBeInTheDocument();

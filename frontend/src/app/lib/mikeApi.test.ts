@@ -3978,6 +3978,13 @@ describe("thin endpoint wrappers", () => {
             method: "POST",
         },
         {
+            name: "importSkillAddon into a workspace",
+            call: () => importSkillAddon("addon-1", "org-1"),
+            url: "/skill-addons/addon-1/import",
+            method: "POST",
+            body: { org_id: "org-1" },
+        },
+        {
             name: "listSkillAssets",
             call: () => listSkillAssets("w1"),
             url: "/skills/w1/assets",

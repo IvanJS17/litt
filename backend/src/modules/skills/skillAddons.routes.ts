@@ -123,6 +123,7 @@ skillAddonsRouter.post(
     const result = await importSkillAddon(db, {
       addonId: req.params.addonId,
       userId,
+      orgId: (req.body as { org_id?: unknown } | undefined)?.org_id,
     });
     if (!result.ok) return void sendImportFailure(res, result);
     // Serialize through the skills facade so the imported skill comes
