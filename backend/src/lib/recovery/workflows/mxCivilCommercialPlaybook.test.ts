@@ -135,7 +135,7 @@ describe("Civil/Mercantile MX governed content", () => {
 
   it("builds an executable catalog row with truthful pending provenance", () => {
     expect(MX_CIVIL_COMMERCIAL_CATALOG_ROW).toEqual({
-      skill_key: "civil-commercial-mx-triage",
+      workflow_key: "civil-commercial-mx-triage",
       version: "0.1.0",
       content_hash: MX_CIVIL_COMMERCIAL_CONTENT_HASH,
       source_commit: SOURCE_COMMIT,
@@ -226,16 +226,16 @@ describe("runtime export and import lock", () => {
   it("has no legacy catalog, storage, database, route or network import", () => {
     // Source reads resolve from the package root: test files are typechecked
     // as CommonJS here, where import.meta is not available.
-    const here = join(process.cwd(), "src/lib/recovery/skills");
+    const here = join(process.cwd(), "src/lib/recovery/workflows");
     const source = readFileSync(
       join(here, "mxCivilCommercialPlaybook.ts"),
       "utf8",
     );
-    expect(source).toContain("governedSkillCatalog");
+    expect(source).toContain("governedWorkflowCatalog");
     for (const banned of [
-      "systemSkills",
-      "skillCatalogSource",
-      "skillCatalogSync",
+      "systemWorkflows",
+      "workflowCatalogSource",
+      "workflowCatalogSync",
       "storage",
       "supabase",
       "routes/",

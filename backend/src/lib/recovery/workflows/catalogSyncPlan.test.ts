@@ -7,7 +7,7 @@ import {
   executeCatalogSyncPlan,
   type AtomicCatalogSyncPort,
   type CatalogSyncInput,
-  type GovernedSkillSyncCandidate,
+  type GovernedWorkflowSyncCandidate,
 } from "./catalogSyncPlan";
 
 const COMMIT = "a".repeat(40);
@@ -16,11 +16,11 @@ const HASH = "c".repeat(64);
 const NEXT_HASH = "d".repeat(64);
 const ASSET_HASH = "e".repeat(64);
 
-function skill(
-  overrides: Partial<GovernedSkillSyncCandidate> = {},
-): GovernedSkillSyncCandidate {
+function workflow(
+  overrides: Partial<GovernedWorkflowSyncCandidate> = {},
+): GovernedWorkflowSyncCandidate {
   return {
-    skill_key: "civil-commercial-mx-triage",
+    workflow_key: "civil-commercial-mx-triage",
     version: "0.1.0",
     content_hash: HASH,
     distribution: "addon",
@@ -43,18 +43,18 @@ function skill(
 function input(overrides: Partial<CatalogSyncInput> = {}): CatalogSyncInput {
   return {
     source_commit: COMMIT,
-    skills: [skill()],
+    workflows: [workflow()],
     ...overrides,
   };
 }
 
 describe("catalog sync canonicalization", () => {
-  it("sorts skills and reference assets without mutating input", () => {
+  it("sorts workflows and reference assets without mutating input", () => {
     const original = input({
-      skills: [
-        skill({ skill_key: "zeta", reference_assets: [] }),
-        skill({
-          skill_key: "alpha",
+      workflows: [
+        workflow({ workflow_key: "zeta", reference_assets: [] }),
+        workflow({
+          workflow_key: "alpha",
           content_hash: NEXT_HASH,
           reference_assets: [
             {
@@ -76,25 +76,25 @@ describe("catalog sync canonicalization", () => {
     const result = canonicalizeCatalogSyncInput(original);
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.catalog.skills.map((item) => item.skill_key)).toEqual(
+      expect(result.catalog.workflows.map((item) => item.workflow_key)).toEqual(
         ["alpha", "zeta"],
       );
       expect(
-        result.catalog.skills[0].reference_assets.map(
+        result.catalog.workflows[0].reference_assets.map(
           (asset) => asset.filename,
         ),
       ).toEqual(["a.txt", "z.txt"]);
       expect(Object.isFrozen(result.catalog)).toBe(true);
-      expect(Object.isFrozen(result.catalog.skills)).toBe(true);
+      expect(Object.isFrozen(result.catalog.workflows)).toBe(true);
     }
-    expect(original.skills[0].skill_key).toBe("zeta");
+    expect(original.workflows[0].workflow_key).toBe("zeta");
   });
 
   it("uses locale-independent code-unit ordering and a pinned canonical hash", () => {
     const result = canonicalizeCatalogSyncInput(
       input({
-        skills: [
-          skill({
+        workflows: [
+          workflow({
             reference_assets: [
               {
                 filename: "ä.txt",
@@ -116,7 +116,7 @@ describe("catalog sync canonicalization", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(
-      result.catalog.skills[0].reference_assets.map(
+      result.catalog.workflows[0].reference_assets.map(
         (asset) => asset.filename,
       ),
     ).toEqual(["z.txt", "ä.txt"]);
@@ -126,20 +126,20 @@ describe("catalog sync canonicalization", () => {
   });
 
   it.each([
-    ["identical duplicate", [skill(), skill()]],
+    ["identical duplicate", [workflow(), workflow()]],
     [
       "conflicting version",
-      [skill(), skill({ version: "0.2.0", content_hash: NEXT_HASH })],
+      [workflow(), workflow({ version: "0.2.0", content_hash: NEXT_HASH })],
     ],
-    ["conflicting hash", [skill(), skill({ content_hash: NEXT_HASH })]],
-  ])("rejects %s before the port", (_label, skills) => {
-    const result = canonicalizeCatalogSyncInput(input({ skills }));
+    ["conflicting hash", [workflow(), workflow({ content_hash: NEXT_HASH })]],
+  ])("rejects %s before the port", (_label, workflows) => {
+    const result = canonicalizeCatalogSyncInput(input({ workflows }));
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect([
-        "duplicate_skill_key",
-        "conflicting_skill_version",
-        "conflicting_skill_hash",
+        "duplicate_workflow_key",
+        "conflicting_workflow_version",
+        "conflicting_workflow_hash",
       ]).toContain(result.error.kind);
     }
   });
@@ -158,10 +158,10 @@ describe("catalog sync canonicalization", () => {
     ["uppercase hash", { content_hash: ASSET_HASH.toUpperCase() }],
     ["short hash", { content_hash: ASSET_HASH.slice(1) }],
   ])("rejects malformed reference metadata: %s", (_label, override) => {
-    const base = skill().reference_assets[0];
+    const base = workflow().reference_assets[0];
     const result = canonicalizeCatalogSyncInput(
       input({
-        skills: [skill({ reference_assets: [{ ...base, ...override }] })],
+        workflows: [workflow({ reference_assets: [{ ...base, ...override }] })],
       }),
     );
     expect(result).toEqual({
@@ -171,10 +171,10 @@ describe("catalog sync canonicalization", () => {
   });
 
   it("rejects duplicate reference filenames", () => {
-    const asset = skill().reference_assets[0];
+    const asset = workflow().reference_assets[0];
     expect(
       canonicalizeCatalogSyncInput(
-        input({ skills: [skill({ reference_assets: [asset, asset] })] }),
+        input({ workflows: [workflow({ reference_assets: [asset, asset] })] }),
       ),
     ).toEqual({
       ok: false,
@@ -187,7 +187,7 @@ describe("atomic idempotent sync", () => {
   it("returns an exact no-op without invoking the port", async () => {
     const atomicReplace = vi.fn();
     const result = await executeCatalogSyncPlan({
-      current: { source_commit: COMMIT, skills: [skill()] },
+      current: { source_commit: COMMIT, workflows: [workflow()] },
       incoming: input(),
       port: { atomicReplace },
     });
@@ -195,7 +195,7 @@ describe("atomic idempotent sync", () => {
       ok: true,
       status: "noop",
       source_commit: COMMIT,
-      skill_count: 1,
+      workflow_count: 1,
     });
     expect(atomicReplace).not.toHaveBeenCalled();
   });
@@ -211,10 +211,10 @@ describe("atomic idempotent sync", () => {
       applied: true,
       source_commit: request.catalog.source_commit,
       catalog_hash: request.catalog_hash,
-      skill_count: request.catalog.skills.length,
+      workflow_count: request.catalog.workflows.length,
     }));
     const result = await executeCatalogSyncPlan({
-      current: { source_commit: COMMIT, skills: [skill()] },
+      current: { source_commit: COMMIT, workflows: [workflow()] },
       incoming: input({ source_commit: NEXT_COMMIT }),
       port: { atomicReplace },
     });
@@ -223,7 +223,7 @@ describe("atomic idempotent sync", () => {
       status: "replaced",
       source_commit: NEXT_COMMIT,
       catalog_hash: canonical.catalog_hash,
-      skill_count: 1,
+      workflow_count: 1,
     });
     expect(atomicReplace).toHaveBeenCalledOnce();
     expect(atomicReplace).toHaveBeenCalledWith({
@@ -241,7 +241,7 @@ describe("atomic idempotent sync", () => {
       {
         reference_assets: [
           {
-            ...skill().reference_assets[0],
+            ...workflow().reference_assets[0],
             size_bytes: 124,
           },
         ],
@@ -254,11 +254,11 @@ describe("atomic idempotent sync", () => {
         applied: true,
         source_commit: request.catalog.source_commit,
         catalog_hash: request.catalog_hash,
-        skill_count: request.catalog.skills.length,
+        workflow_count: request.catalog.workflows.length,
       }));
       const result = await executeCatalogSyncPlan({
         current: input(),
-        incoming: input({ skills: [skill(override)] }),
+        incoming: input({ workflows: [workflow(override)] }),
         port: { atomicReplace },
       });
       expect(result.ok).toBe(true);
@@ -272,12 +272,12 @@ describe("atomic idempotent sync", () => {
       applied: true,
       source_commit: request.catalog.source_commit,
       catalog_hash: request.catalog_hash,
-      skill_count: request.catalog.skills.length,
+      workflow_count: request.catalog.workflows.length,
     }));
     const result = await executeCatalogSyncPlan({
-      current: { source_commit: COMMIT, skills: [skill()] },
+      current: { source_commit: COMMIT, workflows: [workflow()] },
       incoming: input({
-        skills: [skill({ content_hash: NEXT_HASH })],
+        workflows: [workflow({ content_hash: NEXT_HASH })],
       }),
       port: { atomicReplace },
     });
@@ -291,7 +291,7 @@ describe("atomic idempotent sync", () => {
       throw new Error("database SECRET exploded");
     });
     const result = await executeCatalogSyncPlan({
-      current: { source_commit: COMMIT, skills: [skill()] },
+      current: { source_commit: COMMIT, workflows: [workflow()] },
       incoming: input({ source_commit: NEXT_COMMIT }),
       port: { atomicReplace },
     });
@@ -311,20 +311,20 @@ describe("atomic idempotent sync", () => {
       applied: true,
       source_commit: NEXT_COMMIT,
       catalog_hash: "0".repeat(64),
-      skill_count: 1,
+      workflow_count: 1,
     },
     {
       applied: true,
       source_commit: COMMIT,
       catalog_hash: HASH,
-      skill_count: 99,
+      workflow_count: 99,
     },
   ])("fails closed on malformed or mismatched receipt %#", async (receipt) => {
     const atomicReplace = vi.fn(
       async () => receipt,
     ) as unknown as AtomicCatalogSyncPort["atomicReplace"];
     const result = await executeCatalogSyncPlan({
-      current: { source_commit: COMMIT, skills: [skill()] },
+      current: { source_commit: COMMIT, workflows: [workflow()] },
       incoming: input({ source_commit: NEXT_COMMIT }),
       port: { atomicReplace },
     });
@@ -338,8 +338,8 @@ describe("atomic idempotent sync", () => {
   it("rejects malformed incoming data before invoking the port", async () => {
     const atomicReplace = vi.fn();
     const result = await executeCatalogSyncPlan({
-      current: { source_commit: COMMIT, skills: [skill()] },
-      incoming: input({ skills: [skill(), skill()] }),
+      current: { source_commit: COMMIT, workflows: [workflow()] },
+      incoming: input({ workflows: [workflow(), workflow()] }),
       port: { atomicReplace },
     });
     expect(result.ok).toBe(false);
@@ -358,12 +358,12 @@ describe("runtime and import boundary", () => {
   it("has no storage, database, route, legacy registry or network import", () => {
     // Source reads resolve from the package root: test files are typechecked
     // as CommonJS here, where import.meta is not available.
-    const here = join(process.cwd(), "src/lib/recovery/skills");
+    const here = join(process.cwd(), "src/lib/recovery/workflows");
     const source = readFileSync(join(here, "catalogSyncPlan.ts"), "utf8");
     for (const banned of [
-      "systemSkills",
-      "skillCatalogSync",
-      "skillCatalogSource",
+      "systemWorkflows",
+      "workflowCatalogSync",
+      "workflowCatalogSource",
       "storage",
       "supabase",
       "routes/",

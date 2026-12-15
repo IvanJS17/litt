@@ -106,7 +106,7 @@ class Tests(unittest.TestCase):
                                 "page_sha256",
                                 "output_sha256",
                                 "receipt_sha256",
-                                "skill_content_hash",
+                                "workflow_content_hash",
                             )
                         },
                     )

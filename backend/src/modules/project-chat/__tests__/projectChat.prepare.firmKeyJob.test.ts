@@ -92,7 +92,7 @@ describe("prepareProjectChatStream and the firm's key", () => {
             w.db,
             turn({ messages: [{ role: "user", content: "hola", skill: { id: "w1", title: "Revisión" } }] }),
         );
-        expect(calls[0]).toMatchObject({ job: JOB, kind: "skill" });
+        expect(calls[0]).toMatchObject({ job: JOB, kind: "workflow" });
     });
 
     it("counts nothing when a response is already being generated", async () => {

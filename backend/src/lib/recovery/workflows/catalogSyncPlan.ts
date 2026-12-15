@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const COMMIT_RE = /^[0-9a-f]{40}$/;
-const SKILL_KEY_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const WORKFLOW_KEY_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MEDIA_TYPE_RE = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/;
 const MAX_REFERENCE_BYTES = 5 * 1024 * 1024;
 
@@ -20,8 +20,8 @@ export type GovernedReferenceAsset = {
   content_hash: string;
 };
 
-export type GovernedSkillSyncCandidate = {
-  skill_key: string;
+export type GovernedWorkflowSyncCandidate = {
+  workflow_key: string;
   version: string;
   content_hash: string;
   distribution: "default" | "addon";
@@ -33,18 +33,18 @@ export type GovernedSkillSyncCandidate = {
 
 export type CatalogSyncInput = {
   source_commit: string;
-  skills: GovernedSkillSyncCandidate[];
+  workflows: GovernedWorkflowSyncCandidate[];
 };
 
-type CanonicalSkill = Readonly<
-  Omit<GovernedSkillSyncCandidate, "reference_assets"> & {
+type CanonicalWorkflow = Readonly<
+  Omit<GovernedWorkflowSyncCandidate, "reference_assets"> & {
     reference_assets: readonly Readonly<GovernedReferenceAsset>[];
   }
 >;
 
 export type CanonicalCatalogSyncInput = Readonly<{
   source_commit: string;
-  skills: readonly CanonicalSkill[];
+  workflows: readonly CanonicalWorkflow[];
 }>;
 
 export type AtomicCatalogSyncRequest = {
@@ -59,9 +59,9 @@ export type AtomicCatalogSyncPort = {
 
 export type CatalogSyncErrorKind =
   | "malformed_catalog_input"
-  | "duplicate_skill_key"
-  | "conflicting_skill_version"
-  | "conflicting_skill_hash"
+  | "duplicate_workflow_key"
+  | "conflicting_workflow_version"
+  | "conflicting_workflow_hash"
   | "malformed_reference_asset"
   | "duplicate_reference_asset"
   | "catalog_sync_dependency_failed"
@@ -86,13 +86,13 @@ export type CatalogSyncPlanResult =
       status: "noop" | "replaced";
       source_commit: string;
       catalog_hash: string;
-      skill_count: number;
+      workflow_count: number;
     }
   | CatalogSyncFailure;
 
-const INPUT_KEYS = ["source_commit", "skills"] as const;
-const SKILL_KEYS = [
-  "skill_key",
+const INPUT_KEYS = ["source_commit", "workflows"] as const;
+const WORKFLOW_KEYS = [
+  "workflow_key",
   "version",
   "content_hash",
   "distribution",
@@ -175,15 +175,15 @@ function canonicalReference(
   });
 }
 
-function canonicalSkill(
+function canonicalWorkflow(
   value: unknown,
-): CanonicalSkill | CatalogSyncFailure {
-  if (!isRecord(value) || !hasExactKeys(value, SKILL_KEYS)) {
+): CanonicalWorkflow | CatalogSyncFailure {
+  if (!isRecord(value) || !hasExactKeys(value, WORKFLOW_KEYS)) {
     return fail("malformed_catalog_input");
   }
   if (
-    typeof value.skill_key !== "string" ||
-    !SKILL_KEY_RE.test(value.skill_key) ||
+    typeof value.workflow_key !== "string" ||
+    !WORKFLOW_KEY_RE.test(value.workflow_key) ||
     typeof value.version !== "string" ||
     !value.version.trim() ||
     typeof value.content_hash !== "string" ||
@@ -215,7 +215,7 @@ function canonicalSkill(
   );
 
   return Object.freeze({
-    skill_key: value.skill_key,
+    workflow_key: value.workflow_key,
     version: value.version,
     content_hash: value.content_hash,
     distribution: value.distribution,
@@ -235,37 +235,37 @@ export function canonicalizeCatalogSyncInput(
   if (
     typeof value.source_commit !== "string" ||
     !COMMIT_RE.test(value.source_commit) ||
-    !Array.isArray(value.skills) ||
-    value.skills.length === 0
+    !Array.isArray(value.workflows) ||
+    value.workflows.length === 0
   ) {
     return fail("malformed_catalog_input");
   }
 
-  const skills: CanonicalSkill[] = [];
-  const byKey = new Map<string, CanonicalSkill>();
-  for (const item of value.skills) {
-    const skill = canonicalSkill(item);
-    if ("ok" in skill) return skill;
-    const previous = byKey.get(skill.skill_key);
+  const workflows: CanonicalWorkflow[] = [];
+  const byKey = new Map<string, CanonicalWorkflow>();
+  for (const item of value.workflows) {
+    const workflow = canonicalWorkflow(item);
+    if ("ok" in workflow) return workflow;
+    const previous = byKey.get(workflow.workflow_key);
     if (previous) {
-      if (previous.version !== skill.version) {
-        return fail("conflicting_skill_version");
+      if (previous.version !== workflow.version) {
+        return fail("conflicting_workflow_version");
       }
-      if (previous.content_hash !== skill.content_hash) {
-        return fail("conflicting_skill_hash");
+      if (previous.content_hash !== workflow.content_hash) {
+        return fail("conflicting_workflow_hash");
       }
-      return fail("duplicate_skill_key");
+      return fail("duplicate_workflow_key");
     }
-    byKey.set(skill.skill_key, skill);
-    skills.push(skill);
+    byKey.set(workflow.workflow_key, workflow);
+    workflows.push(workflow);
   }
-  skills.sort((left, right) =>
-    compareCanonicalText(left.skill_key, right.skill_key),
+  workflows.sort((left, right) =>
+    compareCanonicalText(left.workflow_key, right.workflow_key),
   );
 
   const catalog: CanonicalCatalogSyncInput = Object.freeze({
     source_commit: value.source_commit,
-    skills: Object.freeze(skills),
+    workflows: Object.freeze(workflows),
   });
   return {
     ok: true,
@@ -279,7 +279,7 @@ function validReceipt(
   expected: {
     source_commit: string;
     catalog_hash: string;
-    skill_count: number;
+    workflow_count: number;
   },
 ): boolean {
   return (
@@ -288,12 +288,12 @@ function validReceipt(
       "applied",
       "source_commit",
       "catalog_hash",
-      "skill_count",
+      "workflow_count",
     ]) &&
     value.applied === true &&
     value.source_commit === expected.source_commit &&
     value.catalog_hash === expected.catalog_hash &&
-    value.skill_count === expected.skill_count
+    value.workflow_count === expected.workflow_count
   );
 }
 
@@ -313,7 +313,7 @@ export async function executeCatalogSyncPlan(input: {
   const outcome = {
     source_commit: incoming.catalog.source_commit,
     catalog_hash: incoming.catalog_hash,
-    skill_count: incoming.catalog.skills.length,
+    workflow_count: incoming.catalog.workflows.length,
   };
   if (current.catalog_hash === incoming.catalog_hash) {
     return { ok: true, status: "noop", ...outcome };

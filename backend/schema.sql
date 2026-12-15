@@ -13503,14 +13503,14 @@ create table if not exists public.ai_executions (
   matter_id uuid,
   project_id uuid not null,
   chat_id uuid,
-  skill_key text not null,
-  skill_version text not null,
-  skill_content_hash text not null,
-  skill_source_commit text,
-  skill_distribution text,
-  skill_type text,
-  skill_source text,
-  skill_approval_provenance text,
+  workflow_key text not null,
+  workflow_version text not null,
+  workflow_content_hash text not null,
+  workflow_source_commit text,
+  workflow_distribution text,
+  workflow_type text,
+  workflow_source text,
+  workflow_approval_provenance text,
   output_hashes text[] not null,
   citation_hashes text[] not null,
   document_id uuid not null,
@@ -13543,8 +13543,8 @@ create table if not exists public.ai_executions (
   constraint ai_executions_evidence_version_check check (
     evidence_version in ('legacy-beta-0.1', 'evidence-v1')
   ),
-  constraint ai_executions_skill_content_hash_check check (
-    skill_content_hash ~ '^[0-9a-f]{64}$'
+  constraint ai_executions_workflow_content_hash_check check (
+    workflow_content_hash ~ '^[0-9a-f]{64}$'
   ),
   constraint ai_executions_document_content_hash_check check (
     document_content_sha256 ~ '^[0-9a-f]{64}$'
@@ -13566,11 +13566,11 @@ create table if not exists public.ai_executions (
     or (
       organization_id is not null
       and matter_id is not null
-      and skill_source_commit ~ '^[0-9a-f]{40}$'
-      and skill_distribution in ('default', 'addon')
-      and skill_type in ('assistant', 'tabular')
-      and btrim(skill_source) <> ''
-      and btrim(skill_approval_provenance) <> ''
+      and workflow_source_commit ~ '^[0-9a-f]{40}$'
+      and workflow_distribution in ('default', 'addon')
+      and workflow_type in ('assistant', 'tabular')
+      and btrim(workflow_source) <> ''
+      and btrim(workflow_approval_provenance) <> ''
       and btrim(route_provider) <> ''
       and btrim(route_model) <> ''
       and btrim(credential_ref) <> ''
@@ -14421,14 +14421,14 @@ begin
      or new.matter_id is distinct from old.matter_id
      or new.project_id is distinct from old.project_id
      or new.chat_id is distinct from old.chat_id
-     or new.skill_key is distinct from old.skill_key
-     or new.skill_version is distinct from old.skill_version
-     or new.skill_content_hash is distinct from old.skill_content_hash
-     or new.skill_source_commit is distinct from old.skill_source_commit
-     or new.skill_distribution is distinct from old.skill_distribution
-     or new.skill_type is distinct from old.skill_type
-     or new.skill_source is distinct from old.skill_source
-     or new.skill_approval_provenance is distinct from old.skill_approval_provenance
+     or new.workflow_key is distinct from old.workflow_key
+     or new.workflow_version is distinct from old.workflow_version
+     or new.workflow_content_hash is distinct from old.workflow_content_hash
+     or new.workflow_source_commit is distinct from old.workflow_source_commit
+     or new.workflow_distribution is distinct from old.workflow_distribution
+     or new.workflow_type is distinct from old.workflow_type
+     or new.workflow_source is distinct from old.workflow_source
+     or new.workflow_approval_provenance is distinct from old.workflow_approval_provenance
      or new.output_hashes is distinct from old.output_hashes
      or new.citation_hashes is distinct from old.citation_hashes
      or new.document_id is distinct from old.document_id
@@ -14670,7 +14670,7 @@ declare
   v_provenance jsonb;
   v_scope jsonb;
   v_route jsonb;
-  v_skill jsonb;
+  v_workflow jsonb;
   v_output jsonb;
   v_receipt jsonb;
   v_receipt_body jsonb;
@@ -14709,19 +14709,19 @@ begin
   v_provenance := p_batch#>'{execution,provenance}';
   v_scope := v_provenance->'tenant_scope';
   v_route := v_provenance->'route';
-  v_skill := v_provenance->'skill';
+  v_workflow := v_provenance->'workflow';
   v_output := p_batch->'output';
   v_receipt := p_batch->'receipt';
 
   if not public.ai_valid_idempotency_key(v_key)
      or not public.ai_jsonb_exact_keys(
        v_provenance,
-       array['tenant_scope','input_hashes','output_hashes','citation_hashes','route','skill','status']
+       array['tenant_scope','input_hashes','output_hashes','citation_hashes','route','workflow','status']
      )
      or not public.ai_jsonb_exact_keys(v_route, array['provider','model','credential_ref'])
      or not public.ai_jsonb_exact_keys(
-       v_skill,
-       array['skill_key','version','content_hash','source_commit','distribution','type','source','approval_provenance']
+       v_workflow,
+       array['workflow_key','version','content_hash','source_commit','distribution','type','source','approval_provenance']
      )
      or not public.ai_jsonb_exact_keys(v_output, array['execution_id','output_text','output_sha256'])
      or not public.ai_jsonb_exact_keys(v_receipt, array['receipt_version','canonical_json','receipt_sha256'])
@@ -14753,10 +14753,10 @@ begin
      or (v_output->>'execution_id')::uuid is distinct from v_execution_id
      or not public.ai_valid_sha256(v_output_hash)
      or encode(pg_catalog.sha256(pg_catalog.convert_to(v_output->>'output_text', 'UTF8')), 'hex') is distinct from v_output_hash
-     or not public.ai_valid_sha256(v_skill->>'content_hash')
-     or (v_skill->>'source_commit') !~ '^[0-9a-f]{40}$'
-     or v_skill->>'distribution' not in ('default', 'addon')
-     or v_skill->>'type' not in ('assistant', 'tabular')
+     or not public.ai_valid_sha256(v_workflow->>'content_hash')
+     or (v_workflow->>'source_commit') !~ '^[0-9a-f]{40}$'
+     or v_workflow->>'distribution' not in ('default', 'addon')
+     or v_workflow->>'type' not in ('assistant', 'tabular')
      or jsonb_typeof(v_provenance->'input_hashes') <> 'array'
      or jsonb_typeof(v_provenance->'output_hashes') <> 'array'
      or jsonb_typeof(v_provenance->'citation_hashes') <> 'array'
@@ -14840,7 +14840,7 @@ begin
     'execution_id', v_execution_id::text,
     'tenant_scope', v_scope,
     'route', v_route,
-    'skill', v_skill,
+    'workflow', v_workflow,
     'status', 'completed',
     'input_hashes', v_provenance->'input_hashes',
     'page_hashes', v_page_hashes,
@@ -14889,9 +14889,9 @@ begin
   insert into public.ai_executions (
     id, idempotency_key, evidence_version, author_user_id,
     organization_id, matter_id, project_id, chat_id,
-    skill_key, skill_version, skill_content_hash,
-    skill_source_commit, skill_distribution, skill_type,
-    skill_source, skill_approval_provenance,
+    workflow_key, workflow_version, workflow_content_hash,
+    workflow_source_commit, workflow_distribution, workflow_type,
+    workflow_source, workflow_approval_provenance,
     output_hashes, citation_hashes,
     document_id, document_version_id, document_content_sha256,
     input_hashes, route_provider, route_model, credential_ref,
@@ -14900,9 +14900,9 @@ begin
     v_execution_id, v_key, 'evidence-v1', p_actor_user_id,
     v_organization_id, v_matter_id, v_project_id,
     nullif(v_scope->>'chat_id', '')::uuid,
-    v_skill->>'skill_key', v_skill->>'version', v_skill->>'content_hash',
-    v_skill->>'source_commit', v_skill->>'distribution', v_skill->>'type',
-    v_skill->>'source', v_skill->>'approval_provenance',
+    v_workflow->>'workflow_key', v_workflow->>'version', v_workflow->>'content_hash',
+    v_workflow->>'source_commit', v_workflow->>'distribution', v_workflow->>'type',
+    v_workflow->>'source', v_workflow->>'approval_provenance',
     array(select jsonb_array_elements_text(v_provenance->'output_hashes')),
     array(select jsonb_array_elements_text(v_provenance->'citation_hashes')),
     v_document_id, v_document_version_id, v_document_hash,
@@ -24488,7 +24488,7 @@ create table if not exists public.firm_key_job_reservations (
   org_id uuid not null,
   user_id uuid not null,
   kind text not null
-    check (kind in ('chat', 'skill', 'playbook_review', 'tabular_run')),
+    check (kind in ('chat', 'workflow', 'playbook_review', 'tabular_run')),
   job_ref uuid not null,
   created_at timestamptz not null default now(),
   unique (org_id, user_id, kind, job_ref)
@@ -29519,5 +29519,6 @@ insert into public.schema_migrations (filename) values
   ('20261213_08_litt_client_access.sql'),
   ('20261213_09_litt_client_portal_door.sql'),
   ('20261214_01_litt_portal_send_id.sql'),
-  ('20261214_02_litt_client_mcp.sql')
+  ('20261214_02_litt_client_mcp.sql'),
+  ('20261215_01_litt_skills_guards.sql')
 on conflict (filename) do nothing;

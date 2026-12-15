@@ -33,7 +33,8 @@ export class FirmKeyRefusedError extends Error {
   }
 }
 
-export type FirmKeyJobKind = "chat" | "skill" | "playbook_review" | "tabular_run";
+// "workflow" is the stored value of firm_key_job_reservations.kind (an insert-only table): it keeps the name its rows were written with.
+export type FirmKeyJobKind = "chat" | "workflow" | "playbook_review" | "tabular_run";
 
 export type FirmKeyJobReservation =
   | { ok: true }

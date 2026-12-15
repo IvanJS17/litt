@@ -65,13 +65,13 @@ describe("who asks the storage quota", () => {
       "modules/playbooks/playbooks.operations.ts",
       "modules/projects/projects.documents.ts",
       "modules/projects/projects.routes.ts",
-      "modules/uploads/uploads.open.ts",
-      "modules/uploads/uploads.sessions.ts",
-      "modules/user/user.storageUsage.ts",
       "modules/skills/skillAddons.routes.ts",
       "modules/skills/skills.addons.ts",
       "modules/skills/skills.assets.ts",
       "modules/skills/skills.routes.ts",
+      "modules/uploads/uploads.open.ts",
+      "modules/uploads/uploads.sessions.ts",
+      "modules/user/user.storageUsage.ts",
     ]);
   });
 

@@ -3,23 +3,23 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  GOVERNED_SKILL_CONTENT_HASH_RE,
-  GOVERNED_SKILL_SOURCE_COMMIT_RE,
-  parseGovernedSkillCatalogRow,
-  parseSkillExecutionPin,
-  resolveSkillExecutionPin,
-  type GovernedSkillCatalogRow,
-  type SkillCatalogReadPort,
-} from "./governedSkillCatalog";
+  GOVERNED_WORKFLOW_CONTENT_HASH_RE,
+  GOVERNED_WORKFLOW_SOURCE_COMMIT_RE,
+  parseGovernedWorkflowCatalogRow,
+  parseWorkflowExecutionPin,
+  resolveWorkflowExecutionPin,
+  type GovernedWorkflowCatalogRow,
+  type WorkflowCatalogReadPort,
+} from "./governedWorkflowCatalog";
 
 const HASH = "a".repeat(64);
 const COMMIT = "b".repeat(40);
 
 function row(
-  overrides: Partial<GovernedSkillCatalogRow> = {},
-): GovernedSkillCatalogRow {
+  overrides: Partial<GovernedWorkflowCatalogRow> = {},
+): GovernedWorkflowCatalogRow {
   return {
-    skill_key: "civil-commercial-mx-triage",
+    workflow_key: "civil-commercial-mx-triage",
     version: "0.1.0",
     content_hash: HASH,
     source_commit: COMMIT,
@@ -33,11 +33,11 @@ function row(
   };
 }
 
-function portWith(value: unknown): SkillCatalogReadPort {
-  return { getSkill: vi.fn(async () => value) };
+function portWith(value: unknown): WorkflowCatalogReadPort {
+  return { getWorkflow: vi.fn(async () => value) };
 }
 
-describe("persisted governed skill catalog rows", () => {
+describe("persisted governed workflow catalog rows", () => {
   it("accepts the exact active governed row vocabulary", () => {
     const persisted = {
       id: "catalog-row-1",
@@ -47,7 +47,7 @@ describe("persisted governed skill catalog rows", () => {
       updated_at: "2026-09-03T00:00:00.000Z",
       ...row(),
     };
-    const result = parseGovernedSkillCatalogRow(persisted);
+    const result = parseGovernedWorkflowCatalogRow(persisted);
     expect(result).toEqual({ ok: true, row: row() });
     if (result.ok) expect(Object.isFrozen(result.row)).toBe(true);
   });
@@ -55,7 +55,7 @@ describe("persisted governed skill catalog rows", () => {
   it.each([
     ["non-object", null],
     ["array", []],
-    ["unstable key", row({ skill_key: "Civil MX" })],
+    ["unstable key", row({ workflow_key: "Civil MX" })],
     ["empty version", row({ version: " " })],
     ["short content hash", row({ content_hash: "a".repeat(63) })],
     ["uppercase content hash", row({ content_hash: "A".repeat(64) })],
@@ -67,7 +67,7 @@ describe("persisted governed skill catalog rows", () => {
     ["empty source", row({ source: "" })],
     ["empty approval", row({ approval_provenance: "" })],
   ])("rejects %s opaquely", (_label, value) => {
-    const result = parseGovernedSkillCatalogRow(value);
+    const result = parseGovernedWorkflowCatalogRow(value);
     expect(result).toEqual({
       ok: false,
       error: { kind: "malformed_catalog_row" },
@@ -76,12 +76,12 @@ describe("persisted governed skill catalog rows", () => {
   });
 
   it("exports strict lowercase hash and commit validators", () => {
-    expect(GOVERNED_SKILL_CONTENT_HASH_RE.test(HASH)).toBe(true);
-    expect(GOVERNED_SKILL_CONTENT_HASH_RE.test(HASH.toUpperCase())).toBe(
+    expect(GOVERNED_WORKFLOW_CONTENT_HASH_RE.test(HASH)).toBe(true);
+    expect(GOVERNED_WORKFLOW_CONTENT_HASH_RE.test(HASH.toUpperCase())).toBe(
       false,
     );
-    expect(GOVERNED_SKILL_SOURCE_COMMIT_RE.test(COMMIT)).toBe(true);
-    expect(GOVERNED_SKILL_SOURCE_COMMIT_RE.test(COMMIT.toUpperCase())).toBe(
+    expect(GOVERNED_WORKFLOW_SOURCE_COMMIT_RE.test(COMMIT)).toBe(true);
+    expect(GOVERNED_WORKFLOW_SOURCE_COMMIT_RE.test(COMMIT.toUpperCase())).toBe(
       false,
     );
   });
@@ -90,15 +90,15 @@ describe("persisted governed skill catalog rows", () => {
 describe("immutable execution pins", () => {
   it("loads the exact active row and builds an immutable shared identity", async () => {
     const port = portWith(row());
-    const result = await resolveSkillExecutionPin({
+    const result = await resolveWorkflowExecutionPin({
       expected_identity: row(),
       port,
     });
-    expect(port.getSkill).toHaveBeenCalledWith("civil-commercial-mx-triage");
+    expect(port.getWorkflow).toHaveBeenCalledWith("civil-commercial-mx-triage");
     expect(result).toEqual({
       ok: true,
       pin: {
-        skill_key: "civil-commercial-mx-triage",
+        workflow_key: "civil-commercial-mx-triage",
         version: "0.1.0",
         content_hash: HASH,
         source_commit: COMMIT,
@@ -113,13 +113,13 @@ describe("immutable execution pins", () => {
   });
 
   it("rejects inactive and explicit identity mismatches", async () => {
-    const inactive = await resolveSkillExecutionPin({
+    const inactive = await resolveWorkflowExecutionPin({
       expected_identity: row(),
       port: portWith(row({ active: false })),
     });
     expect(inactive).toEqual({
       ok: false,
-      error: { kind: "inactive_skill" },
+      error: { kind: "inactive_workflow" },
     });
 
     for (const changed of [
@@ -132,20 +132,20 @@ describe("immutable execution pins", () => {
       row({ approval_provenance: "other" }),
     ]) {
       await expect(
-        resolveSkillExecutionPin({
+        resolveWorkflowExecutionPin({
           expected_identity: row(),
           port: portWith(changed),
         }),
       ).resolves.toEqual({
         ok: false,
-        error: { kind: "skill_mismatch" },
+        error: { kind: "workflow_mismatch" },
       });
     }
   });
 
   it("does not let later catalog changes rewrite an issued pin", async () => {
     const persisted = row();
-    const result = await resolveSkillExecutionPin({
+    const result = await resolveWorkflowExecutionPin({
       expected_identity: row(),
       port: portWith(persisted),
     });
@@ -162,7 +162,7 @@ describe("immutable execution pins", () => {
   });
 
   it("fails closed on malformed persistence and dependency throws", async () => {
-    const malformed = await resolveSkillExecutionPin({
+    const malformed = await resolveWorkflowExecutionPin({
       expected_identity: row(),
       port: portWith({ ...row(), content_hash: "SECRET malformed" }),
     });
@@ -171,12 +171,12 @@ describe("immutable execution pins", () => {
       error: { kind: "malformed_catalog_row" },
     });
 
-    const port: SkillCatalogReadPort = {
-      getSkill: async () => {
+    const port: WorkflowCatalogReadPort = {
+      getWorkflow: async () => {
         throw new Error("db failure SECRET");
       },
     };
-    const thrown = await resolveSkillExecutionPin({
+    const thrown = await resolveWorkflowExecutionPin({
       expected_identity: row(),
       port,
     });
@@ -188,20 +188,20 @@ describe("immutable execution pins", () => {
   });
 
   it("round-trips a receipt pin through unknown runtime data", async () => {
-    const loaded = await resolveSkillExecutionPin({
+    const loaded = await resolveWorkflowExecutionPin({
       expected_identity: row(),
       port: portWith(row()),
     });
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
 
-    const parsed = parseSkillExecutionPin(
+    const parsed = parseWorkflowExecutionPin(
       JSON.parse(JSON.stringify(loaded.pin)) as unknown,
     );
     expect(parsed).toEqual({ ok: true, pin: loaded.pin });
     if (parsed.ok) expect(Object.isFrozen(parsed.pin)).toBe(true);
 
-    expect(parseSkillExecutionPin({ ...loaded.pin, active: true })).toEqual({
+    expect(parseWorkflowExecutionPin({ ...loaded.pin, active: true })).toEqual({
       ok: false,
       error: { kind: "malformed_execution_pin" },
     });
@@ -210,14 +210,14 @@ describe("immutable execution pins", () => {
 
 describe("runtime export and import lock", () => {
   it("exports only the governed catalog runtime", async () => {
-    const mod = await import("./governedSkillCatalog.js");
+    const mod = await import("./governedWorkflowCatalog.js");
     expect(Object.keys(mod).sort()).toEqual(
       [
-        "GOVERNED_SKILL_CONTENT_HASH_RE",
-        "GOVERNED_SKILL_SOURCE_COMMIT_RE",
-        "parseGovernedSkillCatalogRow",
-        "parseSkillExecutionPin",
-        "resolveSkillExecutionPin",
+        "GOVERNED_WORKFLOW_CONTENT_HASH_RE",
+        "GOVERNED_WORKFLOW_SOURCE_COMMIT_RE",
+        "parseGovernedWorkflowCatalogRow",
+        "parseWorkflowExecutionPin",
+        "resolveWorkflowExecutionPin",
       ].sort(),
     );
   });
@@ -225,17 +225,17 @@ describe("runtime export and import lock", () => {
   it("uses the frozen shared identity and no legacy or I/O boundary", () => {
     // Source reads resolve from the package root: test files are typechecked
     // as CommonJS here, where import.meta is not available.
-    const here = join(process.cwd(), "src/lib/recovery/skills");
+    const here = join(process.cwd(), "src/lib/recovery/workflows");
     const source = readFileSync(
-      join(here, "governedSkillCatalog.ts"),
+      join(here, "governedWorkflowCatalog.ts"),
       "utf8",
     );
-    expect(source).toContain("buildSkillIdentity");
-    expect(source).toContain("SkillIdentity");
+    expect(source).toContain("buildWorkflowIdentity");
+    expect(source).toContain("WorkflowIdentity");
     for (const banned of [
-      "systemSkills",
-      "skillCatalogSource",
-      "skillCatalogSync",
+      "systemWorkflows",
+      "workflowCatalogSource",
+      "workflowCatalogSync",
       "../storage",
       "supabase",
       "routes/",

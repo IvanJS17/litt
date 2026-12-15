@@ -1,14 +1,14 @@
 /**
  * The governed Civil/Mercantile MX triage Playbook (TD-006).
  *
- * It is seeded into `mike_skills` — the one governed catalog — by the
+ * It is seeded into `mike_workflows` — the one governed catalog — by the
  * catalog sync, never into `playbooks`, which holds only user-authored rule
  * sets. This is a faithful, bounded port of R4, R6 and R9 plus the explicit
  * abstention and authority limits from the immutable LiTT source baseline.
  */
 
 import { createHash } from "node:crypto";
-import type { GovernedSkillCatalogRow } from "./governedSkillCatalog";
+import type { GovernedWorkflowCatalogRow } from "./governedWorkflowCatalog";
 
 const SOURCE_COMMIT = "d9fa8380e63837b6441cef169cf5ef80dfb55e54";
 const SOURCE_PATH = "docs/playbooks/PLAYBOOK_CIVIL_MERCANTIL_MX_v0.1.md";
@@ -102,7 +102,7 @@ export const MX_CIVIL_COMMERCIAL_CONTENT_HASH = createHash("sha256")
   .digest("hex");
 
 export const MX_CIVIL_COMMERCIAL_CATALOG_ROW = Object.freeze({
-  skill_key: MX_CIVIL_COMMERCIAL_PLAYBOOK.id,
+  workflow_key: MX_CIVIL_COMMERCIAL_PLAYBOOK.id,
   version: MX_CIVIL_COMMERCIAL_PLAYBOOK.version,
   content_hash: MX_CIVIL_COMMERCIAL_CONTENT_HASH,
   source_commit: SOURCE_COMMIT,
@@ -112,11 +112,16 @@ export const MX_CIVIL_COMMERCIAL_CATALOG_ROW = Object.freeze({
   source: SOURCE_PATH,
   approval_provenance:
     "Beta read-only specification; later legal validation remains pending",
-} satisfies GovernedSkillCatalogRow);
+} satisfies GovernedWorkflowCatalogRow);
 
 /** Full metadata for the existing atomic catalog replacement. */
+// The catalog table names its key `skill_key` (20261210_02); the receipts that pin the
+// playbook keep `workflow_key` (MX_CIVIL_COMMERCIAL_CATALOG_ROW above).
+const { workflow_key: MX_CIVIL_COMMERCIAL_SKILL_KEY, ...MX_CIVIL_COMMERCIAL_CATALOG_FIELDS } =
+  MX_CIVIL_COMMERCIAL_CATALOG_ROW;
 export const MX_CIVIL_COMMERCIAL_SYNC_ENTRY = Object.freeze({
-  ...MX_CIVIL_COMMERCIAL_CATALOG_ROW,
+  skill_key: MX_CIVIL_COMMERCIAL_SKILL_KEY,
+  ...MX_CIVIL_COMMERCIAL_CATALOG_FIELDS,
   title: "Triaje acotado Civil/Mercantil MX",
   description:
     "Triaje documental acotado Civil/Mercantil de México para R4, R6 y R9; validación legal pendiente.",
@@ -136,7 +141,7 @@ export const MX_CIVIL_COMMERCIAL_SYNC_ENTRY = Object.freeze({
   document_upload: true,
   word_quick_action: false,
   word_quick_action_prompt: null,
-  // Catalog vocabulary: `assets` is the upstream key for a skill's
+  // Catalog vocabulary: `assets` is the upstream key for a workflow's
   // reference bytes; this entry ships none (its rules live in prompt_md).
   assets: Object.freeze([]),
 });

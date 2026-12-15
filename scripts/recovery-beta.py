@@ -343,7 +343,7 @@ SELECT count(*) FROM public.matters m JOIN public.workspaces w ON w.id=m.workspa
     def produce_evidence(self):
         self.stage("beta_catalog_seed")
         backend = self.resource("backend", {"running"})
-        program = "require('tsx/cjs');const {MX_CIVIL_COMMERCIAL_SYNC_ENTRY:e}=require('/app/src/lib/recovery/skills/mxCivilCommercialPlaybook.ts');process.stdout.write(JSON.stringify(e));"
+        program = "require('tsx/cjs');const {MX_CIVIL_COMMERCIAL_SYNC_ENTRY:e}=require('/app/src/lib/recovery/workflows/mxCivilCommercialPlaybook.ts');process.stdout.write(JSON.stringify(e));"
         entry = json.loads(self.command(self.docker + ["exec", backend, "node", "-e", program]))
         self.check("beta_catalog_definition", isinstance(entry, dict)
             and entry.get("skill_key") == "civil-commercial-mx-triage"
@@ -355,8 +355,8 @@ SELECT count(*) FROM public.matters m JOIN public.workspaces w ON w.id=m.workspa
         seeded = self.sql("SELECT public.replace_mike_skills('" + entry["source_commit"]
             + "','" + payload + "'::jsonb); SELECT count(*) FROM public.mike_skills"
             + " WHERE active AND skill_key='civil-commercial-mx-triage';")
-        self.check("beta_catalog_persisted", seeded == "1", skill_key=entry["skill_key"],
-            skill_content_hash=entry["content_hash"], skill_source_commit=entry["source_commit"])
+        self.check("beta_catalog_persisted", seeded == "1", workflow_key=entry["skill_key"],
+            workflow_content_hash=entry["content_hash"], workflow_source_commit=entry["source_commit"])
         self.stage("beta_source_provider_persistence")
         f = self.fixture
 
@@ -463,7 +463,7 @@ SELECT count(*) FROM public.matters m JOIN public.workspaces w ON w.id=m.workspa
                 "page_sha256",
                 "output_sha256",
                 "receipt_sha256",
-                "skill_content_hash",
+                "workflow_content_hash",
             )
         }
         f["evidence"] = result

@@ -482,7 +482,7 @@ export async function prepareChatStream(
     const reserved = await reserveIfFirmKey(db, {
         userId,
         credentialRef: route.credentialRef,
-        kind: lastUser?.skill ? "skill" : "chat",
+        kind: lastUser?.skill ? "workflow" : "chat",
         jobRef: args.jobRef,
     });
     if (!reserved.ok) return { ok: false, status: reserved.status, ...(reserved.code ? { code: reserved.code } : {}), detail: reserved.detail };

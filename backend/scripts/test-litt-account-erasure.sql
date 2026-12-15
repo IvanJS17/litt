@@ -81,8 +81,8 @@ values ('00000000-0000-4000-8000-000000000104', '00000000-0000-4000-8000-0000000
 do $$ begin
   insert into public.ai_executions(
     id, idempotency_key, author_user_id, organization_id, matter_id, project_id,
-    skill_key, skill_version, skill_content_hash, skill_source_commit,
-    skill_distribution, skill_type, skill_source, skill_approval_provenance,
+    workflow_key, workflow_version, workflow_content_hash, workflow_source_commit,
+    workflow_distribution, workflow_type, workflow_source, workflow_approval_provenance,
     output_hashes, citation_hashes, document_id, document_version_id,
     document_content_sha256, input_hashes, route_provider, route_model, credential_ref, status)
   values (

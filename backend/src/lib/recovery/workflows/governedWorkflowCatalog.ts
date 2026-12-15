@@ -1,36 +1,36 @@
 /**
- * Governed runtime boundary over the upstream DB-backed skill catalog.
+ * Governed runtime boundary over the upstream DB-backed workflow catalog.
  *
  * The catalog row is the authority for what was executed: key, version,
  * content hash, source commit and source/approval provenance. This module
- * consumes the coordinator-owned SkillIdentity contract and an injected
+ * consumes the coordinator-owned WorkflowIdentity contract and an injected
  * read port; it performs no database, route, storage or network work.
  */
 
 import {
-  buildSkillIdentity,
-  type SkillIdentity,
+  buildWorkflowIdentity,
+  type WorkflowIdentity,
 } from "../sharedContracts";
 
-export const GOVERNED_SKILL_CONTENT_HASH_RE = /^[0-9a-f]{64}$/;
-export const GOVERNED_SKILL_SOURCE_COMMIT_RE = /^[0-9a-f]{40}$/;
-const SKILL_KEY_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const GOVERNED_WORKFLOW_CONTENT_HASH_RE = /^[0-9a-f]{64}$/;
+export const GOVERNED_WORKFLOW_SOURCE_COMMIT_RE = /^[0-9a-f]{40}$/;
+const WORKFLOW_KEY_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-export type GovernedSkillCatalogRow = SkillIdentity & {
+export type GovernedWorkflowCatalogRow = WorkflowIdentity & {
   active: boolean;
 };
 
-export type SkillExecutionPin = Readonly<SkillIdentity>;
+export type WorkflowExecutionPin = Readonly<WorkflowIdentity>;
 
-export type SkillCatalogReadPort = {
-  getSkill(skillKey: string): Promise<unknown>;
+export type WorkflowCatalogReadPort = {
+  getWorkflow(workflowKey: string): Promise<unknown>;
 };
 
 export type GovernedCatalogErrorKind =
   | "malformed_catalog_row"
   | "malformed_execution_pin"
-  | "inactive_skill"
-  | "skill_mismatch"
+  | "inactive_workflow"
+  | "workflow_mismatch"
   | "catalog_dependency_failed";
 
 type GovernedCatalogFailure = {
@@ -39,15 +39,15 @@ type GovernedCatalogFailure = {
 };
 
 export type GovernedCatalogRowResult =
-  | { ok: true; row: Readonly<GovernedSkillCatalogRow> }
+  | { ok: true; row: Readonly<GovernedWorkflowCatalogRow> }
   | GovernedCatalogFailure;
 
-export type SkillExecutionPinResult =
-  | { ok: true; pin: SkillExecutionPin }
+export type WorkflowExecutionPinResult =
+  | { ok: true; pin: WorkflowExecutionPin }
   | GovernedCatalogFailure;
 
 const IDENTITY_KEYS = [
-  "skill_key",
+  "workflow_key",
   "version",
   "content_hash",
   "source_commit",
@@ -80,17 +80,17 @@ function failure(kind: GovernedCatalogErrorKind): GovernedCatalogFailure {
   });
 }
 
-function identityFromUnknown(value: unknown): SkillIdentity | null {
+function identityFromUnknown(value: unknown): WorkflowIdentity | null {
   if (!isRecord(value)) return null;
   if (
-    typeof value.skill_key !== "string" ||
-    !SKILL_KEY_RE.test(value.skill_key) ||
+    typeof value.workflow_key !== "string" ||
+    !WORKFLOW_KEY_RE.test(value.workflow_key) ||
     typeof value.version !== "string" ||
     !value.version.trim() ||
     typeof value.content_hash !== "string" ||
-    !GOVERNED_SKILL_CONTENT_HASH_RE.test(value.content_hash) ||
+    !GOVERNED_WORKFLOW_CONTENT_HASH_RE.test(value.content_hash) ||
     typeof value.source_commit !== "string" ||
-    !GOVERNED_SKILL_SOURCE_COMMIT_RE.test(value.source_commit) ||
+    !GOVERNED_WORKFLOW_SOURCE_COMMIT_RE.test(value.source_commit) ||
     (value.distribution !== "default" && value.distribution !== "addon") ||
     (value.type !== "assistant" && value.type !== "tabular") ||
     typeof value.source !== "string" ||
@@ -102,8 +102,8 @@ function identityFromUnknown(value: unknown): SkillIdentity | null {
   }
 
   try {
-    return buildSkillIdentity({
-      skill_key: value.skill_key,
+    return buildWorkflowIdentity({
+      workflow_key: value.workflow_key,
       version: value.version,
       content_hash: value.content_hash,
       source_commit: value.source_commit,
@@ -117,9 +117,9 @@ function identityFromUnknown(value: unknown): SkillIdentity | null {
   }
 }
 
-function freezePin(identity: SkillIdentity): SkillExecutionPin {
+function freezePin(identity: WorkflowIdentity): WorkflowExecutionPin {
   return Object.freeze({
-    skill_key: identity.skill_key,
+    workflow_key: identity.workflow_key,
     version: identity.version,
     content_hash: identity.content_hash,
     source_commit: identity.source_commit,
@@ -130,7 +130,7 @@ function freezePin(identity: SkillIdentity): SkillExecutionPin {
   });
 }
 
-export function parseGovernedSkillCatalogRow(
+export function parseGovernedWorkflowCatalogRow(
   value: unknown,
 ): GovernedCatalogRowResult {
   if (!isRecord(value)) {
@@ -146,9 +146,9 @@ export function parseGovernedSkillCatalogRow(
   };
 }
 
-export function parseSkillExecutionPin(
+export function parseWorkflowExecutionPin(
   value: unknown,
-): SkillExecutionPinResult {
+): WorkflowExecutionPinResult {
   if (!isRecord(value) || !hasExactKeys(value, IDENTITY_KEYS)) {
     return failure("malformed_execution_pin");
   }
@@ -158,35 +158,35 @@ export function parseSkillExecutionPin(
 }
 
 function sameIdentity(
-  left: SkillIdentity,
-  right: SkillIdentity,
+  left: WorkflowIdentity,
+  right: WorkflowIdentity,
 ): boolean {
   return IDENTITY_KEYS.every((key) => left[key] === right[key]);
 }
 
-export async function resolveSkillExecutionPin(input: {
-  expected_identity: SkillIdentity;
-  port: SkillCatalogReadPort;
-}): Promise<SkillExecutionPinResult> {
+export async function resolveWorkflowExecutionPin(input: {
+  expected_identity: WorkflowIdentity;
+  port: WorkflowCatalogReadPort;
+}): Promise<WorkflowExecutionPinResult> {
   const expected = identityFromUnknown(input?.expected_identity);
   if (
     !expected ||
     !input?.port ||
-    typeof input.port.getSkill !== "function"
+    typeof input.port.getWorkflow !== "function"
   ) {
     return failure("malformed_execution_pin");
   }
 
   let persisted: unknown;
   try {
-    persisted = await input.port.getSkill(expected.skill_key);
+    persisted = await input.port.getWorkflow(expected.workflow_key);
   } catch {
     return failure("catalog_dependency_failed");
   }
 
-  const parsed = parseGovernedSkillCatalogRow(persisted);
+  const parsed = parseGovernedWorkflowCatalogRow(persisted);
   if (!parsed.ok) return parsed;
-  if (!parsed.row.active) return failure("inactive_skill");
-  if (!sameIdentity(parsed.row, expected)) return failure("skill_mismatch");
+  if (!parsed.row.active) return failure("inactive_workflow");
+  if (!sameIdentity(parsed.row, expected)) return failure("workflow_mismatch");
   return { ok: true, pin: freezePin(parsed.row) };
 }

@@ -974,7 +974,7 @@ export async function prepareWordChatStream(
     requestedModel: args.requestedModel,
     selectedModel: selection.selectedModel,
     requestedCredentialRef: args.requestedCredentialRef,
-    job: { kind: lastUser?.skill ? "skill" : "chat", jobRef: args.jobRef },
+    job: { kind: lastUser?.skill ? "workflow" : "chat", jobRef: args.jobRef },
   });
   if (!governed.ok) return governed;
   const { route } = governed;

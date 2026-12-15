@@ -67,14 +67,14 @@ const executionRow = {
   project_id: projectId,
   chat_id: null,
   evidence_version: "evidence-v1",
-  skill_key: "review",
-  skill_version: "1",
-  skill_content_hash: hash,
-  skill_source_commit: "a".repeat(40),
-  skill_distribution: "default",
-  skill_type: "assistant",
-  skill_source: "test",
-  skill_approval_provenance: "approved",
+  workflow_key: "review",
+  workflow_version: "1",
+  workflow_content_hash: hash,
+  workflow_source_commit: "a".repeat(40),
+  workflow_distribution: "default",
+  workflow_type: "assistant",
+  workflow_source: "test",
+  workflow_approval_provenance: "approved",
   document_id: documentId,
   document_version_id: versionId,
   document_content_sha256: hash,
@@ -137,8 +137,8 @@ async function validEvidenceDatabase(
         model: "model",
         credential_ref: "credential",
       },
-      skill: {
-        skill_key: "review",
+      workflow: {
+        workflow_key: "review",
         version: "1",
         content_hash: hash,
         source_commit: "a".repeat(40),
@@ -254,8 +254,8 @@ describe("Supabase AI read repository", () => {
           model: "model",
           credential_ref: "credential",
         },
-        skill: {
-          skill_key: "review",
+        workflow: {
+          workflow_key: "review",
           version: "1",
           content_hash: hash,
           source_commit: "a".repeat(40),
@@ -308,7 +308,7 @@ describe("Supabase AI read repository", () => {
     expect(database.from).toHaveBeenNthCalledWith(1, "ai_executions");
     const executionQuery = database.from.mock.results[0].value;
     expect(executionQuery.select).toHaveBeenCalledWith(
-      "id,author_user_id,organization_id,matter_id,project_id,chat_id,evidence_version,skill_key,skill_version,skill_content_hash,skill_source_commit,skill_distribution,skill_type,skill_source,skill_approval_provenance,document_id,document_version_id,document_content_sha256,route_provider,route_model,credential_ref,status",
+      "id,author_user_id,organization_id,matter_id,project_id,chat_id,evidence_version,workflow_key,workflow_version,workflow_content_hash,workflow_source_commit,workflow_distribution,workflow_type,workflow_source,workflow_approval_provenance,document_id,document_version_id,document_content_sha256,route_provider,route_model,credential_ref,status",
     );
     expect(executionQuery.eq).toHaveBeenNthCalledWith(1, "id", executionId);
     expect(executionQuery.eq).toHaveBeenNthCalledWith(

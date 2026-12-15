@@ -60,8 +60,8 @@ const evidenceCanonical = canonicalize({
     document_version_id: "version",
   },
   route: { provider: "openai", model: "gpt-5.6-sol", credential_ref: "key-v2" },
-  skill: {
-    skill_key: "civil-commercial-mx-triage",
+  workflow: {
+    workflow_key: "civil-commercial-mx-triage",
     version: "0.1.0",
     content_hash: "c".repeat(64),
     source_commit: "d".repeat(40),

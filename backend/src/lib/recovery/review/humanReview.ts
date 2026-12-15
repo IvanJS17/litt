@@ -179,7 +179,7 @@ const EVIDENCE_BODY_KEYS = [
   "execution_id",
   "tenant_scope",
   "route",
-  "skill",
+  "workflow",
   "status",
   "input_hashes",
   "page_hashes",
@@ -193,8 +193,8 @@ const TENANT_SCOPE_KEYS = [
   "document_version_id",
 ] as const;
 const ROUTE_KEYS = ["provider", "model", "credential_ref"] as const;
-const SKILL_KEYS = [
-  "skill_key",
+const WORKFLOW_KEYS = [
+  "workflow_key",
   "version",
   "content_hash",
   "source_commit",
@@ -580,7 +580,7 @@ export function parseBoundEvidenceReceipt(
     if (!record(body) || !exact(body, EVIDENCE_BODY_KEYS)) return null;
     const tenant = body.tenant_scope;
     const route = body.route;
-    const skill = body.skill;
+    const workflow = body.workflow;
     if (
       body.receipt_version !== "evidence-v1" ||
       body.execution_id !== execution.execution_id ||
@@ -605,19 +605,19 @@ export function parseBoundEvidenceReceipt(
       !identity(route.provider) ||
       !identity(route.model) ||
       !identity(route.credential_ref) ||
-      !record(skill) ||
-      !exact(skill, SKILL_KEYS) ||
-      !identity(skill.skill_key) ||
-      !identity(skill.version) ||
-      typeof skill.content_hash !== "string" ||
-      !SHA256_RE.test(skill.content_hash) ||
-      typeof skill.source_commit !== "string" ||
-      !/^[0-9a-f]{40}$/.test(skill.source_commit) ||
-      (skill.distribution !== "default" &&
-        skill.distribution !== "addon") ||
-      (skill.type !== "assistant" && skill.type !== "tabular") ||
-      !identity(skill.source) ||
-      !identity(skill.approval_provenance) ||
+      !record(workflow) ||
+      !exact(workflow, WORKFLOW_KEYS) ||
+      !identity(workflow.workflow_key) ||
+      !identity(workflow.version) ||
+      typeof workflow.content_hash !== "string" ||
+      !SHA256_RE.test(workflow.content_hash) ||
+      typeof workflow.source_commit !== "string" ||
+      !/^[0-9a-f]{40}$/.test(workflow.source_commit) ||
+      (workflow.distribution !== "default" &&
+        workflow.distribution !== "addon") ||
+      (workflow.type !== "assistant" && workflow.type !== "tabular") ||
+      !identity(workflow.source) ||
+      !identity(workflow.approval_provenance) ||
       !Array.isArray(body.input_hashes) ||
       !body.input_hashes.every(
         (hash) => typeof hash === "string" && SHA256_RE.test(hash),

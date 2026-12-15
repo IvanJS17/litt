@@ -1,6 +1,6 @@
 import { readFile } from "fs/promises";
 import { contentTypeForDocumentType } from "./documentTypes";
-import { MX_CIVIL_COMMERCIAL_SYNC_ENTRY } from "./recovery/skills/mxCivilCommercialPlaybook";
+import { MX_CIVIL_COMMERCIAL_SYNC_ENTRY } from "./recovery/workflows/mxCivilCommercialPlaybook";
 import { storageEnabled, uploadFile } from "./storage";
 import {
   prepareSkillCatalog,
