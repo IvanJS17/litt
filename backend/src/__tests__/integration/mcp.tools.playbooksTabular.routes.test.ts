@@ -1454,3 +1454,80 @@ describe("a review row that groups the documents of a folder", () => {
         expect(cells.raw).toContain("TEXTO-CARPETA-VIVA");
     });
 });
+
+// ---------------------------------------------------------------------------
+// The same runs as MCP tasks, for a client that declares the Tasks extension
+// ---------------------------------------------------------------------------
+
+describe("playbook and tabular runs as tasks", () => {
+    const TASKS = "io.modelcontextprotocol/tasks";
+    const modern = (token: string, method: string, params: Record<string, unknown>, tasks = true) =>
+        request(app)
+            .post("/mcp")
+            .set("Accept", "application/json, text/event-stream")
+            .set("MCP-Protocol-Version", "2026-07-28")
+            .set("Mcp-Method", method)
+            .set("Mcp-Name", String(params.taskId ?? params.name ?? ""))
+            .set("Authorization", `Bearer ${token}`)
+            .send({
+                jsonrpc: "2.0",
+                id: 1,
+                method,
+                params: {
+                    ...params,
+                    _meta: {
+                        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                        "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+                        "io.modelcontextprotocol/clientCapabilities": tasks ? { extensions: { [TASKS]: {} } } : {},
+                    },
+                },
+            })
+            .then((res) => bodyOf(res) as { result?: Record<string, any>; error?: { code: number; message: string } }); // eslint-disable-line @typescript-eslint/no-explicit-any
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    // The fence around document text carries a random token on every answer.
+    const unfenced = (text: string) => JSON.parse(text.replace(/(END_)?LITT_UNTRUSTED_DOCUMENT_TEXT [\w-]+/g, "$1LITT_UNTRUSTED_DOCUMENT_TEXT <token>"));
+    const untilDone = async (token: string, taskId: string) => {
+        for (let i = 0; i < 150; i++) {
+            const body = await modern(token, "tasks/get", { taskId });
+            if (body.result?.status !== "working") return body;
+            await sleep(20);
+        }
+        throw new Error("the task never ended");
+    };
+
+    it("run_playbook_review: a task while the review runs, then completed with what get_playbook_run answers", async () => {
+        as("owner");
+        h.runDelayMs = 500;
+        const token = await connect();
+        const started = await modern(token, "tools/call", { name: "run_playbook_review", arguments: { playbook_id: PLAYBOOK_READY, document_id: DOC_PUBLIC } });
+        expect(started.result).toMatchObject({ resultType: "task", status: "working" });
+        const taskId = started.result!.taskId as string;
+        const done = await untilDone(token, taskId);
+        expect(done.result).toMatchObject({ status: "completed", taskId });
+        const runId = tables().playbook_runs[0].id as string;
+        const direct = await callTool(token, "get_playbook_run", { run_id: runId });
+        expect(unfenced(done.result!.result.content[0].text)).toEqual(unfenced(JSON.stringify(direct.data)));
+        expect(direct.data).toMatchObject({ status: "completed", finding_count: 2 });
+    });
+
+    it("run_tabular_review: a task while the extraction runs, then completed with what get_tabular_run_status answers; without the extension it is today's answer", async () => {
+        as("owner");
+        let release!: () => void;
+        h.runGate = new Promise<void>((resolve) => (release = resolve));
+        const token = await connect();
+        const started = await modern(token, "tools/call", { name: "run_tabular_review", arguments: { review_id: REVIEW_PUBLIC } });
+        expect(started.result).toMatchObject({ resultType: "task", status: "working" });
+        const taskId = started.result!.taskId as string;
+        expect((await modern(token, "tasks/get", { taskId })).result?.status).toBe("working");
+        // A second client that did not declare the extension is told what it is told today.
+        const again = await modern(token, "tools/call", { name: "run_tabular_review", arguments: { review_id: REVIEW_PUBLIC } }, false);
+        expect(again.result?.taskId).toBeUndefined();
+        expect(JSON.parse(again.result!.content[0].text)).toMatchObject({ code: "review_running" });
+        release();
+        const done = await untilDone(token, taskId);
+        expect(done.result).toMatchObject({ status: "completed" });
+        const direct = await callTool(token, "get_tabular_run_status", { review_id: REVIEW_PUBLIC });
+        expect(JSON.parse(done.result!.result.content[0].text)).toEqual(direct.data);
+        expect(direct.data).toMatchObject({ status: "completed", progress: { done: 2, total: 2 } });
+    });
+});

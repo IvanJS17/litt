@@ -262,6 +262,9 @@ describe("the Tasks extension on /mcp", () => {
         expect(discover.result?.capabilities.tools).toBeDefined();
         const listed = bodyOf(await legacy(token, "tools/list"));
         expect(listed.result?.tools.length).toBeGreaterThan(0);
+        const init = bodyOf(await legacy(token, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "old", version: "1" } }));
+        // The only difference an older client can see in its handshake: the extension is listed (it takes no part unless it declares it).
+        expect(init.result?.capabilities).toMatchObject({ tools: { listChanged: true }, prompts: {}, resources: {}, extensions: { [TASKS]: {} } });
     });
 
     it("answers a client that declares it with a task while the work goes on, and tasks/get reaches completed with what get_chat_turn answers", async () => {
