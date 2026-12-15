@@ -265,9 +265,11 @@ What changes for an operator:
   `SKILL_CONTRIBUTIONS_ENABLED` and `NEXT_PUBLIC_SKILL_CONTRIBUTIONS_ENABLED`.
   The old names are read when the new ones are unset.
 - `MIKE_WORKFLOWS_REPOSITORY`, `MIKE_WORKFLOWS_REF` and
-  `MIKE_WORKFLOWS_GITHUB_TOKEN` keep their names: they name the
-  `mike-workflows` repository the catalog comes from. Object-storage keys
-  under `workflow-references/` and `mike-workflows/` are unchanged too.
+  `MIKE_WORKFLOWS_GITHUB_TOKEN` are now `MIKE_SKILLS_REPOSITORY`,
+  `MIKE_SKILLS_REF` and `MIKE_SKILLS_GITHUB_TOKEN` (the catalog repository
+  is `mike-skills`). The old names are read when the new ones are unset.
+  Object-storage keys under `workflow-references/` and `mike-workflows/`
+  are unchanged.
 
 ### Adopting the ledger on an older deployment
 
@@ -357,15 +359,17 @@ npm run sync:skills
 
 The catalog repository was renamed from `mike-workflows` to
 [`Open-Legal-Products/mike-skills`](https://github.com/Open-Legal-Products/mike-skills),
-and that is now the default. The settings keep their names
+and that is now the default. The settings are `MIKE_SKILLS_REPOSITORY`,
+`MIKE_SKILLS_REF` and `MIKE_SKILLS_GITHUB_TOKEN`; the earlier names
 (`MIKE_WORKFLOWS_REPOSITORY`, `MIKE_WORKFLOWS_REF` and
-`MIKE_WORKFLOWS_GITHUB_TOKEN`). A deployment that sets
-`MIKE_WORKFLOWS_REPOSITORY=Open-Legal-Products/mike-workflows` should change
+`MIKE_WORKFLOWS_GITHUB_TOKEN`) are still read when the new ones are unset. A
+deployment that sets
+`MIKE_SKILLS_REPOSITORY=Open-Legal-Products/mike-workflows` should change
 the value to `Open-Legal-Products/mike-skills`: the earlier name resolves only
 while GitHub redirects it. The folders inside the repository
 (`assistant-workflows/`, `tabular-review-workflows/`) keep their names.
 
-The job resolves `MIKE_WORKFLOWS_REF`, downloads and validates the raw
+The job resolves `MIKE_SKILLS_REF`, downloads and validates the raw
 `Open-Legal-Products/mike-skills` archive, uploads reference assets to the
 configured S3-compatible storage, and transactionally replaces the active
 `mike_skills` catalog. Temporary archive and JSON files are deleted when the

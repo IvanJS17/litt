@@ -207,7 +207,9 @@ describe("the catalog repository", () => {
         new Response(JSON.stringify({ sha: COMMIT }), { status: 200 }),
     );
 
-  it("is mike-skills unless MIKE_WORKFLOWS_REPOSITORY says otherwise", async () => {
+  it("is mike-skills unless MIKE_SKILLS_REPOSITORY says otherwise", async () => {
+    vi.stubEnv("MIKE_SKILLS_REPOSITORY", undefined);
+    vi.stubEnv("MIKE_SKILLS_REF", undefined);
     vi.stubEnv("MIKE_WORKFLOWS_REPOSITORY", undefined);
     vi.stubEnv("MIKE_WORKFLOWS_REF", undefined);
     try {
@@ -225,18 +227,24 @@ describe("the catalog repository", () => {
     }
   });
 
-  it("keeps the MIKE_WORKFLOWS_REPOSITORY setting and its name", async () => {
-    vi.stubEnv("MIKE_WORKFLOWS_REPOSITORY", "example-org/own-catalog");
+  it("names the setting MIKE_SKILLS_REPOSITORY and still reads MIKE_WORKFLOWS_REPOSITORY", async () => {
+    vi.stubEnv("MIKE_WORKFLOWS_REPOSITORY", "example-org/earlier-name");
+    vi.stubEnv("MIKE_SKILLS_REPOSITORY", undefined);
+    const earlier = lookup();
+    await expect(
+      resolveSkillSourceCommit({ fetchImpl: earlier as typeof fetch }),
+    ).resolves.toMatchObject({ repository: "example-org/earlier-name" });
+    vi.stubEnv("MIKE_SKILLS_REPOSITORY", "example-org/own-catalog");
     try {
       const fetchImpl = lookup();
       await expect(
         resolveSkillSourceCommit({ fetchImpl: fetchImpl as typeof fetch }),
       ).resolves.toMatchObject({ repository: "example-org/own-catalog" });
-      vi.stubEnv("MIKE_WORKFLOWS_REPOSITORY", "not-a-repository");
+      vi.stubEnv("MIKE_SKILLS_REPOSITORY", "not-a-repository");
       await expect(
         resolveSkillSourceCommit({ fetchImpl: fetchImpl as typeof fetch }),
       ).rejects.toThrow(
-        "MIKE_WORKFLOWS_REPOSITORY must use the owner/repository form",
+        "MIKE_SKILLS_REPOSITORY must use the owner/repository form",
       );
     } finally {
       vi.unstubAllEnvs();

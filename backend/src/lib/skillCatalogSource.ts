@@ -5,9 +5,8 @@ import path from "path";
 import JSZip, { type JSZipObject } from "jszip";
 import { parse as parseYaml } from "yaml";
 
-// The catalog repository was renamed from mike-workflows to mike-skills. The
-// settings keep their MIKE_WORKFLOWS_* names (LiTT still calls these
-// skills); only the default repository changes.
+// The catalog repository was renamed from mike-workflows to mike-skills, and
+// its settings from MIKE_WORKFLOWS_* to MIKE_SKILLS_*.
 const DEFAULT_REPOSITORY = "Open-Legal-Products/mike-skills";
 const DEFAULT_REF = "main";
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
@@ -200,21 +199,31 @@ function githubHeaders(token?: string): Record<string, string> {
   };
 }
 
+// MIKE_WORKFLOWS_REPOSITORY, MIKE_WORKFLOWS_REF and MIKE_WORKFLOWS_GITHUB_TOKEN
+// are these settings' names from before workflows became skills; a deployment
+// that still sets them keeps its choice.
 function sourceConfiguration(options: SkillCatalogSourceOptions) {
   const repository =
     options.repository ??
+    process.env.MIKE_SKILLS_REPOSITORY ??
     process.env.MIKE_WORKFLOWS_REPOSITORY ??
     DEFAULT_REPOSITORY;
-  const ref = options.ref ?? process.env.MIKE_WORKFLOWS_REF ?? DEFAULT_REF;
+  const ref =
+    options.ref ??
+    process.env.MIKE_SKILLS_REF ??
+    process.env.MIKE_WORKFLOWS_REF ??
+    DEFAULT_REF;
+  // An empty token is no token, so an empty MIKE_SKILLS_GITHUB_TOKEN (the
+  // line in .env.example) does not hide a token set under the earlier name.
   const githubToken =
-    options.githubToken ?? process.env.MIKE_WORKFLOWS_GITHUB_TOKEN;
+    options.githubToken ??
+    (process.env.MIKE_SKILLS_GITHUB_TOKEN ||
+      process.env.MIKE_WORKFLOWS_GITHUB_TOKEN);
   if (!REPOSITORY_PATTERN.test(repository)) {
-    throw new Error(
-      "MIKE_WORKFLOWS_REPOSITORY must use the owner/repository form",
-    );
+    throw new Error("MIKE_SKILLS_REPOSITORY must use the owner/repository form");
   }
   if (!ref.trim() || ref.length > 200) {
-    throw new Error("MIKE_WORKFLOWS_REF must be between 1 and 200 characters");
+    throw new Error("MIKE_SKILLS_REF must be between 1 and 200 characters");
   }
   return { repository, ref, githubToken };
 }
