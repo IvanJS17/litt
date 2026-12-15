@@ -12,7 +12,7 @@ export async function completeOnboardingIfRequired(page: Page): Promise<void> {
     if (new URL(page.url()).pathname === "/onboarding/profile") {
         const continueButton = page.getByRole("button", { name: "Continue", exact: true });
         const assistantInput = page.getByRole("combobox", {
-            name: "How can I help?",
+            name: "Message for the assistant",
         });
         /* A new account has not accepted the current Terms yet, so the gate
            shows the acceptance screen first (TermsAcceptance). Accept it, then
