@@ -7279,6 +7279,7 @@
       "otherJurisdiction": "Other jurisdiction",
       "otherPracticeArea": "Other practice area",
       "practiceAreas": "Practice areas",
+      "practiceAreasFull": "Up to {max} practice areas. Untick one to choose another.",
       "practiceSetting": {
         "inHouse": "In-house",
         "notPractising": "Not a practising attorney",

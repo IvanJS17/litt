@@ -7279,6 +7279,7 @@
       "otherJurisdiction": "Otra jurisdicción",
       "otherPracticeArea": "Otra área de práctica",
       "practiceAreas": "Áreas de práctica",
+      "practiceAreasFull": "El máximo es de {max} áreas de práctica. Desmarca una para elegir otra.",
       "practiceSetting": {
         "inHouse": "En una empresa (área jurídica interna)",
         "notPractising": "No ejerces como abogado",
