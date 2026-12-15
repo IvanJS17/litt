@@ -194,7 +194,7 @@ demás.
 - **Estado:** beta cerrada, por invitación, en <https://litt.asteroitt.com>.
   Para pedir acceso: [soporte@asteroitt.com](mailto:soporte@asteroitt.com).
 - **Principios:** cada persona o despacho usa sus propias llaves de IA (BYOK), sin
-  respaldo silencioso a otra llave o modelo; sin telemetría a terceros; cada build
+  respaldo silencioso a otra llave o modelo; informes de errores solo al proyecto propio de LiTT en Sentry, sin contenido ni identidades, y ninguna otra telemetría a terceros; cada build
   enlaza al código fuente exacto que ejecuta (AGPL-3.0 §13).
 - **Local:** sigue el [inicio rápido](#quick-start-local-docker-compose) con Docker
   Compose; usa solo datos sintéticos.
