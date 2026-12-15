@@ -299,7 +299,7 @@ or local test artifacts.
 - Prefer small reporting helpers and clear ownership at the boundary that knows what happened. Reuse existing mechanisms before adding another policy layer.
 - Preserve original exceptions, causes, useful stack locations, operation/stage context, and request/job correlation. Optimize for actionable user failures.
 - Mark expected outcomes where they are actually handled. A recognized UI error code, HTTP status, or AbortError name alone does not prove handling or reporting ownership. Keep unowned terminal transport and response-body failures visible.
-- Keep the diagnostic allowlist (`backend/src/lib/observability/diagnostics.ts`) protecting customer documents, credentials, and identities. LiTT sends no telemetry to third parties: a report is one sanitized `[report]` line in the server log, written by `backend/src/lib/observability/report.ts`.
+- Keep the diagnostic allowlist (`backend/src/lib/observability/diagnostics.ts`) protecting customer documents, credentials, and identities. A report is one sanitized `[report]` line in the server log, written by `backend/src/lib/observability/report.ts`, and, when the deployment sets its own Sentry DSN, one event in LiTT's own Sentry project built from the same allowlist by the transport boundary (`backend/src/lib/observability/sentryPrivacy.ts`, mirrored in `packages/client/src`). Reporting is off without a DSN, never goes to the upstream project's account, and never uses Session Replay (`docs/observability.md`).
 - Treat console output as a fallback, not a business-policy engine. Prefer an explicit report of the original Error with static context.
 - Verify meaningful regressions through the written report line as well as source-level tests. Test diagnostic usefulness, ownership/deduplication, and privacy.
 - Prefer focused simplification and root-cause fixes over suppressing symptoms or building new reporting frameworks.
@@ -311,12 +311,12 @@ means fix the code, not the test.
 
 1. A route that changes who can reach something requires `requireMfaIfEnrolled`:
    a firm's members, roles, invitations, owners or settings; access to, or
-   sharing of, a matter, a conversation, a tabular review, a workflow or a
+   sharing of, a matter, a conversation, a tabular review, a skill or a
    playbook; and who mentors whom or is a pupil. The test goes by the route's
    own path as registered in its router
    (`backend/src/__tests__/membershipStepUp.test.ts`). Three routes ask only
    when the body carries the field (`requireMfaIfBodyCarries`):
-   `PATCH /projects/:projectId` and `PATCH /workflows/:workflowId` with
+   `PATCH /projects/:projectId` and `PATCH /skills/:skillId` with
    `visibility`, and `PATCH /tabular-review/:reviewId` with `project_id`,
    `null` included
    (`backend/src/__tests__/integration/sharingStepUp.routes.test.ts`). No
@@ -422,8 +422,10 @@ sections above and win where they conflict.
   using another model; a user-configured endpoint never reaches internal
   addresses);
   CourtListener removed; Google Drive publication fail-closed until an
-  approved connector exists; no telemetry to third parties (Sentry removed);
-  no desktop app; the preset template catalog ships empty.
+  approved connector exists; errors may go to LiTT's own Sentry project,
+  sanitized by the diagnostic allowlist and only when a DSN is set (off
+  without one, never the upstream project's account, never Session Replay),
+  and no other telemetry or analytics to third parties; no desktop app; the preset template catalog ships empty.
 - **User-controlled integrations.** AI provider keys and Google accounts are
   optional and configured by each user inside the app. Never hardcode or commit
   them.
