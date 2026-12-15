@@ -8,7 +8,7 @@ describe("terminal stream reporting ownership", () => {
   it("leaves an unreported terminal exception unowned", () => {
     expect(assistantStreamErrorPayload(new Error("private payload"))).toEqual({ message: ASSISTANT_ERROR_MESSAGE });
   });
-  it("preserves an explicit report through wrappers, (LiTT sends no telemetry)", () => {
+  it("preserves an explicit report through wrappers, (the report line is the record)", () => {
     const original = new Error("private original");
     reportError(original);
     expect(assistantStreamErrorPayload(new Error("wrapper", { cause: original }))).toEqual({
