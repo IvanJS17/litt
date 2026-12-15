@@ -17,10 +17,29 @@ use 3.8 Flash. A saved title-model override continues to take precedence.
 
 ## Onboarding
 
-The last onboarding step, Connect a model, shows the same Saved and
-Available provider grids as Settings → My AI keys and saves through
-the same dialog, so a key added there is validated and stored exactly as one
-added later. The step can be finished without a key: when the deployment
+The last onboarding step, Connect a model, is one narrow card like the two
+before it. It offers the same providers as Settings → My AI keys in an
+«Agrega un proveedor» menu, lists the saved ones above it as rows with their
+on/off switch, and saves through the same dialog, so a key added there is
+validated and stored exactly as one added later. Settings keeps its two grids
+(`PersonalProviderKeys` with `variant="page"`; the step is `variant="step"`).
+
+- The menu sorts the 13 providers into four named groups (`PROVIDER_GROUPS` in
+  `modelProviders.tsx`): direct from the model's maker, in the firm's cloud
+  (AWS, Azure, Google Cloud), many models with one key, and another service. A
+  group with nothing left to add is not shown. The field reads «Agrega otro
+  proveedor» once one is saved, and with every provider saved the field gives
+  way to a line saying so.
+- A saved row opens the dialog (it shows «Cambiar llave» on hover or focus and
+  a chevron on touch screens); its switch is named «Usar {nombre}». Switching
+  a provider off leaves its row where it is.
+- Focus: picking from the menu opens the dialog with focus inside it, and
+  closing the dialog returns focus to the field; closing the menu without a
+  pick returns it too (upstream `56aa5d331`).
+- The field and rows use the amber focus ring and 44 px touch targets
+  (`pointer-coarse:`). A firm-managed account sees none of this.
+
+The step can be finished without a key: when the deployment
 provides models, or the person has just joined an organization that has them,
 the step says so instead of asking for a key.
 
