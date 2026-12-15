@@ -18,7 +18,7 @@ type OpenSourceContributorMode = "named" | "anonymous";
 type OpenSourceStatus = "idle" | "loading" | "complete";
 
 const WORKFLOWS_REPO_URL =
-    "https://github.com/Open-Legal-Products/mike-workflows";
+    "https://github.com/Open-Legal-Products/mike-skills";
 
 interface OpenSourceWorkflowModalProps {
     open: boolean;

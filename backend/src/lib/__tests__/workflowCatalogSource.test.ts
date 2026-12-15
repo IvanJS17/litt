@@ -5,6 +5,7 @@ import JSZip from "jszip";
 import { describe, expect, it, vi } from "vitest";
 import {
   prepareWorkflowCatalog,
+  resolveWorkflowSourceCommit,
   removePreparedWorkflowCatalog,
   validateWorkflowCatalogDocument,
 } from "../workflowCatalogSource";
@@ -195,6 +196,50 @@ describe("GitHub workflow catalog preparation", () => {
       await expect(readdir(temporaryRoot)).resolves.toEqual([]);
     } finally {
       await rm(temporaryRoot, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the catalog repository", () => {
+  const lookup = () =>
+    vi.fn(
+      async (_url: string | URL | Request, _init?: RequestInit) =>
+        new Response(JSON.stringify({ sha: COMMIT }), { status: 200 }),
+    );
+
+  it("is mike-skills unless MIKE_WORKFLOWS_REPOSITORY says otherwise", async () => {
+    vi.stubEnv("MIKE_WORKFLOWS_REPOSITORY", undefined);
+    vi.stubEnv("MIKE_WORKFLOWS_REF", undefined);
+    try {
+      const fetchImpl = lookup();
+      await expect(
+        resolveWorkflowSourceCommit({ fetchImpl: fetchImpl as typeof fetch }),
+      ).resolves.toMatchObject({
+        repository: "Open-Legal-Products/mike-skills",
+      });
+      expect(String(fetchImpl.mock.calls[0][0])).toContain(
+        "/repos/Open-Legal-Products/mike-skills/commits/",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("keeps the MIKE_WORKFLOWS_REPOSITORY setting and its name", async () => {
+    vi.stubEnv("MIKE_WORKFLOWS_REPOSITORY", "example-org/own-catalog");
+    try {
+      const fetchImpl = lookup();
+      await expect(
+        resolveWorkflowSourceCommit({ fetchImpl: fetchImpl as typeof fetch }),
+      ).resolves.toMatchObject({ repository: "example-org/own-catalog" });
+      vi.stubEnv("MIKE_WORKFLOWS_REPOSITORY", "not-a-repository");
+      await expect(
+        resolveWorkflowSourceCommit({ fetchImpl: fetchImpl as typeof fetch }),
+      ).rejects.toThrow(
+        "MIKE_WORKFLOWS_REPOSITORY must use the owner/repository form",
+      );
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 });
