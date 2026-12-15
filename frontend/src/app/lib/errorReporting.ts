@@ -59,7 +59,7 @@ function applyContext(scope: Sentry.Scope, context: ReportContext): void {
     if (context.level) scope.setLevel(context.level);
     // The same allowlist the privacy boundary applies: unknown keys never reach the scope.
     for (const [key, value] of Object.entries(diagnosticTags(context.tags))) {
-        if (value !== undefined && value !== null) scope.setTag(key, value as string | number | boolean);
+        scope.setTag(key, value as string | number | boolean);
     }
 }
 

@@ -369,7 +369,9 @@ describe("privacyBoundaryIntegration on a real SDK client", () => {
         },
       ],
     } as never);
-    Sentry.getCurrentScope().getClient()!.sendSession({ status: "ok", sid: "0123456789abcdef0123456789abcdef", init: true, started: 1, timestamp: 2, duration: 1, errors: 0, attrs: {} } as never);
+    // A release-health session, as the SDK starts on its own.
+    Sentry.startSession();
+    Sentry.endSession();
     await Sentry.flush(500);
     const types = envelopes.flatMap((envelope) => (envelope as [unknown, Array<[{ type: string }]>])[1].map(([h]) => h.type));
     expect(types).not.toContain("session");

@@ -23,6 +23,8 @@ import {
     reportNetworkFailure,
     resetApiUnreachableWindow,
     serverSentryOptions,
+    setReportingUser,
+    trackPendingRequest,
 } from "./errorReporting";
 
 const DSN = "https://publickey@o1.ingest.example.test/42";
@@ -203,9 +205,128 @@ describe("reports with the SDK on", () => {
     });
 });
 
+describe("a request that fails while the page is leaving, or the browser is offline, is not a report", () => {
+    beforeEach(() => {
+        sdk.enabled = true;
+        scopeStub();
+    });
+    afterEach(() => {
+        window.dispatchEvent(new Event("pageshow"));
+        vi.restoreAllMocks();
+    });
+    const unreachable = () =>
+        reportNetworkFailure(new TypeError("Failed to fetch"), { method: "GET", url: "/api/models" });
+
+    it("counts a pending request and lets go of the unload listener at the last one", () => {
+        const add = vi.spyOn(window, "addEventListener");
+        const remove = vi.spyOn(window, "removeEventListener");
+        const first = trackPendingRequest();
+        const second = trackPendingRequest();
+        expect(add.mock.calls.filter(([type]) => type === "beforeunload")).toHaveLength(1);
+        first();
+        first();
+        expect(remove).not.toHaveBeenCalled();
+        second();
+        expect(remove.mock.calls.filter(([type]) => type === "beforeunload")).toHaveLength(1);
+    });
+
+    it("stays quiet after pagehide until pageshow", () => {
+        window.dispatchEvent(new Event("pagehide"));
+        expect(unreachable()).toBeNull();
+        window.dispatchEvent(new Event("pageshow"));
+        expect(unreachable()).toBe("event-id");
+    });
+
+    it("stays quiet for a few seconds after beforeunload, then reports again", () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
+        const release = trackPendingRequest();
+        window.dispatchEvent(new Event("beforeunload"));
+        expect(unreachable()).toBeNull();
+        vi.setSystemTime(Date.now() + 3_001);
+        expect(unreachable()).toBe("event-id");
+        release();
+    });
+
+    it("does not report while the browser says it is offline", () => {
+        vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        expect(unreachable()).toBeNull();
+    });
+
+    it("reports a failure that is not a bare fetch error with its route and the origin relation", () => {
+        const scope = scopeStub();
+        expect(reportNetworkFailure(new Error("socket hang up"), { method: "POST", url: "https://elsewhere.example.test/api/projects/8f1c/chat" })).toBe("event-id");
+        expect(Object.fromEntries(scope.setTag.mock.calls)).toMatchObject({
+            component: "litt-api",
+            network: true,
+            request_origin: "cross-origin",
+            http_method: "POST",
+            http_route: "/api/projects/:id/chat",
+        });
+    });
+
+    it("reports a stream that ended before its marker, and sends no identity", () => {
+        const scope = scopeStub();
+        expect(reportGatewayLimit("stream-incomplete", { path: "/projects/8f1c/chat" })).toBe("event-id");
+        expect(Object.fromEntries(scope.setTag.mock.calls)).toMatchObject({ component: "gateway-limit", stage: "stream-incomplete" });
+        expect(setReportingUser({ id: "11111111-1111-1111-1111-111111111111" })).toBeUndefined();
+        expect(JSON.stringify(sdk.withScope.mock.calls)).not.toContain("1111");
+    });
+
+    it("reports an API failure that is not an Error as a message with the status only", () => {
+        scopeStub();
+        reportApiFailure({ path: "/chat", status: 503, error: "text" });
+        expect(sdk.captureMessage).toHaveBeenCalledWith("API 503", "error");
+    });
+});
+
+describe("outside a browser, or without its network state", () => {
+    beforeEach(() => {
+        sdk.enabled = true;
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("loads without a window and registers nothing", async () => {
+        vi.stubGlobal("window", undefined);
+        vi.resetModules();
+        const fresh = await import("./errorReporting");
+        const release = fresh.trackPendingRequest();
+        release();
+        scopeStub();
+        expect(fresh.reportNetworkFailure(new Error("x"), { method: "GET", url: "/api/models" })).toBe("event-id");
+    });
+
+    it("reports with an unknown network state and origin when the browser says nothing", () => {
+        const scope = scopeStub();
+        vi.stubGlobal("navigator", {});
+        vi.stubGlobal("window", undefined);
+        reportNetworkFailure(new Error("x"), { method: "GET", url: "/api/models" });
+        expect(Object.fromEntries(scope.setTag.mock.calls)).toMatchObject({ network_state: "unknown", request_origin: "unknown" });
+    });
+
+    it("treats a url it cannot parse as an unknown origin", () => {
+        const scope = scopeStub();
+        reportNetworkFailure(new Error("x"), { method: "GET", url: "http://[" });
+        expect(Object.fromEntries(scope.setTag.mock.calls)).toMatchObject({ request_origin: "unknown" });
+    });
+
+    it("a report without a level or a path sends no level and no route", () => {
+        const scope = scopeStub();
+        reportError(new Error("x"));
+        expect(scope.setLevel).not.toHaveBeenCalled();
+        reportGatewayLimit("payload-too-large");
+        expect(Object.fromEntries(scope.setTag.mock.calls)).not.toHaveProperty("http_route");
+    });
+});
+
 describe("prepareEvent", () => {
     const event = (handled: boolean) =>
         ({ exception: { values: [{ type: "Error", mechanism: { type: "generic", handled } }] }, tags: {} }) as never;
+
+    it("tags an event without an exception as a message", () => {
+        const out = prepareEvent({ tags: {} } as never, { originalException: new Error("x") }) as unknown as { tags: Record<string, unknown> };
+        expect(out.tags.capture_source).toBe("message");
+    });
 
     it("drops the automatic copy of a failure a screen already reported", () => {
         const error = new Error("x");
