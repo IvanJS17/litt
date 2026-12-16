@@ -40,6 +40,11 @@ export function forgetRecentInvitations(): void {
   invitationsInFlight.clear();
 }
 
+/** For tests: whether no anonymous invitation is being worked on, so the cool-down clock has been written. */
+export function invitationsAreSettled(): boolean {
+  return invitationsInFlight.size === 0;
+}
+
 type InviteUser = { id?: string; created_at?: string } | null | undefined;
 type InviteResult =
   | { kind: "sent"; user: InviteUser }
