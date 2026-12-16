@@ -2,7 +2,7 @@
 
 import { isAbortError } from "@mike/client";
 import { useMfaStepUp } from "@/app/components/popups/useMfaStepUp";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut, Trash2, Upload } from "lucide-react";
 import { ConfirmPopup } from "@/app/components/popups/ConfirmPopup";

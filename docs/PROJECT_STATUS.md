@@ -310,7 +310,7 @@ through its own `.env`.
 
 - **Done since the last reconciliation (all merged and in `20261212i`):** the version-truth follow-ups and the
   design passes of 2026-12-11 and 2026-12-12 (#566 to #574: layout swap, edit cards, viewer, undo aftermath, Word
-  and citations design, the review reserves); T17 and T18 (#557 to #565); T20 (#560); the owner decisions (#575);
+  and citations design, the review reserves, whose six open reservations (E11, and A6 with them) closed in `db8301b20`); T17 and T18 (#557 to #565); T20 (#560); the owner decisions (#575);
   `docxodus` 17.1.0 (#576).
 
 The authoritative list is [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md) (debt with exit
@@ -335,7 +335,7 @@ matter now:
   the daily 08:00 America/Mexico_City sweep (one fetch per titular), stored notices and alerts, Jev's
   closed «¿le afecta?», the screen with its routes (N4) and the per-iguala counts (N5) are built; off by
   default, and nothing has run against the real service. Legal Data Hunter comes later on the same registry.
-- Small follow-up: the latent `waitFor` pattern at `WorkspaceContext.test.tsx:433`.
+- Closed: the latent `waitFor` pattern of `WorkspaceContext.test.tsx` (`:433` in `84c9f044e`; the three neighbouring reads of `latest` in the pending-items PR).
 - PostgREST memory grows slowly; contained by a 256 MiB limit with no swap (TD-048). Measured 2026-12-12: `litt-rest`
   60 MiB of 256 MiB, but it restarts with each deploy, so growth over several days was not observed. Next
   measurement: after a weekend without a deploy.
@@ -344,10 +344,10 @@ matter now:
 - Flaky tests (TD-050): #403 (2026-11-30) made `processLimits.test.ts`,
   `isolated.test.ts` and `dependencyCycles.test.ts` independent of host load, and #407 changed
   `uploads.storageLevel.test.ts` so that its search cannot meet a run of digits in an id by chance. TD-050 lists
-  what remains: the tests that compare elapsed time with a fixed bound
-  (`toolCallParsing.growth.test.ts`, `boundedJsonRepair.test.ts`, `workerEntrypoint.test.ts`,
-  `buildExport.streaming.test.ts`, the random-text cases of `promptFence.test.ts`) and the keyboard case of
-  `guides.test.tsx`.
+  what remained: (e) and (g) are closed by the pending-items PR (`legalReferences.redos.test.ts` and
+  `markdownBlocks.test.tsx` compare cost against input size; the three `isolated.test.ts` cases have their own
+  60 s limit); only (f), the keyboard case of `guides.test.tsx` and `toolCallParsing.linear.test.ts`, is
+  unchanged (no failure seen).
 - Dependabot: no pull request is open (2026-12-12; #207, #235 to #237 closed without a merge, #525 closed by #576). Three
   alerts are open and have no pull request: `terser` and `glob` in `frontend/package-lock.json`, `css-what` in
   `word-addin/package-lock.json` (see `followups.md`, «Dependency alerts (2026-12-12)»). `docxodus` is at 17.1.0

@@ -6,11 +6,13 @@ import {
     skillJurisdictionsLabel,
     skillPracticeLabel,
     skillTitleLabel,
+    type SkillDisplayTranslate,
 } from "./skillDisplay";
 
-let t: ReturnType<typeof createTranslator>;
+let t: SkillDisplayTranslate;
 beforeAll(async () => {
-    t = createTranslator({ locale: "es-MX", messages: await loadMessages("es-MX") });
+    const translate = createTranslator({ locale: "es-MX", messages: await loadMessages("es-MX") });
+    t = (key) => translate(key as never);
 });
 
 describe("skill display names (es-MX)", () => {
