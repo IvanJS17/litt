@@ -59,9 +59,7 @@ Tratamos estos datos de las personas usuarias:
   usas, para la búsqueda web o para LandingAI (lectura de escaneados y separación de
   expedientes). Las guardamos cifradas en el servidor, no las mostramos de nuevo y solo las
   usamos para hacer las llamadas que tú pides.
-- **Conexiones opcionales:** si conectas tu cuenta de Google (Drive, Gmail o Calendar) u otro
-  conector, guardamos la autorización necesaria para usarla y los datos de la cuenta conectada que
-  la conexión requiera.
+- **Conexiones opcionales:** si conectas tu cuenta de Google (Drive, Gmail o Calendar) u otro conector, guardamos la autorización necesaria para usarla y los datos de la cuenta conectada que la conexión requiera. Si conectas a tu cuenta una app de IA, como Claude o ChatGPT, guardamos esa conexión, con los espacios y los permisos que elegiste, para que puedas verla y revocarla en Ajustes (sección 6).
 - **Datos técnicos y de seguridad:** dirección IP, navegador, fechas y horas de inicio de sesión,
   y los registros de auditoría de tus acciones en el servicio.
 - **Datos de uso:** cuántos chats y documentos tienes, qué funciones usas (por ejemplo, comparar,
@@ -79,10 +77,7 @@ solicitas y, por eso, no requieren tu consentimiento:
 1. Crear, verificar y administrar tu cuenta, y permitirte iniciar sesión de forma segura.
 2. Operar los despachos, espacios de trabajo y asuntos: membresías, funciones, invitaciones y
    permisos.
-3. Prestar las funciones de LiTT: chat sobre documentos, revisión tabular, skills,
-   playbooks, solicitudes de clientes, complemento de Word y formación de pasantes y juniors. En
-   los proyectos (así se llaman los asuntos en la aplicación) con Donna activada, esto incluye proponer a qué abogado del proyecto conviene
-   asignar cada solicitud nueva, con un identificador interno y su función en el proyecto.
+3. Prestar las funciones de LiTT: chat sobre documentos, revisión tabular, skills, playbooks, solicitudes de clientes, complemento de Word, conexión con las apps de IA que conectes a tu cuenta (sección 6) y formación de pasantes y juniors. En los proyectos (así se llaman los asuntos en la aplicación) con Donna activada, esto incluye proponer a qué abogado del proyecto conviene asignar cada solicitud nueva, con un identificador interno y su función en el proyecto.
 4. Enviar tus solicitudes y documentos a los servicios que tú elijas y uses con tu llave: tu
    proveedor de IA y, si los activas o los usas, la búsqueda web, la lectura de escaneados y la
    separación de expedientes (ver la sección 6).
@@ -155,7 +150,7 @@ El reporte nunca incluye nombres ni correos; el texto ni el nombre de los docume
 
 El monitoreo de errores no es analítica de uso ni publicidad. LiTT no envía datos de uso a servicios externos de analítica o publicidad. Las estadísticas de la finalidad 11 de la sección 4 se preparan dentro de LiTT.
 
-## 6. Servicios que tú eliges: proveedores de IA, búsqueda web, lectura de escaneados, Google y otros conectores
+## 6. Servicios que tú eliges: proveedores de IA, búsqueda web, lectura de escaneados, Google, otros conectores y apps de IA conectadas
 
 LiTT no tiene un proveedor de inteligencia artificial propio para el asistente, ni servicios
 propios de búsqueda web, de lectura de escaneados o de separación de expedientes. La verificación de citas y la clasificación de solicitudes sí son servicios de LiTT (sección 5). Cada persona o despacho conecta la
@@ -205,6 +200,12 @@ su aviso de privacidad, y puede enviar el texto de la búsqueda a sus proveedore
 Unidos. LiTT no usa lo que consultas en ContextLex MX, ni ContextLex MX lo que haces en LiTT, para
 fines distintos de prestar cada servicio.
 
+**Apps de IA que conectas a LiTT.** Puedes conectar tu propia app de IA (hoy, Claude o ChatGPT) a tu cuenta de LiTT. La conexión la haces tú, desde esa app. LiTT te muestra una pantalla de consentimiento en la que eliges a qué espacios le das acceso (tu espacio personal, cada despacho o ambos) y qué permisos le das: leer, ejecutar trabajos con tu llave de IA, escribir y chatear. Con la conexión, esa app puede leer lo que tú puedes ver en esos espacios, incluido el texto completo de los documentos (por partes de hasta 60,000 caracteres), las conversaciones, las revisiones y las skills del despacho, y pedir a LiTT acciones, como crear un asunto o correr una revisión, con los mismos permisos que tienes en LiTT.
+
+Lo que la app lee lo procesa el proveedor de esa app (por ejemplo, Anthropic u OpenAI) bajo las condiciones de tu cuenta con él, incluidas la retención, el uso para entrenamiento, la ubicación de los datos y sus subencargados, que LiTT no controla. Ese proveedor no es encargado de LiTT: la relación es directa entre tú o tu despacho y él. Si una acción pide a LiTT hacer el trabajo con la llave de IA que tú o tu despacho configuraron en LiTT, se aplica lo dicho en esta sección sobre el proveedor de IA.
+
+Puedes ver y revocar tus apps conectadas en Ajustes. Cerrar sesión en todos lados, o recuperar tu contraseña con cierre global, también las revoca. Cada uso queda en el registro de auditoría de LiTT.
+
 Estos son los destinatarios, solo si tú los activas o los usas:
 
 | Destinatario | Cuándo | Qué recibe | Dónde |
@@ -213,6 +214,7 @@ Estos son los destinatarios, solo si tú los activas o los usas:
 | El servicio de búsqueda que elijas (por ejemplo, Brave Search, Tavily o DeepSeek) | Si activas la búsqueda web | Las consultas y las direcciones de las páginas que debe leer | Donde opere ese proveedor, según sus términos |
 | LandingAI, Inc. | Si activas la lectura de escaneados, y cada vez que pides «Separar expediente» | Lectura de escaneados: el PDF escaneado completo. Separar expediente: el texto del documento y la lista de tipos de documento | Estados Unidos |
 | ContextLex MX (lo opera Iván Juárez Soria, el mismo responsable de LiTT, como servicio distinto) | Si lo conectas con tu cuenta de ContextLex MX y el asistente consulta una ley | Los datos de la búsqueda: ley, artículo, texto de la búsqueda, jurisdicción y fecha. No recibe tus documentos ni el historial del chat | Según el aviso de privacidad de ContextLex MX; sus proveedores de búsqueda están en Estados Unidos |
+| Tu app de IA conectada (hoy, Claude o ChatGPT) y su proveedor (por ejemplo, Anthropic u OpenAI) | Si la conectas a tu cuenta de LiTT | Lo que la app lee en los espacios y con los permisos que elegiste, incluido el texto completo de los documentos, las conversaciones, las revisiones y las skills del despacho | Según las condiciones de tu cuenta con ese proveedor |
 | Google u otro conector | Si lo conectas | Lo necesario para la función que usas | Según sus términos |
 
 Cada uno recibe la información bajo **sus propios términos y aviso de privacidad**, en virtud de
@@ -222,8 +224,7 @@ incluye datos personales tuyos, ocurre a tu solicitud y es necesario para presta
 que pediste (artículo 36, fracción VII, de la Ley). Activarlos es tu decisión, y puedes
 revertirla en cualquier momento (sección 7).
 
-Antes de activar o usar un proveedor o un conector, revisa sus condiciones, sobre todo las de
-retención y uso de datos para entrenamiento.
+Antes de activar o usar un proveedor o un conector, o de conectar una app de IA, revisa sus condiciones, sobre todo las de retención y uso de datos para entrenamiento.
 
 ## 7. Cómo puedes limitar el uso o la divulgación de tus datos
 
@@ -233,6 +234,7 @@ retención y uso de datos para entrenamiento.
 - Desactiva la búsqueda web o la lectura de escaneados, elimina tus llaves propias o desconecta
   Google y los demás conectores cuando quieras. «Separar expediente» solo envía información a
   LandingAI cuando la pides.
+- Revoca en Ajustes las apps de IA que conectaste a tu cuenta. Cerrar sesión en todos lados, o recuperar tu contraseña con cierre global, también las revoca.
 - Apaga la verificación de citas en Ajustes → Privacidad y datos. Desde ese momento, LiTT deja de
   enviar a TypeSafe las citas de lo que el asistente genera a petición tuya: respuestas, celdas de
   revisiones tabulares y borradores de playbook.
@@ -352,16 +354,7 @@ personas) que un despacho o una persona usuaria sube o escribe en LiTT.
   termine el servicio. Nuestro personal no lo consulta, salvo para atender una solicitud de
   soporte del propio despacho, para proteger la seguridad del servicio o para cumplir un mandato
   de autoridad competente.
-- **Proveedores.** El contenido se almacena con los encargados de la sección 5. Las citas de las
-  respuestas, las celdas de revisiones tabulares y los borradores de playbook que genera el asistente
-  se envían a TypeSafe, también encargado de LiTT, salvo que la persona que los pide apague la verificación de citas (sección 5). Cuando una persona
-  usa el asistente, el contenido que ella selecciona se envía al proveedor de IA que ella o su
-  despacho eligió, con su llave y bajo los términos de ese proveedor. Si ella o su despacho
-  activan la búsqueda web o la lectura de escaneados, o si ella pide separar un expediente, el
-  contenido necesario se envía también a esos servicios, en las mismas condiciones (sección 6).
-  En los proyectos con la casilla «Activar Donna en este proyecto» marcada, cada solicitud nueva y
-  sus documentos se envían a TypeSafe, para clasificarla, y al proveedor de IA de la ruta del chat
-  de ese espacio, con su llave, para proponer cómo atenderla (secciones 5 y 6).
+- **Proveedores.** El contenido se almacena con los encargados de la sección 5. Las citas de las respuestas, las celdas de revisiones tabulares y los borradores de playbook que genera el asistente se envían a TypeSafe, también encargado de LiTT, salvo que la persona que los pide apague la verificación de citas (sección 5). Cuando una persona usa el asistente, el contenido que ella selecciona se envía al proveedor de IA que ella o su despacho eligió, con su llave y bajo los términos de ese proveedor. Si ella o su despacho activan la búsqueda web o la lectura de escaneados, o si ella pide separar un expediente, el contenido necesario se envía también a esos servicios, en las mismas condiciones (sección 6). En los proyectos con la casilla «Activar Donna en este proyecto» marcada, cada solicitud nueva y sus documentos se envían a TypeSafe, para clasificarla, y al proveedor de IA de la ruta del chat de ese espacio, con su llave, para proponer cómo atenderla (secciones 5 y 6). Si una persona conecta su propia app de IA a su cuenta, esa app puede leer el contenido que la persona puede ver en los espacios que eligió, incluido el texto completo de los documentos, y el proveedor de esa app lo procesa bajo las condiciones de la cuenta de la persona con él, que LiTT no controla. Ese proveedor no es encargado de LiTT (sección 6).
 - **Derechos de los titulares.** Si recibimos una solicitud de un cliente o de un tercero sobre
   datos que un despacho subió, la remitiremos al despacho y le ayudaremos a atenderla.
 - **Fin del servicio.** Cuando el despacho borra contenido o su organización, LiTT lo suprime
