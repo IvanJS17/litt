@@ -101,6 +101,18 @@ afterEach(() => {
   vi.useRealTimers();
 }, SLOW);
 
+/**
+ * The stand-in has received invitation number `n` AND the app has finished with it. The app writes
+ * the address's cool-down time after the answer comes back, so a test that moves the frozen clock
+ * as soon as the stand-in counts the call can make the app record a time 11 minutes ahead (or
+ * find the address still in flight): the next sign-up is then held and the wait never ends.
+ */
+async function invitationSent(n: number) {
+  await vi.waitFor(() => expect(calls.invite).toBe(n), { timeout: SLOW });
+  const { invitationsAreSettled } = await import("../../lib/inviteEmail.js");
+  await vi.waitFor(() => expect(invitationsAreSettled()).toBe(true), { timeout: SLOW });
+}
+
 const settle = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let nextClient = 0;
@@ -400,7 +412,7 @@ describe("a capped answer looks like the route's own answer", () => {
     app = await loadApp({ PLATFORM_ADMIN_EMAILS: "boss@example.test,second-boss@example.test" });
     for (let i = 0; i < 3; i++) {
       expect((await signup("boss@example.test")).status).toBe(201);
-      await vi.waitFor(() => expect(calls.invite).toBe(i + 1), { timeout: SLOW });
+      await invitationSent(i + 1);
       vi.setSystemTime(Date.now() + 11 * MINUTE);
     }
     const capped = await signup("boss@example.test");
@@ -538,7 +550,7 @@ describe("what is counted depends only on the route, the mode and the address ty
     calls.recover = calls.invite = 0;
     for (let i = 0; i < 3; i++) {
       await signup(ADDRESS);
-      await vi.waitFor(() => expect(calls.invite).toBe(i + 1), { timeout: SLOW });
+      await invitationSent(i + 1);
       vi.setSystemTime(Date.now() + 11 * MINUTE);
     }
     expect((await reset(ADDRESS)).status).toBe(204);
@@ -572,7 +584,7 @@ describe("what is counted depends only on the route, the mode and the address ty
     await invitationOnly(KINDS[0]);
     for (let i = 0; i < 3; i++) {
       await signup(ADDRESS);
-      await vi.waitFor(() => expect(calls.invite).toBe(i + 1), { timeout: SLOW });
+      await invitationSent(i + 1);
       vi.setSystemTime(Date.now() + 11 * MINUTE);
     }
     const fourth = await signup(ADDRESS);

@@ -2,15 +2,16 @@
  * taskpane.html opened outside Word: Office.js resolves onReady with no
  * host, and OfficeRuntime does not exist. Crawlers and link previews do this
  * (it used to show a broken pane); so does a person who pastes the URL into a
- * browser. The pane must say where it belongs, never start sign-in, and send
- * nothing to anyone. An Office client that reports its diagnostics but no host
- * (a misdetected real Word) gets the same notice.
+ * browser. The pane must say where it belongs, never start sign-in, and (in this
+ * build, which has no error-report DSN) send nothing to anyone. An Office
+ * client that reports its diagnostics but no host (a misdetected real Word)
+ * gets the same notice.
  */
 import { test, expect } from "./support/fixtures";
 import { installOfficeMock } from "./support/office-mock";
 
 for (const [title, options] of [
-  ["outside Office the pane points to Word without signing in or sending anything", { outsideOffice: true }],
+  ["outside Office the pane points to Word without signing in, and with no DSN in the build nothing is sent", { outsideOffice: true }],
   [
     "a hostless onReady inside an Office client shows the same notice",
     { outsideOffice: true, outsideOfficeDiagnostics: true },
@@ -21,7 +22,9 @@ for (const [title, options] of [
     page.on("request", (request) => {
       if (request.url().includes("/auth/session")) sessionRequests.push(request.url());
     });
-    // LiTT sends no telemetry: no request may leave for an envelope endpoint.
+    // The test build has no Sentry DSN, so nothing is sent: no request may leave for an
+    // envelope endpoint. This proves "no DSN, nothing sent", not that LiTT never reports
+    // errors (a build with a DSN does, see docs/observability.md).
     const envelopes: string[] = [];
     await page.route("**/api/1/envelope/**", (route, request) => {
       envelopes.push(request.postData() ?? "");
