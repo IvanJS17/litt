@@ -77,6 +77,7 @@ import { settleBulkRequests } from "@/app/lib/bulkRequests";
 import { useIdSet } from "@/app/hooks/useIdSet";
 import { useUnmountSafeTimeout } from "@/app/hooks/useUnmountSafeTimeout";
 import { useTranslations } from "next-intl";
+import { skillTitleLabel, skillPracticeLabel, skillJurisdictionsLabel } from "@mike/client";
 
 type SkillListTab = "all" | "assistant" | "tabular" | "addons";
 
@@ -1040,7 +1041,7 @@ function SkillTable({
                   rightClickDropdown={(close) => renderActions(skill, close)}
                 >
                   <TablePrimaryCell
-                    label={skill.metadata.title}
+                    label={skillTitleLabel(skill.metadata.title, skill.default_key, t)}
                     selected={isSelected}
                     onSelectionChange={() => toggleOne(skill.id)}
                     selectionIndicator={
@@ -1078,10 +1079,10 @@ function SkillTable({
                     </span>
                   </TableCell>
                   <TableCell className="w-52 text-xs text-gray-600">
-                    {skill.metadata.practice || "—"}
+                    {skill.metadata.practice ? skillPracticeLabel(skill.metadata.practice, t) : "—"}
                   </TableCell>
                   <TableCell className="w-40 truncate text-xs text-gray-600">
-                    {skill.metadata.jurisdictions?.join(", ") || "—"}
+                    {skillJurisdictionsLabel(skill.metadata.jurisdictions, t) || "—"}
                   </TableCell>
                   <TableCell className="w-28 text-xs text-gray-600">
                     {skill.metadata.language || "—"}
@@ -1372,10 +1373,10 @@ function AddonTable({
           </span>
         </TableCell>
         <TableCell className="w-52 text-xs text-gray-600 max-md:hidden">
-          {addon.practice || "—"}
+          {addon.practice ? skillPracticeLabel(addon.practice, t) : "—"}
         </TableCell>
         <TableCell className="w-40 truncate text-xs text-gray-600 max-md:hidden">
-          {addon.jurisdictions?.join(", ") || "—"}
+          {skillJurisdictionsLabel(addon.jurisdictions, t) || "—"}
         </TableCell>
         <TableCell className="w-28 text-xs text-gray-600 max-md:hidden">
           {addon.language || "—"}

@@ -23,6 +23,9 @@ export * from "./modelCatalog";
 export * from "./workspaceKeys";
 export * from "./citationsRecorded";
 
+// Display names of starter skills and catalog practice/jurisdiction values
+export * from "./skillDisplay";
+
 // Uploads
 export * from "./uploadSessionClient";
 export * from "./documentUploadTypes";

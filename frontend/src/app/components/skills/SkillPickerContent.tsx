@@ -23,6 +23,7 @@ import {
 } from "@/app/components/ui/liquid-surface";
 import { LIQUID_GLASS_SUBTLE_CLASS, withSafeMarkdownImages } from "@mike/ui";
 import { useTranslations } from "next-intl";
+import { skillTitleLabel, skillPracticeLabel } from "@mike/client";
 
 type SkillPreviewMode = "auto" | "prompt" | "columns";
 type MobilePickerPane = "list" | "details";
@@ -187,14 +188,14 @@ export function SkillPickerContent({
                                                     : "text-gray-700"
                                             }`}
                                         >
-                                            {skill.metadata.title}
+                                            {skillTitleLabel(skill.metadata.title, skill.default_key, t)}
                                         </span>
                                         {showTypeIcon ? (
                                             <TypeIcon className="h-3.5 w-3.5 shrink-0 text-gray-400" />
                                         ) : !selected &&
                                           skill.metadata.practice ? (
                                             <span className="shrink-0 text-xs text-gray-400">
-                                                {skill.metadata.practice}
+                                                {skillPracticeLabel(skill.metadata.practice, t)}
                                             </span>
                                         ) : null}
                                     </button>

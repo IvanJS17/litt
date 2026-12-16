@@ -108,7 +108,9 @@ describe("runIsolatedExtraction", () => {
     expect(spawn).toHaveBeenCalledTimes(1);
     await expect(runIsolatedExtraction("spreadsheet", async () => source)).resolves.toContain("Rent");
     expect(spawn).toHaveBeenCalledTimes(2);
-  });
+    // 201 real round trips to a parser child process, plus starting two children (a cold
+    // start loads the parser libraries): longer than the global 20 s on a busy machine.
+  }, 60_000);
 
   // pdfjs must load successfully inside the parser subprocess.
   it("reads a PDF on the parser process", async () => {
@@ -116,7 +118,8 @@ describe("runIsolatedExtraction", () => {
     await expect(
       runIsolatedExtraction("documentText", async () => onePagePdf(), { fileType: "pdf" }),
     ).resolves.toMatchObject({ text: expect.stringContaining("24CV-1234"), textlessPageCount: 0 });
-  });
+    // Two PDF parses in a child process that must first start and load pdfjs.
+  }, 60_000);
 
   // A thrown Error crosses IPC as data. The parent used to rebuild it as a
   // bare Error(message), so every unreadable PDF was reported kindless
@@ -127,7 +130,8 @@ describe("runIsolatedExtraction", () => {
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ExtractionParseError);
     expect(diagnosticErrorTags(error)).toMatchObject({ error_kind: "extraction.pdf_parse_failed" });
-  });
+    // Starts a child process and loads pdfjs inside it before the parse can fail.
+  }, 60_000);
 
   // A converter that cannot be started says nothing about the bytes: the
   // child sees spawn's ENOENT, and the parent must not call it a parse

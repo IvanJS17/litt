@@ -18,6 +18,7 @@ import { SpreadsheetView } from "../shared/views/SpreadsheetView";
 import { skillAddonAssetDisplayUrl } from "@/app/lib/mikeApi";
 import { resolveDocumentViewType } from "@/app/lib/documentViewType";
 import { useTranslations } from "next-intl";
+import { skillPracticeLabel, skillJurisdictionsLabel } from "@mike/client";
 
 type DetailView = "columns" | "skill" | "assets";
 type AddonAsset = NonNullable<SkillAddon["assets"]>[number];
@@ -370,11 +371,11 @@ function SkillAddonPreviewDialog({
               <MetadataItem label={t("skills.version")} value={addon.version || "—"} />
               <MetadataItem
                 label={t("skills.practice")}
-                value={addon.practice || t("skills.general")}
+                value={addon.practice ? skillPracticeLabel(addon.practice, t) : t("skills.general")}
               />
               <MetadataItem
                 label={t("skills.jurisdiction")}
-                value={addon.jurisdictions?.join(", ") || "—"}
+                value={skillJurisdictionsLabel(addon.jurisdictions, t) || "—"}
               />
             </div>
             {addon.description && (

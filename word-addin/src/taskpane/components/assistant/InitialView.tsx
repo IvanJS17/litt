@@ -4,8 +4,8 @@ import { ListChecks } from "lucide-react";
 import { LittMonogramPixel } from "@mike/ui";
 import type { QuickAction } from "../../types";
 import { useQuickActions } from "../../lib/quickActionStore";
-import { quickActionDisplayName } from "../../lib/quickActions";
 import { useTranslations } from "use-intl";
+import { quickActionNameLabel } from "@mike/client";
 
 // The «L.» pixel monogram at one of its native sizes; it is never scaled.
 const ICON_SIZE = 32;
@@ -100,7 +100,7 @@ export function InitialView({
               onClick={() => onSelect(action)}
               className="inline-flex h-8 items-center justify-center rounded-full bg-surface-sheet px-3 font-medium text-gray-600 shadow-elev-sheet transition-[color,background-color,transform] hover:bg-surface-field hover:text-gray-900 active:scale-[0.98]"
             >
-              {quickActionDisplayName(action)}
+              {quickActionNameLabel(action, t)}
             </button>
           ))}
       </div>

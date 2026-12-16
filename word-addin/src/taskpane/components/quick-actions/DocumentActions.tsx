@@ -1,4 +1,4 @@
-import { clientTranslator } from "@mike/client";
+import { clientTranslator, quickActionNameLabel } from "@mike/client";
 import React, { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { ToggleSwitchUI } from "@mike/ui";
@@ -216,7 +216,7 @@ export function DocumentActions({
                 className="flex w-full min-w-0 items-center gap-3 rounded-md px-3 py-2.5 text-left text-xs text-gray-700 transition-colors hover:bg-gray-100"
               >
                 <span className="min-w-0 flex-1 truncate font-medium">
-                  {quickActionDisplayName(action)}
+                  {quickActionNameLabel(action, t)}
                 </span>
                 <span
                   className={

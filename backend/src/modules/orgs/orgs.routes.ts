@@ -24,6 +24,7 @@ import {
 } from "../../lib/platformAccess";
 import { sendSignupInvite } from "../../lib/inviteEmail";
 import { recordAudit } from "../../lib/audit";
+import { authorizedPersonalMailboxOrgIds } from "../email-intake/emailIntake.service";
 import { sendOrgFailure } from "../../lib/orgFailure";
 import { isPersonalOrg } from "../../lib/personalOrgs";
 import { parsePaginationQuery } from "../../lib/pagination";
@@ -178,7 +179,12 @@ orgsRouter.get("/", requireAuth, asyncRoute(async (_req, res) => {
     const db = createServerSupabase();
     const result = await listMyOrgs(db, userId);
     if (!result.ok) return sendOrgFailure(res, result);
-    res.json(result.orgs);
+    // Whether the firm settings page may ask for the caller's personal mailbox
+    // (same rule as `stillAuthorized`), so a member who was not allowed one
+    // does not trigger a 403 on every visit.
+    const orgs = result.orgs as { id: string }[];
+    const authorized = await authorizedPersonalMailboxOrgIds(db, orgs.map((org) => org.id), userId);
+    res.json(orgs.map((org) => ({ ...org, personal_mailbox_authorized: authorized.has(org.id) })));
 }));
 
 // POST /orgs — create an org; the caller becomes its first admin.
