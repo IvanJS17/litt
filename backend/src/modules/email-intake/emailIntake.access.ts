@@ -51,6 +51,26 @@ export async function stillAuthorized(db: Db, orgId: string, userId: string): Pr
 }
 
 /**
+ * `stillAuthorized` for many firms at once (one query per table, not per firm):
+ * the ids among `orgIds` where this person is a member, is authorized and is
+ * not a pupil. Feeds the `personal_mailbox_authorized` flag of `GET /orgs`.
+ */
+export async function authorizedPersonalMailboxOrgIds(db: Db, orgIds: string[], userId: string): Promise<Set<string>> {
+  if (orgIds.length === 0) return new Set();
+  const read = async (table: string, column: string): Promise<Set<string>> => {
+    const { data, error } = await db.from(table).select("org_id").eq(column, userId).in("org_id", orgIds);
+    if (error) throw error;
+    return new Set(((data ?? []) as { org_id: string }[]).map((row) => row.org_id));
+  };
+  const [members, granted, pupils] = await Promise.all([
+    read("org_members", "user_id"),
+    read("email_intake_authorizations", "user_id"),
+    read("training_pupils", "trainee_user_id"),
+  ]);
+  return new Set(orgIds.filter((id) => members.has(id) && granted.has(id) && !pupils.has(id)));
+}
+
+/**
  * The caller as a member the owner or an admin authorized to connect a personal
  * mailbox. A stranger and a personal organization read as "not found"; a member
  * who is not authorized (or is a pupil) is refused with 403.

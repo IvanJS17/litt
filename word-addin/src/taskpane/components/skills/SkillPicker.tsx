@@ -1,4 +1,4 @@
-import { clientTranslator } from "@mike/client";
+import { clientTranslator, skillTitleLabel } from "@mike/client";
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Skill } from "../../types";
 import { Spinner } from "../../../shared/ui/spinner";
@@ -257,7 +257,11 @@ export function SkillPicker({
           data-testid="skill-detail-title"
           className="min-w-0 flex-1 truncate"
         >
-          {selectedSkill.metadata.title}
+          {skillTitleLabel(
+            selectedSkill.metadata.title,
+            selectedSkill.default_key,
+            t,
+          )}
         </PageTitle>
         <span
           aria-live="polite"

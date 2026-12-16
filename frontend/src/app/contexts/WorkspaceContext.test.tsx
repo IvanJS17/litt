@@ -260,7 +260,8 @@ describe("the active organization's model provider keys", () => {
         renderProvider();
         await screen.findByText("personal|personal|loaded|none");
         expect(mocks.getOrgApiKeys).not.toHaveBeenCalled();
-        expect(latest.orgApiKeys).toBeNull();
+        // `latest` is written during the provider's render and can lag the DOM text.
+        await waitFor(() => expect(latest.orgApiKeys).toBeNull());
     });
 
     it("are read for the organization the caller is working in", async () => {
@@ -283,7 +284,8 @@ describe("the active organization's model provider keys", () => {
         act(() => latest.setWorkspace(BETA.id));
         await screen.findByText(`${BETA.id}|${BETA.id}|loaded|Beta Chambers`);
         // Unknown while it loads — not Acme's.
-        expect(latest.orgApiKeys).toBeNull();
+        // `latest` is written during the provider's render and can lag the DOM text.
+        await waitFor(() => expect(latest.orgApiKeys).toBeNull());
 
         await act(async () => arrive(keysFor(BETA.id)));
         await waitFor(() => expect(shownKeys()).toBe(BETA.id));
@@ -296,7 +298,8 @@ describe("the active organization's model provider keys", () => {
 
         act(() => latest.setWorkspace(PERSONAL_WORKSPACE));
         await screen.findByText("personal|personal|loaded|none");
-        expect(latest.orgApiKeys).toBeNull();
+        // `latest` is written during the provider's render and can lag the DOM text.
+        await waitFor(() => expect(latest.orgApiKeys).toBeNull());
     });
 
     it("are re-read on request, after they were changed in settings", async () => {
@@ -318,7 +321,8 @@ describe("the active organization's model provider keys", () => {
         renderProvider();
         await screen.findByText(`${ACME.id}|${ACME.id}|loaded|Acme LLP`);
         await waitFor(() => expect(mocks.getOrgApiKeys).toHaveBeenCalled());
-        expect(latest.orgApiKeys).toBeNull();
+        // `latest` is written during the provider's render and can lag the DOM text.
+        await waitFor(() => expect(latest.orgApiKeys).toBeNull());
 
         await act(() => latest.refreshOrgApiKeys());
         expect(shownKeys()).toBe(ACME.id);

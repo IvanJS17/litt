@@ -15,6 +15,7 @@ import { ChatInput, type ChatInputHandle } from "./ChatInput";
 import { ChatGuideHint } from "@/app/components/guides/ChatGuideHint";
 import type { Document, Message, QuickAction } from "../shared/types";
 import { useTranslations } from "next-intl";
+import { quickActionNameLabel } from "@mike/client";
 
 interface InitialViewProps {
     onSubmit: (message: Message) => void;
@@ -134,8 +135,7 @@ export function InitialView({
                                     onClick={() => handleQuickAction(action)}
                                     className={`inline-flex h-8 items-center justify-center rounded-full px-3 font-medium text-gray-600 ${LIQUID_GLASS_SUBTLE_CLASS} ${LIQUID_GLASS_HOVER_CLASS} transition-[color,background-color,box-shadow,transform] hover:text-gray-900 active:scale-[0.98] disabled:cursor-default disabled:opacity-45 disabled:active:scale-100`}
                                 >
-                                    {action.name?.trim() ||
-                                        action.skill.title}
+                                    {quickActionNameLabel(action, t)}
                                 </button>
                             ))}
                         </div>

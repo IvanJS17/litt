@@ -17,7 +17,11 @@ import type {
     Skill,
 } from "../shared/types";
 import { FileDirectory } from "../shared/FileDirectory";
-import { PRACTICE_OPTIONS } from "./practices";
+import {
+    PRACTICE_OPTIONS,
+    skillJurisdictionText,
+    skillPracticeText,
+} from "./practices";
 import { Modal } from "../modals/Modal";
 import { ModalSegmentedToggle } from "../modals/ModalSegmentedToggle";
 import { ModalSelect } from "../modals/ModalSelect";
@@ -45,7 +49,7 @@ import {
     type PendingDirectGrant,
     type PendingOrgOverride,
 } from "../modals/CreateAccessStep";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 // A stored jurisdiction value (compared as it is saved, never as shown).
 const JURISDICTION_UNITED_STATES = "United States";
@@ -124,6 +128,7 @@ export function NewSkillModal({
     onUpdated,
 }: Props) {
     const t = useTranslations();
+    const locale = useLocale();
     const mfa = useMfaStepUp();
     const [title, setTitle] = useState("");
     const [step, setStep] = useState<"details" | "access" | "assets">(
@@ -642,7 +647,10 @@ export function NewSkillModal({
             <ModalSelect
                 id="skill-jurisdiction"
                 value={jurisdiction}
-                options={jurisdictionOptions}
+                options={jurisdictionOptions.map((value) => ({
+                    value,
+                    label: skillJurisdictionText(value, t, locale),
+                }))}
                 placeholder={t("skills.selectJurisdiction")}
                 disabled={viewOnly}
                 open={openDropdown === "jurisdiction"}
@@ -931,7 +939,10 @@ export function NewSkillModal({
                                 <ModalSelect
                                     id="skill-practice"
                                     value={practice}
-                                    options={PRACTICE_OPTIONS}
+                                    options={PRACTICE_OPTIONS.map((value) => ({
+                                        value,
+                                        label: skillPracticeText(value, t),
+                                    }))}
                                     placeholder={t("skills.selectPracticeArea")}
                                     disabled={viewOnly}
                                     open={openDropdown === "practice"}

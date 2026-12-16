@@ -26,6 +26,7 @@ export {
   listPersonalInbox,
   revokeMember,
 } from "./emailIntake.personal";
+export { authorizedPersonalMailboxOrgIds } from "./emailIntake.access";
 export { assignMessage, discardMessage, listInbox } from "./emailIntake.inbox";
 export { enqueueDueEmailIntakePolls, handleEmailIntakePoll } from "./emailIntake.poll";
 export { handleEmailIntakeDeliver, markEmailIntakeDeliverFailed } from "./emailIntake.deliver";

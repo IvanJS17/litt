@@ -1,5 +1,6 @@
 "use client";
 
+import { skillTitleLabel } from "@mike/client";
 import { useEffect, useRef } from "react";
 import type { Skill } from "../shared/types";
 import { skillSlashCommand } from "./skillSlashCommands";
@@ -42,7 +43,7 @@ export function SkillSlashMenu({ skills, activeIndex, onSelect }: Props) {
                         id={`${SKILL_SLASH_MENU_ID}-${index}`}
                         type="button"
                         role="option"
-                        aria-label={`${trigger} ${skill.metadata.title}`}
+                        aria-label={`${trigger} ${skillTitleLabel(skill.metadata.title, skill.default_key, t)}`}
                         aria-selected={active}
                         onClick={() => onSelect(skill)}
                         className={`theme-dropdown-item flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
@@ -55,7 +56,7 @@ export function SkillSlashMenu({ skills, activeIndex, onSelect }: Props) {
                             {trigger}
                         </span>
                         <span className="truncate text-gray-500">
-                            {skill.metadata.title}
+                            {skillTitleLabel(skill.metadata.title, skill.default_key, t)}
                         </span>
                     </button>
                 );

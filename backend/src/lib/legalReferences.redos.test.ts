@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectLinearCost } from "../__tests__/helpers/linearCost";
 import { legalReferences } from "./legalReferences";
 
 // Results recorded from the implementation before the ReDoS rewrite of its patterns:
@@ -113,33 +114,36 @@ describe("rewritten heads match exactly what the previous patterns matched", () 
 
 describe("registry head on tabs followed by a near miss", () => {
     it("stays linear", () => {
-        const text = "registro" + "\t".repeat(50_000) + "digitax";
-        const started = performance.now();
-        legalReferences(text);
-        expect(performance.now() - started).toBeLessThan(200);
+        // Cost against input size, not a time: the bound is a wide multiple of what the
+        // 1 000-tab run projects to 50 000, so a busy machine passes and a quadratic one does not.
+        expectLinearCost((n) => legalReferences("registro" + "\t".repeat(n) + "digitax"), { small: 1_000, large: 50_000 });
     });
 });
 
 // CodeQL alert 76: every pattern read through sticky() starts with `^`.
 describe("anchored sticky patterns stay linear", () => {
-    const TABS = "\t".repeat(50_000);
+    // Each case builds its text from a size n (tabs, digits or dotted pairs), so the cost is
+    // compared between 1 000 and 50 000 instead of against a time that depends on the machine.
     it.each([
-        ["list separator", "artículo 5" + TABS + ", y 6"],
-        ["list separator, word form", "artículo 5" + TABS + " y 6"],
-        ["range separator", "artículo 5" + TABS + " a 7"],
-        ["fraction after the article", "artículo 5" + TABS + ", fracción II"],
-        ["fraction of the article", "fracción II" + TABS + ", del artículo 6"],
-        ["thesis subject", "tesis I.3o.C.123" + TABS + "C, y I.4o.C.5 C"],
-        ["law separator", "artículo 5" + TABS + "de la Ley Federal del Trabajo"],
-        ["constitutional adjective", "artículo 5" + TABS + "constitucional" + TABS + "local"],
-        ["law written bare", "artículo 5" + TABS + "(lft"],
-        ["near misses", "artículo 5" + TABS + "x"],
-        ["long digits", "tesis " + "0".repeat(50_000) + "/x"],
-        ["long digits, registry", "registro " + "0".repeat(50_000)],
-        ["long dotted run", "tesis " + "0.".repeat(25_000) + "x"],
-    ])("%s on 50 000 characters stays linear", (_name, text) => {
-        const started = performance.now();
-        legalReferences(text);
-        expect(performance.now() - started).toBeLessThan(400);
+        ["list separator", (t: string) => "artículo 5" + t + ", y 6"],
+        ["list separator, word form", (t: string) => "artículo 5" + t + " y 6"],
+        ["range separator", (t: string) => "artículo 5" + t + " a 7"],
+        ["fraction after the article", (t: string) => "artículo 5" + t + ", fracción II"],
+        ["fraction of the article", (t: string) => "fracción II" + t + ", del artículo 6"],
+        ["thesis subject", (t: string) => "tesis I.3o.C.123" + t + "C, y I.4o.C.5 C"],
+        ["law separator", (t: string) => "artículo 5" + t + "de la Ley Federal del Trabajo"],
+        ["constitutional adjective", (t: string) => "artículo 5" + t + "constitucional" + t + "local"],
+        ["law written bare", (t: string) => "artículo 5" + t + "(lft"],
+        ["near misses", (t: string) => "artículo 5" + t + "x"],
+    ])("%s on 50 000 characters stays linear", (_name, build) => {
+        expectLinearCost((n) => legalReferences(build("\t".repeat(n))), { small: 1_000, large: 50_000 });
+    });
+
+    it.each([
+        ["long digits", (n: number) => "tesis " + "0".repeat(n) + "/x"],
+        ["long digits, registry", (n: number) => "registro " + "0".repeat(n)],
+        ["long dotted run", (n: number) => "tesis " + "0.".repeat(n / 2) + "x"],
+    ])("%s on 50 000 characters stays linear", (_name, build) => {
+        expectLinearCost((n) => legalReferences(build(n)), { small: 1_000, large: 50_000 });
     });
 });

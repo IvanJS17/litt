@@ -1,5 +1,6 @@
 "use client";
 
+import { skillTitleLabel } from "@mike/client";
 import { SelectionActionsMenu } from "@/app/components/shared/SelectionActionsMenu";
 import {
   useCallback,
@@ -655,7 +656,7 @@ export function SkillDetailPage({ id, skillType }: Props) {
           {
             label: (
               <span className="text-gray-900 truncate max-w-xs">
-                {skill.metadata.title}
+                {skillTitleLabel(skill.metadata.title, skill.default_key, t)}
               </span>
             ),
           },
@@ -751,7 +752,7 @@ export function SkillDetailPage({ id, skillType }: Props) {
           }}
           breadcrumb={[
             "Skills",
-            skill.metadata.title,
+            skillTitleLabel(skill.metadata.title, skill.default_key, t),
             "Assets",
             t("skills.addAssets"),
           ]}
@@ -792,7 +793,11 @@ export function SkillDetailPage({ id, skillType }: Props) {
           // Both identifiers, so a roster row without an email still cannot
           // offer the caller a Remove that locks them out of their own row.
           currentUserId={user?.id ?? null}
-          breadcrumb={[t("skills.skills"), skill.metadata.title, t("skills.access")]}
+          breadcrumb={[
+            t("skills.skills"),
+            skillTitleLabel(skill.metadata.title, skill.default_key, t),
+            t("skills.access"),
+          ]}
           access={{
             grants: skillShares.map((share) => ({
               email: share.shared_with_email,

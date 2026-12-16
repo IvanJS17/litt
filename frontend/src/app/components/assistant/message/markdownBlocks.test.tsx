@@ -55,11 +55,27 @@ describe("splitMarkdownBlocks", () => {
     });
 
     it("stays linear on text of unclosed brackets", () => {
-        const started = performance.now();
-        for (const text of [`${"[a\n".repeat(50_000)}\n\nEnd`, `${"[^".repeat(50_000)}\n\nEnd`]) {
-            expect(splitMarkdownBlocks(text).join("")).toBe(text);
+        // Cost against input size, not a fixed time: the 50 000-unit run may take at most 8 times what
+        // a linear cost projects from the 1 000-unit run (never less than 500 ms, so a busy machine
+        // does not fail a fast linear function). Both are the best of several runs; a quadratic cost
+        // takes seconds at 50 000 and misses the bound by far.
+        const best = (build: (n: number) => string, n: number, runs: number) => {
+            const text = build(n);
+            let fastest = Infinity;
+            for (let run = 0; run < runs; run++) {
+                const started = performance.now();
+                expect(splitMarkdownBlocks(text).join("")).toBe(text);
+                fastest = Math.min(fastest, performance.now() - started);
+            }
+            return fastest;
+        };
+        for (const build of [(n: number) => `${"[a\n".repeat(n)}\n\nEnd`, (n: number) => `${"[^".repeat(n)}\n\nEnd`]) {
+            const small = best(build, 1_000, 20);
+            const large = best(build, 50_000, 3);
+            expect(large, `1 000 units ${small.toFixed(2)} ms, 50 000 units ${large.toFixed(1)} ms`).toBeLessThan(
+                Math.max(small * 50 * 8, 500),
+            );
         }
-        expect(performance.now() - started).toBeLessThan(250);
     });
 });
 

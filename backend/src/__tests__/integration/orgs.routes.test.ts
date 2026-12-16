@@ -409,6 +409,16 @@ describe("GET /orgs", () => {
         ]);
     });
 
+    it("says whether the caller may use a personal mailbox in each organization", async () => {
+        tables.email_intake_authorizations = [{ org_id: "org-1", user_id: "member-1" }];
+        as("member-1", "member@firm.example");
+        const allowed = await request(app).get("/orgs").set(...AUTH);
+        expect(allowed.body[0].personal_mailbox_authorized).toBe(true);
+        as("owner-1", "owner@firm.example");
+        const notAllowed = await request(app).get("/orgs").set(...AUTH);
+        expect(notAllowed.body[0].personal_mailbox_authorized).toBe(false);
+    });
+
     it("is empty for someone in no organization", async () => {
         as("loner", "loner@example.com");
         const res = await request(app).get("/orgs").set(...AUTH);

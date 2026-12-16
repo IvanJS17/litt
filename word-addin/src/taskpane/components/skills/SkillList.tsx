@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import type { Skill } from "../../types";
 import { PickerList } from "../primitives/PickerList";
+import { skillPracticeLabel, skillTitleLabel } from "@mike/client";
 import { useTranslations } from "use-intl";
 
 interface SkillListProps {
@@ -30,12 +31,14 @@ export function SkillList({
     () =>
       skills.map((skill) => ({
         id: skill.id,
-        title: skill.metadata.title,
-        meta: skill.metadata.practice,
+        title: skillTitleLabel(skill.metadata.title, skill.default_key, t),
+        meta: skill.metadata.practice
+          ? skillPracticeLabel(skill.metadata.practice, t)
+          : skill.metadata.practice,
         // A skill with no prompt has nothing to run.
         disabled: !(skill.skill_md ?? "").trim(),
       })),
-    [skills],
+    [skills, t],
   );
 
   return (

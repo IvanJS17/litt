@@ -2098,6 +2098,11 @@ export interface Org {
     /** Accepted roster size, so a card can say "N members" without a fetch. */
     member_count?: number;
     /**
+     * Whether the caller may connect a personal mailbox in this firm (the
+     * server's `stillAuthorized`). Only `GET /orgs` sets it; absent reads as no.
+     */
+    personal_mailbox_authorized?: boolean;
+    /**
      * Whether members other than owners may export, and bulk-delete, their
      * own work in this organization from Settings > Privacy & Data. Absent
      * from a server that predates them, which reads as not allowed.

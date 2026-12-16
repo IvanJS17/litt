@@ -570,6 +570,7 @@ describe("what is counted depends only on the route, the mode and the address ty
     await invitationOnly(kind);
     for (let i = 0; i < 5; i++) await signup(ADDRESS);
     await settle();
+    if (kind.admitted && !kind.confirmed) await invitationSent(1);
     vi.setSystemTime(Date.now() + 11 * MINUTE);
     expect((await signup(ADDRESS)).status).toBe(201);
     await settle();
