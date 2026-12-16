@@ -110,6 +110,29 @@ jobs:
           test -n "$SUPABASE_TEST_DB_URL"
           psql "$SUPABASE_TEST_DB_URL" -X --set ON_ERROR_STOP=1 --file backend/schema.sql
 
+      # PostgREST cached its schema when `supabase start` booted it, before the
+      # load above. It reloads on its own after the DDL, and while it does the
+      # gateway answers "An invalid response was received from the upstream
+      # server" (a Word-chat test failed on that in two main runs). Ask for the
+      # reload and wait until the API serves the late objects of the schema, so
+      # no test starts in the middle of it.
+      - name: Wait for the API to serve the loaded schema
+        run: |
+          psql "$SUPABASE_TEST_DB_URL" -X -v ON_ERROR_STOP=1 -c "NOTIFY pgrst, 'reload schema';"
+          ok=0
+          for i in $(seq 1 60); do
+            spec="$(curl -fsS --max-time 5 -H "apikey: $SUPABASE_TEST_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_TEST_SERVICE_ROLE_KEY" "$SUPABASE_TEST_URL/rest/v1/" 2>/dev/null || true)"
+            if grep -q '/rpc/soft_delete_organization' <<<"$spec" && grep -q '"/word_chats"' <<<"$spec"; then
+              ok=$((ok + 1))
+              [ "$ok" -ge 3 ] && exit 0
+            else
+              ok=0
+            fi
+            sleep 2
+          done
+          # The tests below are the gate; a probe that cannot see the schema must not hide them.
+          echo "::warning::The API did not list the loaded schema within two minutes; running the tests anyway"
+
       - name: Install backend dependencies
         working-directory: backend
         run: npm ci

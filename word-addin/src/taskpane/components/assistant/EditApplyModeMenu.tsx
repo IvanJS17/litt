@@ -64,8 +64,9 @@ export function EditApplyModeMenu({
           // The composer sheet is the query container (`.litt-composer`). Under
           // 20rem (320 px, a 344 px pane less the sheet's 12 px margins) the
           // toggle is its icon alone, for every mode and language: at that
-          // width the widest word ("Review") still keeps 10.5 px from the
-          // model button, and it touches at 342 px of pane. A fixed width, so
+          // width the widest word ("Review") still keeps 9.0 px from the
+          // model button (measured at a 344 px pane), and it touches at about
+          // 335 px of pane. A fixed width, so
           // nothing is measured and nothing flickers when the mode changes.
           className={cn(
             COMPOSER_GHOST_BUTTON_CLASS,
