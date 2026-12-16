@@ -84,25 +84,12 @@ export function LoginPage(): React.ReactElement {
               </div>
 
               <div>
-                <div className="mb-2 flex items-center justify-between gap-3">
-                  <Label
-                    htmlFor="password"
-                    className="block text-sm font-medium text-gray-700"
-                  >
-                    {t("auth.login.password")}
-                  </Label>
-                  <a
-                    href={`${WEB_APP_URL}/forgot-password`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(event) =>
-                      openWebAuthPage(event, "/forgot-password")
-                    }
-                    className="text-xs font-medium text-gray-500 transition-colors hover:text-gray-950"
-                  >
-                    {t("auth.login.forgotPassword")}
-                  </a>
-                </div>
+                <Label
+                  htmlFor="password"
+                  className="mb-2 block text-sm font-medium text-gray-700"
+                >
+                  {t("auth.login.password")}
+                </Label>
                 <PasswordInputUI
                   id="password"
                   value={password}
@@ -111,6 +98,19 @@ export function LoginPage(): React.ReactElement {
                   required
                   className={`w-full ${authInputUIClassName}`}
                 />
+                <div className="mt-2 text-right">
+                  <a
+                    href={`${WEB_APP_URL}/forgot-password`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(event) =>
+                      openWebAuthPage(event, "/forgot-password")
+                    }
+                    className="whitespace-nowrap text-xs font-medium text-gray-500 transition-colors hover:text-gray-950"
+                  >
+                    {t("auth.login.forgotPassword")}
+                  </a>
+                </div>
               </div>
 
               {error && (

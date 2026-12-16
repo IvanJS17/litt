@@ -22,6 +22,7 @@ function makeDb(events: Record<string, unknown>[], error?: { message: string }) 
             in: () => b,
             maybeSingle: () => Promise.resolve({ data: null, error: null }),
             ilike: () => b,
+            not: () => b,
             gte: () => b,
             lte: () => b,
             order: () => b,
@@ -120,6 +121,7 @@ function makeProfileDb(
             is: () => b,
             maybeSingle: () => Promise.resolve({ data: null, error: null }),
             ilike: () => b,
+            not: () => b,
             gte: () => b,
             lte: () => b,
             order: () => b,
@@ -269,6 +271,9 @@ function makePagedAuditDb(
                     },
                     is(column: string, value: unknown) {
                         return builder.eq(column, value);
+                    },
+                    not() {
+                        return builder;
                     },
                     in(column: string, values: unknown[]) {
                         rows = rows.filter((row) =>

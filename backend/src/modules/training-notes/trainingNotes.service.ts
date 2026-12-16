@@ -64,7 +64,7 @@ type NoteRow = {
     step?: number | null;
 } & Partial<Record<(typeof TURN_NOTE_CHAT_COLUMN)[TurnNoteSurface], string | null>>;
 
-/** The notes of one chat the actor may read; 404 when there are none. */
+/** The notes of one chat the actor may read; an empty list when there are none (no notes is not an error). */
 export async function getChatTurnNotes(
     db: Db,
     args: { actorId: string; actorEmail?: string | null; chatId: string; messageId?: string | null },
@@ -146,7 +146,6 @@ export async function getChatTurnNotes(
                       topics: null,
                   }),
         }));
-    if (notes.length === 0) return failure("not_found", NOT_FOUND);
     return ok({ notes });
 }
 

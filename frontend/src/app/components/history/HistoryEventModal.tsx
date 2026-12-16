@@ -36,7 +36,6 @@ import {
   auditSubjectIsPerson,
   auditSummary,
   auditSurfaceLabel,
-  auditSurfaceLabels,
   auditTimestamp,
 } from "./auditPresentation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -186,7 +185,6 @@ export function HistoryEventModal({
     setAttempt((value) => value + 1);
   };
   const subject = auditSubject(event, t);
-  const surfaceLabels = auditSurfaceLabels(t);
   const subjectEmail = auditSubjectEmail(event);
   const destination = auditDestination(event, t);
   const fields = [
@@ -231,7 +229,7 @@ export function HistoryEventModal({
       (field) => !privateAccess || field.id !== "access",
     ),
     ...(subject.context &&
-    subject.context !== (surfaceLabels[event.surface ?? ""] ?? event.surface)
+    subject.context !== (event.surface ? auditSurfaceLabel(event.surface, t) : undefined)
       ? [{ label: t("history.location"), value: subject.context }]
       : []),
     ...(personal ? [{ label: t("history.workspace"), value: auditWorkspace(event, t) }] : []),

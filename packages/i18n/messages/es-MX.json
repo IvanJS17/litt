@@ -2243,7 +2243,12 @@
         "reviewCreated": "Revisión creada",
         "reviewExported": "Revisión exportada",
         "reviewRunCompleted": "Ejecución de revisión completada",
-        "skillApplied": "Skill aplicado"
+        "skillApplied": "Skill aplicado",
+        "termsAccepted": "Términos aceptados",
+        "personLoadRead": "Consulta de carga de trabajo",
+        "requestCountsRead": "Consulta del conteo de solicitudes",
+        "llmEgress": "Texto enviado a un proveedor de IA",
+        "systemAction": "Acción del sistema"
       },
       "dateUnavailable": "Fecha no disponible",
       "deletedUser": "Usuario eliminado",
@@ -2339,7 +2344,8 @@
         "project": "Proyecto",
         "tabular": "Tabular",
         "word": "Word",
-        "skills": "Skills"
+        "skills": "Skills",
+        "system": "Sistema"
       },
       "unknownUser": "Usuario desconocido",
       "yes": "Sí",
@@ -2449,7 +2455,9 @@
     "yyyyMmDd": "AAAA-MM-DD",
     "workspace": "Espacio de trabajo",
     "filterByWorkspace": "Filtrar por espacio de trabajo",
-    "allWorkspaces": "Todos los espacios de trabajo"
+    "allWorkspaces": "Todos los espacios de trabajo",
+    "noActivityForFilters": "No hay actividad de {filters} entre el {from} y el {to}.",
+    "removeFilters": "Quitar filtros"
   },
   "ide": {
     "integratedDraftingEnvironment": "Entorno integrado de redacción",

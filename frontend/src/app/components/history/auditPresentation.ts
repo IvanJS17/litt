@@ -2,6 +2,8 @@ import type { DateFormatter } from "@/app/lib/dateText";
 import type { Messages } from "@litt/i18n";
 import type { AuditEvent, OrgPrivateContentKind } from "@/app/lib/mikeApi";
 import { PERSONAL_WORKSPACE_LABEL } from "@/app/contexts/WorkspaceContext";
+import type { Translate } from "@/i18n/Translate";
+import { MODEL_API_KEY_FIELDS, providerName } from "../settings/modelProviders";
 
 type Leaves<T, P extends string> = T extends string
   ? P
@@ -102,6 +104,10 @@ const ACTION_KEYS = {
   "document.generated": "documentGenerated",
   "document.edited": "documentEdited",
   "document.foundations_review_sent": "foundationsReviewSent",
+  "user.terms_accepted": "termsAccepted",
+  "person_load.read": "personLoadRead",
+  "request_counts.read": "requestCountsRead",
+  "llm.egress": "llmEgress",
   "skill.applied": "skillApplied",
   // Recorded before skills were called skills: audit rows are never rewritten.
   "workflow.applied": "skillApplied",
@@ -155,6 +161,10 @@ const OPERATION_KEYS = {
   "export.tabular": "reviewExport",
   "export.memory": "memoryExport",
 } as const;
+
+// Surfaces the app records of itself that no filter offers: they read as the
+// account, never as the raw name.
+const OTHER_SURFACE_KEYS = { user: "account" } as const;
 
 const SURFACE_KEYS = {
   assistant: "assistant",
@@ -214,8 +224,11 @@ export function auditSurfaceLabels(t: AuditTranslate): Record<string, string> {
 }
 
 export function auditSurfaceLabel(surface: string, t: AuditTranslate): string {
-  const key = SURFACE_KEYS[surface as keyof typeof SURFACE_KEYS];
-  return key ? t(`history.audit.surface.${key}`) : auditLabel(surface);
+  const key =
+    SURFACE_KEYS[surface as keyof typeof SURFACE_KEYS] ??
+    OTHER_SURFACE_KEYS[surface as keyof typeof OTHER_SURFACE_KEYS];
+  // Never the raw name: an unknown surface is the system's.
+  return key ? t(`history.audit.surface.${key}`) : t("history.audit.surface.system");
 }
 
 export function auditLabel(value: string): string {
@@ -245,7 +258,8 @@ function roleLabel(role: string, t: AuditTranslate): string {
 
 export function auditAction(event: AuditEvent, t: AuditTranslate): string {
   const actionKey = ACTION_KEYS[event.action as keyof typeof ACTION_KEYS];
-  const label = actionKey ? t(`history.audit.action.${actionKey}`) : auditLabel(event.action);
+  // Never the raw name: an action without words is the system's.
+  const label = actionKey ? t(`history.audit.action.${actionKey}`) : t("history.audit.action.systemAction");
   // Failed or cancelled operations must not read as successful changes.
   if (event.status === "completed") return label;
   const operationKey = OPERATION_KEYS[event.action as keyof typeof OPERATION_KEYS];
@@ -318,7 +332,11 @@ function subjectCode(event: AuditEvent): SubjectCode | { kind: string } {
   if (action.startsWith("org.private_content.")) return kind();
   if (action.startsWith("org.member.") || action === "org.departure.member.departed")
     return "member";
-  if (action.startsWith("org.api_key.") || action === "org.router_models.updated")
+  if (
+    action.startsWith("org.api_key.") ||
+    action === "org.router_models.updated" ||
+    action === "llm.egress"
+  )
     return "provider";
   if (action.startsWith("org.departure.item.")) return kind();
   if (action.startsWith("org.")) return "organization";
@@ -364,12 +382,22 @@ export function auditSubject(event: AuditEvent, t: AuditTranslate) {
       : (detailText(event, "target_email") ??
         (code === "provider" ? detailText(event, "provider") : null));
   const isPerson = auditSubjectIsPerson(event);
+  // A provider is named by its name, not by the key it is stored under.
+  const providerLabel = (value: string | null | undefined) => {
+    if (!value) return value;
+    const field = MODEL_API_KEY_FIELDS.find((candidate) => candidate.provider === value);
+    // A provider outside the catalog (a service of the app's own) reads as a
+    // name, never as the id it is recorded under.
+    return field ? providerName(t as unknown as Translate, field) : auditLabel(value);
+  };
   // An erased account is never named by an address an older row recorded.
   const name = isPerson
     ? event.affected_user_deleted
       ? t("history.audit.deletedUser")
       : event.affected_user_display_name?.trim() || recordedName
-    : recordedName;
+    : code === "provider"
+      ? providerLabel(recordedName)
+      : recordedName;
   const context = [
     detailText(event, "organization_name") ?? detailText(event, "org_name"),
     detailText(event, "project_name"),

@@ -12,6 +12,7 @@ import { StorageQuotaExceededError } from "../../lib/storageQuota";
 
 import crypto from "crypto";
 import { AppError } from "../../lib/appError";
+import { resolveSkillWorkspace } from "./skills.crud";
 import type { Db } from "../../lib/supabase";
 import { downloadFile, headFile, storageKey, uploadFile } from "../../lib/storage";
 import { enqueueStorageCleanup } from "../../lib/dbq/enqueue";
@@ -225,7 +226,7 @@ export type ImportSkillAddonResult =
  */
 export async function importSkillAddon(
   db: Db,
-  params: { addonId: string; userId: string },
+  params: { addonId: string; userId: string; orgId?: unknown },
 ): Promise<ImportSkillAddonResult> {
   const { userId } = params;
   const { data: addon, error: addonError } = await db
@@ -240,6 +241,11 @@ export async function importSkillAddon(
   if (addonError) return internalFailure(addonError);
   if (!addon) return failure("not_found", "Add-on not found");
 
+  // Same workspace rule as creating a skill; the import is private there
+  // until someone shares it (PATCH, with step-up).
+  const workspace = await resolveSkillWorkspace(db, userId, params.orgId);
+  if (!workspace.ok) return failure("validation", workspace.detail);
+
   const { data: skill, error } = await db
     .from("skills")
     .insert({
@@ -253,6 +259,8 @@ export async function importSkillAddon(
       language: addon.language ?? "English",
       practice: addon.practice ?? "General Transactions",
       jurisdictions: addon.jurisdictions ?? ["General"],
+      org_id: workspace.orgId,
+      visibility: "private",
     })
     .select("*")
     .single();
@@ -273,10 +281,11 @@ export async function importSkillAddon(
             .order("created_at", { ascending: true })
         : { data: [], error: null };
     if (assetsError) throw assetsError;
-    // The imported documents are the person's own (no organization): their
-    // space is asked once, for every asset, before the first object is written.
+    // The assets belong to the skill, in its workspace (as copying documents
+    // into a skill does): their space is asked once, for every asset, before
+    // the first object is written.
     await askRoomForBatch(
-      { db, userId, purpose: "document_create", destination: { scope: "library" } },
+      { db, userId, purpose: "document_create", destination: { scope: "skill", skill_id: skill.id } },
       (assets ?? []).map((asset) => ({
         storage_path: asset.storage_path,
         size_bytes: asset.size_bytes,
@@ -322,6 +331,8 @@ export async function importSkillAddon(
       const { error: documentError } = await db.from("documents").insert({
         id: documentId,
         skill_id: skill.id,
+        // Without a project the database stamps no organization: the skill's.
+        org_id: skill.org_id ?? null,
         user_id: userId,
         status: "processing",
         library_kind: "skill_asset",

@@ -19,6 +19,7 @@ function makeDb() {
             or: () => b,
             is: () => b,
             ilike: () => b,
+            not: () => b,
             gte: () => b,
             lte: () => b,
             order: () => b,

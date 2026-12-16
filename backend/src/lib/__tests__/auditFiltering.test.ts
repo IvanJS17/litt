@@ -54,6 +54,9 @@ function database(
                 rows = rows.filter((row) => row.user_id !== "actor");
                 return q;
             },
+            not() {
+                return q;
+            },
             ilike(column: string, pattern: string) {
                 calls.push([table, "ilike", column, pattern]);
                 const literal = pattern

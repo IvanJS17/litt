@@ -49,6 +49,25 @@ const event: AuditEvent = {
 };
 
 describe("audit event presentation", () => {
+  it("never shows a raw action or surface name, and names a provider by its name", () => {
+    for (const action of ["user.terms_accepted", "person_load.read", "request_counts.read", "llm.egress", "something.new"]) {
+      const shown = auditAction({ ...event, action });
+      expect(shown, action).not.toMatch(/[._]/);
+    }
+    expect(auditAction({ ...event, action: "something.new" })).toBe("System action");
+    expect(audit.auditSurfaceLabel("user", t)).toBe("Account");
+    expect(audit.auditSurfaceLabel("training_contrast", t)).toBe("System");
+    expect(
+      auditSubject({ ...event, action: "llm.egress", title: null, detail: { provider: "claude" } }).name,
+    ).toBe("Anthropic (Claude)");
+    expect(
+      auditSubject({ ...event, action: "llm.egress", title: null, detail: { provider: "custom" } }).name,
+    ).toBe("OpenAI-compatible endpoint");
+    expect(
+      auditSubject({ ...event, action: "llm.egress", title: null, detail: { provider: "typesafe" } }).name,
+    ).toBe("Typesafe");
+  });
+
   it("names the workspace a personal activity row happened in", () => {
     const workspace = (e: Partial<AuditEvent>) => audit.auditWorkspace({ ...event, ...e }, t);
     expect(workspace({ org_id: null })).toBe("Personal");

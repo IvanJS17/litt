@@ -46,7 +46,10 @@ import { ConfirmPopup } from "../popups/ConfirmPopup";
 import { SkillAddonPreviewModal } from "./SkillAddonPreviewModal";
 import { TableLoadMoreRow } from "@/app/components/shared/TableLoadMoreRow";
 import { userFacingApiError } from "@/app/lib/userFacingError";
-import { useWorkspaceParam } from "@/app/contexts/WorkspaceContext";
+import {
+  PERSONAL_WORKSPACE,
+  useWorkspaceParam,
+} from "@/app/contexts/WorkspaceContext";
 import {
   SkeletonCheckbox,
   SkeletonLine,
@@ -120,6 +123,9 @@ export function SkillList({
   const [selected, setSelected] = useState<Skill | null>(null);
   const [newModalOpen, setNewModalOpen] = useState(false);
   const workspace = useWorkspaceParam();
+  // An imported add-on lands in the active workspace, private, like a new skill.
+  const importOrgId =
+    workspace && workspace !== PERSONAL_WORKSPACE ? workspace : undefined;
   const [activeTab, setActiveTab] = useQueryParamTab(
     SKILL_TAB_IDS,
     packKey ? "addons" : initialTab,
@@ -326,7 +332,7 @@ export function SkillList({
     setImportingAddonId(addon.id);
     setActionError("");
     try {
-      const skill = await importSkillAddon(addon.id);
+      const skill = await importSkillAddon(addon.id, importOrgId);
       setSkills((current) => [skill, ...current]);
       setImportedAddonIds((current) => [...new Set([...current, addon.id])]);
       setSelectedAddonIds((current) => current.filter((id) => id !== addon.id));
@@ -355,7 +361,7 @@ export function SkillList({
     try {
       const { succeeded, values: imported } = await settleBulkRequests(
         targets,
-        (addon) => importSkillAddon(addon.id),
+        (addon) => importSkillAddon(addon.id, importOrgId),
       );
       if (imported.length > 0) {
         setSkills((current) => [...imported, ...current]);
@@ -825,8 +831,11 @@ function SkillTable({
       }}
       header={
         nothingYet ? undefined : (
-        <TableHeaderRow>
-          <TableStickyCell header>
+        <TableHeaderRow className="max-md:min-w-0">
+          <TableStickyCell
+            header
+            widthClassName={`${ADDON_NAME_CELL_WIDTH} w-[248px] sm:w-[292px] md:w-[332px] shrink-0`}
+          >
             {loading ? (
               <SkeletonCheckbox />
             ) : (
@@ -1110,6 +1119,13 @@ function SkillTable({
   );
 }
 
+// Below md an add-on row is its name with the type underneath and the import
+// button on the right (44px to touch); Practice, Jurisdiction and Language
+// are columns of the wide table only.
+const ADDON_NAME_CELL_WIDTH =
+  "max-md:min-w-0 max-md:flex-1 max-md:w-auto";
+const ADDON_ROW_CLASS = "max-md:h-auto max-md:min-h-14 max-md:min-w-0";
+
 function AddonTable({
   addons,
   loading,
@@ -1256,6 +1272,11 @@ function AddonTable({
     );
   }
 
+  // The count of a package goes with its type, not under «Practice».
+  function packTypeLabel(count: number) {
+    return `${t("skills.pack")} · ${t("skills.lengthSkills", { length: count })}`;
+  }
+
   function renderImportButton(rowAddons: SkillAddon[]) {
     const targets = rowAddons.filter((addon) => !importedAddonIdSet.has(addon.id));
     const imported = targets.length === 0;
@@ -1275,7 +1296,7 @@ function AddonTable({
           if (targets.length === 1) void onImport(targets[0]);
           else onImportMany(targets);
         }}
-        className={`flex h-6 w-6 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed ${
+        className={`flex h-6 w-6 items-center justify-center rounded transition-colors max-md:h-11 max-md:w-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed ${
           imported
             ? "text-green-600"
             : `text-gray-600 hover:text-gray-950 disabled:text-gray-400 ${LIQUID_GLASS_HOVER_CLASS}`
@@ -1298,6 +1319,7 @@ function AddonTable({
     return (
       <TableRow
         key={addon.id}
+        className={ADDON_ROW_CLASS}
         selected={selectedIdSet.has(addon.id)}
         onClick={(event) => {
           if (event.shiftKey) {
@@ -1330,26 +1352,35 @@ function AddonTable({
       >
         <TablePrimaryCell
           style={nested ? tableTreeCellStyle(1) : undefined}
-          label={addon.title}
+          widthClassName={`${ADDON_NAME_CELL_WIDTH} w-[248px] sm:w-[292px] md:w-[332px] shrink-0`}
+          label={
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate">{addon.title}</span>
+              <span className="inline-flex items-center gap-1.5 text-[11px] text-gray-500 md:hidden">
+                <Icon className="h-3 w-3 shrink-0" />
+                {addon.type === "tabular" ? t("skills.tabular") : t("skills.assistant")}
+              </span>
+            </span>
+          }
           selected={selectedIdSet.has(addon.id)}
           onSelectionChange={() => toggleOne(addon.id)}
         />
-        <TableCell className="ml-auto w-28">
+        <TableCell className="ml-auto w-40 max-md:hidden">
           <span className="inline-flex items-center gap-1.5 text-xs text-gray-600">
             <Icon className="h-3 w-3 shrink-0" />
             {addon.type === "tabular" ? t("skills.tabular") : t("skills.assistant")}
           </span>
         </TableCell>
-        <TableCell className="w-52 text-xs text-gray-600">
+        <TableCell className="w-52 text-xs text-gray-600 max-md:hidden">
           {addon.practice || "—"}
         </TableCell>
-        <TableCell className="w-40 truncate text-xs text-gray-600">
+        <TableCell className="w-40 truncate text-xs text-gray-600 max-md:hidden">
           {addon.jurisdictions?.join(", ") || "—"}
         </TableCell>
-        <TableCell className="w-28 text-xs text-gray-600">
+        <TableCell className="w-28 text-xs text-gray-600 max-md:hidden">
           {addon.language || "—"}
         </TableCell>
-        <TableCell className="flex w-8 justify-end">
+        <TableCell className="flex w-8 justify-end max-md:ml-auto max-md:w-11">
           {renderImportButton([addon])}
         </TableCell>
       </TableRow>
@@ -1378,11 +1409,11 @@ function AddonTable({
             )}
             {t("skills.name")}
           </TableStickyCell>
-          <TableHeaderCell className="ml-auto w-28">{t("skills.type")}</TableHeaderCell>
-          <TableHeaderCell className="w-52">{t("skills.practice")}</TableHeaderCell>
-          <TableHeaderCell className="w-40">{t("skills.jurisdiction")}</TableHeaderCell>
-          <TableHeaderCell className="w-28">{t("skills.language")}</TableHeaderCell>
-          <TableHeaderCell className="w-8" />
+          <TableHeaderCell className="ml-auto w-40 max-md:hidden">{t("skills.type")}</TableHeaderCell>
+          <TableHeaderCell className="w-52 max-md:hidden">{t("skills.practice")}</TableHeaderCell>
+          <TableHeaderCell className="w-40 max-md:hidden">{t("skills.jurisdiction")}</TableHeaderCell>
+          <TableHeaderCell className="w-28 max-md:hidden">{t("skills.language")}</TableHeaderCell>
+          <TableHeaderCell className="w-8 max-md:w-11" />
         </TableHeaderRow>
       }
     >
@@ -1441,6 +1472,7 @@ function AddonTable({
                 return [
                   <TableRow
                     key={`${pack.key}:folder`}
+                    className={ADDON_ROW_CLASS}
                     selected={packSelected}
                     aria-expanded={expanded}
                     onClick={(event) => {
@@ -1485,6 +1517,7 @@ function AddonTable({
                     }
                   >
                     <TablePrimaryCell
+                      widthClassName={`${ADDON_NAME_CELL_WIDTH} w-[248px] sm:w-[292px] md:w-[332px] shrink-0`}
                       selected={packSelected}
                       onSelectionChange={() => togglePackSelection(pack.addons)}
                       selectionIndicator={
@@ -1529,25 +1562,30 @@ function AddonTable({
                             open={expanded}
                             className="mr-2 h-4 w-4 shrink-0"
                           />
-                          <span className="truncate text-xs text-gray-700">
-                            {pack.title}
+                          <span className="flex min-w-0 flex-col">
+                            <span className="truncate text-xs text-gray-700">
+                              {pack.title}
+                            </span>
+                            <span className="truncate text-[11px] text-gray-500 md:hidden">
+                              {packTypeLabel(pack.addons.length)}
+                            </span>
                           </span>
                         </span>
                       }
                     />
-                    <TableCell className="ml-auto w-28 text-xs text-gray-600">
-                      {t("skills.pack")}
+                    <TableCell className="ml-auto w-40 text-xs text-gray-600 max-md:hidden">
+                      {packTypeLabel(pack.addons.length)}
                     </TableCell>
-                    <TableCell className="w-52 text-xs text-gray-600">
-                      {t("skills.lengthSkills", { length: pack.addons.length })}
-                    </TableCell>
-                    <TableCell className="w-40 text-xs text-gray-600">
+                    <TableCell className="w-52 text-xs text-gray-600 max-md:hidden">
                       —
                     </TableCell>
-                    <TableCell className="w-28 text-xs text-gray-600">
+                    <TableCell className="w-40 text-xs text-gray-600 max-md:hidden">
                       —
                     </TableCell>
-                    <TableCell className="flex w-8 justify-end">
+                    <TableCell className="w-28 text-xs text-gray-600 max-md:hidden">
+                      —
+                    </TableCell>
+                    <TableCell className="flex w-8 justify-end max-md:ml-auto max-md:w-11">
                       {renderImportButton(pack.addons)}
                     </TableCell>
                   </TableRow>,
