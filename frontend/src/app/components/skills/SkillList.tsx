@@ -76,8 +76,13 @@ import { AccessScopeLabel } from "../shared/AccessScopeLabel";
 import { settleBulkRequests } from "@/app/lib/bulkRequests";
 import { useIdSet } from "@/app/hooks/useIdSet";
 import { useUnmountSafeTimeout } from "@/app/hooks/useUnmountSafeTimeout";
-import { useTranslations } from "next-intl";
-import { skillTitleLabel, skillPracticeLabel, skillJurisdictionsLabel } from "@mike/client";
+import { useLocale, useTranslations } from "next-intl";
+import { skillTitleLabel } from "@mike/client";
+import {
+  skillJurisdictionText,
+  skillJurisdictionsText,
+  skillPracticeText,
+} from "./practices";
 
 type SkillListTab = "all" | "assistant" | "tabular" | "addons";
 
@@ -744,6 +749,7 @@ function SkillTable({
   onLoadMore: () => void;
 }) {
   const t = useTranslations();
+  const locale = useLocale();
   const accessFilterOptions: TableFilterOption<AccessFilter>[] = [
     { value: "public", label: t("skills.public") },
     { value: "private", label: t("skills.private") },
@@ -758,12 +764,16 @@ function SkillTable({
     [t],
   );
   const practiceOptions = useMemo(
-    () => skillFilterOptions(filterOptions.practices),
-    [filterOptions.practices],
+    () => skillFilterOptions(filterOptions.practices, (value) =>
+      skillPracticeText(value, t),
+    ),
+    [filterOptions.practices, t],
   );
   const jurisdictionOptions = useMemo(
-    () => skillFilterOptions(filterOptions.jurisdictions),
-    [filterOptions.jurisdictions],
+    () => skillFilterOptions(filterOptions.jurisdictions, (value) =>
+      skillJurisdictionText(value, t, locale),
+    ),
+    [filterOptions.jurisdictions, t, locale],
   );
   const languageOptions = useMemo(
     () => skillFilterOptions(filterOptions.languages),
@@ -1079,10 +1089,10 @@ function SkillTable({
                     </span>
                   </TableCell>
                   <TableCell className="w-52 text-xs text-gray-600">
-                    {skill.metadata.practice ? skillPracticeLabel(skill.metadata.practice, t) : "—"}
+                    {skill.metadata.practice ? skillPracticeText(skill.metadata.practice, t) : "—"}
                   </TableCell>
                   <TableCell className="w-40 truncate text-xs text-gray-600">
-                    {skillJurisdictionsLabel(skill.metadata.jurisdictions, t) || "—"}
+                    {skillJurisdictionsText(skill.metadata.jurisdictions, t, locale) || "—"}
                   </TableCell>
                   <TableCell className="w-28 text-xs text-gray-600">
                     {skill.metadata.language || "—"}
@@ -1157,6 +1167,7 @@ function AddonTable({
   onImportMany: (addons: SkillAddon[]) => void;
 }) {
   const t = useTranslations();
+  const locale = useLocale();
   const bulkImporting = bulkImportingIds.length > 0;
   const [expandedPackKeys, setExpandedPackKeys] = useState<Set<string>>(
     () => new Set(),
@@ -1373,10 +1384,10 @@ function AddonTable({
           </span>
         </TableCell>
         <TableCell className="w-52 text-xs text-gray-600 max-md:hidden">
-          {addon.practice ? skillPracticeLabel(addon.practice, t) : "—"}
+          {addon.practice ? skillPracticeText(addon.practice, t) : "—"}
         </TableCell>
         <TableCell className="w-40 truncate text-xs text-gray-600 max-md:hidden">
-          {skillJurisdictionsLabel(addon.jurisdictions, t) || "—"}
+          {skillJurisdictionsText(addon.jurisdictions, t, locale) || "—"}
         </TableCell>
         <TableCell className="w-28 text-xs text-gray-600 max-md:hidden">
           {addon.language || "—"}

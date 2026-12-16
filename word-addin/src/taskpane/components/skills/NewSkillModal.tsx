@@ -1,4 +1,8 @@
-import { clientTranslator } from "@mike/client";
+import {
+  clientTranslator,
+  skillJurisdictionsLabel,
+  skillPracticeLabel,
+} from "@mike/client";
 import React, { useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { SkillSlashCommandUI } from "@mike/ui";
@@ -285,7 +289,10 @@ export function NewSkillModal({
             <ModalSelect
               id="new-skill-practice"
               value={practice}
-              options={SKILL_PRACTICE_OPTIONS}
+              options={SKILL_PRACTICE_OPTIONS.map((value) => ({
+                value,
+                label: skillPracticeLabel(value, t),
+              }))}
               onChange={(value) => {
                 setPractice(value);
                 if (value !== SKILL_OTHER_OPTION) setCustomPractice("");
@@ -308,7 +315,10 @@ export function NewSkillModal({
             <ModalSelect
               id="new-skill-jurisdiction"
               value={jurisdiction}
-              options={SKILL_JURISDICTION_OPTIONS}
+              options={SKILL_JURISDICTION_OPTIONS.map((value) => ({
+                value,
+                label: skillJurisdictionsLabel([value], t),
+              }))}
               onChange={(value) => {
                 setJurisdiction(value);
                 setJurisdictionRegion("");

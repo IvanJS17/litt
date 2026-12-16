@@ -11045,8 +11045,11 @@
         "competition": "Competition",
         "techTransactions": "Tech Transactions",
         "projectFinance": "Project Finance",
+        "ecVc": "EC/VC",
         "privateEquity": "Private Equity",
         "privateCredit": "Private Credit",
+        "ecm": "ECM",
+        "dcm": "DCM",
         "levFin": "Lev Fin",
         "arbitration": "Arbitration",
         "other": "Other"

@@ -1,4 +1,8 @@
-import { clientTranslator, quickActionNameLabel } from "@mike/client";
+import {
+  clientTranslator,
+  quickActionNameLabel,
+  skillTitleLabel,
+} from "@mike/client";
 import React, { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { ToggleSwitchUI } from "@mike/ui";
@@ -243,7 +247,7 @@ export function DocumentActions({
         parentLabel={t("word.quickActions2")}
         title={
           selectedAction
-            ? quickActionDisplayName(selectedAction)
+            ? quickActionNameLabel(selectedAction, t)
             : t("word.quickAction")
         }
         primaryAction={{
@@ -261,11 +265,14 @@ export function DocumentActions({
             skillOptions={[
               {
                 value: selectedAction.skill_id,
-                label: selectedAction.skill.title,
+                label: quickActionNameLabel(
+                  { name: selectedAction.skill.title, skill: selectedAction.skill },
+                  t,
+                ),
               },
               ...availableSkills.map((skill) => ({
                 value: skill.id,
-                label: skill.metadata.title,
+                label: skillTitleLabel(skill.metadata.title, skill.default_key, t),
               })),
             ]}
             prompt={selectedAction.prompt}
@@ -314,7 +321,7 @@ export function DocumentActions({
           skillId={skillId}
           skillOptions={availableSkills.map((skill) => ({
             value: skill.id,
-            label: skill.metadata.title,
+            label: skillTitleLabel(skill.metadata.title, skill.default_key, t),
           }))}
           prompt={prompt}
           onNameChange={setName}

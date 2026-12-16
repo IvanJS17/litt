@@ -344,10 +344,11 @@ matter now:
 - Flaky tests (TD-050): #403 (2026-11-30) made `processLimits.test.ts`,
   `isolated.test.ts` and `dependencyCycles.test.ts` independent of host load, and #407 changed
   `uploads.storageLevel.test.ts` so that its search cannot meet a run of digits in an id by chance. TD-050 lists
-  what remained: (e) and (g) are closed by the pending-items PR (`legalReferences.redos.test.ts` and
-  `markdownBlocks.test.tsx` compare cost against input size; the three `isolated.test.ts` cases have their own
-  60 s limit); only (f), the keyboard case of `guides.test.tsx` and `toolCallParsing.linear.test.ts`, is
-  unchanged (no failure seen).
+  what remained: (e) is closed by the pending-items PR (`legalReferences.redos.test.ts` and
+  `markdownBlocks.test.tsx` compare cost against input size) and, of (g), only the per-test timeout (the three
+  `isolated.test.ts` cases have their own 60 s limit). Still open: the process-limit test that cannot tell a kill
+  without escalation from one with it, the single unrecorded failure of `adoptLedgerFailClosedSigpipe.test.ts`, and
+  (f), the keyboard case of `guides.test.tsx` and `toolCallParsing.linear.test.ts` (no failure seen).
 - Dependabot: no pull request is open (2026-12-12; #207, #235 to #237 closed without a merge, #525 closed by #576). Three
   alerts are open and have no pull request: `terser` and `glob` in `frontend/package-lock.json`, `css-what` in
   `word-addin/package-lock.json` (see `followups.md`, «Dependency alerts (2026-12-12)»). `docxodus` is at 17.1.0

@@ -17,8 +17,8 @@ import { PdfView } from "../shared/views/PdfView";
 import { SpreadsheetView } from "../shared/views/SpreadsheetView";
 import { skillAddonAssetDisplayUrl } from "@/app/lib/mikeApi";
 import { resolveDocumentViewType } from "@/app/lib/documentViewType";
-import { useTranslations } from "next-intl";
-import { skillPracticeLabel, skillJurisdictionsLabel } from "@mike/client";
+import { useLocale, useTranslations } from "next-intl";
+import { skillJurisdictionsText, skillPracticeText } from "./practices";
 
 type DetailView = "columns" | "skill" | "assets";
 type AddonAsset = NonNullable<SkillAddon["assets"]>[number];
@@ -273,6 +273,7 @@ function SkillAddonPreviewDialog({
   onImport: (addon: SkillAddon) => Promise<void>;
 }) {
   const t = useTranslations();
+  const locale = useLocale();
   const [view, setView] = useState<DetailView>(
     addon.type === "tabular" ? "columns" : "skill",
   );
@@ -371,11 +372,11 @@ function SkillAddonPreviewDialog({
               <MetadataItem label={t("skills.version")} value={addon.version || "—"} />
               <MetadataItem
                 label={t("skills.practice")}
-                value={addon.practice ? skillPracticeLabel(addon.practice, t) : t("skills.general")}
+                value={addon.practice ? skillPracticeText(addon.practice, t) : t("skills.general")}
               />
               <MetadataItem
                 label={t("skills.jurisdiction")}
-                value={skillJurisdictionsLabel(addon.jurisdictions, t) || "—"}
+                value={skillJurisdictionsText(addon.jurisdictions, t, locale) || "—"}
               />
             </div>
             {addon.description && (

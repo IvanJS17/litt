@@ -22,6 +22,7 @@ import { skillDetailPath } from "./skillRoutes";
 import { ModelToggle } from "../assistant/ModelToggle";
 import {
     isRouterModelSelected,
+    skillTitleLabel,
     type NoModelsReason,
 } from "@mike/client";
 import { NoModelsWarningPopup } from "../popups/NoModelsWarningPopup";
@@ -47,7 +48,7 @@ function SelectedSkillSummary({ skill }: { skill: Skill }) {
                 {t("skills.selectedSkill")}
             </span>
             <span className="min-w-0 flex-1 truncate text-right text-xs text-gray-500">
-                {skill.metadata.title}
+                {skillTitleLabel(skill.metadata.title, skill.default_key, t)}
             </span>
         </div>
     );
@@ -325,7 +326,7 @@ function UseSkillModalForWorkspace({ skill, onClose, skipSelect = false }: Props
                   >
                       {t("skills.skills")}
                   </button>,
-                  chosenSkill.metadata.title,
+                  skillTitleLabel(chosenSkill.metadata.title, chosenSkill.default_key, t),
                   chosenSkill.metadata.type === "assistant" ? t("skills.breadcrumbNewChat") : t("skills.breadcrumbNewReview"),
                   screen === "details" ? t("skills.details") : t("skills.breadcrumbAttachDocuments"),
               ];

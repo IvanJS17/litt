@@ -16,7 +16,7 @@ import { listSkills } from "@/app/lib/mikeApi";
 import { reportFault, userFacingApiError } from "@/app/lib/userFacingError";
 import { LIQUID_GLASS_MODAL_ROW_HOVER_CLASS } from "@/app/components/ui/liquid-surface";
 import { useTranslations } from "next-intl";
-import { quickActionNameLabel } from "@mike/client";
+import { quickActionNameLabel, skillTitleLabel } from "@mike/client";
 
 type Screen = "list" | "details" | "create";
 
@@ -257,7 +257,7 @@ function QuickActionsModalForWorkspace({
           skillId={skillId}
           skillOptions={availableSkills.map((skill) => ({
             value: skill.id,
-            label: skill.metadata.title,
+            label: skillTitleLabel(skill.metadata.title, skill.default_key, t),
           }))}
           prompt={prompt}
           documentUpload={documentUpload}
@@ -282,11 +282,14 @@ function QuickActionsModalForWorkspace({
           skillOptions={[
             {
               value: selected.skill_id,
-              label: selected.skill.title,
+              label: quickActionNameLabel(
+                { name: selected.skill.title, skill: selected.skill },
+                t,
+              ),
             },
             ...availableSkills.map((skill) => ({
               value: skill.id,
-              label: skill.metadata.title,
+              label: skillTitleLabel(skill.metadata.title, skill.default_key, t),
             })),
           ]}
           prompt={selected.prompt}

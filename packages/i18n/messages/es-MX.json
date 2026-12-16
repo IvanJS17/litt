@@ -11045,8 +11045,11 @@
         "competition": "Competencia",
         "techTransactions": "Transacciones tecnológicas",
         "projectFinance": "Financiamiento de proyectos",
+        "ecVc": "Empresas emergentes y capital de riesgo",
         "privateEquity": "Capital privado",
         "privateCredit": "Crédito privado",
+        "ecm": "Mercado de capitales",
+        "dcm": "Mercado de deuda",
         "levFin": "Financiamiento apalancado",
         "arbitration": "Arbitraje",
         "other": "Otro"

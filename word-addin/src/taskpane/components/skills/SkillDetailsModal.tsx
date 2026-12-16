@@ -1,4 +1,8 @@
-import { clientTranslator } from "@mike/client";
+import {
+  clientTranslator,
+  skillJurisdictionsLabel,
+  skillPracticeLabel,
+} from "@mike/client";
 import React, { useEffect, useRef, useState } from "react";
 import { SkillSlashCommandUI } from "@mike/ui";
 import type { Skill } from "../../types";
@@ -248,7 +252,10 @@ export function SkillDetailsModal({
               <ModalSelect
                 id="skill-details-practice"
                 value={practice}
-                options={SKILL_PRACTICE_OPTIONS}
+                options={SKILL_PRACTICE_OPTIONS.map((value) => ({
+                  value,
+                  label: skillPracticeLabel(value, t),
+                }))}
                 disabled={readOnly}
                 onChange={(value) => {
                   setPractice(value);
@@ -273,7 +280,10 @@ export function SkillDetailsModal({
               <ModalSelect
                 id="skill-details-jurisdiction"
                 value={jurisdiction}
-                options={SKILL_JURISDICTION_OPTIONS}
+                options={SKILL_JURISDICTION_OPTIONS.map((value) => ({
+                  value,
+                  label: skillJurisdictionsLabel([value], t),
+                }))}
                 disabled={readOnly}
                 onChange={(value) => {
                   setJurisdiction(value);

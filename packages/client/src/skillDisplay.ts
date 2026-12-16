@@ -27,8 +27,11 @@ const PRACTICE_KEYS = {
     "Competition": "skills.display.practice.competition",
     "Tech Transactions": "skills.display.practice.techTransactions",
     "Project Finance": "skills.display.practice.projectFinance",
+    "EC/VC": "skills.display.practice.ecVc",
     "Private Equity": "skills.display.practice.privateEquity",
     "Private Credit": "skills.display.practice.privateCredit",
+    "ECM": "skills.display.practice.ecm",
+    "DCM": "skills.display.practice.dcm",
     "Lev Fin": "skills.display.practice.levFin",
     "Arbitration": "skills.display.practice.arbitration",
     "Other": "skills.display.practice.other",
@@ -94,8 +97,9 @@ const STARTER_TITLE_TO_KEY: Readonly<Record<string, keyof typeof STARTER_KEYS>> 
 
 /**
  * Title of a skill. `defaultKey` is the stable key of an installed starter
- * skill (`default_key`); only then is the title translated, so a skill a user
- * created with the same words keeps its own name.
+ * skill (`default_key`); only then, and only while the title is still the
+ * English one it was installed with, is it translated: a skill a user created
+ * with the same words, or a starter the user renamed, keeps its saved name.
  */
 export function skillTitleLabel(
     title: string,
@@ -103,7 +107,8 @@ export function skillTitleLabel(
     t: SkillDisplayTranslate,
 ): string {
     const key = defaultKey ? lookup(STARTER_KEYS, defaultKey) : undefined;
-    return key ? t(key) : title;
+    // A renamed starter shows the name the user saved.
+    return key && lookup(STARTER_TITLE_TO_KEY, title) === defaultKey ? t(key) : title;
 }
 
 /**

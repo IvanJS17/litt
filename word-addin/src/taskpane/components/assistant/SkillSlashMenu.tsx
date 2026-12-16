@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import type { Skill } from "../../types";
 import { COMPOSER_MENU_CLASS, skillSlashCommandFromTitle } from "@mike/ui";
+import { skillTitleLabel } from "@mike/client";
 import { useTranslations } from "use-intl";
 
 export const WORD_SKILL_SLASH_MENU_ID = "word-skill-slash-menu";
@@ -41,7 +42,7 @@ export function SkillSlashMenu({
             id={`${WORD_SKILL_SLASH_MENU_ID}-${index}`}
             type="button"
             role="option"
-            aria-label={`${command} ${skill.metadata.title}`}
+            aria-label={`${command} ${skillTitleLabel(skill.metadata.title, skill.default_key, t)}`}
             aria-selected={active}
             onClick={() => onSelect(skill)}
             className={`theme-dropdown-item flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
@@ -52,7 +53,7 @@ export function SkillSlashMenu({
           >
             <span className="font-medium text-gray-900">{command}</span>
             <span className="truncate text-gray-500">
-              {skill.metadata.title}
+              {skillTitleLabel(skill.metadata.title, skill.default_key, t)}
             </span>
           </button>
         );

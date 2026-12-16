@@ -23,7 +23,8 @@ import {
 } from "@/app/components/ui/liquid-surface";
 import { LIQUID_GLASS_SUBTLE_CLASS, withSafeMarkdownImages } from "@mike/ui";
 import { useTranslations } from "next-intl";
-import { skillTitleLabel, skillPracticeLabel } from "@mike/client";
+import { skillTitleLabel } from "@mike/client";
+import { skillPracticeText } from "./practices";
 
 type SkillPreviewMode = "auto" | "prompt" | "columns";
 type MobilePickerPane = "list" | "details";
@@ -195,7 +196,7 @@ export function SkillPickerContent({
                                         ) : !selected &&
                                           skill.metadata.practice ? (
                                             <span className="shrink-0 text-xs text-gray-400">
-                                                {skillPracticeLabel(skill.metadata.practice, t)}
+                                                {skillPracticeText(skill.metadata.practice, t)}
                                             </span>
                                         ) : null}
                                     </button>
@@ -237,6 +238,7 @@ function SkillPreview({
     loading: boolean;
     className?: string;
 }) {
+    const t = useTranslations();
     const resolvedMode =
         mode === "auto"
             ? skill.metadata.type === "tabular"
@@ -252,7 +254,7 @@ function SkillPreview({
             >
                 <div className="flex h-9 shrink-0 items-center justify-between px-3">
                     <p className="min-w-0 flex-1 truncate text-xs font-medium text-gray-700">
-                        {skill.metadata.title}
+                        {skillTitleLabel(skill.metadata.title, skill.default_key, t)}
                     </p>
                     {allowClear ? (
                         <button

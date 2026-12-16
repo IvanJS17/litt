@@ -35,6 +35,7 @@ import { ToggleSwitchUI } from "@mike/ui";
 import { ModelToggle } from "../assistant/ModelToggle";
 import {
     isRouterModelSelected,
+    skillTitleLabel,
     type NoModelsReason,
 } from "@mike/client";
 import { useUserProfile } from "@/app/contexts/UserProfileContext";
@@ -481,7 +482,7 @@ function NewTRModalForWorkspace({
         },
         ...skills.map((skill) => ({
             value: skill.id,
-            label: skill.metadata.title,
+            label: skillTitleLabel(skill.metadata.title, skill.default_key, t),
         })),
     ];
     const projectOptions = projects.length
