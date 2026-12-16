@@ -368,8 +368,7 @@ con el consentimiento o la base legal para tratar los datos personales que inclu
       atenderlas; y
    7. suprimir el Contenido cuando el despacho lo borre o termine el Servicio, en los términos de la
       cláusula 14.
-4. El Proveedor de IA que elige el Usuario o el despacho no es encargado de LiTT. Su relación es
-   directa con quien lo contrata (cláusula 6).
+4. El Proveedor de IA que elige el Usuario o el despacho no es encargado de LiTT. Su relación es directa con quien lo contrata (cláusula 6). Tampoco es encargado de LiTT el proveedor de la app de IA (por ejemplo, Claude o ChatGPT) que un Usuario conecta a su cuenta de LiTT: lo que esa app lee en LiTT lo procesa su proveedor bajo las condiciones de la cuenta del Usuario con él, que LiTT no controla, y su relación es directa con el Usuario o su despacho.
 
 ## 10. Propiedad del Contenido y de los Resultados
 
