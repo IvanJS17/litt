@@ -52,6 +52,8 @@ const enrichedFields = {
   size_bytes: activeVersion.size_bytes,
   page_count: activeVersion.page_count,
   textless_page_count: activeVersion.textless_page_count,
+  // Always present, null when no reading runs, so a client merging updates clears a finished reading.
+  scan_reading: null,
   content_sha256: activeVersion.content_sha256,
   // The active version's pasante seal (docs/training.md); unsealed here.
   training_stage: null,
