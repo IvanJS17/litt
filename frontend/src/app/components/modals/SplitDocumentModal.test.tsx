@@ -95,7 +95,7 @@ describe("the notice", () => {
     it("blocks the button while scanned pages are unread, with the reason", async () => {
         mocks.state.mockResolvedValue({ ...STATE, unread_pages: 2, needs_scan_reading: true });
         open();
-        expect(await screen.findByRole("alert")).toHaveTextContent("2 pages are scanned and haven’t been read yet. Use “Read scan” first");
+        expect(await screen.findByRole("alert")).toHaveTextContent("2 pages are scanned and are still being read. Wait for the reading to finish");
         expect(proposeButton()).toBeDisabled();
     });
 

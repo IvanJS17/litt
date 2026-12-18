@@ -3020,6 +3020,11 @@ export function DocTable({
                                                             <span className="text-xs text-gray-800 truncate">
                                                                 {docName}
                                                             </span>
+                                                            {doc.scan_reading === "processing" && (
+                                                                <span role="status" className="text-2xs text-gray-500">
+                                                                    {t("shared.scanReading.reading")}
+                                                                </span>
+                                                            )}
                                                             {isTrainingHeld(doc) && (
                                                                 <TrainingHeldNoteUI className="text-2xs" />
                                                             )}
@@ -5082,6 +5087,11 @@ export function DocTable({
                                                                             <span className="text-xs text-gray-800 truncate">
                                                                                 {docName}
                                                                             </span>
+                                                                            {doc.scan_reading === "processing" && (
+                                                                                <span role="status" className="text-2xs text-gray-500">
+                                                                                    {t("shared.scanReading.reading")}
+                                                                                </span>
+                                                                            )}
                                                                             {isTrainingHeld(doc) && (
                                                                                 <TrainingHeldNoteUI className="text-2xs" />
                                                                             )}

@@ -54,6 +54,7 @@ import {
     compareDocuments,
     makeCleanCopy,
     getScanReadingState,
+    getScanWords,
     requestScanReading,
     getSplitState,
     proposeSplit,
@@ -494,17 +495,41 @@ documentsRouter.get(
     }),
 );
 
+// GET /single-documents/:documentId/ocr/words?version_id=
+// The words of the scan reading with their normalized boxes, for the viewer's
+// selectable text layer. Same access as opening the document.
+documentsRouter.get(
+    "/:documentId/ocr/words",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+        setOperation("documents.ocr_words");
+        const versionId = typeof req.query.version_id === "string" ? req.query.version_id : null;
+        const result = await getScanWords(createServerSupabase(), {
+            documentId: req.params.documentId,
+            versionId,
+            userId: res.locals.userId as string,
+            userEmail: res.locals.userEmail as string | undefined,
+        });
+        if (!result.ok) return void sendDocumentFailure(res, result);
+        res.setHeader("Cache-Control", "no-store");
+        res.json(result.data);
+    }),
+);
+
 // POST /single-documents/:documentId/ocr
 // Starts reading the document\'s scanned pages in the background (202). Edit
 // rights, as for converting; 409 training_approval_required for a version held
 // for training; 409 ocr_key_missing without a usable key; 400 ocr_not_supported
-// when there is nothing to read; 400 ocr_too_large over the size cap.
+// when there is nothing to read; 400 ocr_too_large over the size cap. With
+// `{ "auto": true }` (the document was just opened) it starts only a reading
+// that was never made and otherwise answers 202 with the state, never an error.
 documentsRouter.post(
     "/:documentId/ocr",
     requireAuth,
     asyncRoute(async (req, res) => {
         setOperation("documents.ocr_start");
         const result = await requestScanReading(createServerSupabase(), {
+            auto: req.body?.auto === true,
             documentId: req.params.documentId,
             userId: res.locals.userId as string,
             userEmail: res.locals.userEmail as string | undefined,

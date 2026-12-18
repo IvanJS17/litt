@@ -58,6 +58,7 @@ describe("parsePdfWithLandingAi", () => {
                 { page: 1, text: "uno" },
                 { page: 3, text: "tres" },
             ],
+            words: [],
             pageCount: 3,
             failedPages: [],
             credits: 5.5,
@@ -69,10 +70,46 @@ describe("parsePdfWithLandingAi", () => {
         expect(createInit.redirect).toBe("manual");
         const form = createInit.body as FormData;
         expect(form.get("service_tier")).toBe("standard");
-        expect(form.get("model")).toBe("dpt-3-pro-latest");
-        expect(JSON.parse(String(form.get("options")))).toEqual({ atomic_grounding: false });
+        expect(form.get("model")).toBe("dpt-3-pro-20261111");
+        expect(JSON.parse(String(form.get("options")))).toEqual({ atomic_grounding: true });
         expect((fetchMock.mock.calls[1] as [string])[0]).toBe(`${LANDINGAI_HOST}/v2/parse/jobs/${JOB}`);
         expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it("reads each word with its box from atomic grounding and keeps the stamp and signature marks in the page text", async () => {
+        // Synthetic parse job shaped as the docs show (dpt-3-pro-20261111): page nodes hold blocks, a leaf block holds one entry per word.
+        const markdown = "Escritura 12\n[stamp: Notaria 5]\n[signature]\n\n<!-- PAGE BREAK -->\n\nSegunda hoja";
+        const at = (word: string, from = 0) => {
+            const start = Array.from(markdown.slice(0, markdown.indexOf(word, from))).length;
+            return { start, end: start + Array.from(word).length };
+        };
+        const entry = (page: number, word: string, box: [number, number, number, number], from = 0) => ({
+            page, range: at(word, from), box: { xmin: box[0], ymin: box[1], xmax: box[2], ymax: box[3] },
+        });
+        const structure = {
+            type: "document",
+            children: [
+                {
+                    type: "page", grounding: { page: 1, range: at("Escritura 12\n[stamp: Notaria 5]\n[signature]") },
+                    children: [
+                        { type: "text", atomic_grounding: [entry(1, "Escritura", [0.1, 0.1, 0.3, 0.14]), entry(1, "12", [0.31, 0.1, 0.35, 0.14]), entry(1, "Notaria", [0.1, 0.2, 0.2, 0.24]), entry(1, "5", [0.21, 0.2, 0.23, 0.24]), { page: 1, range: { start: 0, end: 0 }, box: { xmin: 0, ymin: 0, xmax: 1, ymax: 1 } }, entry(1, "Escritura", [0.5, 0.5, 0.4, 0.6])] },
+                    ],
+                },
+                { type: "page", grounding: { page: 2, range: at("Segunda hoja") }, children: [{ type: "text", atomic_grounding: [entry(2, "Segunda", [0.1, 0.1, 0.4, 0.15]), entry(2, "hoja", [0.42, 0.1, 0.6, 0.15])] }] },
+            ],
+        };
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(json(202, { job_id: JOB, status: "pending" }))
+            .mockResolvedValueOnce(json(200, { status: "completed", result: { markdown, structure, metadata: { page_count: 2, model_version: "dpt-3-pro-20261111", billing: { total_credits: 2.2 } } } }));
+        const result = await parsePdfWithLandingAi(SECRET, pdf, deps(fetchMock));
+        // The marks stay in the page's own text, so the assistant still cites "page N".
+        expect(result.pages).toEqual([{ page: 1, text: "Escritura 12\n[stamp: Notaria 5]\n[signature]" }, { page: 2, text: "Segunda hoja" }]);
+        // Words keep their boxes; an empty range and an inverted box are dropped.
+        expect(result.words).toEqual([
+            { page: 1, words: [[0.1, 0.1, 0.3, 0.14, "Escritura"], [0.31, 0.1, 0.35, 0.14, "12"], [0.1, 0.2, 0.2, 0.24, "Notaria"], [0.21, 0.2, 0.23, 0.24, "5"]] },
+            { page: 2, words: [[0.1, 0.1, 0.4, 0.15, "Segunda"], [0.42, 0.1, 0.6, 0.15, "hoja"]] },
+        ]);
     });
 
     it("asks LandingAI for only the requested pages and places the reading on them", async () => {
@@ -85,7 +122,7 @@ describe("parsePdfWithLandingAi", () => {
             );
         const result = await parsePdfWithLandingAi(SECRET, pdf, { ...deps(fetchMock), pages: [2, 5] });
         const form = (fetchMock.mock.calls[0] as [string, RequestInit])[1].body as FormData;
-        expect(JSON.parse(String(form.get("options")))).toEqual({ atomic_grounding: false, pages: [2, 5] });
+        expect(JSON.parse(String(form.get("options")))).toEqual({ atomic_grounding: true, pages: [2, 5] });
         expect(result.pages).toEqual([{ page: 2, text: "dos" }, { page: 5, text: "cinco" }]);
     });
 

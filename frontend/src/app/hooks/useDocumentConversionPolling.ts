@@ -5,7 +5,7 @@ import { settleWithConcurrency } from "@mike/client";
 
 export function useDocumentConversionPolling(documents: Document[], setDocuments: Dispatch<SetStateAction<Document[]>>) {
     const pendingKey = JSON.stringify(documents
-        .filter(document => document.status === "pending" || document.status === "processing")
+        .filter(document => document.status === "pending" || document.status === "processing" || document.scan_reading === "processing")
         .map(document => document.id));
     useEffect(() => {
         const ids: string[] = JSON.parse(pendingKey);
@@ -23,7 +23,7 @@ export function useDocumentConversionPolling(documents: Document[], setDocuments
                 let changed = false;
                 const next = previous.map(document => {
                     const update = latest.get(document.id);
-                    if (!update || update.status === document.status) return document;
+                    if (!update || (update.status === document.status && (update.scan_reading ?? null) === (document.scan_reading ?? null))) return document;
                     changed = true;
                     return { ...document, ...update };
                 });

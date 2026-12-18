@@ -42,7 +42,7 @@ Split separates pages with `<!-- PAGE BREAK -->`, so LiTT builds the Markdown
 itself, one entry per real page, in order: pdf.js text where the page has a text
 layer, and the scan reading (layer 6) where it has not. Pages with no text layer
 and no reading make the request fail **before sending** with 409
-`split_needs_scan_reading` (ask for «Leer escaneado» first). Limits: 400 pages,
+`split_needs_scan_reading` (the scan is being read by itself; wait for it to finish). Limits: 400 pages,
 4 MiB of Markdown and 19 types (`split_too_large`, no call made). The Markdown is
 sent as the file `documento.md`: **the real file name is never sent**
 (LandingAI echoes the name, and firm file names carry client names).

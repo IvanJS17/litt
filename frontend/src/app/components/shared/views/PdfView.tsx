@@ -14,6 +14,8 @@ import {
     PDF_VIEWER_ASSET_URLS,
 } from "./highlightQuote";
 import { createPdfQuoteMatcher, normalizePdfQuoteText } from "./pdfQuoteSearch";
+import { useScanWords } from "@/app/hooks/useScanWords";
+import type { ScanWord } from "@/app/lib/mikeApi";
 import { orderTextItemLines, type TextItemGeometry } from "./pdfTextOrder";
 import { LIQUID_GLASS_TRANSLUCENT_CLASS } from "@mike/ui";
 import { viewRoundingClass, type ViewRounding } from "./viewRounding";
@@ -46,6 +48,9 @@ type RenderedPage = {
     wrapper: HTMLDivElement;
     canvas: HTMLCanvasElement;
     textDivs: HTMLElement[];
+    /** The page's text layer once it is drawn; the scan words are added to it when the page has no text of its own. */
+    layer?: HTMLElement;
+    ocrApplied?: boolean;
     /** Indices into `textDivs` in reading order; undefined falls back to drawing order. */
     readingOrder: number[] | undefined;
     ensureRendered: () => Promise<void>;
@@ -202,6 +207,37 @@ export function computeReadingOrder(
         .map((index) => divIndices[index]);
 }
 
+/**
+ * An invisible, selectable text layer for a scanned page, drawn from the words a
+ * scan reading kept with their boxes (fractions of the page). Each word is a span
+ * placed over the word on the image, like the text layer of a searchable PDF, so
+ * the browser's selection, copy and find work on it, and a citation can be
+ * highlighted. The words are text only (`textContent`), never markup. Returns the spans.
+ */
+export function appendScanTextLayer(
+    layer: HTMLElement,
+    words: readonly ScanWord[],
+    size: { width: number; height: number },
+): HTMLElement[] {
+    const spans: HTMLElement[] = [];
+    for (const [x0, y0, x1, y1, text] of words) {
+        const span = document.createElement("span");
+        span.className = "pdf-text-item";
+        span.dataset.scanWord = "true";
+        // The trailing space keeps copied text readable, as the spaces of a text PDF do.
+        span.textContent = `${text} `;
+        span.style.left = `${x0 * size.width}px`;
+        span.style.top = `${y0 * size.height}px`;
+        span.style.width = `${(x1 - x0) * size.width}px`;
+        span.style.height = `${(y1 - y0) * size.height}px`;
+        span.style.fontSize = `${(y1 - y0) * size.height}px`;
+        span.style.lineHeight = "1";
+        layer.appendChild(span);
+        spans.push(span);
+    }
+    return spans;
+}
+
 function normalizedPageText(items: CollectedTextItem[]) {
     const nonEmpty = items.filter(item => item.str !== "");
     return normalizePdfQuoteText(orderTextItemLines(nonEmpty.map(item => item.geometry))
@@ -227,6 +263,8 @@ export function PdfView({
     const renderedPagesRef = useRef<RenderedPage[]>([]);
     const pageObserverRef = useRef<IntersectionObserver | null>(null);
     const sourceTextRef = useRef(new Map<number, Promise<string>>());
+    const { words: scanWords, reading: scanReading } = useScanWords(doc?.document_id ?? null, doc?.version_id ?? null);
+    const scanWordsRef = useRef(scanWords);
     const renderGenerationRef = useRef(0);
     // Highlight requests are lazy (a cited page may first have to render), so
     // an older selection's request can finish after a newer one. Each request
@@ -403,6 +441,23 @@ export function PdfView({
         }
     }, []);
 
+    // A page with no text of its own (a scan) gets the words of its reading as an invisible text layer.
+    const applyScanWords = useCallback((entry: RenderedPage, pageNumber: number) => {
+        const words = scanWordsRef.current?.get(pageNumber);
+        if (!entry.layer || entry.ocrApplied || !words?.length || entry.textDivs.length > 0) return;
+        entry.ocrApplied = true;
+        const spans = appendScanTextLayer(entry.layer, words, entry.viewport);
+        for (const span of spans) entry.textDivs.push(span);
+        entry.readingOrder = undefined;
+        sourceTextRef.current.set(pageNumber, Promise.resolve(normalizePdfQuoteText(words.map((word) => word[4]).join(" "))));
+    }, []);
+
+    // The words may arrive after the pages are drawn: add them to the pages that already are.
+    useEffect(() => {
+        scanWordsRef.current = scanWords;
+        renderedPagesRef.current.forEach((entry, index) => applyScanWords(entry, index + 1));
+    }, [scanWords, applyScanWords]);
+
     const renderPDF = useCallback(
         async (
             doc: import("pdfjs-dist").PDFDocumentProxy,
@@ -564,6 +619,8 @@ export function PdfView({
 
                                 entry.textDivs = textDivs;
                                 entry.readingOrder = readingOrder;
+                                entry.layer = textLayerDiv;
+                                applyScanWords(entry, pageNum);
                             });
                             renderQueue = pending.catch(() => {});
                         }
@@ -618,7 +675,7 @@ export function PdfView({
 
             reveal();
         },
-        [applyHighlights, scrollToHighlightOnPage],
+        [applyHighlights, applyScanWords, scrollToHighlightOnPage],
     );
 
     const rehighlightQuotes = useCallback(
@@ -867,6 +924,19 @@ export function PdfView({
                 )}
                 <div ref={containerRef} />
             </div>
+            {scanReading && (
+                <div className="absolute left-1/2 top-3 -translate-x-1/2">
+                    <p
+                        role="status"
+                        className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-gray-700 ${LIQUID_GLASS_TRANSLUCENT_CLASS}`}
+                    >
+                        <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
+                        {scanReading.progress
+                            ? t("shared.scanReading.readingProgress", { percent: scanReading.progress })
+                            : t("shared.scanReading.reading")}
+                    </p>
+                </div>
+            )}
             {numPages > 0 && (
                 <>
                     {/* Page counter — bottom left */}
