@@ -258,7 +258,8 @@ export async function attachActiveVersionPaths<T extends VersionPathRow>(
         d.size_bytes = v?.size_bytes ?? null;
         d.page_count = v?.page_count ?? null;
         d.textless_page_count = v?.textless_page_count ?? null;
-        d.scan_reading = v?.scan_reading ?? null;
+        // Only while a reading runs: every other document keeps the shape it always had.
+        if (v?.scan_reading) d.scan_reading = v.scan_reading;
         d.content_sha256 = v?.content_sha256 ?? null;
         d.training_stage = v?.training_stage ?? null;
         d.training_held = !!d.current_version_id && held.has(d.current_version_id);
