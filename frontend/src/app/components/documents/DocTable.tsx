@@ -676,7 +676,7 @@ export function DocTable({
         getDocument(docId).then(
             (latest) =>
                 setDocuments((prev) =>
-                    prev.map((d) => (d.id === docId ? { ...d, ...latest } : d)),
+                    prev.map((d) => (d.id === docId ? { ...d, ...latest, scan_reading: latest.scan_reading ?? null } : d)),
                 ),
             (error) => notifyError(error, { action: t("documents.table.actions.refreshDocument") }),
         );

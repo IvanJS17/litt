@@ -34,7 +34,7 @@ export function ScanReadingStatus({
   /** Called when a reading that was running has finished, so the page can refresh the document. */
   onRead?: (state: ScanReadingState) => void;
   /** Offers "Separar expediente" where the same key and edit rights allow it. */
-  onSplit?: () => void;
+  onSplit?: (status: ScanReadingState["status"]) => void;
 }) {
   const t = useTranslations();
   const [state, setState] = useState<ScanReadingState | null>(null);
@@ -70,8 +70,13 @@ export function ScanReadingStatus({
         // The first time the document is opened the reading starts by itself: the server starts it
         // only if none was made for these bytes (or the one made kept no word boxes).
         if (next.auto_start) {
-          const started = await startScanReading(documentId, { auto: true });
-          if (!controller.signal.aborted) apply(started);
+          try {
+            const started = await startScanReading(documentId, { auto: true });
+            if (!controller.signal.aborted) apply(started);
+          } catch {
+            // The start did not reach the server: say so and offer the same retry as a failed reading.
+            if (!controller.signal.aborted) apply({ ...next, status: "failed", error_code: null, auto_start: false });
+          }
         }
       })
       .catch(() => {
@@ -151,7 +156,7 @@ export function ScanReadingStatus({
         </TextButtonUI>
       ) : null}
       {canSplit ? (
-        <TextButtonUI size="sm" onClick={onSplit} aria-haspopup="dialog">
+        <TextButtonUI size="sm" onClick={() => onSplit(state.status)} aria-haspopup="dialog">
           <Scissors aria-hidden="true" className="h-3.5 w-3.5" />
           {t("documents.split.action")}
         </TextButtonUI>

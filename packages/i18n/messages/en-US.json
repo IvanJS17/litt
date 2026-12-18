@@ -1407,6 +1407,8 @@
       "moveTarget": "Document {number} (pages {range})",
       "name": "Name",
       "needsScanReading": "{count, plural, one {# page is scanned and is still being read.} other {# pages are scanned and are still being read.}} Wait for the reading to finish, then split the file.",
+      "needsScanReadingNoKey": "{count, plural, one {# page is scanned and has not been read.} other {# pages are scanned and have not been read.}} Add a LandingAI key in Settings > Scanned document reading, then split the file.",
+      "needsScanReadingRetry": "{count, plural, one {# page is scanned and has not been read.} other {# pages are scanned and have not been read.}} Close this window and press “Try again” in the document, then split the file.",
       "newDocument": "A new document",
       "noType": "No type",
       "nothingYet": "Nothing is sent until you press the button, and nothing is created until you confirm the proposal.",

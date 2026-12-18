@@ -25,7 +25,8 @@ export function useDocumentConversionPolling(documents: Document[], setDocuments
                     const update = latest.get(document.id);
                     if (!update || (update.status === document.status && (update.scan_reading ?? null) === (document.scan_reading ?? null))) return document;
                     changed = true;
-                    return { ...document, ...update };
+                    // The server omits nothing, but a missing key must never keep an old "processing".
+                    return { ...document, ...update, scan_reading: update.scan_reading ?? null };
                 });
                 return changed ? next : previous;
             });

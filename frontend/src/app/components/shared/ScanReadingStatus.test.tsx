@@ -51,6 +51,16 @@ describe("ScanReadingStatus", () => {
     expect(screen.queryByRole("button", { name: "Read scan" })).toBeNull();
   });
 
+  it("tells the person when the automatic start did not reach the server, and offers to try again", async () => {
+    vi.mocked(getScanReading).mockResolvedValue(state({ auto_start: true }));
+    vi.mocked(startScanReading).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(state({ status: "processing", needs_reading: false }));
+    render(<ScanReadingStatus documentId="d1" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The scan could not be read.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(startScanReading).toHaveBeenLastCalledWith("d1"));
+    expect(await screen.findByText("Reading scan…")).toBeInTheDocument();
+  });
+
   it("starts nothing when the server does not say to, shows nothing once read, and nothing at all for other files", async () => {
     vi.mocked(getScanReading).mockResolvedValue(state({ status: "ready", needs_reading: false, textless_page_count: 0, has_words: true }));
     const { container, unmount } = render(<ScanReadingStatus documentId="d1" />);

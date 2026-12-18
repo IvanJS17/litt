@@ -322,8 +322,9 @@ export async function awaitScanReading(
       return row && row.source_revision === version.text_revision ? row : null;
     };
     let current = await stateOf();
-    if (!current && isScannedPdf(version)) {
+    if (!current && isScannedPdf(version) && version.id === (await loadActiveVersion(args.documentId, db))?.id) {
       // First time anyone reads it: the same start as opening it (it checks access, edit rights, key and training hold).
+      // Only the current version: opening a document never reads another one, so an older version is not started.
       await requestScanReading(db, { ...args, auto: true });
       current = await stateOf();
     }

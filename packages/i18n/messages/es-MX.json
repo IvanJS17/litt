@@ -1407,6 +1407,8 @@
       "moveTarget": "Documento {number} (páginas {range})",
       "name": "Nombre",
       "needsScanReading": "{count, plural, one {# página está escaneada y todavía se está leyendo.} other {# páginas están escaneadas y todavía se están leyendo.}} Espera a que termine la lectura y luego separa el expediente.",
+      "needsScanReadingNoKey": "{count, plural, one {# página está escaneada y no se ha leído.} other {# páginas están escaneadas y no se han leído.}} Agrega una llave de LandingAI en Ajustes > Lectura de escaneados y luego separa el expediente.",
+      "needsScanReadingRetry": "{count, plural, one {# página está escaneada y no se ha leído.} other {# páginas están escaneadas y no se han leído.}} Cierra esta ventana y pulsa «Volver a intentar» en el documento; luego separa el expediente.",
       "newDocument": "Un documento nuevo",
       "noType": "Sin tipo",
       "nothingYet": "No se envía nada hasta que pulses el botón, y no se crea nada hasta que confirmes la propuesta.",

@@ -238,6 +238,12 @@ describe("the assistant reading a scan", () => {
     mocks.active.mockResolvedValue(version);
     const fake = scriptedDb(Array.from({ length: 4 }, () => ({ rpc: "document_ocr_state", data: asState(row()) })));
     await expect(awaitScanReading(fake.db, arg, { waitMs: 0, sleep: async () => undefined })).resolves.toBe("waiting");
+    // An older version nobody has read (a search hit) is not started: opening reads the current one, not that one.
+    mocks.active.mockImplementation(async (_doc: string, _db: unknown, versionId?: string) => ({ ...version, id: versionId ?? "v1" }));
+    const older = scriptedDb([{ rpc: "document_ocr_state", data: null }]);
+    await expect(awaitScanReading(older.db, { ...arg, versionId: "v0" }, { sleep: async () => undefined })).resolves.toBe("not_applicable");
+    expect(mocks.enqueue).not.toHaveBeenCalled();
+    older.done();
   });
 });
 

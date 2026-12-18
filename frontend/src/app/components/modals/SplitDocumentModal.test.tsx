@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocumentSplitProposal, DocumentSplitState } from "@mike/contracts";
@@ -94,9 +94,17 @@ describe("the notice", () => {
 
     it("blocks the button while scanned pages are unread, with the reason", async () => {
         mocks.state.mockResolvedValue({ ...STATE, unread_pages: 2, needs_scan_reading: true });
-        open();
+        open({ request: { ...request, scanReading: "processing" } });
         expect(await screen.findByRole("alert")).toHaveTextContent("2 pages are scanned and are still being read. Wait for the reading to finish");
         expect(proposeButton()).toBeDisabled();
+        cleanup();
+        // Not running: a failed reading is retried from the document; without a key it points to Settings.
+        open({ request: { ...request, scanReading: "failed" } });
+        expect(await screen.findByRole("alert")).toHaveTextContent("have not been read. Close this window and press “Try again”");
+        cleanup();
+        mocks.state.mockResolvedValue({ ...STATE, unread_pages: 2, needs_scan_reading: true, key_available: false });
+        open();
+        expect(await screen.findByRole("alert")).toHaveTextContent("Settings > Scanned document reading");
     });
 
     it("blocks the button for a document that is too large", async () => {
