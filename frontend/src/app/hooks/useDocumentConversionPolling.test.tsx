@@ -29,6 +29,20 @@ describe("conversion polling", () => {
         expect(getDocumentStatuses).toHaveBeenCalledTimes(3);
         unmount();
     });
+    it("clears a finished scan reading even when the update has no such key, and stops polling", async () => {
+        vi.useFakeTimers();
+        vi.mocked(getDocumentStatuses).mockResolvedValue([{id: "a", status: "ready"} as Document]);
+        const {result, unmount} = renderHook(() => {
+            const [documents, setDocuments] = useState([{...doc("a", "ready"), scan_reading: "processing"} as Document]);
+            useDocumentConversionPolling(documents, setDocuments);
+            return documents;
+        });
+        await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+        expect(result.current[0].scan_reading).toBeNull();
+        await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+        expect(getDocumentStatuses).toHaveBeenCalledTimes(1);
+        unmount();
+    });
     it("retries failures and ignores late responses after unmount", async () => {
         vi.useFakeTimers();
         let finish!: (value: Document[]) => void;

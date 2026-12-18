@@ -8,6 +8,7 @@ import {
 import { loadVersionTextState, cachedTextForModel } from "../../../../lib/documentTextCache";
 import {
   applyTrackedEditsToDocument,
+  awaitScanReading,
   createDocumentVersion,
   documentOpenableNow,
   loadCurrentVersionBytes,
@@ -940,6 +941,9 @@ ${slides
 
 /** What a turn answers when it may not (or cannot be shown to) open a document. */
 export const DOCUMENT_UNREADABLE = "Document could not be read.";
+/** What a read answers when a scanned document is still being read after the wait: the model tells the person plainly. */
+export const SCAN_STILL_BEING_READ =
+  "This scanned document is still being read: its text is not ready yet. Tell the user plainly that LiTT is reading the scan and to ask again in a moment. Do not say the document has no text.";
 export const NOT_ALLOWED_TO_ADD = "You do not have permission to add documents here.";
 
 /** The person a running turn reads and writes for. */
@@ -1435,6 +1439,17 @@ export async function readDocumentContent(
       );
       emitDocRead();
       return boundedReadText(docInfo.inline_text);
+    }
+
+    // A scan that is being read is waited for (bounded), so the answer never says "no text" while the text is on its way.
+    if (db && documentId && versionId && (docInfo.file_type ?? "").toLowerCase() === "pdf") {
+      const scan = await awaitScanReading(db, {
+        documentId, versionId, userId: opts.actor.userId, userEmail: opts.actor.userEmail ?? undefined,
+      });
+      if (scan === "waiting") {
+        emitDocRead();
+        return SCAN_STILL_BEING_READ;
+      }
     }
 
     const cached = turnDocumentTexts.get(docStore)?.get(docLabel);

@@ -26,6 +26,8 @@ import { ModalTextInput } from "./ModalTextInput";
 export interface SplitRequest {
     documentId: string;
     filename: string;
+    /** Where the scan reading stood when the person opened this; decides what the notice says. */
+    scanReading?: "none" | "processing" | "ready" | "failed";
 }
 
 interface Props {
@@ -163,20 +165,27 @@ function SplitDocumentDialog({ request, onClose, onCreated }: Props & { request:
                         onChange={setGroups}
                     />
                 ) : (
-                    <Notice state={state} proposing={proposing} />
+                    <Notice state={state} proposing={proposing} scanReading={request.scanReading} />
                 )}
             </div>
         </Modal>
     );
 }
 
-function Notice({ state, proposing }: { state: DocumentSplitState; proposing: boolean }) {
+function Notice({ state, proposing, scanReading }: { state: DocumentSplitState; proposing: boolean; scanReading?: SplitRequest["scanReading"] }) {
     const t = useTranslations();
     return (
         <>
             {state.needs_scan_reading && (
                 <p role="alert" className="font-medium text-gray-900">
-                    {t("documents.split.needsScanReading", { count: state.unread_pages })}
+                    {t(
+                        !state.key_available
+                            ? "documents.split.needsScanReadingNoKey"
+                            : scanReading === "processing"
+                              ? "documents.split.needsScanReading"
+                              : "documents.split.needsScanReadingRetry",
+                        { count: state.unread_pages },
+                    )}
                 </p>
             )}
             {state.too_large && (

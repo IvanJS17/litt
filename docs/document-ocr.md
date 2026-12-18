@@ -1,6 +1,6 @@
 # Scan reading (layer 6)
 
-**Status:** Shipped in production (layer 6); optional. Uses the person's or the firm's own LandingAI key; no platform key; no flag.
+**Status:** Shipped in production (layer 6), made automatic in `feat/ocr-seamless` (not yet deployed); optional. Uses the person's or the firm's own LandingAI key; no platform key; no flag.
 
 A scanned PDF has pages that are images and no text layer, so LiTT cannot read
 them: the assistant, the text search and the Markdown conversion see nothing.
@@ -15,29 +15,60 @@ absent from the model catalog and from the chat's model picker.
 
 ## Behavior
 
+Reading is **automatic and always on when a key is available**: as easy as giving a scanned PDF to a chat assistant.
+
 - **No key (or key off):** nothing changes. A scanned PDF keeps today's warning
   (`textLayerWarning`, `textLayerNotice`, "no text layer").
 - **Key saved and on:** on upload (`document_create`, new version, replaced
-  version), if `extractPdfTextForIndex` finds pages without text and the PDF has
-  **50 pages or fewer**, LiTT reads it in the background. The upload is not
-  blocked.
-- **More than 50 pages, or already uploaded:** nothing is sent by itself. The
-  document panel shows **Read scan**, which first shows the estimated cost. This
-  is always an explicit action.
+  version), if `extractPdfTextForIndex` finds pages without text, LiTT reads the
+  PDF in the background, **whatever its number of pages** (only the 50 MiB file
+  cap applies). The upload is not blocked.
+- **Already uploaded and never read:** the first time the document is opened
+  (the viewer or the document panel) or read by the assistant (`read_document`
+  and the tools that read through it), the reading starts by itself, once. A
+  reading already running is never queued again, so opening the same document
+  twice, or asking the assistant about it meanwhile, bills once. A reading that
+  **failed** is never started again by itself: the person presses **Volver a
+  intentar** (also shown when some pages could not be read). There is no
+  "Read scan" button and no cost confirmation in the web app.
+- **A reading made before word boxes were kept** (see below) is read once more
+  the first time its document is opened, so old documents get the selectable
+  text layer too. Same rules and the same dedupe; it bills the scanned pages again.
+- **No key (or key off):** nothing is read. The existing warning (`textLayerWarning`,
+  `textLayerNotice`, "no text layer") stays, and the document panel links to
+  Settings > Scan reading, where the key is set.
+- **While it reads:** the list row and the viewer say **Leyendo escaneado…**, with
+  the percent the service reports (`progress` of the parse job) when it reports one;
+  nothing is invented when it does not. Once read there is no special badge.
+- **The assistant never says "no text" while a reading runs.** `read_document` waits
+  for a reading in `processing` (`awaitScanReading`: polls its state every 3 s, up to
+  120 s, until the reading is saved and its text published) and then uses the text.
+  If the time runs out it answers that the scan is still being read and the user
+  should ask again in a moment. A scan nobody has read yet is started first, as
+  opening it would. A reading that only repeats to get word boxes does not make
+  the assistant wait: the text already read stays in force. The text **search**
+  across many documents does not start readings by itself (it would bill every
+  scan it passes); it finds what has been read.
 - **Turning the key off or removing it:** new documents are not read; the text
   already read stays.
 - **After a reading:** `read_document` and the chat context, the text search and
   PDF to Markdown (layer 4) use the text, and the warning disappears.
 
 Pages that already have a text layer keep their own text; the reading fills only
-the pages without one. A page LandingAI failed on stays unread, and **Read
-scan** is offered again.
+the pages without one. A page LandingAI failed on stays unread, and **Volver a
+intentar** is offered.
 
 **What a reading may store.** One page stores at most **200,000 bytes** of text
 (UTF-8), one reading at most **10,000,000 bytes** and at most **20,000 pages**
 (`OCR_PAGE_MAX_BYTES`, `OCR_READING_MAX_BYTES`, `OCR_READING_MAX_PAGES`; plain whole
 numbers inside a fixed range: 1,000 to 2,000,000; 100,000 to 32,000,000; 1 to 100,000.
 A value that is not one, or is outside its range, uses the default).
+**What the boxes may store.** At most **3,000 words per page**, **120,000 words per reading** and
+**60 characters per word** (`OCR_WORDS_PAGE_MAX`, `OCR_WORDS_READING_MAX`, `OCR_WORD_MAX_CHARS`; fixed
+constants). Extra words of a page are dropped; pages are kept in order while they fit and a page
+that does not fit whole has no layer (its text is kept). `boundOcrWords` (`lib/ocr/pages.ts`)
+decides, and an entry without a usable box or text is dropped on the way in (`readOcrWords`).
+
 Nothing is cut: a page over the page bound is not stored and is listed in
 `failed_pages` like a page LandingAI failed on, so it stays unread and the
 warning for it stays; the other pages are stored whole. When the total would pass
@@ -75,7 +106,9 @@ one row per version:
 | `version_id` (pk) | The exact version. A new version has no row, so it needs its own reading. |
 | `source_revision` | The `text_revision` of the bytes that were read. A reading of other bytes is ignored. |
 | `status` | `processing`, `ready` or `failed`; `pages` is always set when `ready`, and is kept while a new reading runs or fails. |
-| `pages` | `[{page, text}]`: the text LandingAI read, by **real PDF page number** (from `structure` page nodes: `grounding.page` and `grounding.range` over the Markdown; the `<!-- PAGE BREAK -->` marker if `structure` is absent; a reading that cannot be placed on real pages is rejected, never guessed). No `structure` and no boxes are kept. |
+| `pages` | `[{page, text}]`: the text LandingAI read, by **real PDF page number** (from `structure` page nodes: `grounding.page` and `grounding.range` over the Markdown; the `<!-- PAGE BREAK -->` marker if `structure` is absent; a reading that cannot be placed on real pages is rejected, never guessed). The marks of the snapshot (`[stamp: …]`, `[seal: …]`, `[signature]`, `[illegible]`) are part of the page text, so they flow through `fillPagesFromOcr` and the `[Page N]` markers like any other text and citations by page are unchanged. |
+| `words` | `[{page, words: [[xmin, ymin, xmax, ymax, text], …]}]` (migration `20261217_01_litt_ocr_words.sql`): every word LandingAI grounded, with its box as a fraction of the page (0 to 1), in reading order. Always a list once a reading is saved (maybe empty); `null` only for a reading made before this column, which is read once more on first open. Bounded (below). Served to the viewer by `GET …/ocr/words`; never read by the assistant, the search or the conversion. A copy made by Split takes the text only (`words` is `[]`). |
+| `progress` | The parse job's own estimate while it runs, whole percent (written at most every five points; cleared when it ends). |
 | `page_count`, `failed_pages` | LandingAI's page count and the pages it failed on. |
 | `provider`, `model`, `credits` | Provenance: `landingai`, the model snapshot, credits charged. |
 | `requested_by` | Who asked (provenance only; it is **not** AI evidence). |
@@ -105,7 +138,8 @@ what clears the warning in the list, the panel, conversion and comparison.
 2. Resolves the key, downloads the PDF, finds its pages without a text layer
    (`pdfTextlessPages` op, in the parser process), calls LandingAI for **only
    those pages** (the file is still uploaded whole; `options.pages`, 1-indexed; a PDF scanned throughout goes
-   whole, without the option) and saves the reading.
+   whole, without the option) and saves the reading with its words. While it
+   polls, the job's `progress` is saved for the interface.
 3. Re-extracts the text with the reading merged and publishes it.
 
 Reading again keeps the previous reading in force (text, search and conversion
@@ -126,10 +160,18 @@ REST v2 Parse Jobs with `fetch`; no new dependency (the official JS SDK was not
 needed for three calls). Host `https://api.ade.landing.ai` (Gen2 / DPT-3; `api.va.landing.ai` is Gen1 and is not used), the United States
 region the legal text names; the EU region (`api.ade.eu-west-1.landing.ai`) and
 EU keys are **not** supported. `POST /v2/parse/jobs` (multipart: `document`,
-`model=dpt-3-pro-latest`, `service_tier=standard`, `options`), then
+`model=dpt-3-pro-20261111`, `service_tier=standard`, `options` with
+`atomic_grounding: true`), then
 `GET /v2/parse/jobs/{id}` until `completed` or `failed`. The key goes only in
 the `Authorization` header; redirects are refused; the job id is validated before
 it enters a path; total timeout 10 minutes; the PDF is capped at 50 MiB.
+
+The model is **pinned** to the `dpt-3-pro-20261111` snapshot: it is the one that
+grounds text **word by word** (`atomic_grounding`, one `{page, range, box}` entry per word;
+`-latest` runs a line-level snapshot). The word is the Markdown over the entry's `range`
+(code points), the box is normalized (0 to 1). Entries without a valid box or text, and
+the bracketed marks that get no entry, are skipped. When LandingAI retires the snapshot,
+the pin is changed here and in `LANDINGAI_MODEL`, after checking the new snapshot's grounding.
 
 | Code | When |
 |---|---|
@@ -145,21 +187,43 @@ All are in `CODE_KINDS` and `errors.code` (en-US and es-MX).
 ## API
 
 - `GET /single-documents/:id/ocr` : state of the current version
-  (`applicable`, `status`, `error_code`, `key_available`, `can_edit`,
-  `needs_reading`, `page_count`, `textless_page_count`, `auto_max_pages`,
-  `estimated_cost_usd`, `credits`). Same access as opening the document.
+  (`version_id`, `applicable`, `status`, `error_code`, `key_available`, `can_edit`,
+  `needs_reading`, `page_count`, `textless_page_count`, `progress`, `has_words`,
+  `auto_start`, `estimated_cost_usd`, `credits`). Same access as opening the
+  document. `auto_start` says that opening the document starts a reading (none made
+  for these bytes, or one without word boxes, and a key, edit rights and no
+  training hold).
 - `POST /single-documents/:id/ocr` : starts a reading (202). Needs edit rights,
   as for converting and comparing. 409 `training_approval_required` for a version
   held for training; 409 `ocr_key_missing`; 400 `ocr_not_supported` /
-  `ocr_too_large`.
+  `ocr_too_large`. With body `{"auto": true}` (the document was just opened) it
+  starts only a reading that was never made and otherwise answers 202 with the
+  state, never an error (no key, no edit rights, a training hold or a failed
+  reading simply start nothing).
+- `GET /single-documents/:id/ocr/words?version_id=` : the words with their boxes
+  for a version (default: the current one), `{version_id, pages: [...] | null}`.
+  Same access as opening the document.
+
+## The viewer: selectable text on a scan
+
+The PDF viewer (`PdfView`, pdf.js) draws, for each page that has no text of its
+own, an invisible text layer from the stored words: one transparent `span` per
+word placed by its box (`appendScanTextLayer`), with the same class as the text
+layer of a text PDF. The browser's selection, copy and find then work on a scan
+like on a searchable PDF, and a citation can be highlighted. A page with its own
+text layer is not touched. The words arrive after the pages are drawn if the
+reading finishes meanwhile; `useScanWords` starts the reading (first open),
+polls while it runs and loads the words.
 
 ## Cost, limits and privacy
 
 - About **US$0.01 per page** (measured: 5.5 credits for 7 pages and 36.9 credits for 34 pages, about
   1.1 credits per page, at the standard tier; 1 credit = US$0.01). Only the pages without a text layer are sent and billed
-  (`options.pages`, documented at https://docs.landing.ai/dpt3/parse-input.md), so
-  the estimate is `textless_page_count * 0.01`, shown before a manual reading.
-- Up to 50 pages is read on upload; more needs the button. 50 MiB per PDF.
+  (`options.pages`, documented at https://docs.landing.ai/dpt3/parse-input.md). The
+  owner accepted this cost on the person's or the firm's key: no page limit and no
+  confirmation. The estimate (`textless_page_count * 0.01`) is still in the state and the
+  connected-apps tools, whose explicit "read with confirmed cost" flow is unchanged.
+- 50 MiB per PDF (the only size limit).
 - The whole PDF file still goes to LandingAI in the United States (`options.pages` selects what is parsed and billed, not what is uploaded). Without LandingAI's zero
   data retention (Team and Enterprise plans only) it may keep documents and use
   them to improve and train its models. The user's account pays LandingAI
@@ -173,6 +237,11 @@ All are in `CODE_KINDS` and `errors.code` (en-US and es-MX).
 
 ## Not done
 
-- No EU region, no spreadsheet or image inputs, no per-page progress.
+- No EU region, no spreadsheet or image inputs. Progress is the service's own
+  percent estimate, not a count of pages.
+- The connected-apps (MCP) tools keep their explicit flow (state, estimated cost,
+  `read_scanned_document` with the cost acknowledged): they are not the web app's
+  automatic path.
+- Text search across documents does not start readings.
 - `read_document`'s fallback (index not ready) still extracts from the bytes
   without the reading.

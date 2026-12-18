@@ -10235,6 +10235,10 @@ create table if not exists public.document_version_ocr (
   status text not null default 'processing' check (status in ('processing','ready','failed')),
   -- [{page, text}], by real PDF page number; the text of the pages LandingAI read.
   pages jsonb,
+  -- 20261217_01_litt_ocr_words: [{page, words:[[xmin,ymin,xmax,ymax,text]]}], boxes normalized (0 to 1); null for an older reading.
+  words jsonb,
+  -- The service's own estimate while the job runs, whole percent.
+  progress smallint,
   model text,
   credits numeric,
   page_count integer,
@@ -24349,11 +24353,23 @@ returns jsonb language sql stable security invoker set search_path=public,pg_tem
   select jsonb_build_object('version_id',o.version_id,'source_revision',o.source_revision,'updated_at',o.updated_at,'status',o.status,
     'failed_pages',to_jsonb(o.failed_pages),'credits',o.credits,'page_count',o.page_count,
     'error_code',o.error_code,'model',o.model,
-    'pages_read',case when jsonb_typeof(o.pages)='array' then jsonb_array_length(o.pages) end)
+    'pages_read',case when jsonb_typeof(o.pages)='array' then jsonb_array_length(o.pages) end,
+    'has_words',o.words is not null,'progress',o.progress,
+    'text_updated_at',(select t.updated_at from public.document_version_texts t where t.version_id=o.version_id and t.status='ready'))
   from public.document_version_ocr o where o.version_id=p_version_id;
 $$;
 revoke all on function public.document_ocr_state(uuid) from public,anon,authenticated;
 grant execute on function public.document_ocr_state(uuid) to service_role;
+
+-- The words of the reading of exactly this byte revision (null when there are none),
+-- for the viewer. Bounded when stored (OCR_WORDS_PAGE_MAX / OCR_WORDS_READING_MAX).
+create or replace function public.document_ocr_words(p_version_id uuid,p_revision uuid)
+returns jsonb language sql stable security invoker set search_path=public,pg_temp as $$
+  select o.words from public.document_version_ocr o
+  where o.version_id=p_version_id and o.source_revision=p_revision and jsonb_typeof(o.words)='array';
+$$;
+revoke all on function public.document_ocr_words(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.document_ocr_words(uuid,uuid) to service_role;
 
 -- The pages read from a scan (document_version_ocr.pages) leave the database in
 -- slices: from page index p_from, whole elements are added until 500,000
@@ -29523,5 +29539,6 @@ insert into public.schema_migrations (filename) values
   ('20261214_01_litt_portal_send_id.sql'),
   ('20261214_02_litt_client_mcp.sql'),
   ('20261215_01_litt_skills_guards.sql'),
-  ('20261215_02_litt_audit_skill_names.sql')
+  ('20261215_02_litt_audit_skill_names.sql'),
+  ('20261217_01_litt_ocr_words.sql')
 on conflict (filename) do nothing;

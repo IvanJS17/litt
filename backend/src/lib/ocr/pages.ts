@@ -2,9 +2,6 @@
 // returns lines up with the pages of the PDF it came from. Parser-only: the
 // isolated extraction process loads this file.
 
-/** A PDF of this many pages or fewer is read on upload; longer ones wait for a click. */
-export const OCR_AUTO_MAX_PAGES = 50;
-
 /** About one US cent per page at LandingAI's standard tier (5.5 credits for 7 pages, 1 credit = 0.01 USD). */
 export const OCR_USD_PER_PAGE = 0.01;
 
@@ -66,6 +63,73 @@ export function readOcrPages(markdown: string, structure: unknown, pageCount: nu
     }
     const split = splitOcrPages(markdown, only ? only.length : pageCount);
     return split ? split.map((text, index) => ({ page: only ? only[index] : index + 1, text })) : null;
+}
+
+/**
+ * One word of a scanned page with its box, normalized to the page (0 to 1):
+ * [xmin, ymin, xmax, ymax, text]. The viewer draws an invisible, selectable
+ * text layer from these so a scan can be selected, copied and found in.
+ */
+export type OcrWord = [number, number, number, number, string];
+export type OcrPageWords = { page: number; words: OcrWord[] };
+
+/** What the boxes of one reading may store: words per page, words per reading, characters per word. */
+export const OCR_WORDS_PAGE_MAX = 3_000;
+export const OCR_WORDS_READING_MAX = 120_000;
+export const OCR_WORD_MAX_CHARS = 60;
+
+const unit = (value: unknown): number | null =>
+    typeof value === "number" && Number.isFinite(value) ? Math.round(Math.min(1, Math.max(0, value)) * 10_000) / 10_000 : null;
+
+/**
+ * The words of each page with their boxes, from LandingAI's `structure`: every leaf block's
+ * `atomic_grounding` entry is one word on the pinned snapshot (`{page, range, box}`; the word is
+ * the Markdown over `range`, in code points). Entries with no usable box or text are dropped; a
+ * response without atomic grounding gives no pages (the text is still read). Pages come out in
+ * page order, words in reading order. Walks the tree once, with a stack, so a deep or wide
+ * response costs in proportion to its size.
+ */
+export function readOcrWords(markdown: string, structure: unknown): OcrPageWords[] {
+    const points = Array.from(markdown);
+    const byPage = new Map<number, OcrWord[]>();
+    const stack: unknown[] = [structure];
+    let visited = 0;
+    while (stack.length > 0 && visited < 500_000) {
+        const node = stack.pop() as { children?: unknown; atomic_grounding?: unknown } | null;
+        visited += 1;
+        if (!node || typeof node !== "object") continue;
+        if (Array.isArray(node.atomic_grounding)) {
+            for (const entry of node.atomic_grounding as Array<{ page?: unknown; range?: { start?: unknown; end?: unknown }; box?: Record<string, unknown> }>) {
+                const page = entry?.page;
+                const start = entry?.range?.start;
+                const end = entry?.range?.end;
+                if (!isPageNumber(page) || !Number.isInteger(start) || !Number.isInteger(end)) continue;
+                if ((start as number) < 0 || (end as number) <= (start as number) || (end as number) > points.length) continue;
+                const box = [unit(entry.box?.xmin), unit(entry.box?.ymin), unit(entry.box?.xmax), unit(entry.box?.ymax)];
+                if (box.some((v) => v === null) || (box[2] as number) <= (box[0] as number) || (box[3] as number) <= (box[1] as number)) continue;
+                const text = points.slice(start as number, end as number).join("").replaceAll("\0", "").trim().slice(0, OCR_WORD_MAX_CHARS);
+                if (!text) continue;
+                const list = byPage.get(page) ?? [];
+                list.push([box[0] as number, box[1] as number, box[2] as number, box[3] as number, text]);
+                byPage.set(page, list);
+            }
+        }
+        if (Array.isArray(node.children)) for (let i = node.children.length - 1; i >= 0; i -= 1) stack.push(node.children[i]);
+    }
+    return [...byPage.entries()].sort((a, b) => a[0] - b[0]).map(([page, words]) => ({ page, words }));
+}
+
+/** The words as they are stored: at most `OCR_WORDS_PAGE_MAX` per page and `OCR_WORDS_READING_MAX` in all; pages in order while they fit, a page that does not fit whole is left out (its text is kept). */
+export function boundOcrWords(pages: readonly OcrPageWords[]): OcrPageWords[] {
+    const out: OcrPageWords[] = [];
+    let total = 0;
+    for (const entry of [...pages].sort((a, b) => a.page - b.page)) {
+        const words = entry.words.slice(0, OCR_WORDS_PAGE_MAX);
+        if (total + words.length > OCR_WORDS_READING_MAX) break;
+        total += words.length;
+        out.push({ page: entry.page, words });
+    }
+    return out;
 }
 
 /** What one reading may store: the text of one page and of the whole reading, in bytes (UTF-8), and its number of pages. */

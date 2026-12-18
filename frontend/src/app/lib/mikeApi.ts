@@ -4942,6 +4942,8 @@ export async function cleanCopyDocument(
  * interface turns into a sentence. Never compare translated labels.
  */
 export interface ScanReadingState {
+    /** The version this state is about (the document's current one). */
+    version_id: string;
     applicable: boolean;
     status: "none" | "processing" | "ready" | "failed";
     error_code: string | null;
@@ -4950,7 +4952,12 @@ export interface ScanReadingState {
     needs_reading: boolean;
     page_count: number | null;
     textless_page_count: number | null;
-    auto_max_pages: number;
+    /** The service's estimate while a reading runs, whole percent; null when it gives none. */
+    progress: number | null;
+    /** The reading kept the words with their boxes (older readings did not). */
+    has_words: boolean;
+    /** Opening the document starts a reading by itself (none yet, or one without boxes, and a key and edit rights). */
+    auto_start: boolean;
     estimated_cost_usd: number | null;
     credits: number | null;
 }
@@ -4966,12 +4973,43 @@ export async function getScanReading(
     );
 }
 
-/** Start reading a document's scanned pages (202). 409 `ocr_key_missing` without a usable key. */
-export async function startScanReading(documentId: string): Promise<ScanReadingState> {
+/**
+ * Start reading a document's scanned pages (202). 409 `ocr_key_missing` without a usable key.
+ * `auto` is the document being opened: the server starts a reading only when none was ever
+ * made (or the one made kept no word boxes) and otherwise answers with the state, never an error.
+ */
+export async function startScanReading(
+    documentId: string,
+    options?: { auto?: boolean },
+): Promise<ScanReadingState> {
     return apiRequest(
         "documents.ocr_start",
         `/single-documents/${encodeURIComponent(documentId)}/ocr`,
-        { method: "POST" },
+        options?.auto
+            ? {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ auto: true }),
+              }
+            : { method: "POST" },
+    );
+}
+
+/** One word of a scanned page: [xmin, ymin, xmax, ymax, text], boxes as fractions of the page (0 to 1). */
+export type ScanWord = [number, number, number, number, string];
+export type ScanWordsPage = { page: number; words: ScanWord[] };
+
+/** The words of a version's scan reading with their boxes, for the viewer's selectable text layer; `pages` is null while there are none. */
+export async function getScanWords(
+    documentId: string,
+    versionId?: string | null,
+    signal?: AbortSignal,
+): Promise<{ version_id: string; pages: ScanWordsPage[] | null }> {
+    const qs = versionId ? `?version_id=${encodeURIComponent(versionId)}` : "";
+    return apiRequest(
+        "documents.ocr_words",
+        `/single-documents/${encodeURIComponent(documentId)}/ocr/words${qs}`,
+        { signal },
     );
 }
 

@@ -15,6 +15,7 @@ vi.mock("@/app/lib/userFacingError", async (importOriginal) => ({
 }));
 
 const state = (patch: Partial<ScanReadingState> = {}): ScanReadingState => ({
+  version_id: "v1",
   applicable: true,
   status: "none",
   error_code: null,
@@ -23,7 +24,9 @@ const state = (patch: Partial<ScanReadingState> = {}): ScanReadingState => ({
   needs_reading: true,
   page_count: 7,
   textless_page_count: 7,
-  auto_max_pages: 50,
+  progress: null,
+  has_words: false,
+  auto_start: false,
   estimated_cost_usd: 0.07,
   credits: null,
   ...patch,
@@ -37,68 +40,69 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("ScanReadingStatus", () => {
-  it("shows the button, with the estimated cost in the confirmation, and starts only when confirmed", async () => {
-    vi.mocked(getScanReading).mockResolvedValue(state());
-    vi.mocked(startScanReading).mockResolvedValue(state({ status: "processing", needs_reading: false }));
+  it("starts the reading by itself when the document is opened, and says it is reading, with progress when the service gives it", async () => {
+    vi.mocked(getScanReading).mockResolvedValue(state({ auto_start: true }));
+    vi.mocked(startScanReading).mockResolvedValue(state({ status: "processing", needs_reading: false, progress: 40 }));
     render(<ScanReadingStatus documentId="d1" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Read scan" }));
-    expect(await screen.findByText(/7 pages\) will be sent to LandingAI, in the United States/)).toBeInTheDocument();
-    expect(screen.getByText(/about USD 0.07/)).toBeInTheDocument();
-    expect(startScanReading).not.toHaveBeenCalled();
-    fireEvent.click(screen.getAllByRole("button", { name: "Read scan" }).at(-1)!);
-    await waitFor(() => expect(startScanReading).toHaveBeenCalledWith("d1"));
-    expect(await screen.findByRole("status")).toHaveTextContent("Reading scan…");
+    expect(await screen.findByRole("status")).toHaveTextContent("Reading scan… 40%");
+    expect(startScanReading).toHaveBeenCalledTimes(1);
+    expect(startScanReading).toHaveBeenCalledWith("d1", { auto: true });
+    // There is no "Read scan" button any more, and nothing is asked first.
     expect(screen.queryByRole("button", { name: "Read scan" })).toBeNull();
   });
 
-  it("cancelling the confirmation sends nothing", async () => {
-    vi.mocked(getScanReading).mockResolvedValue(state());
+  it("tells the person when the automatic start did not reach the server, and offers to try again", async () => {
+    vi.mocked(getScanReading).mockResolvedValue(state({ auto_start: true }));
+    vi.mocked(startScanReading).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(state({ status: "processing", needs_reading: false }));
     render(<ScanReadingStatus documentId="d1" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Read scan" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
-    expect(startScanReading).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alert")).toHaveTextContent("The scan could not be read.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(startScanReading).toHaveBeenLastCalledWith("d1"));
+    expect(await screen.findByText("Reading scan…")).toBeInTheDocument();
   });
 
-  it("offers no button without a key, without edit rights, or when nothing needs reading; nothing at all for other files", async () => {
-    for (const patch of [{ key_available: false }, { can_edit: false }, { needs_reading: false }]) {
-      vi.mocked(getScanReading).mockResolvedValue(state(patch));
-      const { unmount } = render(<ScanReadingStatus documentId="d1" />);
-      await waitFor(() => expect(getScanReading).toHaveBeenCalled());
-      expect(screen.queryByRole("button", { name: "Read scan" })).toBeNull();
-      unmount();
-    }
-    vi.mocked(getScanReading).mockResolvedValue(state({ applicable: false }));
-    const { container } = render(<ScanReadingStatus documentId="d1" />);
+  it("starts nothing when the server does not say to, shows nothing once read, and nothing at all for other files", async () => {
+    vi.mocked(getScanReading).mockResolvedValue(state({ status: "ready", needs_reading: false, textless_page_count: 0, has_words: true }));
+    const { container, unmount } = render(<ScanReadingStatus documentId="d1" />);
     await waitFor(() => expect(getScanReading).toHaveBeenCalled());
+    await act(async () => undefined);
     expect(container).toBeEmptyDOMElement();
+    expect(startScanReading).not.toHaveBeenCalled();
+    unmount();
+    vi.mocked(getScanReading).mockResolvedValue(state({ applicable: false }));
+    const other = render(<ScanReadingStatus documentId="d1" />);
+    await waitFor(() => expect(getScanReading).toHaveBeenCalledTimes(2));
+    expect(other.container).toBeEmptyDOMElement();
   });
 
-  it("says the scan was read", async () => {
-    vi.mocked(getScanReading).mockResolvedValue(state({ status: "ready", needs_reading: false, textless_page_count: 0 }));
+  it("without a key leaves the warning to the page and links to where the key is set", async () => {
+    vi.mocked(getScanReading).mockResolvedValue(state({ key_available: false }));
     render(<ScanReadingStatus documentId="d1" />);
-    expect(await screen.findByRole("status")).toHaveTextContent("Scan read");
+    expect(await screen.findByRole("link", { name: "Add a LandingAI key so LiTT can read this scan" })).toHaveAttribute("href", "/settings/scan-reading");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
-  it("polls while reading, then reports the end: refresh on success, a notice with the code on failure", async () => {
+  it("polls while reading, then reports the end with a refresh and shows nothing more", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const onRead = vi.fn();
     vi.mocked(getScanReading)
       .mockResolvedValueOnce(state({ status: "processing", needs_reading: false }))
-      .mockResolvedValueOnce(state({ status: "ready", needs_reading: false, textless_page_count: 0 }));
+      .mockResolvedValueOnce(state({ status: "ready", needs_reading: false, textless_page_count: 0, has_words: true }));
     render(<ScanReadingStatus documentId="d1" onRead={onRead} />);
     expect(await screen.findByText("Reading scan…")).toBeInTheDocument();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(4100);
     });
     await waitFor(() => expect(onRead).toHaveBeenCalledWith(expect.objectContaining({ status: "ready" })));
-    expect(screen.getByRole("status")).toHaveTextContent("Scan read");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("reports a failure with its code and says what happened", async () => {
+  it("reports a failure with its code, and \"Try again\" starts it again by hand", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(getScanReading)
       .mockResolvedValueOnce(state({ status: "processing", needs_reading: false }))
       .mockResolvedValueOnce(state({ status: "failed", error_code: "ocr_no_credits" }));
+    vi.mocked(startScanReading).mockResolvedValue(state({ status: "processing", needs_reading: false }));
     render(<ScanReadingStatus documentId="d1" />);
     await screen.findByText("Reading scan…");
     await act(async () => {
@@ -108,16 +112,16 @@ describe("ScanReadingStatus", () => {
       expect(notifyError).toHaveBeenCalledWith(expect.objectContaining({ code: "ocr_no_credits" }), expect.anything()),
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Your LandingAI account has no credits.");
-    // A failed attempt can be tried again.
-    expect(screen.getByRole("button", { name: "Read scan" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(startScanReading).toHaveBeenCalledWith("d1"));
+    expect(await screen.findByText("Reading scan…")).toBeInTheDocument();
   });
 
-  it("explains a start that the server refuses, and leaves the page as it was when the lookup fails", async () => {
-    vi.mocked(getScanReading).mockResolvedValue(state());
+  it("explains a retry that the server refuses, and leaves the page as it was when the lookup fails", async () => {
+    vi.mocked(getScanReading).mockResolvedValue(state({ status: "failed", error_code: "ocr_unavailable" }));
     vi.mocked(startScanReading).mockRejectedValue(Object.assign(new Error("x"), { code: "ocr_key_missing" }));
     render(<ScanReadingStatus documentId="d1" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Read scan" }));
-    fireEvent.click((await screen.findAllByRole("button", { name: "Read scan" })).at(-1)!);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     await waitFor(() => expect(notifyError).toHaveBeenCalled());
 
     vi.mocked(getScanReading).mockRejectedValue(new Error("down"));
@@ -152,7 +156,8 @@ describe("ScanReadingStatus", () => {
     it("hides the button when the host does not offer splitting", async () => {
       vi.mocked(getScanReading).mockResolvedValue(state());
       render(<ScanReadingStatus documentId="d1" />);
-      await screen.findByRole("button", { name: "Read scan" });
+      await waitFor(() => expect(getScanReading).toHaveBeenCalled());
+      await act(async () => undefined);
       expect(screen.queryByRole("button", { name: "Split file…" })).toBeNull();
     });
   });

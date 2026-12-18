@@ -52,6 +52,8 @@ interface VersionPathRow extends DocRow {
     size_bytes?: number | null;
     page_count?: number | null;
     textless_page_count?: number | null;
+    /** "processing" while a scan reading of the active version is running; null otherwise (the list row says so). */
+    scan_reading?: "processing" | null;
 }
 
 export interface ActiveVersion {
@@ -184,7 +186,7 @@ export async function attachActiveVersionPaths<T extends VersionPathRow>(
             db
                 .from("document_versions")
                 .select(
-                    "id, storage_path, pdf_storage_path, version_number, filename, source, file_type, size_bytes, page_count, textless_page_count, content_sha256, training_stage, text_revision",
+                    "id, storage_path, pdf_storage_path, version_number, filename, source, file_type, size_bytes, page_count, textless_page_count, content_sha256, training_stage, text_revision, document_version_ocr(status, source_revision)",
                 )
                 .in("id", batch)
                 .is("deleted_at", null),
@@ -204,6 +206,7 @@ export async function attachActiveVersionPaths<T extends VersionPathRow>(
             text_revision?: string;
             content_sha256: string | null;
             training_stage: SealStage;
+            scan_reading: "processing" | null;
         }
     >();
     for (const r of (rows ?? []) as {
@@ -220,8 +223,11 @@ export async function attachActiveVersionPaths<T extends VersionPathRow>(
         text_revision?: string;
         content_sha256: string | null;
         training_stage: SealStage;
+        document_version_ocr?: { status?: string; source_revision?: string } | { status?: string; source_revision?: string }[] | null;
     }[]) {
+        const reading = Array.isArray(r.document_version_ocr) ? r.document_version_ocr[0] : r.document_version_ocr;
         byId.set(r.id, {
+            scan_reading: reading?.status === "processing" && reading.source_revision === r.text_revision ? "processing" : null,
             text_revision: r.text_revision,
             storage_path: r.storage_path ?? null,
             pdf_storage_path: r.pdf_storage_path ?? null,
@@ -252,6 +258,8 @@ export async function attachActiveVersionPaths<T extends VersionPathRow>(
         d.size_bytes = v?.size_bytes ?? null;
         d.page_count = v?.page_count ?? null;
         d.textless_page_count = v?.textless_page_count ?? null;
+        // Always present (null when no reading runs) so a client that merges updates clears a finished reading.
+        d.scan_reading = v?.scan_reading ?? null;
         d.content_sha256 = v?.content_sha256 ?? null;
         d.training_stage = v?.training_stage ?? null;
         d.training_held = !!d.current_version_id && held.has(d.current_version_id);

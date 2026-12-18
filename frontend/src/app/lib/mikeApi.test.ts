@@ -43,6 +43,7 @@ import {
     cleanCopyDocument,
     getScanReading,
     startScanReading,
+    getScanWords,
     getDocumentSplitState,
     proposeDocumentSplit,
     createSplitDocuments,
@@ -3633,6 +3634,23 @@ describe("thin endpoint wrappers", () => {
             call: () => startScanReading("d 1"),
             url: "/single-documents/d%201/ocr",
             method: "POST",
+        },
+        {
+            name: "startScanReading (the document was opened)",
+            call: () => startScanReading("d 1", { auto: true }),
+            url: "/single-documents/d%201/ocr",
+            method: "POST",
+            body: { auto: true },
+        },
+        {
+            name: "getScanWords",
+            call: () => getScanWords("d 1", "v 1"),
+            url: "/single-documents/d%201/ocr/words?version_id=v%201",
+        },
+        {
+            name: "getScanWords (current version)",
+            call: () => getScanWords("d 1"),
+            url: "/single-documents/d%201/ocr/words",
         },
         {
             name: "getDocumentSplitState",

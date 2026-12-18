@@ -1406,7 +1406,9 @@
       "movePage": "Mover la página {page} a",
       "moveTarget": "Documento {number} (páginas {range})",
       "name": "Nombre",
-      "needsScanReading": "{count, plural, one {# página está escaneada y aún no se lee.} other {# páginas están escaneadas y aún no se leen.}} Usa primero «Leer escaneado» y luego separa el expediente.",
+      "needsScanReading": "{count, plural, one {# página está escaneada y todavía se está leyendo.} other {# páginas están escaneadas y todavía se están leyendo.}} Espera a que termine la lectura y luego separa el expediente.",
+      "needsScanReadingNoKey": "{count, plural, one {# página está escaneada y no se ha leído.} other {# páginas están escaneadas y no se han leído.}} Agrega una llave de LandingAI en Ajustes > Lectura de escaneados y luego separa el expediente.",
+      "needsScanReadingRetry": "{count, plural, one {# página está escaneada y no se ha leído.} other {# páginas están escaneadas y no se han leído.}} Cierra esta ventana y pulsa «Volver a intentar» en el documento; luego separa el expediente.",
       "newDocument": "Un documento nuevo",
       "noType": "Sin tipo",
       "nothingYet": "No se envía nada hasta que pulses el botón, y no se crea nada hasta que confirmes la propuesta.",
@@ -8623,14 +8625,12 @@
       "view": "Ver"
     },
     "scanReading": {
-      "confirmAction": "Leer escaneado",
-      "confirmBody": "El PDF completo ({pages, plural, one {# página} other {# páginas}}) se enviará a LandingAI, en Estados Unidos. Costo estimado: alrededor de {cost} USD, que LandingAI cobra a tu cuenta. El texto que devuelva se guarda en LiTT.",
-      "confirmTitle": "Leer escaneado con LandingAI",
-      "done": "Escaneado leído",
+      "addKey": "Agrega una llave de LandingAI para que LiTT lea este escaneado",
       "failed": "No se pudo leer el escaneado.",
       "readAction": "leer el escaneado",
-      "readButton": "Leer escaneado",
-      "reading": "Leyendo escaneado…"
+      "reading": "Leyendo escaneado…",
+      "readingProgress": "Leyendo escaneado… {percent} %",
+      "retry": "Volver a intentar"
     },
     "selectionActionsMenu": {
       "actions": "Acciones"

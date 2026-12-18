@@ -171,6 +171,7 @@ export function DocumentSidePanel({
     );
     const [compareOpen, setCompareOpen] = useState(false);
     const [splitOpen, setSplitOpen] = useState(false);
+    const [splitReading, setSplitReading] = useState<"none" | "processing" | "ready" | "failed">("none");
     const [deletingDocument, setDeletingDocument] = useState(false);
     const [confirmDeleteDocumentOpen, setConfirmDeleteDocumentOpen] =
         useState(false);
@@ -894,7 +895,10 @@ export function DocumentSidePanel({
                                     // user's own, never a skill's or a library template.
                                     onSplit={
                                         !doc.skill_id && (doc.library_kind ?? "file") === "file"
-                                            ? () => setSplitOpen(true)
+                                            ? (status) => {
+                                                  setSplitReading(status);
+                                                  setSplitOpen(true);
+                                              }
                                             : undefined
                                     }
                                 />
@@ -1237,7 +1241,7 @@ export function DocumentSidePanel({
                 </aside>
             </div>
             <SplitDocumentModal
-                request={splitOpen ? { documentId, filename: activeDoc.filename } : null}
+                request={splitOpen ? { documentId, filename: activeDoc.filename, scanReading: splitReading } : null}
                 onClose={() => setSplitOpen(false)}
                 onCreated={(result) => {
                     setSplitOpen(false);

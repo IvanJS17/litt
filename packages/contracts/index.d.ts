@@ -2559,7 +2559,7 @@ export interface DocumentSplitState {
     characters: number;
     estimated_credits: number;
     estimated_cost_usd: number;
-    /** Pages with no text layer and no scan reading: Split must wait for "Read scan". */
+    /** Pages with no text layer and no scan reading: Split must wait until the scan is read (automatic; it can be retried from the document). */
     unread_pages: number;
     needs_scan_reading: boolean;
     /** More pages (400) or text (4 MiB) than Split takes. */

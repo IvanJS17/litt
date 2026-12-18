@@ -1406,7 +1406,9 @@
       "movePage": "Move page {page} to",
       "moveTarget": "Document {number} (pages {range})",
       "name": "Name",
-      "needsScanReading": "{count, plural, one {# page is scanned and hasn’t been read yet.} other {# pages are scanned and haven’t been read yet.}} Use “Read scan” first, then split the file.",
+      "needsScanReading": "{count, plural, one {# page is scanned and is still being read.} other {# pages are scanned and are still being read.}} Wait for the reading to finish, then split the file.",
+      "needsScanReadingNoKey": "{count, plural, one {# page is scanned and has not been read.} other {# pages are scanned and have not been read.}} Add a LandingAI key in Settings > Scanned document reading, then split the file.",
+      "needsScanReadingRetry": "{count, plural, one {# page is scanned and has not been read.} other {# pages are scanned and have not been read.}} Close this window and press “Try again” in the document, then split the file.",
       "newDocument": "A new document",
       "noType": "No type",
       "nothingYet": "Nothing is sent until you press the button, and nothing is created until you confirm the proposal.",
@@ -8623,14 +8625,12 @@
       "view": "View"
     },
     "scanReading": {
-      "confirmAction": "Read scan",
-      "confirmBody": "The whole PDF ({pages, plural, one {# page} other {# pages}}) will be sent to LandingAI, in the United States. Estimated cost: about USD {cost}, charged by LandingAI to your account. The text it returns is saved in LiTT.",
-      "confirmTitle": "Read scan with LandingAI",
-      "done": "Scan read",
+      "addKey": "Add a LandingAI key so LiTT can read this scan",
       "failed": "The scan could not be read.",
       "readAction": "read the scan",
-      "readButton": "Read scan",
-      "reading": "Reading scan…"
+      "reading": "Reading scan…",
+      "readingProgress": "Reading scan… {percent}%",
+      "retry": "Try again"
     },
     "selectionActionsMenu": {
       "actions": "Actions"

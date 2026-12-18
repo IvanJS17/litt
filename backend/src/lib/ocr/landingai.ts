@@ -9,11 +9,16 @@
 // document nor LandingAI's response text appears in a message or a log: every
 // failure is a static code the interface already knows (OcrError.code).
 import { AppError } from "../appError";
-import { OCR_MAX_BYTES, readOcrPages, type OcrPage } from "./pages";
+import { OCR_MAX_BYTES, readOcrPages, readOcrWords, type OcrPage, type OcrPageWords } from "./pages";
 
 /** US region. An EU key (ade.eu-west-1.landing.ai) does not work here. */
 export const LANDINGAI_HOST = "https://api.ade.landing.ai";
-export const LANDINGAI_MODEL = "dpt-3-pro-latest";
+/**
+ * Pinned snapshot: the only DPT-3 Pro one that grounds text word by word
+ * (`atomic_grounding`), which is what the viewer's selectable text layer needs.
+ * `-latest` runs a line-level snapshot.
+ */
+export const LANDINGAI_MODEL = "dpt-3-pro-20261111";
 /** Half the credits of the priority tier; nobody is waiting on the reply. */
 export const LANDINGAI_SERVICE_TIER = "standard";
 export const LANDINGAI_TOTAL_TIMEOUT_MS = 10 * 60_000;
@@ -47,6 +52,8 @@ export class OcrError extends AppError {
 export type OcrResult = {
     /** The text of each page, by real PDF page number. */
     pages: OcrPage[];
+    /** The words of each page with their normalized boxes (empty when the response has none). */
+    words: OcrPageWords[];
     pageCount: number;
     /** 1-indexed pages LandingAI could not read; the rest of the result is good. */
     failedPages: number[];
@@ -65,6 +72,8 @@ export type OcrDeps = {
      * only these are billed. Omitted: the whole document.
      */
     pages?: readonly number[];
+    /** Called with the job's own progress estimate (0 to 1) on each poll while it runs. */
+    onProgress?: (progress: number) => void;
 };
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -143,7 +152,7 @@ export async function parsePdfWithLandingAi(
     form.set("document", new Blob([new Uint8Array(pdf)], { type: "application/pdf" }), "document.pdf");
     form.set("model", LANDINGAI_MODEL);
     form.set("service_tier", LANDINGAI_SERVICE_TIER);
-    form.set("options", JSON.stringify({ atomic_grounding: false, ...(deps.pages ? { pages: deps.pages } : {}) }));
+    form.set("options", JSON.stringify({ atomic_grounding: true, ...(deps.pages ? { pages: deps.pages } : {}) }));
 
     const created = await landingAiRequest(
         doFetch,
@@ -168,6 +177,8 @@ export async function parsePdfWithLandingAi(
             throw failedJobError(isRecord(polled.body.error) ? polled.body.error.code : undefined);
         }
         if (status === "completed") return readResult(polled.body, deps.pages);
+        const progress = Number(polled.body.progress);
+        if (Number.isFinite(progress) && progress > 0 && progress < 1) deps.onProgress?.(progress);
         if (status !== "pending" && status !== "processing") throw new OcrError("ocr_unavailable");
         await sleep(pollMs);
     }
@@ -188,6 +199,7 @@ function readResult(body: Record<string, unknown>, only?: readonly number[]): Oc
     if (!pages) throw new OcrError("ocr_unavailable");
     return {
         pages,
+        words: readOcrWords(result.markdown, result.structure),
         pageCount: Number.isInteger(pageCount) && pageCount > 0 ? pageCount : 0,
         failedPages: Array.isArray(metadata.failed_pages)
             ? metadata.failed_pages.filter((page): page is number => Number.isInteger(page) && page > 0)

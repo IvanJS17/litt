@@ -26,7 +26,7 @@ vi.mock("../../../lib/ocr/landingai", async (importOriginal) => ({
 import { OcrError } from "../../../lib/ocr/landingai";
 import { estimateOcrCostUsd } from "../../../lib/ocr/pages";
 import {
-  getScanReadingState, handleDocumentOcr, markDocumentOcrFailed, queueScanReadingOnUpload, requestScanReading,
+  awaitScanReading, getScanReadingState, getScanWords, handleDocumentOcr, markDocumentOcrFailed, queueScanReadingOnUpload, requestScanReading,
 } from "../documents.ocr";
 
 const args = { documentId: "d1", userId: "u1", userEmail: "a@example.test" };
@@ -56,7 +56,7 @@ describe("scan reading state", () => {
   it("offers the reading when pages lack text and a key is available, with the cost of the scanned pages only", async () => {
     const fake = scriptedDb([{ rpc: "document_ocr_state", data: null }]);
     const result = await getScanReadingState(fake.db, args);
-    expect(result).toMatchObject({ ok: true, data: { applicable: true, status: "none", key_available: true, needs_reading: true, estimated_cost_usd: 0.03, auto_max_pages: 50, can_edit: true } });
+    expect(result).toMatchObject({ ok: true, data: { applicable: true, status: "none", key_available: true, needs_reading: true, estimated_cost_usd: 0.03, auto_start: true, can_edit: true } });
     fake.done();
   });
   it("after a partial reading estimates every scanned page that is sent again, not only the unread ones", async () => {
@@ -164,15 +164,15 @@ describe("reading on upload", () => {
     { rpc: "document_ocr_state", data: null },
     { table: "document_version_ocr", op: "upsert" },
   ];
-  it("starts by itself for 50 pages or fewer when a key is available", async () => {
-    mocks.active.mockResolvedValue({ ...scanned, page_count: 50 });
+  it("starts by itself whatever the number of pages when a key is available (a 60-page scan too)", async () => {
+    mocks.active.mockResolvedValue({ ...scanned, page_count: 60, textless_page_count: 60 });
     const fake = scriptedDb(steps());
     await queueScanReadingOnUpload(fake.db, upload);
     expect(mocks.enqueue).toHaveBeenCalledTimes(1);
     fake.done();
   });
   it.each([
-    ["over 50 pages", () => mocks.active.mockResolvedValue({ ...scanned, page_count: 51 })],
+    ["over the size cap", () => mocks.active.mockResolvedValue({ ...scanned, size_bytes: 60 * 1024 * 1024 })],
     ["with text", () => mocks.active.mockResolvedValue({ ...scanned, textless_page_count: 0 })],
     ["without a key", () => mocks.key.mockResolvedValue(null)],
     ["held for training", () => mocks.released.mockResolvedValue({ ok: false, kind: "conflict", detail: "x" })],
@@ -185,6 +185,86 @@ describe("reading on upload", () => {
   it("never fails the upload", async () => {
     mocks.active.mockRejectedValue(new Error("db down"));
     await expect(queueScanReadingOnUpload(scriptedDb([]).db, upload)).resolves.toBeUndefined();
+  });
+});
+
+describe("opening an unread scan", () => {
+  it("starts the reading once: opening it again while it runs, or reading it by the assistant, does not queue (or bill) a second one", async () => {
+    // First open: no reading yet -> queued. Second open: the reading is running -> only the state comes back.
+    const first = scriptedDb([
+      { rpc: "document_ocr_state", data: null },
+      { table: "document_version_ocr", op: "upsert" },
+      { rpc: "document_ocr_state", data: asState(row()) },
+    ]);
+    expect(await requestScanReading(first.db, { ...args, auto: true })).toMatchObject({ ok: true, data: { status: "processing" } });
+    const second = scriptedDb([{ rpc: "document_ocr_state", data: asState(row()) }, { rpc: "document_ocr_state", data: asState(row()) }]);
+    expect(await requestScanReading(second.db, { ...args, auto: true })).toMatchObject({ ok: true, data: { status: "processing" } });
+    expect(mocks.enqueue).toHaveBeenCalledTimes(1);
+    // A reading that failed is not started again by opening the document: that is "Volver a intentar".
+    const failed = scriptedDb([{ rpc: "document_ocr_state", data: asState(row({ status: "failed", error_code: "ocr_no_credits" })) }, { rpc: "document_ocr_state", data: asState(row({ status: "failed", error_code: "ocr_no_credits" })) }]);
+    await requestScanReading(failed.db, { ...args, auto: true });
+    expect(mocks.enqueue).toHaveBeenCalledTimes(1);
+  });
+  it("reads once more a reading made before word boxes were kept, and without a key starts nothing and fails nothing", async () => {
+    const old = asState(row({ status: "ready", pages: [{ page: 2, text: "viejo" }], failed_pages: [] }));
+    const fake = scriptedDb([{ rpc: "document_ocr_state", data: old }, { table: "document_version_ocr", op: "update" }, { rpc: "document_ocr_state", data: asState(row()) }]);
+    await requestScanReading(fake.db, { ...args, auto: true });
+    expect(mocks.enqueue).toHaveBeenCalledTimes(1);
+    mocks.key.mockResolvedValue(null);
+    const none = scriptedDb([{ rpc: "document_ocr_state", data: null }, { rpc: "document_ocr_state", data: null }]);
+    expect(await requestScanReading(none.db, { ...args, auto: true })).toMatchObject({ ok: true, data: { status: "none", key_available: false } });
+    expect(mocks.enqueue).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the assistant reading a scan", () => {
+  const version = { ...scanned, page_count: 3 };
+  const arg = { documentId: "d1", versionId: "v1", userId: "u1", userEmail: undefined };
+  it("waits while the reading is processing and answers ready once its text is published", async () => {
+    mocks.active.mockResolvedValue(version);
+    const done = { ...asState(row({ status: "ready", pages: [{ page: 1, text: "x" }], updated_at: "2026-12-17T10:00:00Z" })), text_updated_at: "2026-12-17T10:00:05Z" };
+    const fake = scriptedDb([
+      { rpc: "document_ocr_state", data: asState(row()) },
+      { rpc: "document_ocr_state", data: asState(row()) },
+      { rpc: "document_ocr_state", data: done },
+    ]);
+    const sleep = vi.fn().mockResolvedValue(undefined);
+    await expect(awaitScanReading(fake.db, arg, { sleep, pollMs: 1 })).resolves.toBe("ready");
+    expect(sleep).toHaveBeenCalledTimes(2);
+    expect(mocks.enqueue).not.toHaveBeenCalled();
+    fake.done();
+  });
+  it("gives up after the wait and says it is still being read", async () => {
+    mocks.active.mockResolvedValue(version);
+    const fake = scriptedDb(Array.from({ length: 4 }, () => ({ rpc: "document_ocr_state", data: asState(row()) })));
+    await expect(awaitScanReading(fake.db, arg, { waitMs: 0, sleep: async () => undefined })).resolves.toBe("waiting");
+    // An older version nobody has read (a search hit) is not started: opening reads the current one, not that one.
+    mocks.active.mockImplementation(async (_doc: string, _db: unknown, versionId?: string) => ({ ...version, id: versionId ?? "v1" }));
+    const older = scriptedDb([{ rpc: "document_ocr_state", data: null }]);
+    await expect(awaitScanReading(older.db, { ...arg, versionId: "v0" }, { sleep: async () => undefined })).resolves.toBe("not_applicable");
+    expect(mocks.enqueue).not.toHaveBeenCalled();
+    older.done();
+  });
+});
+
+describe("the word boxes", () => {
+  const head = () => [
+    { table: "document_versions", data: { id: "v1", document_id: "d1", storage_path: "p", file_type: "pdf", content_sha256: null, text_revision: "r1" } },
+    { table: "documents", data: { id: "d1", org_id: "o1", archived_at: null } },
+  ];
+  it("are stored bounded and served to the viewer", async () => {
+    const words = (n: number) => Array.from({ length: n }, (_, i): [number, number, number, number, string] => [0.1, 0.1, 0.2, 0.2, `w${i}`]);
+    mocks.parse.mockResolvedValue({ pages: [{ page: 2, text: "dos" }], words: [{ page: 2, words: words(3_500) }], pageCount: 10, failedPages: [], credits: 1, model: "dpt-3-pro-20261111" });
+    const fake = scriptedDb([...head(), { rpc: "document_ocr_state", data: asState(row()) }, { table: "document_version_ocr", op: "update", data: [{ version_id: "v1" }] }, { table: "document_versions", op: "update" }]);
+    await handleDocumentOcr(fake.db, job);
+    const stored = (fake.calls[3].payload as { words: Array<{ page: number; words: unknown[] }> }).words;
+    expect(stored).toHaveLength(1);
+    expect(stored[0].words).toHaveLength(3_000);
+    // The viewer gets exactly what was stored, for the version it shows.
+    mocks.active.mockResolvedValue(scanned);
+    const serve = scriptedDb([{ rpc: "document_ocr_words", data: stored }]);
+    expect(await getScanWords(serve.db, { ...args, versionId: "v1" })).toEqual({ ok: true, data: { version_id: "v1", pages: stored } });
+    serve.done();
   });
 });
 
@@ -214,7 +294,7 @@ describe("the job", () => {
     expect(mocks.assertStamp).toHaveBeenCalledWith(fake.db, "o1", { orgId: "o1", epoch: 3 });
     expect(mocks.extract).toHaveBeenCalledWith("pdfTextlessPages", expect.anything(), { fileType: "pdf" });
     // Only the scanned pages are sent.
-    expect(mocks.parse).toHaveBeenCalledWith("synthetic-key", expect.anything(), { pages: [2, 5, 9] });
+    expect(mocks.parse).toHaveBeenCalledWith("synthetic-key", expect.anything(), expect.objectContaining({ pages: [2, 5, 9] }));
     expect(fake.calls[3].payload).toMatchObject({ status: "ready", pages: [{ page: 1, text: "# Hola" }], credits: 1.5, page_count: 3, failed_pages: [2], model: "dpt-3-pro-20260710" });
     expect(fake.calls[4].payload).toEqual({ textless_page_count: 1 });
     fake.done();
@@ -265,7 +345,7 @@ describe("the job", () => {
     mocks.parse.mockResolvedValue(read);
     const fake = scriptedDb([...head(), { rpc: "document_ocr_state", data: asState(row()) }, { table: "document_version_ocr", op: "update", data: [{ version_id: "v1" }] }, { table: "document_versions", op: "update" }]);
     await handleDocumentOcr(fake.db, job);
-    expect(mocks.parse).toHaveBeenCalledWith("synthetic-key", expect.anything(), {});
+    expect(mocks.parse).toHaveBeenCalledWith("synthetic-key", expect.anything(), { onProgress: expect.any(Function) });
   });
   it("does not call LandingAI when no page lacks text", async () => {
     mocks.extract.mockResolvedValue({ pages: [], total: 3 });
