@@ -101,11 +101,20 @@ export function ensureEndOfContent(layer: HTMLElement): HTMLElement {
     const end = document.createElement("div");
     end.className = "endOfContent";
     layer.appendChild(end);
+    let press: AbortController | null = null;
     layer.addEventListener("pointerdown", () => {
         layer.classList.add("selecting");
-        const stop = () => layer.classList.remove("selecting");
-        window.addEventListener("pointerup", stop, { once: true });
-        window.addEventListener("pointercancel", stop, { once: true });
+        // One pair of listeners per press, both removed when either fires (or the next press starts): a
+        // `pointercancel` that never comes would otherwise keep the layer alive.
+        press?.abort();
+        const own = new AbortController();
+        press = own;
+        const stop = () => {
+            own.abort();
+            layer.classList.remove("selecting");
+        };
+        window.addEventListener("pointerup", stop, { signal: own.signal });
+        window.addEventListener("pointercancel", stop, { signal: own.signal });
     });
     return end;
 }

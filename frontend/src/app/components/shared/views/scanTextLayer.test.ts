@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import reading from "./__fixtures__/scanned-deed/reading.json";
-import { appendScanTextLayer } from "./scanTextLayer";
+import { appendScanTextLayer, ensureEndOfContent } from "./scanTextLayer";
 import type { ScanWord } from "@/app/lib/mikeApi";
 
 // A real LandingAI reading (dpt-3-pro-20261111, atomic grounding) of a synthetic scanned deed; see the fixture's README.
@@ -59,5 +59,23 @@ describe("the text layer of a scanned page", () => {
             expect(stretched).toBeCloseTo((x1 - x0) * SIZE.width, 1);
             expect(parseFloat(span.style.left)).toBeCloseTo(x0 * SIZE.width, 1);
         }
+    });
+
+    it("a press leaves no listener behind on the window once it ends, however it ends", () => {
+        const layer = document.createElement("div");
+        ensureEndOfContent(layer);
+        const signals: AbortSignal[] = [];
+        const add = window.addEventListener.bind(window);
+        vi.spyOn(window, "addEventListener").mockImplementation((type: string, listener: unknown, options?: unknown) => {
+            if ((options as { signal?: AbortSignal } | undefined)?.signal) signals.push((options as { signal: AbortSignal }).signal);
+            add(type, listener as EventListener, options as AddEventListenerOptions);
+        });
+        layer.dispatchEvent(new Event("pointerdown"));
+        expect(layer.classList.contains("selecting")).toBe(true);
+        window.dispatchEvent(new Event("pointerup"));
+        expect(layer.classList.contains("selecting")).toBe(false);
+        // The `pointercancel` listener went with the `pointerup` one.
+        expect(signals).toHaveLength(2);
+        expect(signals.every((signal) => signal.aborted)).toBe(true);
     });
 });

@@ -6,8 +6,13 @@ import { PdfView } from "./PdfView";
 const mocks = vi.hoisted(() => ({
     words: new Map<number, [number, number, number, number, string][]>(),
     text: { 1: "Notaría de Querétaro", 2: "Otra cosa" } as Record<number, string>,
+    pageDelay: 0,
 }));
-vi.mock("@/app/hooks/useFetchSingleDoc", () => ({ useFetchSingleDoc: () => ({ result: { type: "pdf", buffer: new ArrayBuffer(4) }, loading: false, error: null }) }));
+// As the real hook, which keeps its result in state: the same object on every render.
+vi.mock("@/app/hooks/useFetchSingleDoc", () => {
+    const result = { type: "pdf", buffer: new ArrayBuffer(4) };
+    return { useFetchSingleDoc: () => ({ result, loading: false, error: null }) };
+});
 vi.mock("@/app/hooks/useScanWords", () => ({ useScanWords: () => ({ words: mocks.words, reading: null }) }));
 vi.mock("./highlightQuote", async (importOriginal) => ({
     ...(await importOriginal<typeof import("./highlightQuote")>()),
@@ -15,7 +20,9 @@ vi.mock("./highlightQuote", async (importOriginal) => ({
         getDocument: () => ({
             promise: Promise.resolve({
                 numPages: 3,
-                getPage: async (number: number) => ({
+                getPage: async (number: number) => {
+                    if (mocks.pageDelay) await new Promise((resolve) => setTimeout(resolve, mocks.pageDelay));
+                    return {
                     getViewport: () => ({ width: 200, height: 100 }),
                     render: () => ({ promise: Promise.resolve(), cancel() {} }),
                     streamTextContent: () =>
@@ -26,7 +33,8 @@ vi.mock("./highlightQuote", async (importOriginal) => ({
                                 controller.close();
                             },
                         }),
-                }),
+                    };
+                },
             }),
             destroy: async () => {},
         }),
@@ -61,6 +69,7 @@ beforeEach(() => {
     Range.prototype.getBoundingClientRect = () => new DOMRect(0, 200, 40, 10);
 });
 afterEach(() => {
+    mocks.pageDelay = 0;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
@@ -108,5 +117,35 @@ describe("searching inside the viewer", () => {
         await act(async () => {});
         fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
         await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 of 2"));
+    });
+
+    it("a viewer that cannot be seen (an inactive tab) does not take Ctrl+F from outside; the visible one does", async () => {
+        const { container } = render(
+            <>
+                <div data-testid="shown"><PdfView doc={{ document_id: "doc" }} /></div>
+                <div data-testid="hidden" style={{ visibility: "hidden" }}><PdfView doc={{ document_id: "doc" }} /></div>
+                <button>outside</button>
+            </>,
+        );
+        await waitFor(() => expect(container.querySelectorAll(".pdf-text-layer").length).toBe(2));
+        const hiddenOnly = container.querySelector('[data-testid="hidden"]')!;
+        const outside = screen.getByRole("button", { name: "outside" });
+
+        // The hidden viewer mounted last, which is how it used to end up as "the one in use".
+        expect(fireEvent.keyDown(outside, { key: "f", ctrlKey: true })).toBe(false);
+        await waitFor(() => expect(container.querySelector('[data-testid="shown"] [role="search"]')).not.toBeNull());
+        expect(hiddenOnly.querySelector('[role="search"]')).toBeNull();
+    });
+
+    it("a search typed while the pages are still being built is run again when they exist", async () => {
+        mocks.pageDelay = 120;
+        const { container } = render(<PdfView doc={{ document_id: "doc" }} />);
+        fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+        const input = await screen.findByRole("searchbox");
+        fireEvent.change(input, { target: { value: "otra cosa" } });
+        // Not «No results» while there is nothing to search yet.
+        expect(screen.getByRole("status")).not.toHaveTextContent("No results");
+        await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 of 1"), { timeout: 4000 });
+        expect(container.querySelectorAll(".pdf-page-wrapper")).toHaveLength(3);
     });
 });

@@ -7,7 +7,11 @@ const mocks = vi.hoisted(() => ({
     words: new Map<number, [number, number, number, number, string][]>(),
     observer: null as IntersectionObserverCallback | null,
 }));
-vi.mock("@/app/hooks/useFetchSingleDoc", () => ({ useFetchSingleDoc: () => ({ result: { type: "pdf", buffer: new ArrayBuffer(4) }, loading: false, error: null }) }));
+// As the real hook, which keeps its result in state: the same object on every render.
+vi.mock("@/app/hooks/useFetchSingleDoc", () => {
+    const result = { type: "pdf", buffer: new ArrayBuffer(4) };
+    return { useFetchSingleDoc: () => ({ result, loading: false, error: null }) };
+});
 vi.mock("@/app/hooks/useScanWords", () => ({ useScanWords: () => ({ words: mocks.words, reading: null }) }));
 vi.mock("./highlightQuote", async (importOriginal) => ({
     ...(await importOriginal<typeof import("./highlightQuote")>()),

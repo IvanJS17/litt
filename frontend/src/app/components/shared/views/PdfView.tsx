@@ -51,6 +51,20 @@ type SearchResult = { key: string; matches: { page: number; index: number }[]; c
 /** The viewer the person last used (or the newest mounted): the one Ctrl/Cmd+F opens a search in when focus is not inside any. */
 let activePdfViewer: HTMLElement | null = null;
 
+/**
+ * Whether a viewer can be seen and used right now. Not `checkVisibility()` alone: Chromium's answer ignores
+ * `visibility: hidden`, which is how inactive tabs stay mounted (`invisible`), so the style is read as well,
+ * and `aria-hidden` / `inert` ancestors and `display: none` anywhere up the tree count as hidden.
+ */
+function isViewerUsable(root: HTMLElement): boolean {
+    if (!root.isConnected || root.closest('[aria-hidden="true"], [inert]')) return false;
+    if (getComputedStyle(root).visibility !== "visible") return false;
+    for (let el: HTMLElement | null = root; el; el = el.parentElement) {
+        if (getComputedStyle(el).display === "none") return false;
+    }
+    return typeof root.checkVisibility !== "function" || root.checkVisibility();
+}
+
 const isEditableTarget = (target: EventTarget | null) =>
     target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
@@ -292,6 +306,10 @@ export function PdfView({
     const [searchOpen, setSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
     const [searchFocusTick, setSearchFocusTick] = useState(0);
+    // The pages exist (true) or are being replaced (false: load, zoom, resize, another document), and how many times
+    // they have been built: the search reads their text, so it waits for them and runs again when they change.
+    const [pagesReady, setPagesReady] = useState(false);
+    const [pagesEpoch, setPagesEpoch] = useState(0);
     // A match picked while the pages were being replaced (first draw, zoom, resize) is revealed when they are built.
     const searchRevealPendingRef = useRef(false);
     const revealSearchRef = useRef<() => void>(() => {});
@@ -529,6 +547,7 @@ export function PdfView({
             pageObserverRef.current?.disconnect();
             container.innerHTML = "";
             renderedPagesRef.current = [];
+            setPagesReady(false);
             const lib = await getPdfJs();
             if (isStale()) return;
             lib.TextLayer.cleanup();
@@ -678,6 +697,10 @@ export function PdfView({
                 };
                 renderedPagesRef.current.push(entry);
                 pageObserverRef.current?.observe(wrapper);
+            }
+            if (!isStale()) {
+                setPagesEpoch((epoch) => epoch + 1);
+                setPagesReady(true);
             }
             // Initial paint is bounded; the observer/scroll handler paints nearby pages.
             if (!list.length) await renderedPagesRef.current[(scrollToPage ?? 1) - 1]?.ensureRendered();
@@ -871,6 +894,7 @@ export function PdfView({
             if (cancelled) return;
             setZoom(1.0);
             setNumPages(0);
+            setPagesReady(false);
             setPdfLoadError(null);
         });
 
@@ -923,24 +947,25 @@ export function PdfView({
     }, [quoteKey, quoteFocusKey, rehighlightQuotes]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // ---- Search in the document (Ctrl/Cmd+F) ----
-    const searchKey = `${searchQuery}|${numPages}|${scanWords ? scanWords.size : 0}`;
-    const readyResult = searchResult?.key === searchKey ? searchResult : null;
-    const searching = searchOpen && foldSearchQuery(searchQuery) !== "" && !readyResult;
+    const searchKey = `${searchQuery}|${numPages}|${pagesEpoch}|${scanWords ? scanWords.size : 0}`;
+    const readyResult = pagesReady && searchResult?.key === searchKey ? searchResult : null;
+    const searching = searchOpen && foldSearchQuery(searchQuery) !== "" && (!pagesReady || !readyResult);
 
     useEffect(() => {
         const root = rootRef.current;
         if (!root) return;
+        // The viewer the person last used. A hidden one (an inactive tab that stays mounted) never takes it.
         const markActive = () => {
-            activePdfViewer = root;
+            if (isViewerUsable(root)) activePdfViewer = root;
         };
-        markActive();
         const handleKeyDown = (event: KeyboardEvent) => {
             if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") return;
             if (!root.contains(event.target as Node | null)) {
-                // Focus is elsewhere: the viewer takes the shortcut only when it is the one in use and visible,
-                // and never from a field the person is typing in.
-                if (activePdfViewer !== root || isEditableTarget(event.target)) return;
-                if (typeof root.checkVisibility === "function" && !root.checkVisibility()) return;
+                // Focus is elsewhere: the viewer takes the shortcut only when it can be seen and it is the one in use
+                // (or none is in use and it is the first one that can be seen), and never from a field the person is typing in.
+                if (isEditableTarget(event.target) || !isViewerUsable(root)) return;
+                if (!activePdfViewer || !isViewerUsable(activePdfViewer)) activePdfViewer = root;
+                if (activePdfViewer !== root) return;
             }
             // The browser's own find would search the whole app and only the pages already drawn.
             event.preventDefault();
@@ -967,7 +992,7 @@ export function PdfView({
 
     // Find the matches on every page, drawn or not, whenever the query (or the words of a scan) change.
     useEffect(() => {
-        if (!searchOpen || !numPages || !foldSearchQuery(searchQuery)) return;
+        if (!searchOpen || !numPages || !pagesReady || !foldSearchQuery(searchQuery)) return;
         let live = true;
         const timer = setTimeout(async () => {
             const found = await searchDocument(numPages, getSearchPageText, searchQuery, () => live);
@@ -980,7 +1005,7 @@ export function PdfView({
             live = false;
             clearTimeout(timer);
         };
-    }, [searchOpen, searchQuery, searchKey, numPages, getSearchPageText]);
+    }, [searchOpen, searchQuery, searchKey, numPages, pagesReady, getSearchPageText]);
 
     // Show the current match: draw its page if it is lazy, paint the matches, and scroll to it. A redraw of the pages
     // (zoom) does not move the scroll again once the match was shown.
@@ -1111,7 +1136,7 @@ export function PdfView({
                     onNext={() => moveSearch(1)}
                     onPrevious={() => moveSearch(-1)}
                     onClose={closeSearch}
-                    className="left-3 right-3 top-3 sm:left-auto sm:w-[26rem]"
+                    className="max-sm:static max-sm:order-first max-sm:mx-3 max-sm:mt-3 left-3 right-3 top-3 sm:left-auto sm:w-[26rem]"
                 />
             )}
             {scanReading && (

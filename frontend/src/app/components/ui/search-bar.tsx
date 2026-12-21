@@ -4,7 +4,7 @@ import * as React from "react";
 import { useTranslations } from "next-intl";
 import { Search, X } from "lucide-react";
 import { cn } from "@/app/lib/utils";
-import { LIQUID_GLASS_SUBTLE_CLASS } from "@mike/ui";
+import { LIQUID_GLASS_SUBTLE_CLASS, TOUCH_TARGET_CLASS } from "@mike/ui";
 
 type SearchBarSize = "sm" | "normal";
 
@@ -99,7 +99,7 @@ export const SearchBar = React.forwardRef<HTMLInputElement, SearchBarProps>(
                         type="button"
                         onClick={() => onValueChange("")}
                         className={cn(
-                            "flex shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-interactive-soft hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                            `${TOUCH_TARGET_CLASS} flex shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-interactive-soft hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus`,
                             classes.clear,
                         )}
                         aria-label={clearLabel}
