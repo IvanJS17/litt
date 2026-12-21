@@ -1730,6 +1730,8 @@ create table if not exists public.skills (
     constraint skills_visibility_check
       check (visibility in ('private', 'organization')),
   created_at timestamptz not null default now(),
+  -- 20261221_01_litt_skill_creator_authored: the instructions are known to be the creator's own.
+  creator_authored boolean not null default false,
   constraint skills_visibility_scope_check
     check (visibility = 'private' or org_id is not null)
 );
@@ -29540,5 +29542,6 @@ insert into public.schema_migrations (filename) values
   ('20261214_02_litt_client_mcp.sql'),
   ('20261215_01_litt_skills_guards.sql'),
   ('20261215_02_litt_audit_skill_names.sql'),
-  ('20261217_01_litt_ocr_words.sql')
+  ('20261217_01_litt_ocr_words.sql'),
+  ('20261221_01_litt_skill_creator_authored.sql')
 on conflict (filename) do nothing;
