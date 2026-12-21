@@ -15,8 +15,17 @@ import {
 } from "./highlightQuote";
 import { createPdfQuoteMatcher, normalizePdfQuoteText } from "./pdfQuoteSearch";
 import { useScanWords } from "@/app/hooks/useScanWords";
-import type { ScanWord } from "@/app/lib/mikeApi";
 import { orderTextItemLines, type TextItemGeometry } from "./pdfTextOrder";
+import { appendScanTextLayer, ensureEndOfContent, scanLineTexts } from "./scanTextLayer";
+import {
+    clearSearchHighlights,
+    foldSearchQuery,
+    highlightRanges,
+    pageTextIndex,
+    paintSearchHighlights,
+    searchDocument,
+} from "./pdfSearch";
+import { PdfSearchBar } from "./PdfSearchBar";
 import { LIQUID_GLASS_TRANSLUCENT_CLASS } from "@mike/ui";
 import { viewRoundingClass, type ViewRounding } from "./viewRounding";
 import { useTranslations } from "next-intl";
@@ -36,6 +45,28 @@ interface Props {
 }
 
 type QuoteEntry = { page?: number; quote: string };
+
+type SearchResult = { key: string; matches: { page: number; index: number }[]; current: number };
+
+/** The viewer the person last used (or the newest mounted): the one Ctrl/Cmd+F opens a search in when focus is not inside any. */
+let activePdfViewer: HTMLElement | null = null;
+
+/**
+ * Whether a viewer can be seen and used right now. Not `checkVisibility()` alone: Chromium's answer ignores
+ * `visibility: hidden`, which is how inactive tabs stay mounted (`invisible`), so the style is read as well,
+ * and `aria-hidden` / `inert` ancestors and `display: none` anywhere up the tree count as hidden.
+ */
+function isViewerUsable(root: HTMLElement): boolean {
+    if (!root.isConnected || root.closest('[aria-hidden="true"], [inert]')) return false;
+    if (getComputedStyle(root).visibility !== "visible") return false;
+    for (let el: HTMLElement | null = root; el; el = el.parentElement) {
+        if (getComputedStyle(el).display === "none") return false;
+    }
+    return typeof root.checkVisibility !== "function" || root.checkVisibility();
+}
+
+const isEditableTarget = (target: EventTarget | null) =>
+    target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
 const SIDE_PADDING = 20;
 const ZOOM_MIN = 0.5;
@@ -59,12 +90,13 @@ type RenderedPage = {
 
 type PdfTextStreamItem = {
     str?: string;
+    hasEOL?: boolean;
     transform?: number[];
     width?: number;
     height?: number;
 };
 
-type CollectedTextItem = { str: string; geometry: TextItemGeometry };
+type CollectedTextItem = { str: string; geometry: TextItemGeometry; /** The item ends its line (pdf.js puts a `<br>` after it). */ eol?: boolean };
 
 /**
  * ResizeObserver's content box shrinks when an overflow scrollbar appears.
@@ -146,6 +178,7 @@ async function collectTextItemGeometry(
                     typeof transform[3] === "number" ? transform[3] : 0;
                 collected.push({
                     str: item.str,
+                    eol: item.hasEOL === true,
                     geometry: {
                         x: typeof transform[4] === "number" ? transform[4] : 0,
                         y: typeof transform[5] === "number" ? transform[5] : 0,
@@ -207,37 +240,6 @@ export function computeReadingOrder(
         .map((index) => divIndices[index]);
 }
 
-/**
- * An invisible, selectable text layer for a scanned page, drawn from the words a
- * scan reading kept with their boxes (fractions of the page). Each word is a span
- * placed over the word on the image, like the text layer of a searchable PDF, so
- * the browser's selection, copy and find work on it, and a citation can be
- * highlighted. The words are text only (`textContent`), never markup. Returns the spans.
- */
-export function appendScanTextLayer(
-    layer: HTMLElement,
-    words: readonly ScanWord[],
-    size: { width: number; height: number },
-): HTMLElement[] {
-    const spans: HTMLElement[] = [];
-    for (const [x0, y0, x1, y1, text] of words) {
-        const span = document.createElement("span");
-        span.className = "pdf-text-item";
-        span.dataset.scanWord = "true";
-        // The trailing space keeps copied text readable, as the spaces of a text PDF do.
-        span.textContent = `${text} `;
-        span.style.left = `${x0 * size.width}px`;
-        span.style.top = `${y0 * size.height}px`;
-        span.style.width = `${(x1 - x0) * size.width}px`;
-        span.style.height = `${(y1 - y0) * size.height}px`;
-        span.style.fontSize = `${(y1 - y0) * size.height}px`;
-        span.style.lineHeight = "1";
-        layer.appendChild(span);
-        spans.push(span);
-    }
-    return spans;
-}
-
 function normalizedPageText(items: CollectedTextItem[]) {
     const nonEmpty = items.filter(item => item.str !== "");
     return normalizePdfQuoteText(orderTextItemLines(nonEmpty.map(item => item.geometry))
@@ -260,7 +262,10 @@ export function PdfView({
     const pdfDocRef = useRef<import("pdfjs-dist").PDFDocumentProxy | null>(
         null,
     );
+    const rootRef = useRef<HTMLDivElement>(null);
+    const searchInputRef = useRef<HTMLInputElement>(null);
     const renderedPagesRef = useRef<RenderedPage[]>([]);
+    const pageItemsRef = useRef(new Map<number, Promise<CollectedTextItem[]>>());
     const pageObserverRef = useRef<IntersectionObserver | null>(null);
     const sourceTextRef = useRef(new Map<number, Promise<string>>());
     const { words: scanWords, reading: scanReading } = useScanWords(doc?.document_id ?? null, doc?.version_id ?? null);
@@ -298,6 +303,19 @@ export function PdfView({
     const [zoom, setZoom] = useState(1.0);
     const [currentPage, setCurrentPage] = useState(1);
     const [numPages, setNumPages] = useState(0);
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
+    const [searchFocusTick, setSearchFocusTick] = useState(0);
+    // The pages exist (true) or are being replaced (false: load, zoom, resize, another document), and how many times
+    // they have been built: the search reads their text, so it waits for them and runs again when they change.
+    const [pagesReady, setPagesReady] = useState(false);
+    const [pagesEpoch, setPagesEpoch] = useState(0);
+    // A match picked while the pages were being replaced (first draw, zoom, resize) is revealed when they are built.
+    const searchRevealPendingRef = useRef(false);
+    const revealSearchRef = useRef<() => void>(() => {});
+    const [searchResult, setSearchResult] = useState<SearchResult | null>(null);
+    // What the painting reads: the query, the matches and which is current (null = no search is showing).
+    const searchViewRef = useRef<{ query: string; result: SearchResult } | null>(null);
     const [pdfLoadError, setPdfLoadError] = useState<{
         result: DocResult;
         message: string;
@@ -452,11 +470,57 @@ export function PdfView({
         sourceTextRef.current.set(pageNumber, Promise.resolve(normalizePdfQuoteText(words.map((word) => word[4]).join(" "))));
     }, []);
 
+    // Paint the search matches on every drawn page and return the range of the current one. The ranges are
+    // computed from the page's text layer each time, so a redraw (zoom) or a citation highlight cannot leave them stale.
+    const paintSearch = useCallback((): Range | null => {
+        const view = searchViewRef.current;
+        if (!view || !view.result.matches.length) {
+            clearSearchHighlights();
+            return null;
+        }
+        const current = view.result.matches[view.result.current];
+        const pagesWithMatches = new Set(view.result.matches.map((match) => match.page));
+        const all: Range[] = [];
+        let currentRange: Range | null = null;
+        renderedPagesRef.current.forEach((entry, position) => {
+            const page = position + 1;
+            if (!entry.layer || !entry.textDivs.length || !pagesWithMatches.has(page)) return;
+            highlightRanges(pageTextIndex(entry.textDivs, entry.readingOrder), view.query).forEach((range, index) => {
+                if (!range) return;
+                all.push(range);
+                if (current && current.page === page && current.index === index) currentRange = range;
+            });
+        });
+        paintSearchHighlights(all, currentRange);
+        return currentRange;
+    }, []);
+
+    // The text of a page for the search, whether or not the page is drawn: its own text in reading order, or the words of its scan reading.
+    const getSearchPageText = useCallback(async (pageNumber: number): Promise<string> => {
+        const entry = renderedPagesRef.current[pageNumber - 1];
+        if (!entry) return "";
+        let items = pageItemsRef.current.get(pageNumber);
+        if (!items) {
+            items = collectTextItemGeometry(entry.page.streamTextContent());
+            pageItemsRef.current.set(pageNumber, items);
+        }
+        const collected = (await items).filter((item) => item.str !== "");
+        if (collected.some((item) => item.str.trim() !== "")) {
+            return orderTextItemLines(collected.map((item) => item.geometry))
+                .flat()
+                .map((index) => collected[index].str + (collected[index].eol ? " " : ""))
+                .join("");
+        }
+        const words = scanWordsRef.current?.get(pageNumber);
+        return words ? scanLineTexts(words, entry.viewport).join(" ") : "";
+    }, []);
+
     // The words may arrive after the pages are drawn: add them to the pages that already are.
     useEffect(() => {
         scanWordsRef.current = scanWords;
         renderedPagesRef.current.forEach((entry, index) => applyScanWords(entry, index + 1));
-    }, [scanWords, applyScanWords]);
+        paintSearch();
+    }, [scanWords, applyScanWords, paintSearch]);
 
     const renderPDF = useCallback(
         async (
@@ -483,6 +547,7 @@ export function PdfView({
             pageObserverRef.current?.disconnect();
             container.innerHTML = "";
             renderedPagesRef.current = [];
+            setPagesReady(false);
             const lib = await getPdfJs();
             if (isStale()) return;
             lib.TextLayer.cleanup();
@@ -499,6 +564,7 @@ export function PdfView({
             const reveal = () => {
                 if (scrollContainerRef.current)
                     scrollContainerRef.current.style.opacity = "1";
+                if (searchRevealPendingRef.current) revealSearchRef.current();
             };
 
             const panelW = container.clientWidth;
@@ -620,7 +686,9 @@ export function PdfView({
                                 entry.textDivs = textDivs;
                                 entry.readingOrder = readingOrder;
                                 entry.layer = textLayerDiv;
+                                ensureEndOfContent(textLayerDiv);
                                 applyScanWords(entry, pageNum);
+                                paintSearch();
                             });
                             renderQueue = pending.catch(() => {});
                         }
@@ -629,6 +697,10 @@ export function PdfView({
                 };
                 renderedPagesRef.current.push(entry);
                 pageObserverRef.current?.observe(wrapper);
+            }
+            if (!isStale()) {
+                setPagesEpoch((epoch) => epoch + 1);
+                setPagesReady(true);
             }
             // Initial paint is bounded; the observer/scroll handler paints nearby pages.
             if (!list.length) await renderedPagesRef.current[(scrollToPage ?? 1) - 1]?.ensureRendered();
@@ -675,7 +747,7 @@ export function PdfView({
 
             reveal();
         },
-        [applyHighlights, applyScanWords, scrollToHighlightOnPage],
+        [applyHighlights, applyScanWords, paintSearch, scrollToHighlightOnPage],
     );
 
     const rehighlightQuotes = useCallback(
@@ -683,6 +755,7 @@ export function PdfView({
             const request = ++highlightRequestRef.current;
             const isCurrent = () => highlightRequestRef.current === request;
             const targetPage = await applyHighlights(list, isCurrent);
+            paintSearch();
             if (!isCurrent()) return;
             const scrollPage =
                 targetPage ?? list.find((e) => e.page)?.page ?? null;
@@ -690,7 +763,7 @@ export function PdfView({
                 scrollToHighlightOnPage(scrollPage);
             }
         },
-        [applyHighlights, scrollToHighlightOnPage],
+        [applyHighlights, paintSearch, scrollToHighlightOnPage],
     );
 
     // Trackpad pinch-to-zoom (wheel + ctrlKey)
@@ -809,6 +882,7 @@ export function PdfView({
         pdfDocRef.current = null;
         renderedPagesRef.current = [];
         sourceTextRef.current = new Map();
+        pageItemsRef.current = new Map();
         quoteListRef.current = quoteList;
         zoomRef.current = 1.0;
         const list = quoteList;
@@ -820,6 +894,7 @@ export function PdfView({
             if (cancelled) return;
             setZoom(1.0);
             setNumPages(0);
+            setPagesReady(false);
             setPdfLoadError(null);
         });
 
@@ -871,6 +946,127 @@ export function PdfView({
         rehighlightQuotes(quoteList);
     }, [quoteKey, quoteFocusKey, rehighlightQuotes]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // ---- Search in the document (Ctrl/Cmd+F) ----
+    const searchKey = `${searchQuery}|${numPages}|${pagesEpoch}|${scanWords ? scanWords.size : 0}`;
+    const readyResult = pagesReady && searchResult?.key === searchKey ? searchResult : null;
+    const searching = searchOpen && foldSearchQuery(searchQuery) !== "" && (!pagesReady || !readyResult);
+
+    useEffect(() => {
+        const root = rootRef.current;
+        if (!root) return;
+        // The viewer the person last used. A hidden one (an inactive tab that stays mounted) never takes it.
+        const markActive = () => {
+            if (isViewerUsable(root)) activePdfViewer = root;
+        };
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") return;
+            if (!root.contains(event.target as Node | null)) {
+                // Focus is elsewhere: the viewer takes the shortcut only when it can be seen and it is the one in use
+                // (or none is in use and it is the first one that can be seen), and never from a field the person is typing in.
+                if (isEditableTarget(event.target) || !isViewerUsable(root)) return;
+                if (!activePdfViewer || !isViewerUsable(activePdfViewer)) activePdfViewer = root;
+                if (activePdfViewer !== root) return;
+            }
+            // The browser's own find would search the whole app and only the pages already drawn.
+            event.preventDefault();
+            setSearchOpen(true);
+            setSearchFocusTick((tick) => tick + 1);
+        };
+        root.addEventListener("pointerdown", markActive, true);
+        root.addEventListener("focusin", markActive);
+        document.addEventListener("keydown", handleKeyDown);
+        return () => {
+            root.removeEventListener("pointerdown", markActive, true);
+            root.removeEventListener("focusin", markActive);
+            document.removeEventListener("keydown", handleKeyDown);
+            if (activePdfViewer === root) activePdfViewer = null;
+            clearSearchHighlights();
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!searchFocusTick) return;
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+    }, [searchFocusTick]);
+
+    // Find the matches on every page, drawn or not, whenever the query (or the words of a scan) change.
+    useEffect(() => {
+        if (!searchOpen || !numPages || !pagesReady || !foldSearchQuery(searchQuery)) return;
+        let live = true;
+        const timer = setTimeout(async () => {
+            const found = await searchDocument(numPages, getSearchPageText, searchQuery, () => live);
+            if (!live || !found) return;
+            // Start at the first match from the page in view on.
+            const from = Math.max(0, found.findIndex((match) => match.page >= currentPageRef.current));
+            setSearchResult({ key: searchKey, matches: found, current: from });
+        }, 120);
+        return () => {
+            live = false;
+            clearTimeout(timer);
+        };
+    }, [searchOpen, searchQuery, searchKey, numPages, pagesReady, getSearchPageText]);
+
+    // Show the current match: draw its page if it is lazy, paint the matches, and scroll to it. A redraw of the pages
+    // (zoom) does not move the scroll again once the match was shown.
+    const revealSearchMatch = useCallback(async () => {
+        const view = searchViewRef.current;
+        const match = view?.result.matches[view.result.current];
+        if (!view || !match) {
+            paintSearch();
+            return;
+        }
+        const entry = renderedPagesRef.current[match.page - 1];
+        const scrollEl = scrollContainerRef.current;
+        if (!entry || !scrollEl) return;
+        await entry.ensureRendered().catch(() => undefined);
+        if (searchViewRef.current !== view) return;
+        const range = paintSearch();
+        // The pages were replaced while this one was drawn: the redraw reveals the match when it is done.
+        if (renderedPagesRef.current[match.page - 1] !== entry) return;
+        searchRevealPendingRef.current = false;
+        const container = scrollEl.getBoundingClientRect();
+        const target = (range ?? entry.wrapper).getBoundingClientRect();
+        // Centre the match when it is out of view (or under the bar that floats over the top of the page), across as
+        // well as down: a zoomed page is wider than the viewer.
+        const hiddenVertically = !range || target.top < container.top + 64 || target.bottom > container.bottom - 24;
+        const hiddenHorizontally = !!range && (target.left < container.left + 16 || target.right > container.right - 16);
+        if (hiddenVertically || hiddenHorizontally) {
+            const top = scrollEl.scrollTop + target.top - container.top - (range ? scrollEl.clientHeight / 2 - target.height / 2 : 8);
+            const left = scrollEl.scrollLeft + target.left - container.left - (scrollEl.clientWidth / 2 - target.width / 2);
+            scrollEl.scrollTo({
+                top: hiddenVertically ? Math.max(0, top) : scrollEl.scrollTop,
+                left: hiddenHorizontally ? Math.max(0, left) : scrollEl.scrollLeft,
+                behavior: "instant" as ScrollBehavior,
+            });
+        }
+    }, [paintSearch]);
+
+    useEffect(() => {
+        revealSearchRef.current = () => void revealSearchMatch();
+    }, [revealSearchMatch]);
+
+    // A new current match (a new query, next, previous) is shown.
+    useEffect(() => {
+        searchViewRef.current = searchOpen && readyResult ? { query: searchQuery, result: readyResult } : null;
+        searchRevealPendingRef.current = searchViewRef.current !== null;
+        void revealSearchMatch();
+    }, [searchOpen, readyResult, searchQuery, revealSearchMatch]);
+
+    function moveSearch(step: 1 | -1) {
+        setSearchResult((result) => {
+            if (!result || !result.matches.length) return result;
+            const count = result.matches.length;
+            return { ...result, current: (result.current + step + count) % count };
+        });
+    }
+
+    function closeSearch() {
+        setSearchOpen(false);
+        clearSearchHighlights();
+        scrollContainerRef.current?.focus({ preventScroll: true });
+    }
+
     function handleZoomIn() {
         const next = Math.min(
             ZOOM_MAX,
@@ -905,12 +1101,17 @@ export function PdfView({
 
     return (
         <div
+            ref={rootRef}
+            onKeyDown={(event) => {
+                if (event.key === "Escape" && searchOpen) closeSearch();
+            }}
             className={`document-canvas relative flex flex-col flex-1 overflow-hidden ${viewRoundingClass(rounded)}`}
         >
             <div
                 ref={scrollContainerRef}
                 data-document-scroll-viewport
-                className="flex-1 overflow-auto px-3 pt-5 pb-3 [scrollbar-gutter:stable]"
+                tabIndex={-1}
+                className="flex-1 overflow-auto px-3 pt-5 pb-3 outline-none [scrollbar-gutter:stable]"
             >
                 {loading && (
                     <div className="flex h-full items-center justify-center">
@@ -924,8 +1125,22 @@ export function PdfView({
                 )}
                 <div ref={containerRef} />
             </div>
+            {searchOpen && (
+                <PdfSearchBar
+                    inputRef={searchInputRef}
+                    query={searchQuery}
+                    onQueryChange={setSearchQuery}
+                    current={readyResult && readyResult.matches.length ? readyResult.current + 1 : 0}
+                    total={readyResult?.matches.length ?? 0}
+                    searching={searching}
+                    onNext={() => moveSearch(1)}
+                    onPrevious={() => moveSearch(-1)}
+                    onClose={closeSearch}
+                    className="max-sm:static max-sm:order-first max-sm:mx-3 max-sm:mt-3 left-3 right-3 top-3 sm:left-auto sm:w-[26rem]"
+                />
+            )}
             {scanReading && (
-                <div className="absolute left-1/2 top-3 -translate-x-1/2">
+                <div className={`absolute left-1/2 -translate-x-1/2 ${searchOpen ? "top-[7.5rem] sm:top-16" : "top-3"}`}>
                     <p
                         role="status"
                         className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs text-gray-700 ${LIQUID_GLASS_TRANSLUCENT_CLASS}`}

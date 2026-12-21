@@ -8573,7 +8573,15 @@
       "showPath": "Mostrar ruta"
     },
     "pdfView": {
-      "failedToLoadDocument": "No se pudo cargar el documento."
+      "failedToLoadDocument": "No se pudo cargar el documento.",
+      "searchClose": "Cerrar la búsqueda",
+      "searchCount": "{current} de {total}",
+      "searchLabel": "Buscar en el documento",
+      "searchNext": "Resultado siguiente",
+      "searchNoResults": "Sin resultados",
+      "searchPlaceholder": "Buscar en el documento…",
+      "searchPrevious": "Resultado anterior",
+      "searchSearching": "Buscando…"
     },
     "permissionDenied": {
       "askContact": "Pregunta a <person>{contact}</person> si necesitas acceso de {role, select, owner {propietario} other {editor}}.",

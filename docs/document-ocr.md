@@ -204,16 +204,55 @@ All are in `CODE_KINDS` and `errors.code` (en-US and es-MX).
   for a version (default: the current one), `{version_id, pages: [...] | null}`.
   Same access as opening the document.
 
-## The viewer: selectable text on a scan
+## The viewer: selectable text and search on a scan
 
-The PDF viewer (`PdfView`, pdf.js) draws, for each page that has no text of its
-own, an invisible text layer from the stored words: one transparent `span` per
-word placed by its box (`appendScanTextLayer`), with the same class as the text
-layer of a text PDF. The browser's selection, copy and find then work on a scan
-like on a searchable PDF, and a citation can be highlighted. A page with its own
-text layer is not touched. The words arrive after the pages are drawn if the
-reading finishes meanwhile; `useScanWords` starts the reading (first open),
-polls while it runs and loads the words.
+The PDF viewer (`PdfView`, pdf.js) behaves on a scan like on a searchable PDF.
+
+**Selecting and copying.** For each page that has no text of its own, the viewer
+draws an invisible text layer from the stored words (`appendScanTextLayer`,
+`scanTextLayer.ts`), built the way pdf.js builds the layer of a text PDF:
+
+- The words are grouped into lines (boxes that overlap by half are one line, since a
+  "p" hangs lower and an "l" rises higher than their neighbours) and ordered by the
+  extractor's own `orderTextItemLines`, so the DOM is in reading order whatever order
+  LandingAI returned them in. A drag selects contiguous text, and copying gives the
+  words with spaces and a line break at the end of each line (a `<br>` after the last
+  word of a line, as pdf.js does).
+- Each span has the page's `pdf-text-item` class. Its font size is the median height
+  of its line's boxes, its position is the box's, and `--scale-x` stretches the word
+  (measured with canvas `measureText` in the layer's font) to the width of its box, so
+  the selection highlight covers the word. The space after a word is a nested span of
+  font size 0: copy keeps it, and it paints no sliver of highlight over the next word. The
+  layer is rebuilt on every zoom redraw.
+- The layer ends in pdf.js's `endOfContent` element (`.selecting` while a drag is on),
+  so a drag that crosses the gaps between words does not jump.
+- A word that LandingAI returns with line breaks inside (the garbled reading of a
+  stamp) is placed as one span with its white space collapsed.
+
+**Searching.** Ctrl/Cmd+F while the viewer is open (focus inside it, or it is the
+viewer last used and no text field has focus) opens the viewer's own bar instead of the
+browser's, which would search the whole app and only the pages already drawn
+(`PdfSearchBar`, `pdfSearch.ts`). It searches every page of the document, drawn or
+not: pages with text through pdf.js's text content in reading order, scanned pages
+through their words. Matching ignores case and accents and treats any run of white space as one space
+(a line break included), so "queretaro" finds "Querétaro". Enter, Shift+Enter or
+the arrows go to the next or previous match, "3 de 12" shows the position, and Escape
+closes the bar. The page of the current match is drawn if it was still lazy and
+scrolled to. Matches are painted with the CSS Custom Highlight API
+(`::highlight(pdf-search)`, `pdf-search-current` in `globals.css`), so the text layer's DOM, the
+selection and a citation's highlight are untouched; a browser without the API still gets the
+count and the scrolling but no painted matches.
+
+The words arrive after the pages are drawn if the reading finishes meanwhile;
+`useScanWords` starts the reading (first open), polls while it runs and loads the
+words. A page with its own text layer is not touched. A narrow margin note is read
+line by line with the paragraph beside it when its lines reach the paragraph's
+columns (the extractor's column detection tolerates a few such lines); the text stays
+selectable and searchable, only the order of those lines is interleaved.
+
+Test data: `frontend/src/app/components/shared/views/__fixtures__/scanned-deed/` is a
+synthetic scanned deed (four pages, a margin note, a stamp and a table) with a real
+LandingAI reading of it (2.7 credits).
 
 ## Cost, limits and privacy
 
