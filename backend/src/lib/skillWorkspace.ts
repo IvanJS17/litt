@@ -4,7 +4,33 @@ import { chunkArray } from "./arrays";
 import type { Db } from "./supabase";
 import { PERSONAL_WORKSPACE, workspaceMatches } from "./workspace";
 
-/** Authorization and placement are independent requirements. */
+/**
+ * Authorization and placement are independent requirements. The answer says
+ * whose instructions the person would be running: `creator` for a private
+ * skill whose instructions are known to be their own, `template` for any
+ * other skill they may use (shared with them, imported, or changed by someone
+ * else), `false` when they may not use it here.
+ */
+export async function skillUseInWorkspace(
+  db: Db,
+  skillId: string,
+  userId: string,
+  userEmail: string | null | undefined,
+  workspace: string,
+): Promise<false | "creator" | "template"> {
+  const access = await checkSkillAccess(skillId, userId, userEmail, db);
+  if (
+    !access.ok ||
+    !workspaceMatches(workspace, await teamOrgIdOf(db, access.skill.org_id))
+  )
+    return false;
+  return access.isCreator &&
+    access.skill.creator_authored === true &&
+    access.skill.visibility === "private"
+    ? "creator"
+    : "template";
+}
+
 export async function canUseSkillInWorkspace(
   db: Db,
   skillId: string,
@@ -12,11 +38,7 @@ export async function canUseSkillInWorkspace(
   userEmail: string | null | undefined,
   workspace: string,
 ): Promise<boolean> {
-  const access = await checkSkillAccess(skillId, userId, userEmail, db);
-  return (
-    access.ok &&
-    workspaceMatches(workspace, await teamOrgIdOf(db, access.skill.org_id))
-  );
+  return (await skillUseInWorkspace(db, skillId, userId, userEmail, workspace)) !== false;
 }
 
 /** Full records for execution and pickers, using the ordinary access-aware RPC. */

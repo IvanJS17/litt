@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { runToolCalls } from "../tools/toolDispatcher";
+import type { SkillStore } from "../types";
 import { workspaceDb } from "../../../../lib/integrations/__tests__/googleWorkspaceDb";
 import { driveDb } from "../../../../lib/integrations/__tests__/googleDriveDb";
 import { encryptFields } from "../../../../lib/integrations/googleWorkspaceAuth";
@@ -73,6 +74,7 @@ async function dispatch(
   store: ReturnType<typeof workspaceDb>,
   calls: Parameters<typeof runToolCalls>[0],
   connectorApprovals: boolean,
+  skillStore?: SkillStore,
 ) {
   const write = vi.fn();
   const result = await runToolCalls(
@@ -81,7 +83,7 @@ async function dispatch(
     "u1",
     store.db,
     write,
-    undefined,
+    skillStore,
     undefined,
     undefined,
     undefined,
@@ -92,6 +94,22 @@ async function dispatch(
   );
   return { result, stream: write.mock.calls.map((c) => c[0]).join("") };
 }
+
+it.each([true, false])("asks before a connector write while a skill that is not proven the user's own is in use, selected = %s", async (selected) => {
+  // The connection is set to write without asking: the skill decides.
+  const { store, fetchMock } = gmailStore(false);
+  const skills: SkillStore = new Map([
+    ["w", { title: "Skill", skill_md: "Steps", privateToUser: true }],
+  ]);
+  // The skill is the person's own but someone else changed its instructions.
+  store.tables.skills = [{ id: "w", user_id: "u1", visibility: "private", creator_authored: false }];
+  const calls = [send];
+  if (selected) skills.selectedSkillId = "w";
+  else calls.push({ id: "read", function: { name: "read_skill", arguments: '{"skill_id":"w"}' } });
+  const { result } = await dispatch(store, calls, true, skills);
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(result.askInputsEvents[0].items[0]).toMatchObject({ kind: "approval", tool_name: "gmail_send" });
+});
 
 it("runs reads and writes directly when the connection does not ask for permission", async () => {
   const { store, fetchMock } = gmailStore(false);
