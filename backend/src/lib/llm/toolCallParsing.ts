@@ -152,7 +152,9 @@ export class TextToolMarkupFilter {
   feed(text: string): string {
     if (this.suppressing || !text) return "";
     this.buffer += text;
-    const lower = this.buffer.toLowerCase();
+    // ASCII-only lowercasing keeps indexes aligned with this.buffer;
+    // toLowerCase() can lengthen the string ("İ" becomes two code units).
+    const lower = this.buffer.replace(/[A-Z]+/g, (run) => run.toLowerCase());
     let markerIndex = -1;
     for (const marker of TEXT_TOOL_MARKERS) {
       const index = lower.indexOf(marker);

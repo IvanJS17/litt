@@ -7,6 +7,7 @@
 // in auth.service.ts.
 
 import { Router, type Request, type Response } from "express";
+import rateLimit from "express-rate-limit";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   clearRequestAuthCookies,
@@ -24,6 +25,8 @@ import {
   sendInternalError,
   sendUpstreamUnavailable,
 } from "../../lib/httpError";
+import { minutes } from "../../lib/limiterWindow";
+import { envInt } from "../../lib/runtimeConfig";
 import { anonymousMailCap, type MailKind } from "../../lib/anonymousMailCap";
 import { betaMode, canSignUp, mayRecoverPassword } from "../../lib/platformAccess";
 import { INVITE_COOLDOWN_MS, inviteAdmittedSignup } from "../../lib/inviteEmail";
@@ -81,6 +84,28 @@ import {
 } from "./auth.messages";
 
 export const authRouter = Router();
+
+// The per-IP MFA limiter in app.ts does not stop guesses spread over many
+// addresses, so wrong codes are also counted per user. It runs after
+// requireAuth, which is what establishes the user id. Every attempt holds a
+// place until it is answered, and only a code Auth rejected keeps it: a
+// malformed request or an Auth outage does not spend the user's budget.
+const mfaVerifyUserLimiter = rateLimit({
+  windowMs: minutes(envInt("RATE_LIMIT_AUTH_MFA_USER_WINDOW_MINUTES", 15)),
+  max: envInt("RATE_LIMIT_AUTH_MFA_USER_MAX", 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) => res.locals.mfaCodeRejected !== true,
+  keyGenerator: (_req, res) => `user:${String(res.locals.userId)}`,
+  message: rateLimitedBody("Too many verification attempts. Please try again later."),
+});
+
+function mfaVerifyError(res: Response, error: unknown) {
+  res.locals.mfaCodeRejected =
+    describeAuthProviderError(error, "").code === "mfa_verification_failed";
+  return authError(res, error);
+}
 
 authRouter.use(requireTrustedOrigin);
 authRouter.use((_req, res, next) => {
@@ -914,7 +939,7 @@ authRouter.post("/mfa/challenge", requireAuth, asyncRoute(async (req, res) => {
   res.json(data);
 }));
 
-authRouter.post("/mfa/verify", requireAuth, asyncRoute(async (req, res) => {
+authRouter.post("/mfa/verify", requireAuth, mfaVerifyUserLimiter, asyncRoute(async (req, res) => {
   setOperation("auth.mfa");
   const parsed = verificationSchema.safeParse(req.body);
   if (!parsed.success || !parsed.data.challengeId) return invalidBody(res);
@@ -925,11 +950,11 @@ authRouter.post("/mfa/verify", requireAuth, asyncRoute(async (req, res) => {
     challengeId: parsed.data.challengeId,
     code: parsed.data.code,
   });
-  if (error) return authError(res, error);
+  if (error) return mfaVerifyError(res, error);
   res.json({ user: publicAuthUser(data.user) });
 }));
 
-authRouter.post("/mfa/challenge-and-verify", requireAuth, asyncRoute(async (req, res) => {
+authRouter.post("/mfa/challenge-and-verify", requireAuth, mfaVerifyUserLimiter, asyncRoute(async (req, res) => {
   setOperation("auth.mfa");
   const parsed = verificationSchema.safeParse(req.body);
   if (!parsed.success) return invalidBody(res);
@@ -939,7 +964,7 @@ authRouter.post("/mfa/challenge-and-verify", requireAuth, asyncRoute(async (req,
     factorId: parsed.data.factorId,
     code: parsed.data.code,
   });
-  if (error) return authError(res, error);
+  if (error) return mfaVerifyError(res, error);
   res.json({ user: publicAuthUser(data.user) });
 }));
 
