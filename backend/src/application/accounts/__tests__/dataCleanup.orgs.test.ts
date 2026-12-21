@@ -773,7 +773,7 @@ describe("deleteUserProjects and workspaces", () => {
 
     it("destroys Personal projects and leaves every organization's alone", async () => {
         const db = seed();
-        await expect(deleteUserProjects(db, "u1", null)).resolves.toBe(1);
+        await expect(deleteUserProjects(db, "u1", null)).resolves.toEqual({ deleted: 1, kept: 0 });
 
         const projects = db._tables.projects as Row[];
         expect(projects.map((p) => p.id)).toEqual([
@@ -792,7 +792,7 @@ describe("deleteUserProjects and workspaces", () => {
 
     it("destroys only the projects the user created in the organization named", async () => {
         const db = seed();
-        await expect(deleteUserProjects(db, "u1", "o1")).resolves.toBe(1);
+        await expect(deleteUserProjects(db, "u1", "o1")).resolves.toEqual({ deleted: 1, kept: 0 });
 
         expect((db._tables.projects as Row[]).map((p) => p.id)).toEqual([
             "personal",

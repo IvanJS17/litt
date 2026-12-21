@@ -36,6 +36,9 @@ const {
     deleteUserPrivateMemories,
     deleteUserAccountData,
     deleteUserProjects,
+    deleteAllUserLibrary,
+    deleteAllUserPlaybooks,
+    deleteAllUserSkills,
     listOrgsBlockingAccountDeletion,
     buildUserAccountExport,
     buildUserChatsExport,
@@ -57,6 +60,9 @@ const {
     deleteUserPrivateMemories: vi.fn(),
     deleteUserAccountData: vi.fn(),
     deleteUserProjects: vi.fn(),
+    deleteAllUserLibrary: vi.fn(),
+    deleteAllUserPlaybooks: vi.fn(),
+    deleteAllUserSkills: vi.fn(),
     listOrgsBlockingAccountDeletion: vi.fn(),
     buildUserAccountExport: vi.fn(),
     buildUserChatsExport: vi.fn(),
@@ -296,6 +302,9 @@ vi.mock("../../application/accounts/dataCleanup", () => ({
     deleteUserAccountData: (...args: unknown[]) =>
         deleteUserAccountData(...args),
     deleteUserProjects: (...args: unknown[]) => deleteUserProjects(...args),
+    deleteAllUserLibrary: (...args: unknown[]) => deleteAllUserLibrary(...args),
+    deleteAllUserPlaybooks: (...args: unknown[]) => deleteAllUserPlaybooks(...args),
+    deleteAllUserSkills: (...args: unknown[]) => deleteAllUserSkills(...args),
     listOrgsBlockingAccountDeletion: (...args: unknown[]) =>
         listOrgsBlockingAccountDeletion(...args),
 }));
@@ -409,7 +418,10 @@ describe("user.routes", () => {
         deleteAllUserTabularReviews.mockResolvedValue({ deleted: 0, kept: 0 });
         deleteUserPrivateMemories.mockResolvedValue(undefined);
         deleteUserAccountData.mockResolvedValue(undefined);
-        deleteUserProjects.mockResolvedValue(undefined);
+        deleteUserProjects.mockResolvedValue({ deleted: 0, kept: 0 });
+        deleteAllUserLibrary.mockResolvedValue({ deleted: 0, kept: 0 });
+        deleteAllUserPlaybooks.mockResolvedValue({ deleted: 0, kept: 0 });
+        deleteAllUserSkills.mockResolvedValue({ deleted: 0, kept: 0 });
         listOrgsBlockingAccountDeletion.mockResolvedValue([]);
         buildUserAccountExport.mockResolvedValue({ account: "data" });
         buildUserChatsExport.mockResolvedValue({ chats: "data" });
@@ -2144,6 +2156,7 @@ describe("user.routes", () => {
         it.each([
             ["/user/chats", () => deleteAllUserChats, { kept: 3 }],
             ["/user/tabular-reviews", () => deleteAllUserTabularReviews, { deleted: 2, kept: 3 }],
+            ["/user/skills", () => deleteAllUserSkills, { deleted: 2, kept: 3 }],
         ] as const)("DELETE %s says how many rows were kept when some could not be deleted", async (path, helper, outcome) => {
             helper().mockResolvedValueOnce(outcome);
 
@@ -2172,6 +2185,9 @@ describe("user.routes", () => {
             ["/user/chats", () => deleteAllUserChats],
             ["/user/projects", () => deleteUserProjects],
             ["/user/tabular-reviews", () => deleteAllUserTabularReviews],
+            ["/user/library", () => deleteAllUserLibrary],
+            ["/user/playbooks", () => deleteAllUserPlaybooks],
+            ["/user/skills", () => deleteAllUserSkills],
             ["/user/memories", () => deleteUserPrivateMemories],
         ] as const)("DELETE %s deletes in the organization workspace named", async (path, helper) => {
             // A member, in an organization whose owners allow bulk deletes.
@@ -2194,7 +2210,7 @@ describe("user.routes", () => {
             expect(helper().mock.calls[0]?.slice(0, 3)).toEqual([expect.anything(), "u1", ORG_ID]);
             // The person's address rides along where each row is judged
             // as the single-item delete judges it.
-            if (path === "/user/chats" || path === "/user/tabular-reviews" || path === "/user/projects")
+            if (path !== "/user/memories" && path !== "/user/library")
                 expect(helper().mock.calls[0]?.[3]).toBe("u1@test.local");
         });
 
@@ -2202,6 +2218,9 @@ describe("user.routes", () => {
             ["/user/chats", () => deleteAllUserChats],
             ["/user/projects", () => deleteUserProjects],
             ["/user/tabular-reviews", () => deleteAllUserTabularReviews],
+            ["/user/library", () => deleteAllUserLibrary],
+            ["/user/playbooks", () => deleteAllUserPlaybooks],
+            ["/user/skills", () => deleteAllUserSkills],
             ["/user/memories", () => deleteUserPrivateMemories],
         ] as const)("DELETE %s refuses a member when the organization has not allowed it", async (path, helper) => {
             supabaseState.tables.org_members = {
@@ -2244,6 +2263,9 @@ describe("user.routes", () => {
             ["/user/chats", () => deleteAllUserChats],
             ["/user/projects", () => deleteUserProjects],
             ["/user/tabular-reviews", () => deleteAllUserTabularReviews],
+            ["/user/library", () => deleteAllUserLibrary],
+            ["/user/playbooks", () => deleteAllUserPlaybooks],
+            ["/user/skills", () => deleteAllUserSkills],
             ["/user/memories", () => deleteUserPrivateMemories],
         ] as const)("DELETE %s deletes nothing in a workspace the caller is not in", async (path, helper) => {
             supabaseState.tables.org_members = { data: null, error: null };

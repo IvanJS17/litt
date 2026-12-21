@@ -2,7 +2,14 @@ import { deleteProjectsByIds } from "../../modules/projects/projects.service";
 import {
     captureInlineDocumentCleanup,
     completeInlineDocumentCleanup,
+    deleteCollectionDocuments,
 } from "../../modules/documents/documents.service";
+import { deleteSkill } from "../../modules/skills/skills.service";
+import {
+    deletePlaybook,
+    deletePlaybookRun,
+    PlaybookRequestError,
+} from "../../modules/playbooks/playbooks.service";
 import { type Db } from "../../lib/supabase";
 import { assertStorageConfigured, deleteFile, deleteFileBestEffort, listFiles } from "../../lib/storage";
 import { NonRetryableJobError } from "../../lib/dbq/runner";
@@ -999,7 +1006,7 @@ export async function deleteUserProjects(
     userId: string,
     orgId: string | null,
     userEmail?: string | null,
-) {
+): Promise<BulkDeleteOutcome> {
     const projects = await selectEveryRow<{ id: string | null }>(
         "Failed to load user projects",
         () => {
@@ -1011,14 +1018,242 @@ export async function deleteUserProjects(
     const ids = projects
         .map((row) => row.id)
         .filter((id): id is string => !!id);
-    if (!orgId) return deleteProjectsByIds(db, ids);
-
-    const deletable: string[] = [];
-    for (const id of ids) {
-        const access = await checkProjectAccess(id, userId, userEmail ?? undefined, db);
-        if (access.ok && mayDeleteContainer(access)) deletable.push(id);
+    let deletable = ids;
+    if (orgId) {
+        deletable = [];
+        for (const id of ids) {
+            const access = await checkProjectAccess(id, userId, userEmail ?? undefined, db);
+            if (access.ok && mayDeleteContainer(access)) deletable.push(id);
+        }
     }
-    return deleteProjectsByIds(db, deletable);
+    // A matter with AI evidence stays: the evidence is insert-only and refers to it.
+    const held = await projectIdsHeldByEvidence(db, deletable);
+    deletable = deletable.filter((id) => !held.has(id));
+    await deleteProjectsByIds(db, deletable);
+    return { deleted: deletable.length, kept: ids.length - deletable.length };
+}
+
+/** What a Settings «Borrar todo» did: rows deleted, and rows it left alone. */
+export type BulkDeleteOutcome = { deleted: number; kept: number };
+
+/**
+ * AI evidence is insert-only and refers to the documents and matters it was
+ * made from with `on delete restrict` (TD-008: destructive operations on
+ * evidence stay fail-closed). A bulk delete never tries to delete such a row:
+ * it stays, counted as kept, instead of failing the whole request halfway.
+ */
+const DOCUMENT_EVIDENCE_REFS = [
+    ["ai_executions", "document_id"],
+    ["ai_reviews", "document_id"],
+    ["ai_document_version_pages", "document_id"],
+    ["ai_review_exports", "source_document_id"],
+    ["ai_review_exports", "artifact_document_id"],
+    ["ai_redline_bundles", "document_id"],
+] as const;
+const PROJECT_EVIDENCE_REFS = [
+    ["ai_executions", "project_id"],
+    ["ai_reviews", "project_id"],
+    ["ai_review_exports", "project_id"],
+    ["ai_review_drive_publications", "project_id"],
+    ["ai_redline_bundles", "project_id"],
+] as const;
+
+async function idsHeldByEvidence(
+    db: Db,
+    refs: readonly (readonly [string, string])[],
+    ids: string[],
+): Promise<Set<string>> {
+    const held = new Set<string>();
+    for (const [table, column] of refs) {
+        const rows = await selectEveryRowIn<Record<string, unknown>>(
+            `Failed to check ${table}`,
+            ids,
+            (batch) => (db as any).from(table).select(`id, ${column}`).in(column, batch),
+        );
+        for (const row of rows) {
+            const id = row[column];
+            if (typeof id === "string") held.add(id);
+        }
+    }
+    return held;
+}
+
+async function documentIdsHeldByEvidence(db: Db, documentIds: string[]) {
+    return idsHeldByEvidence(db, DOCUMENT_EVIDENCE_REFS, documentIds);
+}
+
+/** Matters that AI evidence refers to, directly or through a document of theirs. */
+async function projectIdsHeldByEvidence(db: Db, projectIds: string[]): Promise<Set<string>> {
+    const held = await idsHeldByEvidence(db, PROJECT_EVIDENCE_REFS, projectIds);
+    const documents = await selectEveryRowIn<{ id: string; project_id: string }>(
+        "Failed to load project documents",
+        projectIds,
+        (batch) => db.from("documents").select("id, project_id").in("project_id", batch),
+    );
+    const heldDocuments = await documentIdsHeldByEvidence(db, documents.map((doc) => doc.id));
+    for (const doc of documents) if (heldDocuments.has(doc.id)) held.add(doc.project_id);
+    return held;
+}
+
+/** Narrow a query to one workspace, matching public.workspace_matches. */
+function inWorkspace<Q>(query: Q, orgId: string | null): Q {
+    const filter = query as unknown as {
+        eq(column: string, value: string): Q;
+        is(column: string, value: null): Q;
+    };
+    return orgId ? filter.eq("org_id", orgId) : filter.is("org_id", null);
+}
+
+/**
+ * The library a person keeps in one workspace (`orgId` null is Personal): the
+ * files and templates they filed there (their own `documents` outside any
+ * matter and any skill) and their folders. It goes through the library's own
+ * bulk delete (deleteCollectionDocuments), so it deletes exactly what POST
+ * /library/:kind/documents/bulk-delete would, with the same storage cleanup.
+ *
+ * It reaches only rows whose creator is the caller: a firm's other members'
+ * library, matters, skills and playbooks are never touched, and the firm's
+ * library is not a thing this action can delete. A document that AI evidence
+ * refers to stays and counts as kept.
+ */
+export async function deleteAllUserLibrary(
+    db: Db,
+    userId: string,
+    orgId: string | null,
+): Promise<BulkDeleteOutcome> {
+    const rows = await selectEveryRow<{
+        id: string | null;
+        library_kind?: string | null;
+    }>("Failed to load library documents", () =>
+        inWorkspace(
+            db
+                .from("documents")
+                .select("id, library_kind")
+                .eq("user_id", userId)
+                .is("project_id", null)
+                .is("skill_id", null),
+            orgId,
+        ),
+    );
+    const documents = rows.filter((row): row is { id: string; library_kind?: string | null } => !!row.id);
+    const held = await documentIdsHeldByEvidence(db, documents.map((row) => row.id));
+    const deletable = documents.filter((row) => !held.has(row.id));
+    let deleted = 0;
+    for (const kind of ["file", "template"] as const) {
+        const ids = deletable
+            .filter((row) => (kind === "file" ? row.library_kind == null || row.library_kind === "file" : row.library_kind === "template"))
+            .map((row) => row.id);
+        for (const batch of chunkArray(ids, DELETE_BATCH_SIZE)) {
+            const result = await deleteCollectionDocuments(
+                db,
+                { kind: "library", userId, libraryKind: kind },
+                batch,
+            );
+            if (!result.ok) {
+                throw new Error("Failed to delete library documents", {
+                    cause: result.kind === "error" ? result.error : result.detail,
+                });
+            }
+            deleted += result.data.deletedIds.length;
+        }
+    }
+    // A folder holds nothing but documents, which are gone or kept: the
+    // folders of a library that kept something stay with it.
+    if (documents.length === deleted) {
+        const folders = db.from("library_folders").delete().eq("user_id", userId);
+        const { error } = await (orgId ? folders.eq("org_id", orgId) : folders.is("org_id", null));
+        await throwIfError(error, "Failed to delete library folders");
+    }
+    return { deleted, kept: documents.length - deleted };
+}
+
+/**
+ * The skills a person created in one workspace that they may delete one at a
+ * time (deleteSkill asks the same owner rule), with their asset documents.
+ * A skill published to the whole firm (`visibility` organization) is the
+ * firm's shared library: it stays and counts as kept, and is deleted one at a
+ * time from its own page. So does a skill whose assets AI evidence refers to.
+ */
+export async function deleteAllUserSkills(
+    db: Db,
+    userId: string,
+    orgId: string | null,
+    userEmail: string | null | undefined,
+): Promise<BulkDeleteOutcome> {
+    const skills = await selectEveryRow<{ id: string | null; visibility?: string | null }>(
+        "Failed to load skills",
+        () => inWorkspace(db.from("skills").select("id, visibility").eq("user_id", userId), orgId),
+    );
+    const own = skills.filter((row): row is { id: string; visibility?: string | null } => !!row.id);
+    const assets = await selectEveryRowIn<{ id: string; skill_id: string }>(
+        "Failed to load skill assets",
+        own.map((row) => row.id),
+        (batch) => db.from("documents").select("id, skill_id").in("skill_id", batch),
+    );
+    const heldAssets = await documentIdsHeldByEvidence(db, assets.map((row) => row.id));
+    const heldSkills = new Set(assets.filter((row) => heldAssets.has(row.id)).map((row) => row.skill_id));
+    let deleted = 0;
+    for (const skill of own) {
+        if (skill.visibility === "organization" || heldSkills.has(skill.id)) continue;
+        const result = await deleteSkill(db, { userId, userEmail: userEmail ?? undefined, skillId: skill.id });
+        if (result.ok) deleted++;
+        else if (result.kind !== "not_found") throw new Error("Failed to delete skills", { cause: result.error });
+    }
+    return { deleted, kept: own.length - deleted };
+}
+
+/**
+ * The playbooks a person created in one workspace and the reviews they ran,
+ * each through its own single delete (deletePlaybook, deletePlaybookRun), so
+ * ownership, storage cleanup and the audit events are the single route's. A
+ * 403, 404 or 409 (not an owner, gone, a review still running) means the item
+ * is kept; anything else fails the request. A playbook published to the firm
+ * (`visibility` organization) is the firm's shared library: it stays.
+ */
+export async function deleteAllUserPlaybooks(
+    db: Db,
+    userId: string,
+    orgId: string | null,
+    userEmail: string | null | undefined,
+): Promise<BulkDeleteOutcome> {
+    let deleted = 0;
+    let kept = 0;
+    const remove = async (action: () => Promise<unknown>) => {
+        try {
+            await action();
+            deleted++;
+        } catch (error) {
+            if (error instanceof PlaybookRequestError && error.status !== 400) kept++;
+            else throw error;
+        }
+    };
+    const playbooks = await selectEveryRow<{ id: string; visibility?: string | null }>(
+        "Failed to load playbooks",
+        () => inWorkspace(db.from("playbooks").select("id, visibility").eq("user_id", userId), orgId),
+    );
+    for (const playbook of playbooks) {
+        if (playbook.visibility === "organization") {
+            kept++;
+            continue;
+        }
+        await remove(() => deletePlaybook(userId, playbook.id, db, userEmail));
+    }
+    // The reviews they ran with anyone's playbook in this workspace (the
+    // runs of the playbooks above went with them).
+    const runs = await selectEveryRow<{ id: string; playbook_id: string }>(
+        "Failed to load playbook reviews",
+        () => db.from("playbook_runs").select("id, playbook_id").eq("user_id", userId),
+    );
+    const inScope = await selectEveryRowIn<{ id: string }>(
+        "Failed to load playbooks",
+        uniqueIds(runs.map((run) => run.playbook_id)),
+        (batch) => inWorkspace(db.from("playbooks").select("id").in("id", batch), orgId),
+    );
+    const scope = new Set(inScope.map((row) => row.id));
+    for (const run of runs) {
+        if (scope.has(run.playbook_id)) await remove(() => deletePlaybookRun(userId, run.id, db, userEmail));
+    }
+    return { deleted, kept };
 }
 
 /**

@@ -25,6 +25,24 @@ vi.mock("../../../lib/access", async (importOriginal) => ({
     checkProjectAccess,
 }));
 
+// The single playbook deletes are the ones the bulk delete must go through.
+const { deletePlaybook, deletePlaybookRun } = vi.hoisted(() => ({
+    deletePlaybook: vi.fn(async (..._args: unknown[]) => {}),
+    deletePlaybookRun: vi.fn(async (..._args: unknown[]) => {}),
+}));
+const { deleteSkill } = vi.hoisted(() => ({
+    deleteSkill: vi.fn(async (..._args: unknown[]) => ({ ok: true as const })),
+}));
+vi.mock("../../../modules/skills/skills.service", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../modules/skills/skills.service")>()),
+    deleteSkill,
+}));
+vi.mock("../../../modules/playbooks/playbooks.service", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../modules/playbooks/playbooks.service")>()),
+    deletePlaybook,
+    deletePlaybookRun,
+}));
+
 // LiTT: the real DELETE /chat/:chatId is mounted below; it reads the database
 // the current test built and trusts the caller these tests name.
 const route = vi.hoisted(() => ({ db: null as unknown }));
@@ -49,10 +67,14 @@ import { deleteFile, listFiles } from "../../../lib/storage";
 import { deleteTabularReview } from "../../../modules/tabular/tabular.reviews";
 import {
     deleteAllUserChats,
+    deleteAllUserLibrary,
+    deleteAllUserPlaybooks,
+    deleteAllUserSkills,
     deleteAllUserTabularReviews,
     deleteUserProjects,
     deleteUserAccountData,
 } from "../dataCleanup";
+import { PlaybookRequestError } from "../../../modules/playbooks/playbooks.service";
 
 const deleteFileMock = vi.mocked(deleteFile);
 const listFilesMock = vi.mocked(listFiles);
@@ -321,6 +343,16 @@ function makeDb(
                 in: (column: string, values: unknown[]) => {
                     if (options.maxInIds && values.length > options.maxInIds) uriTooLong = true;
                     narrow((row) => values.includes(row[column]));
+                    return query;
+                },
+                // The library's own delete matches "file or no kind": `col.eq.v,col.is.null`.
+                or: (expression: string) => {
+                    const arms = expression.split(",").map((arm) => arm.split("."));
+                    narrow((row) =>
+                        arms.some(([column, operator, value]) =>
+                            operator === "is" ? row[column] == null : row[column] === value,
+                        ),
+                    );
                     return query;
                 },
                 // Retention asks "is this row org-owned?" as
@@ -647,7 +679,7 @@ describe("deleteUserProjects", () => {
 
     it("cascades project contents and storage files for owned projects", async () => {
         const { db, tables } = fixture();
-        await expect(deleteUserProjects(db, "u1", null)).resolves.toBe(2);
+        await expect(deleteUserProjects(db, "u1", null)).resolves.toEqual({ deleted: 2, kept: 0 });
 
         expect(ids(tables.projects)).toEqual(["p-other"]);
         expect(ids(tables.documents)).toEqual(["d-loose", "d-other"]);
@@ -697,7 +729,7 @@ describe("deleteUserProjects", () => {
 
         await expect(
             deleteUserProjects(db, "u1", "org-1", "u1@example.com"),
-        ).resolves.toBe(1);
+        ).resolves.toEqual({ deleted: 1, kept: 1 });
 
         expect(ids(tables.projects)).toEqual(["p-matter", "p-personal", "p-colleague"]);
         // Ids are read in key order (batched paging), so the checks run in that order.
@@ -706,7 +738,7 @@ describe("deleteUserProjects", () => {
 
     it("returns 0 when the user owns no projects", async () => {
         const { db, tables } = fixture();
-        await expect(deleteUserProjects(db, "u3", null)).resolves.toBe(0);
+        await expect(deleteUserProjects(db, "u3", null)).resolves.toEqual({ deleted: 0, kept: 0 });
         expect(tables.projects).toHaveLength(3);
         expect(deleteFileMock).not.toHaveBeenCalled();
     });
@@ -1769,5 +1801,88 @@ describe("bulk deletes in a firm's workspace", () => {
         }
         expect(reads[50]).toBe(reads[1]);
         expect(reads[500]).toBe(reads[1]);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Privacidad y datos: «Borrar todo» by function (library, skills, playbooks)
+// ---------------------------------------------------------------------------
+
+describe("deletes by function never reach the firm's or another member's work", () => {
+    const fixture = (extra: Record<string, Row[]> = {}) =>
+        makeDb({
+            documents: [
+                { id: "lib-mine", user_id: "u1", org_id: "o1", project_id: null, skill_id: null, library_kind: "file" },
+                { id: "lib-template", user_id: "u1", org_id: "o1", project_id: null, skill_id: null, library_kind: "template" },
+                { id: "lib-colleague", user_id: "u2", org_id: "o1", project_id: null, skill_id: null, library_kind: "file" },
+                { id: "lib-personal", user_id: "u1", org_id: null, project_id: null, skill_id: null, library_kind: "file" },
+                { id: "matter-doc", user_id: "u1", org_id: "o1", project_id: "p1", skill_id: null },
+                { id: "skill-asset", user_id: "u1", org_id: "o1", project_id: null, skill_id: "s-private" },
+            ],
+            library_folders: [
+                { id: "f-mine", user_id: "u1", org_id: "o1" },
+                { id: "f-colleague", user_id: "u2", org_id: "o1" },
+            ],
+            skills: [
+                { id: "s-private", user_id: "u1", org_id: "o1", visibility: "private" },
+                { id: "s-plain", user_id: "u1", org_id: "o1", visibility: "private" },
+                { id: "s-firm", user_id: "u1", org_id: "o1", visibility: "organization" },
+                { id: "s-colleague", user_id: "u2", org_id: "o1", visibility: "private" },
+            ],
+            playbooks: [
+                { id: "pb-private", user_id: "u1", org_id: "o1", visibility: "private" },
+                { id: "pb-firm", user_id: "u1", org_id: "o1", visibility: "organization" },
+                { id: "pb-colleague", user_id: "u2", org_id: "o1", visibility: "private" },
+            ],
+            playbook_runs: [
+                { id: "run-mine", user_id: "u1", playbook_id: "pb-colleague" },
+                { id: "run-other-firm", user_id: "u1", playbook_id: "pb-elsewhere" },
+            ],
+            ...extra,
+        });
+
+    it("the library delete takes only the caller's own library in that workspace", async () => {
+        const { db, tables } = fixture();
+        await expect(deleteAllUserLibrary(db, "u1", "o1")).resolves.toEqual({ deleted: 2, kept: 0 });
+        expect(ids(tables.documents)).toEqual(["lib-colleague", "lib-personal", "matter-doc", "skill-asset"]);
+        expect(ids(tables.library_folders)).toEqual(["f-colleague"]);
+    });
+
+    it("the library delete keeps a document AI evidence refers to, and its folders, instead of failing", async () => {
+        const { db, tables } = fixture({ ai_executions: [{ id: "e1", document_id: "lib-mine" }] });
+        await expect(deleteAllUserLibrary(db, "u1", "o1")).resolves.toEqual({ deleted: 1, kept: 1 });
+        expect(ids(tables.documents)).toContain("lib-mine");
+        expect(ids(tables.library_folders)).toContain("f-mine");
+    });
+
+    it("the skills delete goes through the single delete and keeps a skill published to the firm and one whose files AI evidence refers to", async () => {
+        deleteSkill.mockClear();
+        const { db } = fixture({ ai_document_version_pages: [{ id: "pg1", document_id: "skill-asset" }] });
+        await expect(deleteAllUserSkills(db, "u1", "o1", "u1@test.local")).resolves.toEqual({ deleted: 1, kept: 2 });
+        expect(deleteSkill.mock.calls.map((call) => (call[1] as { skillId: string }).skillId)).toEqual(["s-plain"]);
+    });
+
+    it("the playbooks delete goes through the single delete, keeps the firm's and what that delete refuses", async () => {
+        deletePlaybook.mockClear();
+        deletePlaybookRun.mockClear();
+        deletePlaybookRun.mockRejectedValueOnce(new PlaybookRequestError("still running", 409));
+        const { db } = fixture({ playbooks: [
+            { id: "pb-private", user_id: "u1", org_id: "o1", visibility: "private" },
+            { id: "pb-firm", user_id: "u1", org_id: "o1", visibility: "organization" },
+            { id: "pb-colleague", user_id: "u2", org_id: "o1", visibility: "private" },
+        ] });
+        await expect(deleteAllUserPlaybooks(db, "u1", "o1", "u1@test.local")).resolves.toEqual({ deleted: 1, kept: 2 });
+        expect(deletePlaybook.mock.calls.map((call) => call[1])).toEqual(["pb-private"]);
+        // Only the review made in this workspace is asked; the one elsewhere is not.
+        expect(deletePlaybookRun.mock.calls.map((call) => call[1])).toEqual(["run-mine"]);
+    });
+
+    it("the projects delete keeps a matter that AI evidence refers to", async () => {
+        const { db, tables } = makeDb({
+            projects: [{ id: "p-evidence", user_id: "u1", org_id: null }, { id: "p-plain", user_id: "u1", org_id: null }],
+            ai_reviews: [{ id: "r1", project_id: "p-evidence" }],
+        });
+        await expect(deleteUserProjects(db, "u1", null)).resolves.toEqual({ deleted: 1, kept: 1 });
+        expect(ids(tables.projects)).toEqual(["p-evidence"]);
     });
 });
