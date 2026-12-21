@@ -2250,7 +2250,12 @@
         "personLoadRead": "Consulta de carga de trabajo",
         "requestCountsRead": "Consulta del conteo de solicitudes",
         "llmEgress": "Texto enviado a un proveedor de IA",
-        "systemAction": "Acción del sistema"
+        "systemAction": "Acción del sistema",
+        "projectsExported": "Proyectos exportados",
+        "libraryExported": "Biblioteca exportada",
+        "playbooksExported": "Playbooks exportados",
+        "skillsExported": "Skills exportados",
+        "everythingExported": "Todos los datos exportados"
       },
       "dateUnavailable": "Fecha no disponible",
       "deletedUser": "Usuario eliminado",
@@ -2293,7 +2298,12 @@
         "reviewCreation": "Creación de revisión",
         "reviewExport": "Exportación de revisión",
         "reviewRun": "Ejecución de revisión",
-        "skillApplication": "Aplicación de skill"
+        "skillApplication": "Aplicación de skill",
+        "projectsExport": "Exportación de proyectos",
+        "libraryExport": "Exportación de biblioteca",
+        "playbooksExport": "Exportación de playbooks",
+        "skillsExport": "Exportación de skills",
+        "everythingExport": "Exportación de todos los datos"
       },
       "readOnly": "Solo lectura",
       "role": {
@@ -7333,7 +7343,15 @@
         "exportYourAccountData": "exportar los datos de tu cuenta",
         "exportYourChats": "exportar tus chats",
         "exportYourMemory": "exportar tu memoria",
-        "exportYourTabularReviews": "exportar tus revisiones tabulares"
+        "exportYourTabularReviews": "exportar tus revisiones tabulares",
+        "deleteYourLibrary": "borrar tu biblioteca",
+        "deleteYourPlaybooks": "borrar tus playbooks",
+        "deleteYourSkills": "borrar tus skills",
+        "exportYourProjects": "exportar tus proyectos",
+        "exportYourLibrary": "exportar tu biblioteca",
+        "exportYourPlaybooks": "exportar tus playbooks",
+        "exportYourSkills": "exportar tus skills",
+        "exportEverything": "descargar todos tus datos"
       },
       "cannotBeUndone": "Esta acción no se puede deshacer.",
       "deleteAllChats": "Borrar todos los chats",
@@ -7346,14 +7364,20 @@
         "memoryShared": "{scoped, select, yes {Esto borra para siempre tu memoria en {workspace}. Las memorias de los proyectos de ahí no se ven afectadas, ni tus otros espacios de trabajo. La memoria sigue activada y se puede reconstruir a partir de conversaciones futuras.} other {Esto borra para siempre tu memoria. Las memorias de los proyectos de ahí no se ven afectadas, ni tus otros espacios de trabajo. La memoria sigue activada y se puede reconstruir a partir de conversaciones futuras.}}",
         "projectsPersonal": "{scoped, select, yes {Esto borra para siempre todos los proyectos de los que eres propietario en {workspace}, incluidos sus documentos, chats y revisiones tabulares. Tus otros espacios de trabajo no se ven afectados.} other {Esto borra para siempre todos los proyectos de los que eres propietario, incluidos sus documentos, chats y revisiones tabulares.}}",
         "projectsShared": "{scoped, select, yes {Esto borra para siempre todos los proyectos que creaste en {workspace}, incluidos sus documentos, chats y revisiones tabulares. Tus colegas también los pierden. Tus otros espacios de trabajo no se ven afectados.} other {Esto borra para siempre todos los proyectos que creaste, incluidos sus documentos, chats y revisiones tabulares. Tus colegas también los pierden.}}",
-        "tabularReviews": "{scoped, select, yes {Esto borra para siempre todas las revisiones tabulares de las que eres propietario en {workspace}, incluidas sus celdas y chats de revisión. Tus otros espacios de trabajo no se ven afectados.} other {Esto borra para siempre todas las revisiones tabulares de las que eres propietario, incluidas sus celdas y chats de revisión.}}"
+        "tabularReviews": "{scoped, select, yes {Esto borra para siempre todas las revisiones tabulares de las que eres propietario en {workspace}, incluidas sus celdas y chats de revisión. Tus otros espacios de trabajo no se ven afectados.} other {Esto borra para siempre todas las revisiones tabulares de las que eres propietario, incluidas sus celdas y chats de revisión.}}",
+        "library": "{scoped, select, yes {Esto borra para siempre los archivos, plantillas y carpetas que subiste a tu biblioteca en {workspace}. No toca la biblioteca de nadie más ni los documentos de tus proyectos. Tus otros espacios de trabajo no se ven afectados.} other {Esto borra para siempre los archivos, plantillas y carpetas que subiste a tu biblioteca. No toca los documentos de tus proyectos.}}",
+        "playbooks": "{scoped, select, yes {Esto borra para siempre los playbooks que creaste en {workspace} y las revisiones que hiciste con cualquier playbook de ahí. Los playbooks publicados para todo el despacho se quedan: bórralos uno por uno. Tus otros espacios de trabajo no se ven afectados.} other {Esto borra para siempre los playbooks que creaste y las revisiones que hiciste.}}",
+        "skills": "{scoped, select, yes {Esto borra para siempre los skills que creaste en {workspace}, con sus archivos adjuntos. Los skills publicados para todo el despacho se quedan: bórralos uno por uno. Tus otros espacios de trabajo no se ven afectados.} other {Esto borra para siempre los skills que creaste, con sus archivos adjuntos.}}"
       },
       "deleteData": "Borrar datos",
       "deleteTitle": {
         "chats": "{scoped, select, yes {¿Borrar todos los chats en {workspace}?} other {¿Borrar todos los chats?}}",
         "memory": "{scoped, select, yes {¿Borrar toda la memoria en {workspace}?} other {¿Borrar toda la memoria?}}",
         "projects": "{scoped, select, yes {¿Borrar todos los proyectos en {workspace}?} other {¿Borrar todos los proyectos?}}",
-        "tabularReviews": "{scoped, select, yes {¿Borrar todas las revisiones tabulares en {workspace}?} other {¿Borrar todas las revisiones tabulares?}}"
+        "tabularReviews": "{scoped, select, yes {¿Borrar todas las revisiones tabulares en {workspace}?} other {¿Borrar todas las revisiones tabulares?}}",
+        "library": "{scoped, select, yes {¿Borrar toda la biblioteca en {workspace}?} other {¿Borrar toda la biblioteca?}}",
+        "playbooks": "{scoped, select, yes {¿Borrar todos los playbooks en {workspace}?} other {¿Borrar todos los playbooks?}}",
+        "skills": "{scoped, select, yes {¿Borrar todos los skills en {workspace}?} other {¿Borrar todos los skills?}}"
       },
       "deletesDataInWorkspacenameOnlyTo": "Borra datos solo en {workspaceName}. Para borrar datos de otro espacio de trabajo, cámbiate a él primero.",
       "downloadAccountMetadataProjectsDocumentMetadata": "Descarga como JSON los metadatos de la cuenta, los proyectos, los metadatos de documentos, los skills, los playbooks y los datos de revisión.",
@@ -7382,7 +7406,26 @@
       "thisOrganization": "este despacho",
       "thisWorkspace": "este espacio de trabajo",
       "twoFactorVerificationRequired": "Se requiere verificación en dos pasos",
-      "deleteButton": "Borrar"
+      "deleteButton": "Borrar",
+      "exportProjects": "Exportar proyectos",
+      "downloadProjects": "Descarga como JSON tus proyectos, sus carpetas y los datos de sus documentos.",
+      "exportLibrary": "Exportar biblioteca",
+      "downloadLibrary": "Descarga como JSON las carpetas de tu biblioteca y los datos de sus archivos y plantillas.",
+      "exportPlaybooks": "Exportar playbooks",
+      "downloadPlaybooks": "Descarga como JSON tus playbooks, sus fuentes y las revisiones que hiciste.",
+      "exportSkills": "Exportar skills",
+      "downloadSkills": "Descarga como JSON tus skills y sus archivos adjuntos.",
+      "exportEverythingTitle": "Descargar todo",
+      "exportEverythingDescription": "Baja un ZIP con tus datos por función, tu memoria y los archivos que puedes abrir hoy. Lo que no quepa queda anotado en el ZIP.",
+      "exportEverythingButton": "Descargar todo",
+      "deleteAllLibrary": "Borrar toda la biblioteca",
+      "permanentlyDeleteYourLibrary": "Borra para siempre tus archivos, plantillas y carpetas de la biblioteca. No toca los documentos de tus proyectos.",
+      "deleteAllPlaybooks": "Borrar todos los playbooks",
+      "permanentlyDeleteYourPlaybooks": "Borra para siempre tus playbooks y las revisiones que hiciste. Los publicados para todo el despacho se quedan.",
+      "deleteAllSkills": "Borrar todos los skills",
+      "permanentlyDeleteYourSkills": "Borra para siempre tus skills y sus archivos adjuntos. Los publicados para todo el despacho se quedan.",
+      "keptTitle": "Algunos elementos se quedaron",
+      "kept": "{count, plural, one {Quedó # elemento sin borrar} other {Quedaron # elementos sin borrar}}. Puede ser porque lo comparte todo el despacho, porque ya no tienes acceso o porque hay evidencia de IA que no se borra."
     },
     "profilePhotoSettings": {
       "chooseAnotherImage": "Elige otra imagen.",
@@ -7640,13 +7683,13 @@
         "title": "Estilo de respuesta"
       },
       "privacyDelete": {
-        "description": "Borra todos tus chats, revisiones tabulares, proyectos o memoria.",
-        "keywords": "borrar chats|borrar todos los chats|borrar historial|borrar proyectos|borrar revisiones|borrar memoria|limpiar|purgar|quitar datos|borrar todo|eliminar datos|gdpr|rgpd",
+        "description": "Borra todos tus chats, revisiones tabulares, proyectos, biblioteca, playbooks, skills o memoria.",
+        "keywords": "borrar chats|borrar todos los chats|borrar historial|borrar proyectos|borrar revisiones|borrar memoria|limpiar|purgar|quitar datos|borrar todo|eliminar datos|gdpr|rgpd|borrar biblioteca|borrar playbooks|borrar skills",
         "title": "Borrar datos"
       },
       "privacyExport": {
-        "description": "Descarga tus chats, revisiones tabulares, el JSON de tu cuenta y tu memoria, por ejemplo antes de eliminar tu cuenta.",
-        "keywords": "descargar|respaldo|exportar chats|exportar revisiones|json|llevarme mis datos|portabilidad de datos|gdpr|archivo|copia de mis datos|privacidad|descargar datos|descarga de datos|exportar|respaldar",
+        "description": "Descarga tus proyectos, biblioteca, playbooks, skills, chats, revisiones tabulares, cuenta y memoria, o todo junto en un ZIP.",
+        "keywords": "descargar|respaldo|exportar chats|exportar revisiones|json|llevarme mis datos|portabilidad de datos|gdpr|archivo|copia de mis datos|privacidad|descargar datos|descarga de datos|exportar|respaldar|descargar todo|zip|exportar biblioteca|exportar playbooks|exportar skills|exportar proyectos",
         "title": "Exportar datos"
       },
       "securityMfa": {
@@ -7895,7 +7938,7 @@
         },
         "privacyData": {
           "title": "Privacidad y datos",
-          "help": "Descarga o borra tus chats, proyectos y memoria."
+          "help": "Descarga o borra tus datos por función, o baja todo en un archivo."
         },
         "storage": {
           "title": "Almacenamiento",

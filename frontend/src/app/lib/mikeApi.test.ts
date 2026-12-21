@@ -72,7 +72,10 @@ import {
     updateOrgModelDefaults,
     getOrgOfferedModels,
     dismissManagedNotice,
+    deleteAllLibrary,
+    deleteAllPlaybooks,
     deleteAllProjects,
+    deleteAllSkills,
     deleteAllTabularReviews,
     deleteChat,
     leaveChat,
@@ -576,6 +579,13 @@ describe("apiRequest plumbing (via thin wrappers)", () => {
 
         await expect(deleteAllChats()).resolves.toBeUndefined();
         expect(lastFetchCall().init.method).toBe("DELETE");
+    });
+
+    it("a delete by function answers how many items it kept, none for a 204", async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ kept: 3 }));
+        await expect(deleteAllSkills()).resolves.toEqual({ kept: 3 });
+        fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+        await expect(deleteAllLibrary()).resolves.toEqual({ kept: 0 });
     });
 
     it("returns undefined when content-length is 0", async () => {
@@ -2967,6 +2977,24 @@ describe("thin endpoint wrappers", () => {
             name: "deleteAllProjects",
             call: () => deleteAllProjects(),
             url: "/user/projects",
+            method: "DELETE",
+        },
+        {
+            name: "deleteAllLibrary in an organization workspace",
+            call: () => deleteAllLibrary("org-1"),
+            url: "/user/library?workspace=org-1",
+            method: "DELETE",
+        },
+        {
+            name: "deleteAllPlaybooks",
+            call: () => deleteAllPlaybooks(),
+            url: "/user/playbooks",
+            method: "DELETE",
+        },
+        {
+            name: "deleteAllSkills",
+            call: () => deleteAllSkills("personal"),
+            url: "/user/skills?workspace=personal",
             method: "DELETE",
         },
         {

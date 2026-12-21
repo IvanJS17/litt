@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     deleteAllChats,
     deleteAllMemories,
+    deleteAllSkills,
     downloadUserExport,
     getUserExportStatus,
     startUserExport,
@@ -18,6 +19,9 @@ import { ToastViewportUI, clearToasts } from "@mike/ui";
 vi.mock("@/app/lib/mikeApi", () => ({
     deleteAllChats: vi.fn(),
     deleteAllMemories: vi.fn(),
+    deleteAllLibrary: vi.fn(),
+    deleteAllPlaybooks: vi.fn(),
+    deleteAllSkills: vi.fn(),
     deleteAllProjects: vi.fn(),
     deleteAllTabularReviews: vi.fn(),
     startUserExport: vi.fn(),
@@ -68,6 +72,7 @@ const mockedStatus = vi.mocked(getUserExportStatus);
 const mockedDownload = vi.mocked(downloadUserExport);
 const mockedDeleteMemories = vi.mocked(deleteAllMemories);
 const mockedDeleteChats = vi.mocked(deleteAllChats);
+const mockedDeleteSkills = vi.mocked(deleteAllSkills);
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -188,6 +193,45 @@ describe("privacy-data async exports", () => {
         expect(mockedStart).toHaveBeenCalledWith("memory-zip", {
             workspace: "personal",
         });
+    });
+
+    it.each([
+        ["Export library", "library"],
+        ["Export playbooks", "playbooks"],
+        ["Export projects", "projects"],
+        ["Export skills", "skills"],
+        ["Download everything", "everything"],
+    ])("%s asks for its own export job in the workspace", async (name, type) => {
+        mockedStart.mockResolvedValue({ export_id: "job-fn" });
+        mockedStatus.mockResolvedValue({ status: "done", filename: "x.json" });
+        mockedDownload.mockResolvedValue({ blob: new Blob(["{}"]), filename: "x.json" });
+        globalThis.URL.createObjectURL = vi.fn(() => "blob:fn");
+        globalThis.URL.revokeObjectURL = vi.fn();
+
+        render(<PrivacyDataPage />);
+        await userEvent.click(screen.getByRole("button", { name }));
+
+        await waitFor(() => expect(mockedDownload).toHaveBeenCalledWith("job-fn"));
+        expect(mockedStart).toHaveBeenCalledWith(type, { workspace: "personal" });
+    });
+
+    it("says how many items a delete by function kept", async () => {
+        clearToasts();
+        mockedDeleteSkills.mockResolvedValue({ kept: 2 });
+
+        render(
+            <>
+                <PrivacyDataPage />
+                <ToastViewportUI />
+            </>,
+        );
+        await userEvent.click(screen.getByRole("button", { name: "Delete all skills" }));
+        expect(screen.getByText("Delete all skills?")).toBeVisible();
+        await userEvent.click(screen.getAllByRole("button", { name: "Delete" }).at(-1)!);
+
+        await waitFor(() => expect(mockedDeleteSkills).toHaveBeenCalledWith("personal"));
+        expect((await screen.findAllByText(/2 items were kept/)).length).toBeGreaterThan(0);
+        clearToasts();
     });
 
     it("confirms and deletes app and private-project memory", async () => {

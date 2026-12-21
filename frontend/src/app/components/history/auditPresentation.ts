@@ -126,6 +126,11 @@ const ACTION_KEYS = {
   "export.account": "accountDataExported",
   "export.tabular": "reviewExported",
   "export.memory": "memoryExported",
+  "export.projects": "projectsExported",
+  "export.library": "libraryExported",
+  "export.playbooks": "playbooksExported",
+  "export.skills": "skillsExported",
+  "export.everything": "everythingExported",
 } as const;
 
 const PROFILE_FIELD_KEYS = {
@@ -160,6 +165,11 @@ const OPERATION_KEYS = {
   "export.account": "accountExport",
   "export.tabular": "reviewExport",
   "export.memory": "memoryExport",
+  "export.projects": "projectsExport",
+  "export.library": "libraryExport",
+  "export.playbooks": "playbooksExport",
+  "export.skills": "skillsExport",
+  "export.everything": "everythingExport",
 } as const;
 
 // Surfaces the app records of itself that no filter offers: they read as the
@@ -349,6 +359,11 @@ function subjectCode(event: AuditEvent): SubjectCode | { kind: string } {
   if (action === "export.chats") return "chats";
   if (action === "export.account") return "account";
   if (action === "export.memory") return "memory";
+  if (action === "export.projects") return "project";
+  if (action === "export.library") return "document";
+  if (action === "export.playbooks") return "playbook";
+  if (action === "export.skills") return "skill";
+  if (action === "export.everything") return "account";
   return "item";
 }
 

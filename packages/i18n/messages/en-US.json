@@ -2250,7 +2250,12 @@
         "personLoadRead": "Workload viewed",
         "requestCountsRead": "Request counts viewed",
         "llmEgress": "Text sent to an AI provider",
-        "systemAction": "System action"
+        "systemAction": "System action",
+        "projectsExported": "Projects exported",
+        "libraryExported": "Library exported",
+        "playbooksExported": "Playbooks exported",
+        "skillsExported": "Skills exported",
+        "everythingExported": "All data exported"
       },
       "dateUnavailable": "Date unavailable",
       "deletedUser": "Deleted user",
@@ -2293,7 +2298,12 @@
         "reviewCreation": "Review creation",
         "reviewExport": "Review export",
         "reviewRun": "Review run",
-        "skillApplication": "Skill application"
+        "skillApplication": "Skill application",
+        "projectsExport": "Projects export",
+        "libraryExport": "Library export",
+        "playbooksExport": "Playbooks export",
+        "skillsExport": "Skills export",
+        "everythingExport": "Full data export"
       },
       "readOnly": "Read-only",
       "role": {
@@ -7333,7 +7343,15 @@
         "exportYourAccountData": "export your account data",
         "exportYourChats": "export your chats",
         "exportYourMemory": "export your memory",
-        "exportYourTabularReviews": "export your tabular reviews"
+        "exportYourTabularReviews": "export your tabular reviews",
+        "deleteYourLibrary": "delete your library",
+        "deleteYourPlaybooks": "delete your playbooks",
+        "deleteYourSkills": "delete your skills",
+        "exportYourProjects": "export your projects",
+        "exportYourLibrary": "export your library",
+        "exportYourPlaybooks": "export your playbooks",
+        "exportYourSkills": "export your skills",
+        "exportEverything": "download all your data"
       },
       "cannotBeUndone": "This action cannot be undone.",
       "deleteAllChats": "Delete all chats",
@@ -7346,14 +7364,20 @@
         "memoryShared": "{scoped, select, yes {This permanently deletes your memory in {workspace}. Project memories there are not affected, and neither are your other workspaces. Memory remains enabled and can be rebuilt from future conversations.} other {This permanently deletes your memory. Project memories there are not affected, and neither are your other workspaces. Memory remains enabled and can be rebuilt from future conversations.}}",
         "projectsPersonal": "{scoped, select, yes {This will permanently delete all projects you own in {workspace}, including their documents, chats, and tabular reviews. Your other workspaces are not affected.} other {This will permanently delete all projects you own, including their documents, chats, and tabular reviews.}}",
         "projectsShared": "{scoped, select, yes {This will permanently delete all projects you created in {workspace}, including their documents, chats, and tabular reviews. Colleagues lose them too. Your other workspaces are not affected.} other {This will permanently delete all projects you created, including their documents, chats, and tabular reviews. Colleagues lose them too.}}",
-        "tabularReviews": "{scoped, select, yes {This will permanently delete all tabular reviews you own in {workspace}, including their cells and review chats. Your other workspaces are not affected.} other {This will permanently delete all tabular reviews you own, including their cells and review chats.}}"
+        "tabularReviews": "{scoped, select, yes {This will permanently delete all tabular reviews you own in {workspace}, including their cells and review chats. Your other workspaces are not affected.} other {This will permanently delete all tabular reviews you own, including their cells and review chats.}}",
+        "library": "{scoped, select, yes {This permanently deletes the files, templates and folders you filed in your library in {workspace}. Nobody else's library and none of your project documents are touched. Your other workspaces are not affected.} other {This permanently deletes the files, templates and folders you filed in your library. Your project documents are not touched.}}",
+        "playbooks": "{scoped, select, yes {This permanently deletes the playbooks you created in {workspace} and the reviews you ran with any playbook there. Playbooks published to the whole firm stay: delete them one by one. Your other workspaces are not affected.} other {This permanently deletes the playbooks you created and the reviews you ran.}}",
+        "skills": "{scoped, select, yes {This permanently deletes the skills you created in {workspace}, with their attachments. Skills published to the whole firm stay: delete them one by one. Your other workspaces are not affected.} other {This permanently deletes the skills you created, with their attachments.}}"
       },
       "deleteData": "Delete data",
       "deleteTitle": {
         "chats": "{scoped, select, yes {Delete all chats in {workspace}?} other {Delete all chats?}}",
         "memory": "{scoped, select, yes {Delete all memory in {workspace}?} other {Delete all memory?}}",
         "projects": "{scoped, select, yes {Delete all projects in {workspace}?} other {Delete all projects?}}",
-        "tabularReviews": "{scoped, select, yes {Delete all tabular reviews in {workspace}?} other {Delete all tabular reviews?}}"
+        "tabularReviews": "{scoped, select, yes {Delete all tabular reviews in {workspace}?} other {Delete all tabular reviews?}}",
+        "library": "{scoped, select, yes {Delete the whole library in {workspace}?} other {Delete the whole library?}}",
+        "playbooks": "{scoped, select, yes {Delete all playbooks in {workspace}?} other {Delete all playbooks?}}",
+        "skills": "{scoped, select, yes {Delete all skills in {workspace}?} other {Delete all skills?}}"
       },
       "deletesDataInWorkspacenameOnlyTo": "Deletes data in {workspaceName} only. To delete data in another workspace, switch to it first.",
       "downloadAccountMetadataProjectsDocumentMetadata": "Download account metadata, projects, document metadata, skills, playbooks, and review data as JSON.",
@@ -7382,7 +7406,26 @@
       "thisOrganization": "this organization",
       "thisWorkspace": "this workspace",
       "twoFactorVerificationRequired": "Two-factor verification required",
-      "deleteButton": "Delete"
+      "deleteButton": "Delete",
+      "exportProjects": "Export projects",
+      "downloadProjects": "Download your projects, their folders and their document data as JSON.",
+      "exportLibrary": "Export library",
+      "downloadLibrary": "Download your library folders and the data of its files and templates as JSON.",
+      "exportPlaybooks": "Export playbooks",
+      "downloadPlaybooks": "Download your playbooks, their sources and the reviews you ran as JSON.",
+      "exportSkills": "Export skills",
+      "downloadSkills": "Download your skills and their attachments as JSON.",
+      "exportEverythingTitle": "Download everything",
+      "exportEverythingDescription": "Get one ZIP with your data by function, your memory and the files you can open today. Anything that does not fit is listed in the ZIP.",
+      "exportEverythingButton": "Download everything",
+      "deleteAllLibrary": "Delete the whole library",
+      "permanentlyDeleteYourLibrary": "Permanently delete your library files, templates and folders. Your project documents are not touched.",
+      "deleteAllPlaybooks": "Delete all playbooks",
+      "permanentlyDeleteYourPlaybooks": "Permanently delete your playbooks and the reviews you ran. Playbooks published to the whole firm stay.",
+      "deleteAllSkills": "Delete all skills",
+      "permanentlyDeleteYourSkills": "Permanently delete your skills and their attachments. Skills published to the whole firm stay.",
+      "keptTitle": "Some items stayed",
+      "kept": "{count, plural, one {# item was kept} other {# items were kept}}. It may be shared with the whole firm, you may no longer have access, or AI evidence may refer to it and is never deleted."
     },
     "profilePhotoSettings": {
       "chooseAnotherImage": "Choose another image.",
@@ -7640,13 +7683,13 @@
         "title": "Response style"
       },
       "privacyDelete": {
-        "description": "Delete all your chats, tabular reviews, projects or memory.",
-        "keywords": "delete chats|delete all chats|clear history|delete projects|delete reviews|delete memory|wipe|erase|purge|remove data|clear everything|gdpr",
+        "description": "Delete all your chats, tabular reviews, projects, library, playbooks, skills or memory.",
+        "keywords": "delete chats|delete all chats|clear history|delete projects|delete reviews|delete memory|wipe|erase|purge|remove data|clear everything|gdpr|delete library|delete playbooks|delete skills",
         "title": "Delete data"
       },
       "privacyExport": {
-        "description": "Download your chats, tabular reviews, account JSON and memory, for example before deleting your account.",
-        "keywords": "download|backup|export chats|export reviews|json|take my data|data portability|gdpr|archive|copy of my data|privacy|descargar datos|descarga de datos|exportar|privacidad|respaldo",
+        "description": "Download your projects, library, playbooks, skills, chats, tabular reviews, account and memory, or everything together in a ZIP.",
+        "keywords": "download|backup|export chats|export reviews|json|take my data|data portability|gdpr|archive|copy of my data|privacy|descargar datos|descarga de datos|exportar|privacidad|respaldo|download everything|zip|export library|export playbooks|export skills|export projects",
         "title": "Export data"
       },
       "securityMfa": {
@@ -7895,7 +7938,7 @@
         },
         "privacyData": {
           "title": "Privacy and data",
-          "help": "Download or delete your chats, projects and memory."
+          "help": "Download or delete your data by function, or get everything in one file."
         },
         "storage": {
           "title": "Storage",
