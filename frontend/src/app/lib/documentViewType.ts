@@ -1,4 +1,10 @@
-export type DocumentViewType = "pdf" | "docx" | "spreadsheet" | "markdown" | "image" | "audio";
+/**
+ * The viewer a document-like file opens in. DOCX and PPTX are drawn in the
+ * browser from their own bytes; the legacy binary Office formats (.doc, .ppt)
+ * and anything unrecognised reach PdfView as a PDF rendition.
+ */
+export type DocumentViewType =
+  "pdf" | "docx" | "presentation" | "spreadsheet" | "markdown" | "image" | "audio";
 
 type LegacyDocViewType = Extract<DocumentViewType, "pdf" | "docx">;
 
@@ -12,7 +18,7 @@ export interface ResolveDocumentViewTypeOptions {
 }
 
 type DocumentTypeToken =
-  "pdf" | "doc" | "docx" | "spreadsheet" | "presentation" | "markdown" | "image" | "audio" | "other";
+  "pdf" | "doc" | "docx" | "spreadsheet" | "ppt" | "pptx" | "markdown" | "image" | "audio" | "other";
 
 function documentTypeToken(
   value: string | null | undefined,
@@ -31,7 +37,8 @@ function documentTypeToken(
   if (normalized.includes("wordprocessing") || normalized.includes("msword")) {
     return normalized.includes("openxml") ? "docx" : "doc";
   }
-  if (normalized.includes("presentation")) return "presentation";
+  if (normalized.includes("presentationml")) return "pptx";
+  if (normalized.includes("ms-powerpoint")) return "ppt";
   if (normalized === "application/pdf") return "pdf";
   if (normalized === "text/markdown") return "markdown";
   if (normalized.startsWith("image/")) return "image";
@@ -47,7 +54,8 @@ function documentTypeToken(
   }
   if (token === "docx" || token === "word") return "docx";
   if (token === "doc") return "doc";
-  if (token === "pptx" || token === "ppt") return "presentation";
+  if (token === "pptx") return "pptx";
+  if (token === "ppt") return "ppt";
   if (token === "pdf") return "pdf";
   if (token === "md" || token === "markdown") return "markdown";
   if (token === "jpg" || token === "jpeg" || token === "png" || token === "webp") return "image";
@@ -57,9 +65,10 @@ function documentTypeToken(
 
 /**
  * Resolve the shared viewer used for a document-like asset. Markdown has its
- * own viewer (it is the file's text). Unsupported and
- * presentation formats fall back to PdfView because the backend supplies a
- * PDF rendition for those formats where required.
+ * own viewer (it is the file's text). A .pptx is recognised by its filename as
+ * well as its type, because the wire's document type has no presentation kind
+ * and calls it "pdf". Unsupported formats and legacy .ppt fall back to PdfView
+ * because the backend supplies a PDF rendition for them.
  */
 export function resolveDocumentViewType({
   filename,
@@ -93,5 +102,25 @@ export function resolveDocumentViewType({
     return wordToken === "doc" ? legacyDocViewType : "docx";
   }
 
+  const presentationToken =
+    fileTypeToken === "ppt" || fileTypeToken === "pptx"
+      ? fileTypeToken
+      : filenameToken === "ppt" || filenameToken === "pptx"
+        ? filenameToken
+        : null;
+  if (presentationToken === "pptx") return "presentation";
+
   return "pdf";
+}
+
+/**
+ * The wire document type for a file, for a `PanelDocument` built on the
+ * client. The wire has no presentation kind: a deck travels as "pdf" and is
+ * told apart again by its title when the panel resolves its viewer.
+ */
+export function resolvePanelDocumentType(
+  options: ResolveDocumentViewTypeOptions,
+): Exclude<DocumentViewType, "presentation"> {
+  const viewType = resolveDocumentViewType(options);
+  return viewType === "presentation" ? "pdf" : viewType;
 }

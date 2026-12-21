@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveDocumentViewType } from "./documentViewType";
+import { resolveDocumentViewType, resolvePanelDocumentType } from "./documentViewType";
 
 describe("resolveDocumentViewType", () => {
   it.each([
@@ -10,7 +10,8 @@ describe("resolveDocumentViewType", () => {
     ["model.xlsm", null, "spreadsheet"],
     ["model.xls", null, "spreadsheet"],
     ["filing.pdf", null, "pdf"],
-    ["deck.pptx", null, "pdf"],
+    ["deck.pptx", null, "presentation"],
+    ["deck.ppt", null, "pdf"],
     ["unknown.bin", null, "pdf"],
     [null, "spreadsheet", "spreadsheet"],
     [null, "application/vnd.ms-excel", "spreadsheet"],
@@ -23,7 +24,7 @@ describe("resolveDocumentViewType", () => {
     [
       null,
       "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-      "pdf",
+      "presentation",
     ],
     [null, "application/pdf", "pdf"],
     ["notes.md", null, "markdown"],
@@ -73,5 +74,14 @@ describe("resolveDocumentViewType", () => {
     for (const filename of ["nota.ogg", "nota.opus", "nota.m4a", "nota.mp3", "nota.wav"]) expect(resolveDocumentViewType({ filename })).toBe("audio");
     expect(resolveDocumentViewType({ fileType: "audio/ogg; codecs=opus" })).toBe("audio");
     expect(resolveDocumentViewType({ filename: "contrato.pdf" })).toBe("pdf");
+  });
+});
+
+describe("resolvePanelDocumentType", () => {
+  it("sends a deck over the wire as a pdf, which its title tells apart again", () => {
+    expect(resolvePanelDocumentType({ filename: "deck.pptx" })).toBe("pdf");
+    expect(
+      resolveDocumentViewType({ filename: "deck.pptx", fileType: "pdf" }),
+    ).toBe("presentation");
   });
 });

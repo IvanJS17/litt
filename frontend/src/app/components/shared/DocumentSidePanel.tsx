@@ -23,6 +23,7 @@ import { FileTypeIcon } from "@/app/components/shared/FileTypeIcon";
 import { DocumentPaneTitle } from "@/app/components/shared/DocumentPaneTitle";
 import { PdfView } from "@/app/components/shared/views/PdfView";
 import { DocxView } from "@/app/components/shared/views/DocxView";
+import { PptxView } from "@/app/components/shared/views/PptxView";
 import { SpreadsheetView } from "@/app/components/shared/views/SpreadsheetView";
 import { VersionCompareModal } from "@/app/components/versions/VersionCompareModal";
 import { MarkdownView } from "@/app/components/shared/views/MarkdownView";
@@ -718,6 +719,17 @@ export function DocumentSidePanel({
                                 documentId={doc.id}
                                 versionId={selectedVersionId}
                                 displayUrl={displayUrl}
+                            />
+                        ) : selectedViewType === "presentation" && !displayUrl ? (
+                            // A deck is drawn from its own bytes. A catalog
+                            // document read through its display URL keeps
+                            // the PDF that URL serves.
+                            <PptxView
+                                rounded="top-right"
+                                filename={selectedFilename}
+                                key={`${selectedVersionId ?? "current"}:${selectedUploadedAt ?? ""}:${selectedSizeBytes ?? ""}`}
+                                documentId={doc.id}
+                                versionId={selectedVersionId}
                             />
                         ) : (
                             <PdfView

@@ -46,3 +46,18 @@ describe("DOCX editor makes no network requests of its own", () => {
         },
     );
 });
+
+describe("PPTX viewer makes no network requests of its own", () => {
+    it.each(["core", "react", "i18n"])(
+        "@pptx-editor.dev/%s fetches from no CDN or font service",
+        (name) => {
+            const dist = join(root, "node_modules", "@pptx-editor.dev", name, "dist");
+            const files = readdirSync(dist).filter((file) => /\.(js|cjs|css)$/.test(file));
+            expect(files.length).toBeGreaterThan(0);
+            const offenders = files.filter((file) =>
+                /cdn\.jsdelivr|fonts\.googleapis|fonts\.gstatic|unpkg\.com|cdnjs/.test(readFileSync(join(dist, file), "utf8")),
+            );
+            expect(offenders).toEqual([]);
+        },
+    );
+});

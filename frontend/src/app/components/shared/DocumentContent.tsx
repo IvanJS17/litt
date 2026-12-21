@@ -6,6 +6,7 @@ import { PdfView } from "./views/PdfView";
 import { DocxView } from "./views/DocxView";
 import type { DocxCloseGuard, DocxSaveState } from "./views/DocxRenderer.types";
 import { SpreadsheetView } from "./views/SpreadsheetView";
+import { PptxView } from "./views/PptxView";
 import { MarkdownView } from "./views/MarkdownView";
 import { MediaView } from "./views/MediaView";
 import {
@@ -372,6 +373,18 @@ export function DocumentContent({
                         refetchKey={refetchKey}
                         onCloseGuardReady={onCloseGuardReady}
                         onSaved={(saved) => onVersionChange?.(saved)}
+                    />
+                ) : viewType === "presentation" ? (
+                    <PptxView
+                        onDownloadReady={handleDownloadReady}
+                        cacheBytes={cacheBytes}
+                        refetchKey={refetchKey}
+                        filename={resolvedDocument.title}
+                        documentId={documentId}
+                        versionId={versionId}
+                        rounded={false}
+                        quotes={active ? activeViewerQuotes : undefined}
+                        quoteFocusKey={quoteFocusKey}
                     />
                 ) : viewType === "spreadsheet" ? (
                     <SpreadsheetView

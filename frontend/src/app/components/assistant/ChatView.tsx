@@ -35,7 +35,7 @@ import { ChatInput } from "./ChatInput";
 import { InitialView } from "./InitialView";
 import { QuickActionsModal } from "./QuickActionsModal";
 import { useQuickActions } from "@/app/hooks/useQuickActions";
-import { resolveDocumentViewType } from "@/app/lib/documentViewType";
+import { resolvePanelDocumentType } from "@/app/lib/documentViewType";
 import type { ChatInputHandle } from "./ChatInput";
 import { ChatInputPrompt } from "./ChatInputPrompt";
 import {
@@ -524,7 +524,7 @@ export function AssistantChatColumn({
                 document_id: args.documentId,
                 title: args.filename,
                 type: args.fileType
-                    ? resolveDocumentViewType({
+                    ? resolvePanelDocumentType({
                           filename: args.filename,
                           fileType: args.fileType,
                       })

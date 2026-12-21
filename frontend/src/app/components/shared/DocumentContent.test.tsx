@@ -51,6 +51,12 @@ vi.mock("./views/PdfView", () => ({
         return <div>PDF canvas</div>;
     },
 }));
+vi.mock("./views/PptxView", () => ({
+    PptxView: (props: unknown) => {
+        viewer(props);
+        return <div>Deck canvas</div>;
+    },
+}));
 vi.mock("./views/SpreadsheetView", () => ({
     SpreadsheetView: (props: unknown) => {
         viewer(props);
@@ -580,3 +586,24 @@ it.each(["assistant", "project"] as const)(
         expect(viewerProps().quotes).toBeUndefined();
     },
 );
+
+describe("a PowerPoint deck", () => {
+    it("opens in the browser's deck viewer, with the quote to find, never in the PDF viewer", () => {
+        render(
+            <DocumentContent
+                canEdit={false}
+                document={{
+                    ...panelDocumentFromCitation(citation, true, t),
+                    title: "Deck.pptx",
+                    type: "pdf",
+                }}
+                mode={{ kind: "citation", citation }}
+                active
+                onCloseAnnotation={onClose}
+            />,
+        );
+        expect(screen.getByText("Deck canvas")).toBeInTheDocument();
+        expect(screen.queryByText("PDF canvas")).toBeNull();
+        expect(viewerProps().quotes).toEqual([{ page: 1, quote: "First clause" }]);
+    });
+});

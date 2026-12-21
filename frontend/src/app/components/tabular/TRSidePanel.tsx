@@ -30,6 +30,7 @@ import { getPillClass } from "./pillUtils";
 import { PdfView } from "../shared/views/PdfView";
 import { SpreadsheetView } from "../shared/views/SpreadsheetView";
 import { DocxView } from "../shared/views/DocxView";
+import { PptxView } from "../shared/views/PptxView";
 import { MarkdownView } from "../shared/views/MarkdownView";
 import { FileTypeIcon } from "../shared/FileTypeIcon";
 import { DocumentPaneTitle } from "../shared/DocumentPaneTitle";
@@ -389,6 +390,27 @@ export function TRSidePanel({
                             documentId={doc.id}
                             // A read-only preview: no EigenPal editing toolbar.
                             toolbarVisible={false}
+                            quotes={
+                                docCitation
+                                    ? [
+                                          {
+                                              page: docCitation.page,
+                                              quote: docCitation.quote,
+                                          },
+                                      ]
+                                    : undefined
+                            }
+                        />
+                    ) : documentViewType === "presentation" ? (
+                        <PptxView
+                            rounded="top-right"
+                            documentId={doc.id}
+                            // A new version or an in-place edit fetches again.
+                            refetchKey={JSON.stringify([
+                                doc.current_version_id ?? null,
+                                doc.content_sha256 ?? doc.updated_at ?? null,
+                            ])}
+                            filename={doc.filename}
                             quotes={
                                 docCitation
                                     ? [

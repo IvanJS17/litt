@@ -174,6 +174,35 @@ and deletion belong to separate review items, a native text selection spans both
 parts, including the unchanged text between them. Dismissing LiTT's edit card
 clears its highlight while preserving a subsequent user selection or activation.
 
+## PowerPoint viewer
+
+`PptxView` opens a `.pptx` in the browser with EigenPal's PPTX editor
+(`@pptx-editor.dev/core` and `@pptx-editor.dev/react`, pinned to 0.9.1,
+Apache-2.0, compatible with AGPL-3.0-only). It is read-only: no toolbar, no
+canvas menu, and the slide rail keeps only Hide and Show thumbnails. The deck's
+speaker notes are shown and cannot be typed into.
+
+- **Bytes.** The deck reaches the browser only through the document's own
+  authorized `GET /single-documents/:id/file` route (`useFetchDocxBytes`), the
+  same route `DocxView` uses. No new route and no public URL.
+- **Parsing.** It runs in the page, never on the server, and the library is loaded
+  with `next/dynamic` (`ssr: false`), so it is not in the server bundle.
+- **No outside requests, no scripts.** The editor draws slides as DOM and SVG
+  from the file's own parts. A picture the file links from another site is not
+  fetched (a grey box is drawn), a hyperlink on a slide does not open anything
+  when clicked in the viewer, and text such as `<script>` is shown as text.
+  `frontend/src/__tests__/docxEditorNetwork.test.ts` fails if a release of the
+  packages starts to name a CDN or font service. Words of the editor come from
+  the catalog (`documents.viewers.pptx.*`), es-MX and en-US.
+- **Fallback.** A deck larger than 50 MiB, or one the editor refuses or fails
+  on, shows the PDF rendition the server still makes (`PdfView`), as before.
+- **Where.** The assistant and project panels (`DocumentContent`), the side
+  panel of the document list (`DocumentSidePanel`, except for a catalog document
+  read through its display URL), the tabular-review panel and playbook runs.
+  Skill add-on previews keep the PDF. The server still converts `.pptx` and
+  `.docx` for the PDF rendition (citations, assistant text, the Word add-in and
+  the fallback above); removing that is the second step of the intake topic.
+
 ## Try the editor without backend services
 
 From this checkout, using a supported Node runtime (verification used Node 24):
