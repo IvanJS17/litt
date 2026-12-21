@@ -2468,3 +2468,23 @@ Settings page (`variant="page"`, «Mis llaves de IA») does not change.
   `PersonalProviderKeys.step.test.tsx` fails if the groups, the names or the focus return are lost.
 - `authInputUIClassName` (grey focus ring) stays as it is until the owner decides; the field here does not
   depend on it.
+
+## 46. Skills published to the whole firm: who changes them, and writes from a skill that is not the person's own (2026-12-21)
+
+Owner approval 2026-12-20 (topic 1 of the 2026-12-21 intake). Upstream `9eb75bfd0` is ported by hand; LiTT changed 53 of
+the 55 files it touches, so nothing is merged. The next cycle shows the commit without net change.
+
+| Upstream piece | Disposition | What is in this change |
+|---|---|---|
+| Only the creator or an organization admin changes a published skill | **adapt** | The creator or a firm **owner**, as the owner decided; LiTT's organization admins keep the member role on a published skill (they have never held the owner role on one). Any change by someone else is refused as «not editable» (no write), not only the title, instructions and columns that upstream guards. |
+| `creator_authored` and the migration `20261214_04` | **adapt** | LiTT-named migration `20261221_01_litt_skill_creator_authored.sql`; the same column and defaults. |
+| A skill that is not the person's own is a colleague's template (`<skill-template>`) | **adopt** | Server-chosen fence and one policy line in both prompts; fence tags extended in `contextBuilders.ts`. |
+| Connector writes need approval while such a skill is in use | **adopt** | MCP, Drive, Gmail and Calendar, at planning and before the write; also rebuilt when a paused answer resumes. LiTT's connectors already ask by default (`20261126_95`); this applies to a connector the person set to write without asking. |
+| A queued asset upload revalidates its destination | **already in LiTT** | `requireWritableDestination` runs before the copy and now uses the published-skill role; the batch copy from the library rechecks before it attaches. |
+| Metadata (language, practice, jurisdictions) editable by any editor of a published skill | **not taken** | The owner's rule is that others use it; LiTT refuses every edit of a published skill by someone who is not its creator or a firm owner. |
+
+### 46.1 Watch
+
+- A later upstream change to `skills.crud.ts`, `skills.access.ts` or `access.ts` is applied on top of `allowEdit` / `allowPublish` and `skillContentRole`.
+- The migration upstream calls `20261214_04_skill_creator_authorship.sql` arrives with a cycle: add the filename to `schema_migrations` in `schema.sql` (the column already exists; it is `add column if not exists`).
+- Existing skills start as «not proven» (`creator_authored` false): the first run of one of them by its creator, with a connector set to write without asking, asks for approval once per answer. Saving a collaborator's text as the creator does not make it the creator's.

@@ -11222,6 +11222,7 @@
     "projectTabularReviews": "Project tabular reviews",
     "prompt": "Prompt",
     "public": "Public",
+    "publishedReadOnly": "Only the creator or a firm owner can change a skill published to the whole firm. You can use it.",
     "readOnly": "Read-only",
     "refreshThisFile": "refresh this file",
     "repoYoullBeNotifiedByEmail": "repo. You'll be notified by email if your skill is accepted.",
