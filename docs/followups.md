@@ -488,7 +488,7 @@ Checked against `origin/main` at `8f25fc8e0` (production deploy `20261117i`, tag
   - Tabular (#202, #203): clearing cells does not delete their verifications; citation
     references for tabular need a lighter endpoint (the tabular chat loads them whole).
 - **Open, from the 2026-11-17 review triage (documented here; the code change is not in this PR):**
-  - No Docker image build per pull request in CI (R234-R3; TD-024 usage limits apply). The
+  - No Docker image build per pull request in CI (R234-R3; TD-024: it costs run time, not minutes). The
     VPS deploy checks the image instead. Not decided.
   - The «Ninguno» label on Sonnet 5.5 sends `between_tools`, and the same label is shared with
     GPT-6 Luna; the label is kept (R240-W3) until a wording covering both is agreed.

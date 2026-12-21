@@ -35,7 +35,8 @@ tweaks — still surfaces), the single `e2e / playwright` job:
 Documentation-only changes (`docs/**` and root `*.md`) skip the suite;
 `docs/playbooks/**` still runs it because it seeds the skill catalog. A newer
 push to the same PR cancels the superseded run; scheduled and dispatched runs
-are never cancelled. These limits keep Actions usage down (TD-024 in
+are never cancelled. These limits keep run time and queueing down; the
+minutes themselves are free for this public repository (TD-024 in
 `docs/TECHNICAL_DEBT.md`).
 
 ### Test users and parallel workers
@@ -78,7 +79,7 @@ fixture key fails test discovery instead of silently skipping chat coverage.
 
 Upstream also runs the suites against React's development renderer (nightly,
 on pushes to `main` and on PRs labelled `stress`). LiTT does not adopt those
-jobs or their nightly crons: they cost about an hour of runner time per run
+jobs or their nightly crons: they cost about an hour of run time per run
 for coverage the production suites already provide (TD-024). The
 `REACT_STRESS=1` and `WORD_E2E_DEVELOPMENT=1` modes remain available for a
 local run.
