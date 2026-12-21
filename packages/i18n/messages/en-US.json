@@ -1408,6 +1408,7 @@
       "name": "Name",
       "needsScanReading": "{count, plural, one {# page is scanned and is still being read.} other {# pages are scanned and are still being read.}} Wait for the reading to finish, then split the file.",
       "needsScanReadingNoKey": "{count, plural, one {# page is scanned and has not been read.} other {# pages are scanned and have not been read.}} Add a LandingAI key in Settings > Scanned document reading, then split the file.",
+      "needsScanReadingNotStarted": "{count, plural, one {# page is scanned and its reading has not started.} other {# pages are scanned and their reading has not started.}} It starts when you open the document; wait for it to finish, then split the file.",
       "needsScanReadingRetry": "{count, plural, one {# page is scanned and has not been read.} other {# pages are scanned and have not been read.}} Close this window and press “Try again” in the document, then split the file.",
       "newDocument": "A new document",
       "noType": "No type",

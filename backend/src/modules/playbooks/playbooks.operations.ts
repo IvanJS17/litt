@@ -6,6 +6,7 @@ import {
     reviewSchema,
 } from "./playbooks.schemas";
 export { playbookContentSchema, editablePlaybookSchema } from "./playbooks.schemas";
+import { StorageOperationError } from "../../lib/storage";
 import { STORAGE_QUOTA_EXCEEDED_DETAIL, StorageQuotaExceededError } from "../../lib/storageQuota";
 import type {
     PlaybookContent,
@@ -203,7 +204,7 @@ export async function readDocumentTextInParser(
 /**
  * Like readDocumentTextInParser, but the file is loaded inside the parser's
  * admission: a request the parser has no room for is refused before the file
- * is in memory. A refusal the loader raises itself passes through unchanged.
+ * is in memory. A refusal the loader raises itself (a storage failure included, which keeps its own kind and report) passes through unchanged.
  */
 export async function readDocumentInParser(
   op: Extract<ExtractionOp, "pdfForModel" | "docxText" | "docxBodyText" | "docxNotes">,
@@ -215,7 +216,7 @@ export async function readDocumentInParser(
       return { bytes, text: await extract(op, bytes) };
     });
   } catch (cause) {
-    if (cause instanceof ExtractionBusyError || cause instanceof PlaybookRequestError) throw cause;
+    if (cause instanceof ExtractionBusyError || cause instanceof PlaybookRequestError || cause instanceof StorageOperationError) throw cause;
     if (cause instanceof ExtractionLimitError)
       throw new PlaybookRequestError("The document is too large to read.", 400, {
         cause,

@@ -29,7 +29,7 @@ on:
       - "!*.md"
   # Weekly regression run of the default branch (Mondays 03:47 UTC), so drift
   # that lands between pull requests still surfaces. LiTT runs it weekly, not
-  # nightly, to keep Actions usage down (TD-024 in docs/TECHNICAL_DEBT.md).
+  # nightly, to keep wall-clock time and runner load down (TD-024 in docs/TECHNICAL_DEBT.md).
   # Scheduled runs use the same deterministic provider and exercise every flow.
   schedule:
     - cron: "47 3 * * 1"

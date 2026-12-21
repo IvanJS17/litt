@@ -102,6 +102,9 @@ describe("the notice", () => {
         open({ request: { ...request, scanReading: "failed" } });
         expect(await screen.findByRole("alert")).toHaveTextContent("have not been read. Close this window and press “Try again”");
         cleanup();
+        open({ request: { ...request, scanReading: "none" } });
+        expect(await screen.findByRole("alert")).toHaveTextContent("reading has not started. It starts when you open the document");
+        cleanup();
         mocks.state.mockResolvedValue({ ...STATE, unread_pages: 2, needs_scan_reading: true, key_available: false });
         open();
         expect(await screen.findByRole("alert")).toHaveTextContent("Settings > Scanned document reading");

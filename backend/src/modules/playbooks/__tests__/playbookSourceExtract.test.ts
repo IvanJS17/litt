@@ -8,7 +8,8 @@ import { ExtractionBusyError, ExtractionLimitError } from "../../../lib/extracti
 // parser process, never in this one. The parser's answer is what comes back, so
 // a sentinel proves the read did not happen here.
 import { extractPlaybookSourceText } from "../playbooks.sources";
-import { PlaybookRequestError } from "../playbooks.operations";
+import { PlaybookRequestError, readDocumentInParser } from "../playbooks.operations";
+import { StorageOperationError } from "../../../lib/storage";
 
 const bytes = new TextEncoder().encode("synthetic").buffer as ArrayBuffer;
 
@@ -44,6 +45,15 @@ describe("reading a playbook supplementary document", () => {
   it("lets a busy parser through as the typed busy error", async () => {
     vi.spyOn(EXTRACTION_OPS, "docxText").mockRejectedValue(new ExtractionBusyError());
     await expect(extractPlaybookSourceText("docx", bytes)).rejects.toBeInstanceOf(ExtractionBusyError);
+  });
+
+  it("keeps a storage failure while loading the file as itself, not as an invalid document", async () => {
+    const failure = new StorageOperationError("download");
+    await expect(
+      readDocumentInParser("docxText", async () => {
+        throw failure;
+      }),
+    ).rejects.toBe(failure);
   });
 });
 

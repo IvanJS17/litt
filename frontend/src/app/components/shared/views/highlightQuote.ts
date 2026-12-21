@@ -55,9 +55,15 @@ function strippedPosToOriginal(original: string, strippedPos: number): number {
 }
 
 const highlightedDivs = new WeakMap<HTMLElement[], Set<HTMLElement>>();
+// The nodes a span had before it was highlighted, put back as they were: the scan layer's words end in a
+// zero-size space span that a plain `textContent` restore would flatten into full-size text.
+const originalNodes = new WeakMap<HTMLElement, Node[]>();
 export function clearHighlights(textDivs: HTMLElement[]) {
     for (const div of highlightedDivs.get(textDivs) ?? []) {
-        div.textContent = div.getAttribute(ORIGINAL_TEXT_ATTR)!;
+        const nodes = originalNodes.get(div);
+        if (nodes) div.replaceChildren(...nodes);
+        else div.textContent = div.getAttribute(ORIGINAL_TEXT_ATTR)!;
+        originalNodes.delete(div);
         div.removeAttribute(ORIGINAL_TEXT_ATTR);
     }
     highlightedDivs.delete(textDivs);
@@ -163,6 +169,7 @@ export async function highlightQuote(
 
         changed.add(div);
         div.setAttribute(ORIGINAL_TEXT_ATTR, orig);
+        originalNodes.set(div, Array.from(div.childNodes));
         div.innerHTML =
             escapeHtml(orig.slice(0, origStart)) +
             `<span class="${HIGHLIGHT_CLASS}">${escapeHtml(orig.slice(origStart, origEnd))}</span>` +

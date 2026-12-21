@@ -261,8 +261,8 @@ themselves are free, TD-024), so run that build locally before handing off such
 a change.
 
 CI runs on GitHub-hosted runners (`ubuntu-latest`). They are free for this
-public repository: the billing reports of October to December 2026 show tens of
-thousands of Linux minutes a month with a net charge of 0. Never add a
+public repository: the billing reports show a net charge of 0 for every Linux minute used
+(October, a partial month: 3,782; November: 45,496; December 1 to 19: 44,288). Never add a
 self-hosted runner (`runs-on: self-hosted`): in a public repository it can run
 code from pull requests opened from forks. If the repository ever becomes
 private, CI stops being free (about 45,000 minutes a month at the current
