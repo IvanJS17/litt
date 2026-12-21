@@ -6,7 +6,7 @@
 #
 # El VPS usa el almacén de imágenes de containerd: por cada capa guarda el contenido
 # descomprimido y además el blob comprimido. Las tres imágenes comparten la base
-# node:22-slim. Por eso el tamaño es la suma, contando cada capa una sola vez, de:
+# node:22-trixie-slim (mismo digest). Por eso el tamaño es la suma, contando cada capa una sola vez, de:
 #   1. las capas descomprimidas (`docker history`), y
 #   2. los blobs comprimidos (`docker save`).
 # Falla (sin imprimir nada) si falta alguna imagen o si un paso falla.

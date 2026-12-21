@@ -1937,6 +1937,7 @@ A resolver reads both.
 | A shared review says how many of its documents are not shared with the reader (2026-12-21, upstream `0e08e9f17`): `review.hidden_document_count` on `GET /tabular-review/:id`, a count only | `modules/tabular/tabular.reviews.ts` (`getTabularReviewDetail`) | The count comes from row sources minus `readableDocumentIds`; never a name or id of a document the reader cannot open. | `tabular.routes.test.ts` (\"withholds rows and cells built from documents the caller cannot read\", \"does not count a deleted document\") |
 | A just-uploaded document names its uploader (2026-12-21, upstream `b915861b8`): `owner_display_name` / `owner_email: null` on the upload session's document and on `GET /projects/:id/documents` | `modules/uploads/uploads.processing.ts`, `modules/projects/projects.documents.ts` | Same label as the project detail (`loadCreatorProfiles`); the e-mail stays null. | `uploads.processing.test.ts` (\"names the uploader on the created document\"), `projects.routes.test.ts` (\"names each document's uploader\") |
 | The sidebar's recent projects reload after a project is created, renamed or deleted (2026-12-21, upstream `417481e1e`): `projectChanges.ts`, `notifyProjectsChanged()` after the four project writes in `mikeApi.ts` (`deleteProject` after its step-up) | `frontend/src/app/lib/mikeApi.ts`, `lib/projectChanges.ts`, `components/shared/AppSidebar.tsx` | The notice fires only after the write succeeded; the sidebar keeps its cache key (`user:workspace`) and drops the other workspaces' lists. | `mikeApi.test.ts` (\"refreshes project lists after successful project writes\"), `AppSidebar.test.tsx` (\"shows a project created after the list loaded\") |
+| The three Dockerfiles run on Debian 13 and refuse an unpatched LibreOffice; the image is scanned every day; Node 22.24.0 is the floor (2026-12-21, §47) | **Shared with upstream:** `backend/Dockerfile` (runtime stage: `PACKAGES_AS_OF`, the `libreoffice-core-nogui` guard, the two-package install, LiTT's users), `frontend/Dockerfile`, `word-addin/Dockerfile` (base digest, `PACKAGES_AS_OF`), the four `package.json` `engines`, `backend/src/__tests__/nodeEngines.test.ts`, `backend/scripts/check-node-version.cjs` | Keep one `node:22-trixie-slim` digest in the three files; keep the guard on `libreoffice-core-nogui`; do not bring the launcher, `mike-parser` or `libreoffice-core`; keep the floor identical in every `package.json` | `backend/src/__tests__/nodeEngines.test.ts`; the guard fails the image build itself; `.github/workflows/image-scan.yml` |
 
 ## 31. Cycle 2026-11-12 (cycle 11)
 
@@ -2518,21 +2519,40 @@ the 55 files it touches, so nothing is merged. The next cycle shows the commit w
 - The migration upstream calls `20261214_04_skill_creator_authorship.sql` arrives with a cycle: add the filename to `schema_migrations` in `schema.sql` (the column already exists; it is `add column if not exists`).
 - Existing skills start as «not proven» (`creator_authored` false): the first run of one of them by its creator, with a connector set to write without asking, asks for approval once per answer. Saving a collaborator's text as the creator does not make it the creator's.
 
-## 47. Small screen fixes of the 2026-12-21 intake (topic 10, 2026-12-21)
+## 47. Image base, daily image scan and Node 22.24 floor: topics 4, 12 and 13 of the 2026-12-21 intake (2026-12-21)
+
+Owner approval 2026-12-20 (recorded in the intake folder), including the one line of `AGENTS.md` for the Node
+floor. Nothing is merged from upstream; each piece is ported by hand and the next cycle shows these upstream
+commits without net change.
+
+| Upstream | Disposition | What is in this change |
+|---|---|---|
+| `25698235f` (#1062) Debian 13 base and a patched LibreOffice | **adapt** | The three Dockerfiles move to `node:22-trixie-slim@sha256:45721e27…` (Node 22.24.0, Debian 13.8). The backend runtime stage keeps LiTT's two-package install (`libreoffice-writer-nogui`, `libreoffice-impress-nogui`) and adds the version guard on `libreoffice-core-nogui` (`dpkg --compare-versions … ge '4:25.2.3-2+deb13u7'`; upstream's guard on `libreoffice-core` would never match, because LiTT does not install the metapackage). LiTT's users (`litt-api`, `litt-reader`), `docker-entrypoint.sh`, the profile that refuses links and the extraction limits are unchanged. **Not taken:** the Landlock/seccomp launcher (`launcher.c`), `MIKE_OFFICE_LAUNCHER`, the jail's `/var/tmp` move and `scripts/test-office-conversion.cjs` (deferred in §41: LiTT has no jail and its reader already runs without capabilities). |
+| `affedcf2f` (#1059) image vulnerability scan | **adapt** | `.github/workflows/image-scan.yml` (daily, manual, and pull requests that touch a Dockerfile or the scan), `.github/actions/scan-image/**` and `.github/grype.yaml`, actions pinned by SHA, GitHub-hosted runner only. LiTT has no `docker-images.yml`, so the job builds each image with `docker build --build-arg GIT_SHA`. The dated `apt-get upgrade` (`ARG PACKAGES_AS_OF`) is in the three Dockerfiles. |
+| `0e48d100f` (#1084) Node 22.24.0 minimum | **adapt** | `engines` in the four `package.json` and their lockfiles' root entry, `check-node-version.cjs` (comment and message), `nodeEngines.test.ts` (expectations; the jsdom exception is gone because the new floor satisfies it), `check-latest: true` on every `setup-node`, and the Node lines of `README.md`, `CONTRIBUTING.md`, `docs/deployment.md`, `word-addin/README.md` and the one line of `AGENTS.md` above «LiTT fork». `desktop/` does not exist in LiTT. |
+
+### 47.1 Watch
+
+- A cycle that brings `backend/Dockerfile`, `frontend/Dockerfile` or `word-addin/Dockerfile` keeps the trixie digest, `PACKAGES_AS_OF`, the `libreoffice-core-nogui` guard, LiTT's two-package install and the users; it does not bring `mike-parser`, the launcher or `libreoffice-core`.
+- A cycle that brings `.github/workflows/docker-images.yml` does not replace `image-scan.yml`: upstream's file stays out (LiTT has no CI image build); take only changes to the scan action, `grype.yaml` or the `watch` pattern.
+- `deploy/prod/README.md` and `image-bytes.sh` assume the three images share one base: keep one digest in all three Dockerfiles.
+- Fixed trixie LibreOffice version: if the first fixed package changes, update the guard and `docs/deployment.md` together.
+
+## 48. Small screen fixes of the 2026-12-21 intake (topic 10, 2026-12-21)
 
 Owner approval 2026-12-20 (topic 10 of the 2026-12-21 intake). Six upstream commits are ported by hand; nothing is merged,
 and the next cycle shows them without net change. Each defect was checked on `origin/main` first.
 
 | Upstream | Disposition | What is in this change |
 |---|---|---|
-| `270263c9a` (leave a chat's page once it is deleted from the sidebar) | **ported** | `SidebarChatItem.tsx` (`leaveRemovedChat`, shared with «leave chat», now also the project chat route) and `ChatHistoryContext.tsx` (clears the side chat). |
+| `270263c9a` (leave a chat's page once it is deleted from the sidebar) | **ported** | `SidebarChatItem.tsx` (`leaveRemovedChat`, shared with «leave chat», now also the project chat route) and `ChatHistoryContext.tsx` (clears the side chat; `removedChatId` tells the assistant and project chat pages to close the side panel that shows the removed chat). |
 | `b915861b8` (name the uploader on a just-uploaded document) | **ported** | `uploads.processing.ts` and `projects.documents.ts`, through `loadCreatorProfiles` / `attachDocumentOwnerLabels`. |
 | `417481e1e` (recent projects stay up to date) | **ported** | `projectChanges.ts`, the four project writes in `mikeApi.ts`, `AppSidebar.tsx`. LiTT's `deleteProject` notifies after its step-up. |
 | `0e08e9f17` (a shared review's documents not shared with the reader) | **adapted** | `hidden_document_count` (a count only) and `TRTable` text through `t("tabular.documentsNotSharedWithYou")`, a plural in es-MX and en-US. |
 | `1f9e73c80` (legacy `.doc` in the side panel), UI part | **ported** | `fileTypeForVersion` in `DocumentSidePanel.tsx`. The two conversion-test stabilisations in that commit are not part of the screen fix and are left out. |
 | `be722910c` (audit a firm rename and a project's creation) | **adapted** | `org.renamed` and `project.created` as new rows, labels through `history.audit.*` keys; the MCP matter tool keeps its ids-only strict rows (`auditCreation: false`). |
 
-### 47.1 Watch
+### 48.1 Watch
 
 - A later upstream change to `SidebarChatItem.tsx`, `DocumentSidePanel.tsx` or `AppSidebar.tsx` is applied on top of `leaveRemovedChat`, the `"doc"` branch of `fileTypeForVersion` and the project-changes subscription.
 - `project.created` does not use upstream's `startsWith("project.")` subject rule: `project.donna_switch.changed` keeps its present presentation.

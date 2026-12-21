@@ -2,9 +2,9 @@
 # the runtime image keeps only LibreOffice and the production dependencies. Every
 # runtime entrypoint (API, worker, sync:skills, the isolated parsers) runs the
 # compiled dist/*.js; tsx is only loaded for *.ts entries in development.
-FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
+FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS build
 WORKDIR /app
-# .npmrc sets engine-strict: on a stale cached node:22-slim older than the
+# .npmrc sets engine-strict: on a stale cached Node image older than the
 # engines floor, `npm ci` fails here with "notsup" instead of building an
 # image that crashes at boot (MIKE-BACKEND-3R). `docker compose build --pull`
 # refreshes the base.
@@ -16,14 +16,25 @@ COPY packages/contracts /packages/contracts
 COPY packages/i18n/messages /packages/i18n/messages
 RUN npm run build && npm prune --omit=dev
 
-FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298
 # The backend shells out to soffice for doc conversion (see src/lib/convert.ts).
 # The code only converts Word (doc/docx) and presentation (ppt/pptx) files to PDF
 # (shouldConvertToPdf; spreadsheets are read in-process), so only the Writer and
 # Impress headless components are installed, not the `libreoffice` metapackage
 # (Calc, Draw, Math, Base, GUI toolkits).
-RUN apt-get update \
+#
+# Debian 13 (trixie), not 12: bookworm's LibreOffice 7.4.7 is affected by
+# CVE-2026-63278 and has no fixed package. The build refuses a libreoffice-core-nogui
+# older than the first fixed trixie package (DSA-6512-1) and allows later security updates.
+# The base also lags Debian's security updates, so take them here. Build caches keep this
+# layer: change the date to pick up newer fixes when the image scan reports one
+# (.github/grype.yaml).
+ARG PACKAGES_AS_OF=2026-12-21
+RUN : "packages as of ${PACKAGES_AS_OF}" \
+  && apt-get update \
+  && apt-get upgrade -y \
   && apt-get install -y --no-install-recommends libreoffice-writer-nogui libreoffice-impress-nogui util-linux \
+  && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libreoffice-core-nogui)" ge '4:25.2.3-2+deb13u7' \
   && rm -rf /var/lib/apt/lists/*
 # Two unprivileged accounts, neither with a login shell. litt-api runs the API,
 # its workers and the jobs. litt-reader runs only the processes that open

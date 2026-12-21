@@ -39,7 +39,7 @@ not re-checked.
   does not apply to it. A guard test, `backend/src/__tests__/storedBytesAsk.test.ts`, fails when a production
   file creates stored document bytes and neither asks nor is listed with a reason.
 - #408: CI runs the deployment script tests (job `deploy-scripts`, `.github/workflows/ci.yml`); the three
-  Dockerfiles take `node:22-slim` by digest and the load test takes `grafana/k6:2.4.0` by digest;
+  Dockerfiles take `node:22-slim` by digest (since 2026-12-21, `node:22-trixie-slim`) and the load test takes `grafana/k6:2.4.0` by digest;
   `deploy/prod/README.md` and `deploy/prod/.env.example` were corrected (the services that have no healthcheck
   or that exit, and the registered-clients cap that also counts metadata-document clients).
 - #409: `activate_document_version` takes the version the caller started from and refuses a stale one with

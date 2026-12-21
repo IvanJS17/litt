@@ -8,7 +8,7 @@
 # No CI workflow builds this image: build it from the repository root at the
 # deployment gate (deploy/prod/README.md) so a new outside dependency fails
 # there, not after the deploy.
-FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
+FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS build
 
 WORKDIR /app
 COPY word-addin/package*.json ./
@@ -40,7 +40,16 @@ ENV REACT_APP_API_BASE_URL=/api \
     REACT_APP_SENTRY_ENVIRONMENT=$REACT_APP_SENTRY_ENVIRONMENT
 RUN npm run build
 
-FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298
+# Debian 13 (trixie), the same Node image as the other two: the base layers stay
+# shared in the release size (deploy/prod/image-bytes.sh). The base lags Debian's
+# security updates, so take them here. Build caches keep this layer: change the
+# date to pick up newer fixes when the image scan reports one (.github/grype.yaml).
+ARG PACKAGES_AS_OF=2026-12-21
+RUN : "packages as of ${PACKAGES_AS_OF}" \
+  && apt-get update \
+  && apt-get upgrade -y \
+  && rm -rf /var/lib/apt/lists/*
 ARG GIT_SHA=
 LABEL org.opencontainers.image.revision=$GIT_SHA
 WORKDIR /app
