@@ -26,6 +26,7 @@ describe("resolveDocumentViewType", () => {
       "application/vnd.openxmlformats-officedocument.presentationml.presentation",
       "presentation",
     ],
+    [null, "application/vnd.ms-powerpoint", "pdf"],
     [null, "application/pdf", "pdf"],
     ["notes.md", null, "markdown"],
     ["NOTES.MD", null, "markdown"],
