@@ -859,6 +859,8 @@ export interface Skill {
   created_at: string;
   shared_by_name?: string | null;
   allow_edit?: boolean;
+  /** Publishing or unpublishing is the creator's or a firm owner's call. */
+  allow_publish?: boolean;
   is_owner?: boolean;
   access_role?: "owner" | "editor" | "viewer";
   open_source_submission?: SkillOpenSourceSubmission | null;

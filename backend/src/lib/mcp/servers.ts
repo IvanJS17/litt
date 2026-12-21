@@ -2,7 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { ConnectorApprovalItem, LegalSourceFailure } from "@mike/contracts";
 import type { OpenAIToolSchema } from "../llm";
-import { type ConnectorOwner, workspaceFilter } from "../connectorOwner";
+import { type ConnectorOwner, requiresWriteApproval, workspaceFilter } from "../connectorOwner";
 import { AppError } from "../appError";
 import { reportError } from "../observability/report";
 import { createServerSupabase } from "../supabase";
@@ -682,7 +682,7 @@ export async function planMcpToolCall(
     const { connector, tool } = resolved;
     if (
         !mcpToolRequiresWriteAccess(tool) ||
-        connector.require_write_approval !== true
+        !requiresWriteApproval(owner, connector.require_write_approval)
     )
         return { type: "run" };
     if (JSON.stringify(args).length > MAX_APPROVAL_ARGUMENT_CHARS) {
@@ -849,7 +849,7 @@ async function callResolvedTool(
                     );
                 if (
                     mcpToolRequiresWriteAccess(current.tool) &&
-                    current.connector.require_write_approval &&
+                    requiresWriteApproval(owner, current.connector.require_write_approval) &&
                     !approvedFingerprint
                 )
                     throw new Error(

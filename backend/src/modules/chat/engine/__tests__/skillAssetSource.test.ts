@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 const reads = vi.hoisted(() => ({ content: vi.fn(async () => "Asset text") }));
 vi.mock("../../../../lib/skillWorkspace", async (original) => ({
   ...(await original<typeof import("../../../../lib/skillWorkspace")>()),
-  canUseSkillInWorkspace: async () => true,
+  skillUseInWorkspace: async () => "creator" as const,
 }));
 vi.mock("../tools/documentOps", async (original) => ({
   ...(await original<typeof import("../tools/documentOps")>()),

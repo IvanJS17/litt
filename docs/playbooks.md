@@ -124,8 +124,9 @@ change it. Each person has a role:
 A personal playbook is shared with existing accounts by email; recipients find
 it under **Shared with me**. An organization's playbook is shared only with
 its members. A **Public** one (set in its details) can be viewed and run by
-every member; unlike a skill, members do not get Editor by default, so
-editing is granted person by person, and members can be put on a deny list.
+every member; unlike a skill published to the whole firm (which every member
+uses and only its creator and the firm's owners change), members do not get
+Editor by default, so editing is granted person by person, and members can be put on a deny list.
 The organization's owners own every public playbook. A **Private** one is
 open only to the people it is shared with. Sharing sends no email
 notification. Unlike projects and skills, an organization's owners do not

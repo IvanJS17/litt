@@ -106,6 +106,9 @@ export async function createSkill(
     .from("skills")
     .insert({
       user_id: userId,
+      // Both clients import Markdown through this endpoint. Only a blank
+      // skill starts with instructions known to come from its creator.
+      creator_authored: skill_md == null && columns_config == null,
       title: title.trim(),
       type,
       prompt_md: skill_md ?? null,
@@ -158,6 +161,7 @@ export async function createSkill(
       {
         role: "owner",
         allowEdit: true,
+        allowPublish: !!orgId,
         isOwner: true,
       },
     ),
@@ -208,7 +212,9 @@ export async function updateSkill(
     return { ok: false, kind: "not_editable" };
   }
   // Who can open a skill is an Owner's decision, unlike its content,
-  // which an Editor may change.
+  // which an Editor may change. A skill published to the whole firm is the
+  // exception: its content changes only through its creator or a firm owner
+  // (allowEdit above), and so does publishing or unpublishing it.
   const requestedVisibility = parseContentVisibility(
     body.visibility,
     access.skill.org_id,
@@ -226,22 +232,33 @@ export async function updateSkill(
         kind: "forbidden",
         detail: "Only a skill owner can change who has access.",
       };
+    if (
+      requestedVisibility.visibility !== access.skill.visibility &&
+      !access.allowPublish
+    )
+      return {
+        ok: false,
+        kind: "forbidden",
+        detail:
+          "Only the creator or a firm owner can publish or unpublish this skill.",
+      };
     updates.visibility = requestedVisibility.visibility;
   }
-  const { data, error } = await db
-    .from("skills")
-    .update(updates)
-    .eq("id", skillId)
-    .select("*")
-    .single();
+  // Trust is deliberately one-way: instructions someone else changed are not
+  // the creator's, and saving them again as the creator does not make them so.
+  if (
+    !access.isCreator &&
+    ("title" in updates || "prompt_md" in updates || "columns_config" in updates)
+  )
+    updates.creator_authored = false;
+  const update = db.from("skills").update(updates).eq("id", skillId);
+  // A private skill may have been published since the access check above.
+  if (access.skill.org_id) update.eq("visibility", access.skill.visibility);
+  const { data, error } = await update.select("*").single();
   if (error || !data) return { ok: false, kind: "not_editable" };
   return {
     ok: true,
-    body: withSkillAccess(withDatabaseSkill(data as SkillRecord), {
-      role: access.role,
-      allowEdit: access.allowEdit,
-      isOwner: access.isOwner,
-    }),
+    body: withSkillAccess(withDatabaseSkill(data as SkillRecord), access),
   };
 }
 
@@ -300,11 +317,7 @@ export async function getSkillDetail(
     ok: true,
     body: {
       ...withOpenSourceSubmission(
-        withSkillAccess(withDatabaseSkill(access.skill), {
-          role: access.role,
-          allowEdit: access.allowEdit,
-          isOwner: access.isOwner,
-        }),
+        withSkillAccess(withDatabaseSkill(access.skill), access),
         openSourceSubmission,
       ),
       is_default: !!installation,

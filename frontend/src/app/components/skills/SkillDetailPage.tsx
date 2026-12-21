@@ -168,8 +168,17 @@ export function SkillDetailPage({ id, skillType }: Props) {
   const lastColumnsAttemptRef = useRef<ColumnConfig[] | null>(null);
 
   const skillRole = roleFromLoaded(skill);
+  // The server says who changes a skill's content (`allow_edit`): a skill
+  // published to the whole firm is changed only by its creator or a firm
+  // owner, whatever role the person holds on it.
+  const publishedReadOnly =
+    !(skill?.is_system ?? false) &&
+    can(skillRole, "content.edit") &&
+    skill?.allow_edit === false;
   const readOnly =
-    (skill?.is_system ?? false) || !can(skillRole, "content.edit");
+    (skill?.is_system ?? false) ||
+    !can(skillRole, "content.edit") ||
+    publishedReadOnly;
   const canShare = can(skillRole, "access.manage");
   const canOpenSource =
     !LITT_SKILL_OPEN_SOURCE_REJECTED &&
@@ -877,6 +886,13 @@ export function SkillDetailPage({ id, skillType }: Props) {
         {skill.metadata.type === "assistant" ? (
           /* ── Assistant: WYSIWYG editor ── */
           <>
+            {publishedReadOnly && (
+              <div className="flex h-10 shrink-0 items-center bg-surface-sheet px-4 md:px-10">
+                <span className="text-xs font-medium text-gray-500">
+                  {t("skills.publishedReadOnly")}
+                </span>
+              </div>
+            )}
             <TableToolbar<AssistantTab>
               items={[
                 { id: "prompt", label: t("skills.prompt") },
@@ -938,7 +954,7 @@ export function SkillDetailPage({ id, skillType }: Props) {
             {readOnly && (
               <div className="flex h-10 shrink-0 items-center bg-surface-sheet px-4 md:px-10">
                 <span className="text-xs font-medium text-gray-500">
-                  {t("skills.readOnly")}
+                  {t(publishedReadOnly ? "skills.publishedReadOnly" : "skills.readOnly")}
                 </span>
               </div>
             )}

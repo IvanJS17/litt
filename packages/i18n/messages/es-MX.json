@@ -11222,6 +11222,7 @@
     "projectTabularReviews": "Revisiones tabulares del proyecto",
     "prompt": "Prompt",
     "public": "Público",
+    "publishedReadOnly": "Solo quien creó el skill o un propietario del despacho puede cambiar un skill publicado para todo el despacho. Tú puedes usarlo.",
     "readOnly": "Solo lectura",
     "refreshThisFile": "actualizar este archivo",
     "repoYoullBeNotifiedByEmail": "repositorio. Te avisaremos por correo si se acepta tu skill.",

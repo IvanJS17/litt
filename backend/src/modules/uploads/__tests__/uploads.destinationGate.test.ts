@@ -100,9 +100,11 @@ function world() {
       { id: PROJECT, user_id: COLLEAGUE, org_id: ORG, visibility: "organization", archived_at: null },
       { id: MATTER_PROJECT, user_id: COLLEAGUE, org_id: ORG, visibility: "organization", archived_at: null },
     ],
+    // A private skill the person was given edit on. (A skill published to the
+    // whole firm is changed only by its creator and the firm's owners.)
     skills: [
       {
-        id: SKILL, user_id: COLLEAGUE, org_id: ORG, visibility: "organization",
+        id: SKILL, user_id: COLLEAGUE, org_id: ORG, visibility: "private",
         type: "assistant", archived_at: null,
       },
     ],
@@ -126,7 +128,7 @@ function world() {
     workspaces: [{ id: id(901), organization_id: ORG }],
     matter_memberships: [{ matter_id: id(900), user_id: ALICE, status: "active" }],
     project_org_access_overrides: [],
-    skill_org_access_overrides: [],
+    skill_org_access_overrides: [{ skill_id: SKILL, org_id: ORG, user_id: ALICE, role: "editor" }],
     upload_sessions: [],
     upload_session_files: [],
   };
@@ -176,12 +178,20 @@ const roleBelowEdit = (override: string): Loss => ({
   status: 403,
   apply: (tables, kind) => {
     const table = kind.container === "skill" ? "skill_org_access_overrides" : "project_org_access_overrides";
+    tables[table] = tables[table].filter((row) => row.user_id !== ALICE);
     tables[table].push({
       [kind.container === "skill" ? "skill_id" : "project_id"]: kind.containerId,
       org_id: ORG, user_id: ALICE, role: override,
     });
   },
 });
+const skillPublishedToFirm: Loss = {
+  name: "skill published to the whole firm by its creator",
+  status: 403,
+  apply: (tables) => {
+    for (const row of tables.skills) row.visibility = "organization";
+  },
+};
 const leaveMatter: Loss = {
   name: "removed from the private matter",
   status: 404,
@@ -213,7 +223,7 @@ const KINDS: Kind[] = [
   {
     name: "skill (create)", purpose: "document_create", container: "skill", containerId: SKILL,
     destination: { scope: "skill", skill_id: SKILL },
-    losses: [leaveOrganization, roleBelowEdit("viewer")],
+    losses: [leaveOrganization, roleBelowEdit("viewer"), skillPublishedToFirm],
   },
   {
     name: "new version of a document", purpose: "document_version_create", container: "project",

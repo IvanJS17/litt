@@ -1762,6 +1762,7 @@ describe("Word chat workspaces", () => {
       "u1@test.local",
       expect.anything(),
       FIRM,
+      undefined,
     );
     expect(runLLMStream).toHaveBeenCalledWith(
       expect.objectContaining({ orgId: FIRM }),

@@ -143,39 +143,46 @@ describe("updateSkill visibility", () => {
         fake.done();
     });
 
-    it("stops an editor changing who can open it, while still letting them edit", async () => {
-        // On a public skill a plain member is an Editor: the content is
-        // theirs to change, the audience is not.
-        const steps = [
+    it("keeps a published skill's content for its author and the firm's owners, not for other members", async () => {
+        const body = { metadata: { title: "Renamed" } };
+        // A plain member can use a published skill but cannot change it: no
+        // write follows the access check.
+        const refused = scriptedDb([
             { table: "skills", data: skillRow },
             { table: "skills", data: skillRow },
             { table: "org_members", data: { role: "member" } },
             { table: "skill_org_access_overrides", data: null },
-        ];
-        const refused = scriptedDb(steps);
+        ]);
         await expect(
-            updateSkill(refused.db, {
-                skillId: "w1",
-                userId: "colleague",
-                userEmail: "colleague@firm.example",
-                body: { visibility: "private" },
-            }),
-        ).resolves.toMatchObject({ ok: false, kind: "forbidden" });
+            updateSkill(refused.db, { skillId: "w1", userId: "colleague", userEmail: "colleague@firm.example", body }),
+        ).resolves.toEqual({ ok: false, kind: "not_editable" });
         refused.done();
 
-        const allowed = scriptedDb([
-            ...steps,
+        // The author still can.
+        const author = scriptedDb([
+            { table: "skills", data: skillRow },
+            { table: "skills", data: skillRow },
+            { table: "org_members", data: { role: "member" } },
             { table: "skills", op: "update", data: skillRow },
         ]);
         await expect(
-            updateSkill(allowed.db, {
-                skillId: "w1",
-                userId: "colleague",
-                userEmail: "colleague@firm.example",
-                body: { metadata: { title: "Renamed" } },
-            }),
+            updateSkill(author.db, { skillId: "w1", userId: "author", userEmail: "author@firm.example", body }),
         ).resolves.toMatchObject({ ok: true });
-        allowed.done();
+        expect(author.calls[3].payload).toEqual({ title: "Renamed" });
+        author.done();
+
+        // A firm owner can; the instructions are then no longer the author's own.
+        const owner = scriptedDb([
+            { table: "skills", data: skillRow },
+            { table: "skills", data: skillRow },
+            { table: "org_members", data: { role: "owner" } },
+            { table: "skills", op: "update", data: skillRow },
+        ]);
+        await expect(
+            updateSkill(owner.db, { skillId: "w1", userId: "principal", userEmail: "principal@firm.example", body }),
+        ).resolves.toMatchObject({ ok: true });
+        expect(owner.calls[3].payload).toEqual({ title: "Renamed", creator_authored: false });
+        owner.done();
     });
 
     it("hides a private skill from a member it was not shared with", async () => {
