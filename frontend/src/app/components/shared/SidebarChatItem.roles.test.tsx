@@ -185,6 +185,7 @@ describe("SidebarChatItem role gates", () => {
 
     it.each([
         ["/projects/project-1/assistant/chat/chat-1", "push", "/projects/project-1/assistant"],
+        ["/assistant/chat/chat-1", "push", "/assistant"],
         ["/assistant/chat/chat-2?side=chat-1", "replace", "/assistant/chat/chat-2"],
     ] as const)("leaves %s once the chat on screen is deleted", async (path, method, target) => {
         window.history.replaceState(null, "", path);
@@ -193,6 +194,33 @@ describe("SidebarChatItem role gates", () => {
         fireEvent.click(await screen.findByText("Delete"));
 
         await waitFor(() => expect({ push, replace }[method]).toHaveBeenCalledWith(target));
+        window.history.replaceState(null, "", "/");
+    });
+
+    it("does not navigate when the deleted chat is not the one on screen", async () => {
+        window.history.replaceState(null, "", "/assistant/chat/chat-2?side=chat-3");
+        render(<SidebarChatItem chat={chat({ is_owner: true })} isActive onSelect={vi.fn()} />);
+        openMenu();
+        fireEvent.click(await screen.findByText("Delete"));
+
+        await waitFor(() => expect(deleteChat).toHaveBeenCalledWith("chat-1"));
+        await Promise.resolve();
+        expect(push).not.toHaveBeenCalled();
+        expect(replace).not.toHaveBeenCalled();
+        window.history.replaceState(null, "", "/");
+    });
+
+    it("does not navigate when the delete fails", async () => {
+        deleteChat.mockRejectedValue(new Error("boom"));
+        window.history.replaceState(null, "", "/assistant/chat/chat-1");
+        render(<SidebarChatItem chat={chat({ is_owner: true })} isActive onSelect={vi.fn()} />);
+        openMenu();
+        fireEvent.click(await screen.findByText("Delete"));
+
+        await waitFor(() => expect(deleteChat).toHaveBeenCalledWith("chat-1"));
+        await screen.findByRole("alert");
+        expect(push).not.toHaveBeenCalled();
+        expect(replace).not.toHaveBeenCalled();
         window.history.replaceState(null, "", "/");
     });
 

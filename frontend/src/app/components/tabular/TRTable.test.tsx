@@ -61,6 +61,10 @@ describe("TRTable", () => {
             screen.getByText("2 documents in this review are not shared with you."),
         ).toBeInTheDocument();
         expect(screen.queryByText("Add columns and documents to get started.")).toBeNull();
+        // Stays in view when the rows scroll sideways: one view wide, inside a box as wide as the content.
+        const notice = screen.getByText("2 documents in this review are not shared with you.");
+        expect(notice).toHaveClass("sticky", "left-0", "w-[100cqw]");
+        expect(notice.parentElement?.style.minWidth).toBe("364px");
     });
 
     // The grid here is div-based (no table/columnheader/rowheader roles), so

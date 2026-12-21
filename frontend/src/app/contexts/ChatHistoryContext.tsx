@@ -46,6 +46,11 @@ interface ChatHistoryContextType {
      */
     sideChatRequest: string | null;
     requestSideChat: (chatId: string | null) => void;
+    /**
+     * The last chat deleted or left from the sidebar. A page showing it
+     * (e.g. in its side panel) closes it; the route alone does not tell it.
+     */
+    removedChatId: string | null;
     loadChats: () => Promise<void>;
   loadMoreChats: () => Promise<void>;
     saveChat: (
@@ -106,6 +111,7 @@ export function ChatHistoryProvider({ children }: { children: ReactNode }) {
     const scopeKey = JSON.stringify([user?.id, workspace]);
     const [currentChatId, setCurrentChatId] = useState<string | null>(null);
     const [sideChatId, setSideChatId] = useState<string | null>(null);
+    const [removedChatId, setRemovedChatId] = useState<string | null>(null);
     // "Retry" re-enters the latest loader: a callback cannot reference
     // itself, and these are re-created as the chat list changes.
     const retryRef = useRef<{
@@ -399,6 +405,7 @@ export function ChatHistoryProvider({ children }: { children: ReactNode }) {
             setSideChatId((current) => current === chatId ? null : current);
             try {
                 await deleteChat(chatId);
+                setRemovedChatId(chatId);
             } catch (error) {
                 // Optimistic removal must not become a silent success: put
                 // the row back and let the caller tell the user why. The old
@@ -422,6 +429,7 @@ export function ChatHistoryProvider({ children }: { children: ReactNode }) {
         setChats((prev) => prev?.filter((chat) => chat.id !== chatId) ?? null);
         setCurrentChatId((current) => current === chatId ? null : current);
         setSideChatId((current) => current === chatId ? null : current);
+        setRemovedChatId(chatId);
         // A directly opened chat can be left before History finishes loading.
         // Replace that invalidated read so the list does not stay a skeleton.
         if (chats === null) void loadChats();
@@ -438,6 +446,7 @@ export function ChatHistoryProvider({ children }: { children: ReactNode }) {
             setSideChatId,
             sideChatRequest,
             requestSideChat,
+            removedChatId,
             loadChats,
             loadMoreChats,
             saveChat,
@@ -457,6 +466,7 @@ export function ChatHistoryProvider({ children }: { children: ReactNode }) {
             sideChatId,
             sideChatRequest,
             requestSideChat,
+            removedChatId,
             loadChats,
             loadMoreChats,
             saveChat,

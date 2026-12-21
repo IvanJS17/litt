@@ -455,9 +455,14 @@ export const TRTable = forwardRef<TRTableHandle, Props>(function TRTable(
                     );
                     })}
                     {hiddenDocumentCount > 0 && (
-                        <p className="sticky left-0 px-3 py-2 text-xs text-gray-500">
-                            {t("tabular.documentsNotSharedWithYou", { count: hiddenDocumentCount })}
-                        </p>
+                        // The rows are wider than the view, so a full-width sticky
+                        // line has no room to stay put unless its box spans the
+                        // content (as the header's does) and is one view wide.
+                        <div style={{ minWidth: totalContentWidth }}>
+                            <p className="sticky left-0 w-[100cqw] px-3 py-2 text-xs text-gray-500">
+                                {t("tabular.documentsNotSharedWithYou", { count: hiddenDocumentCount })}
+                            </p>
+                        </div>
                     )}
                 </div>
         </TableScrollArea>

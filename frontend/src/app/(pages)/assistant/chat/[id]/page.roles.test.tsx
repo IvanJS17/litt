@@ -6,8 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // the caller's standing; this file pins that the page actually consumes it
 // — dropping it handed a viewer a live composer whose sends 403.
 
-const { getChat, loadChats, chatOptions, sideChatRequest, requestSideChat } =
+const { getChat, loadChats, chatOptions, sideChatRequest, requestSideChat, removedChatId } =
     vi.hoisted(() => ({
+    removedChatId: { current: null as string | null },
     sideChatRequest: { current: null as string | null },
     requestSideChat: vi.fn(),
     getChat: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("@/app/contexts/ChatHistoryContext", () => ({
         setSideChatId: () => {},
         sideChatRequest: sideChatRequest.current,
         requestSideChat,
+        removedChatId: removedChatId.current,
         setCurrentChatId: vi.fn(),
         newChatMessages: null,
         setNewChatMessages: vi.fn(),
@@ -151,6 +153,7 @@ function chatDetail(access_role: "owner" | "editor" | "viewer") {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    removedChatId.current = null;
     window.history.replaceState(null, "", "/assistant/chat/chat-1");
 });
 
@@ -192,6 +195,22 @@ describe("side chat", () => {
         expect(
             screen.getByRole("button", { name: "Open side chat" }),
         ).toBeInTheDocument();
+    });
+
+    it("closes the side panel when the sidebar deletes the chat it shows, not for another chat", async () => {
+        getChat.mockResolvedValue(chatDetail("owner"));
+        window.history.replaceState(null, "", "/assistant/chat/chat-1?side=chat-2");
+        const { rerender } = render(<AssistantChatPage />);
+        expect(screen.getByTestId("side-chat-id")).toHaveTextContent("chat-2");
+
+        removedChatId.current = "chat-9";
+        await act(async () => rerender(<AssistantChatPage />));
+        expect(screen.getByTestId("side-chat-id")).toHaveTextContent("chat-2");
+
+        removedChatId.current = "chat-2";
+        await act(async () => rerender(<AssistantChatPage />));
+        expect(screen.queryByTestId("side-chat")).not.toBeInTheDocument();
+        expect(window.location.search).toBe("");
     });
 
     it("opens the chat a sidebar row asked for, and clears the request", async () => {
