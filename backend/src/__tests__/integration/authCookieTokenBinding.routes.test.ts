@@ -9,6 +9,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
+import rateLimit from "express-rate-limit";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -116,6 +117,9 @@ beforeAll(async () => {
   vi.resetModules();
   const { requireAuth, requireMfaIfEnrolled } = await import("../../middleware/auth.js");
   app = express();
+  // The stack as in production: the lane in front of the routes. Its ceiling is
+  // far above this test's requests, so it never fires.
+  app.use(rateLimit({ windowMs: 60_000, max: 10_000, validate: false }));
   const identity = (_req: express.Request, res: express.Response) => {
     res.json({ userId: res.locals.userId, tokenSubject: subjectOf(res.locals.token as string) });
   };
