@@ -223,6 +223,29 @@ describe("audit event presentation", () => {
     }
   });
 
+  it("presents an organization rename with its previous name, and a created project with its link", async () => {
+    const renamed = {
+      ...event,
+      action: "org.renamed",
+      title: "Acme Partners",
+      detail: { previous_name: "Acme LLP", name: "Acme Partners" },
+    };
+    expect(auditAction(renamed)).toBe("Organization renamed");
+    expect(auditSubject(renamed).type).toBe("Organization");
+    expect(auditDetailFields(renamed)).toEqual([{ label: "Previous name", value: "Acme LLP" }]);
+    const created = { ...event, action: "project.created", title: "Matter 12", surface: "project", project_id: "p-1", detail: null };
+    expect(auditAction(created)).toBe("Project created");
+    expect(auditSubject(created)).toMatchObject({ type: "Project", name: "Matter 12" });
+    expect(auditDestination(created)).toEqual({ href: "/projects/p-1", label: "Open project" });
+    configureClientLocale("es-MX", await loadMessages("es-MX"));
+    try {
+      expect(auditAction(renamed)).toBe("Despacho renombrado");
+      expect(auditDetailFields(renamed)[0].label).toBe("Nombre anterior");
+    } finally {
+      configureClientLocale("en-US", await loadMessages("en-US"));
+    }
+  });
+
   it("labels a pupil ended by a role change, with the person and the roles", async () => {
     const ended = {
       ...event,

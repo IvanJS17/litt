@@ -75,6 +75,7 @@ const ACTION_KEYS = {
   "org.member_deletes.allowed": "memberDataDeletionAllowed",
   "org.member_deletes.blocked": "memberDataDeletionTurnedOff",
   "org.created": "organizationCreated",
+  "org.renamed": "organizationRenamed",
   "org.deleted": "organizationDeleted",
   "org.restored": "organizationRestored",
   "org.purged": "organizationPermanentlyDeleted",
@@ -100,6 +101,7 @@ const ACTION_KEYS = {
   "org.member.left": "memberLeft",
   "org.data.deleted": "organizationDataDeleted",
   "chat.message": "chatMessageSent",
+  "project.created": "projectCreated",
   "document.uploaded": "documentUploaded",
   "document.generated": "documentGenerated",
   "document.edited": "documentEdited",
@@ -340,6 +342,7 @@ function subjectCode(event: AuditEvent): SubjectCode | { kind: string } {
     return "provider";
   if (action.startsWith("org.departure.item.")) return kind();
   if (action.startsWith("org.")) return "organization";
+  if (action === "project.created") return "project";
   if (action.startsWith("document.")) return "document";
   if (action.startsWith("chat.")) return "chat";
   if (action.startsWith("skill.") || action.startsWith("workflow.")) return "skill";
@@ -488,6 +491,8 @@ export function auditDetailFields(
     );
     if (names.length) add(t("history.audit.field.changedFields"), names.join(", "));
   }
+  if (event.action === "org.renamed")
+    add(t("history.audit.field.previousName"), detail.previous_name);
   if (event.action === "org.router_models.updated")
     add(t("history.audit.field.modelsAvailable"), detail.model_count);
   if (

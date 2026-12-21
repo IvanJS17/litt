@@ -230,6 +230,7 @@ orgsRouter.patch("/:orgId", requireOrgMutation, asyncRoute(async (req, res) => {
     const db = createServerSupabase();
     const result = await updateOrg(db, {
         userId,
+        userEmail: res.locals.userEmail as string | undefined,
         orgId: req.params.orgId,
         name: req.body?.name,
     });

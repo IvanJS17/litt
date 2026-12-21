@@ -451,6 +451,13 @@ export async function createProject(
   db: Db,
   args: {
     userId: string;
+    userEmail?: string;
+    /**
+     * Writes `project.created`. The MCP create_matter tool turns it off: its
+     * own strict audit rows already record the creation by ids only, and a
+     * second best-effort row would carry the matter name.
+     */
+    auditCreation?: boolean;
     name: unknown;
     cm_number?: string;
     practice?: string;
@@ -559,6 +566,18 @@ export async function createProject(
       newValue: false,
     });
   }
+  // Insert-only record of the creation. Its project_id lets the firm's log
+  // redact the name for whoever cannot open the project, like other project events.
+  if (args.auditCreation !== false)
+    await recordAudit(db, {
+      userId,
+      userEmail: args.userEmail,
+      orgId: resolvedOrgId,
+      action: "project.created",
+      title: name.trim(),
+      surface: "project",
+      projectId: (data as { id: string }).id,
+    });
   return {
     ok: true,
     project: {
