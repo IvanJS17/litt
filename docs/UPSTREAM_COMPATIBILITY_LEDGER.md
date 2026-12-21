@@ -1929,6 +1929,7 @@ A resolver reads both.
 | Wrong second-factor codes are counted per signed-in person as well as per address (2026-12-21, upstream `a5b270bdb`): `RATE_LIMIT_AUTH_MFA_USER_WINDOW_MINUTES` / `RATE_LIMIT_AUTH_MFA_USER_MAX` (15 minutes, 10), only codes the identity service rejected count | `backend/src/modules/auth/auth.routes.ts` (`mfaVerifyUserLimiter` on `/mfa/verify` and `/mfa/challenge-and-verify`, after `requireAuth`; `mfaVerifyError`), `backend/.env.example`, `deploy/prod/.env.example`, `deploy/prod/compose.yaml` | The per-person limiter after `requireAuth` on both routes, keyed by the person, and the marker that lets only a rejected code keep its place. The per-address limiter in `app.ts` stays. | `backend/src/__tests__/integration/mfaVerifyLimiter.routes.test.ts` |
 | A request refused before it does any work does not spend the exports budget (2026-12-21, upstream `a17d632ff`): `exportLimiter` skips failed requests, because it runs before `requireAuth` and is keyed by address | `backend/src/app.ts` (`makeLimiter` option `skipFailedRequests`, set on `exportLimiter`) | `skipFailedRequests: true` on `exportLimiter`. | `backend/src/__tests__/integration/asyncExports.routes.test.ts` («POST /user/exports is under the export budget; the poll is not») |
 | The assistant's markup filter finds a tool marker at its place in the original text whatever letters precede it (2026-12-21, upstream `35c4baa2d`, the part LiTT lacked): ASCII-only lowercasing | `backend/src/lib/llm/toolCallParsing.ts` (`TextToolMarkupFilter.feed`) | The lowercased copy is the same length as the buffer (`replace(/[A-Z]+/g, …)`), never `toLowerCase()`. The bounded tail scan of LiTT stays. | `backend/src/lib/__tests__/toolCallParsing.test.ts` («shows the text before a marker exactly, whatever letters it contains») |
+| A supplementary playbook document is loaded inside the parser's admission (2026-12-21, upstream `d9dd7773b`, the part LiTT lacked): a request the parser has no room for is refused before the file is in memory | `backend/src/modules/playbooks/playbooks.operations.ts` (`readDocumentInParser`), `playbooks.sources.ts` (`addPlaybookSourceLoaded`, used by the upload and the library entries) | The count limit is checked first, the download happens inside `withExtractionRequest`, and a refusal raised by the loader passes through. | `backend/src/modules/playbooks/__tests__/playbookSources.test.ts` («does not load a source file when the parser has no room for it») |
 
 ## 31. Cycle 2026-11-12 (cycle 11)
 
@@ -2469,3 +2470,23 @@ Settings page (`variant="page"`, «Mis llaves de IA») does not change.
   `PersonalProviderKeys.step.test.tsx` fails if the groups, the names or the focus return are lost.
 - `authInputUIClassName` (grey focus ring) stays as it is until the owner decides; the field here does not
   depend on it.
+
+## 45. Security ports of the 2026-12-21 intake: topics 2, 3 and part of 5
+
+Owner approval 2026-12-20 (recorded in the intake folder). Nothing is merged; each piece is ported by hand
+on top of LiTT's current code, and the next cycle shows these upstream commits without net change.
+
+| Upstream | Disposition | What is in this change |
+|---|---|---|
+| `b6fd28439` (cookie session read once; a refresh in a handler may not change account) | **ported** | `middleware/auth.ts` and `lib/authSession.ts`, with LiTT's `authResolved`, terms gate, managed-account check and login second factor kept; the upstream test is reduced to the two behaviours and adapted to the terms gate (the stand-in answers `user_profiles`). |
+| `a5b270bdb` (wrong second-factor codes per person) | **ported** | Both verify routes. The gateway part and `authGatewayHardening.test.ts` are not taken: LiTT's edge does not expose the identity service. `RATE_LIMIT_AUTH_MFA_USER_MAX` is raised in the browser-test workflow like the other auth lanes. |
+| `a17d632ff` (exports budget), piece 5 of 5 | **ported** | `skipFailedRequests` on `exportLimiter`. The other four pieces of that commit were already in LiTT (regex shapes, list markers, tool-call scanning, sign-out failure) and stay as they are. |
+| `35c4baa2d` (tool-marker filter), ASCII lowercasing | **ported** (the bounded scan of LiTT stays) | `TextToolMarkupFilter.feed`. |
+| `d9dd7773b` (playbook sources and web PDFs in the isolated parser), admission before download | **ported** (partly: LiTT already parsed both in the isolated parser) | Playbook sources from an upload or the library. The cancellation check in the page reader and the refusal of a source with no text are deferred (LiTT stores a source without text on purpose). |
+| `976dcfe63` (Drive PDF and Word through the common parser) | **left out for now** | LiTT's Drive reader already runs as the reader user with a filtered environment and a descriptor handed over; moving it to the common parser needs two new parser operations, a per-call timeout and expansion budget, and new Drive tests. Not cheap; stays in the list of deferred pieces. |
+| `5343914fb` (operator OAuth clients for Google and Slack connectors) | **left out** | No operator client is configured in production. |
+
+### 45.1 Watch
+
+- A later upstream change to `requireAuth` or `createRequestSupabase` is applied on top of the single read and the verified-user refresh; `authCookieTokenBinding.routes.test.ts` fails if either is lost.
+- A cycle that brings `app.ts` keeps `skipFailedRequests` on `exportLimiter` and the option in `makeLimiter`.

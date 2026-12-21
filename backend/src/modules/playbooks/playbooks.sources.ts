@@ -12,6 +12,7 @@ import {
   editablePlaybook,
   getPlaybook,
   PlaybookRequestError,
+  readDocumentInParser,
   readDocumentTextInParser,
 } from "./playbooks.operations";
 import { type Playbook } from "./playbooks.types";
@@ -107,8 +108,45 @@ export async function extractPlaybookSourceText(
     fileType === "pdf" ? "pdfForModel" : "docxText",
     bytes,
   );
+  return cleanSourceText(text);
+}
+
+function cleanSourceText(text: string): string {
   // Postgres text cannot hold NUL, which some PDFs carry.
   return text.replace(/\u0000/g, "").slice(0, MAX_STORED_TEXT_CHARS);
+}
+
+async function assertRoomForSource(db: Db, playbookId: string): Promise<void> {
+  const existing = await listPlaybookSourceRows(db, playbookId);
+  if (existing.length >= MAX_PLAYBOOK_SOURCES)
+    throw new PlaybookRequestError(
+      `A playbook can keep up to ${MAX_PLAYBOOK_SOURCES} supplementary documents.`,
+      409,
+    );
+}
+
+/** Download and read one source inside the parser's admission, then store it. */
+async function addPlaybookSourceLoaded(
+  db: Db,
+  playbook: Pick<Playbook, "id" | "userId">,
+  userId: string,
+  file: {
+    filename: string;
+    fileType: PlaybookSourceFileType;
+    load: () => Promise<ArrayBuffer>;
+  },
+): Promise<PublicPlaybookSource> {
+  await assertRoomForSource(db, playbook.id);
+  const { bytes, text } = await readDocumentInParser(
+    file.fileType === "pdf" ? "pdfForModel" : "docxText",
+    file.load,
+  );
+  return addPlaybookSourceBytes(db, playbook, userId, {
+    filename: file.filename,
+    fileType: file.fileType,
+    bytes,
+    text: cleanSourceText(text),
+  });
 }
 
 /**
@@ -194,13 +232,15 @@ export async function addPlaybookSourceFromUpload(
   if (!stat)
     throw new PlaybookRequestError("The uploaded document is no longer available.");
   if (stat.size > MAX_PLAYBOOK_SOURCE_FILE_BYTES) throw sizeError();
-  const bytes = await downloadFile(upload.storageKey);
-  if (!bytes)
-    throw new PlaybookRequestError("The uploaded document could not be read.");
-  return addPlaybookSourceBytes(db, playbook, userId, {
+  return addPlaybookSourceLoaded(db, playbook, userId, {
     filename: upload.filename,
     fileType,
-    bytes,
+    load: async () => {
+      const bytes = await downloadFile(upload.storageKey);
+      if (!bytes)
+        throw new PlaybookRequestError("The uploaded document could not be read.");
+      return bytes;
+    },
   });
 }
 
@@ -226,12 +266,14 @@ export async function addPlaybookSourceFromDocument(
     playbookSourceFileType(source.filename);
   if (!fileType) throw new PlaybookRequestError("Add a .docx or .pdf file.");
   if (source.size > MAX_PLAYBOOK_SOURCE_FILE_BYTES) throw sizeError();
-  const bytes = await downloadFile(source.storagePath);
-  if (!bytes) throw new PlaybookRequestError("The document could not be read.");
-  return addPlaybookSourceBytes(db, playbook, userId, {
+  return addPlaybookSourceLoaded(db, playbook, userId, {
     filename: source.filename,
     fileType,
-    bytes,
+    load: async () => {
+      const bytes = await downloadFile(source.storagePath);
+      if (!bytes) throw new PlaybookRequestError("The document could not be read.");
+      return bytes;
+    },
   });
 }
 
