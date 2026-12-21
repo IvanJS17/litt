@@ -20,8 +20,7 @@ import request from "supertest";
 // Env is set inside vi.hoisted so it lands before app.ts reads it at import.
 // ---------------------------------------------------------------------------
 const { insertedJobs, dbJobsEnabled } = vi.hoisted(() => {
-    // 3, not 2: the no-runner test below spends one before the budget test.
-    process.env.RATE_LIMIT_EXPORT_MAX = "3";
+    process.env.RATE_LIMIT_EXPORT_MAX = "2";
     process.env.RATE_LIMIT_EXPORT_WINDOW_HOURS = "1";
     process.env.RATE_LIMIT_GENERAL_MAX = "500";
     return { insertedJobs: [] as unknown[], dbJobsEnabled: vi.fn(() => true) };
@@ -69,10 +68,18 @@ vi.mock("../../lib/supabase", () => ({
 
 vi.mock("../../middleware/auth", () => ({
     requireAuth: (
-        _req: unknown,
-        res: { locals: Record<string, unknown> },
+        req: { header(name: string): string | undefined },
+        res: {
+            locals: Record<string, unknown>;
+            status(code: number): { json(body: unknown): void };
+        },
         next: () => void,
     ) => {
+        // No session, no answer: the budget below must survive such requests.
+        if (!req.header("authorization")) {
+            res.status(401).json({ detail: "Invalid or expired session" });
+            return;
+        }
         res.locals.userId = "u1";
         res.locals.userEmail = "u1@test.local";
         res.locals.token = "test-token";
@@ -113,7 +120,16 @@ describe("async exports", () => {
     });
 
     it("POST /user/exports is under the export budget; the poll is not", async () => {
-        // The budget is 3/hour for this suite; one was spent above.
+        // The budget is 2/hour for this suite. Requests refused before they
+        // do any work spend none of it: the limiter runs before
+        // authentication and is keyed by address, so counting them would let
+        // callers without a session lock out everyone behind that address.
+        for (let i = 0; i < 5; i++) {
+            const refused = await request(app)
+                .post("/user/exports")
+                .send({ type: "account" });
+            expect(refused.status).toBe(401);
+        }
         const first = await request(app)
             .post("/user/exports")
             .set(...AUTH)
