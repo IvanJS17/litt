@@ -471,6 +471,33 @@ html[data-text-size="xlarge"] {
    reads through it, and the text itself has to stay transparent: the browser's
    default selection foreground would paint these invisible glyphs opaque and
    double them on top of the page. */
+/* pdf.js's "end of content": while a drag selects, it covers the layer so the selection ends there
+   instead of jumping to what lies under the pointer in the gaps between words. */
+.pdf-text-layer .endOfContent {
+    display: block;
+    position: absolute;
+    inset: 100% 0 0;
+    z-index: 0;
+    cursor: default;
+    user-select: none;
+}
+
+.pdf-text-layer.selecting .endOfContent {
+    top: 0;
+}
+
+/* The viewer's own search (Ctrl/Cmd+F): every match softly, the current one strongly. Painted with the
+   CSS Custom Highlight API, so the text layer's DOM, selection and citation highlights are untouched. */
+::highlight(pdf-search) {
+    background-color: color-mix(in srgb, var(--litt-accent) 28%, transparent);
+    color: inherit;
+}
+
+::highlight(pdf-search-current) {
+    background-color: color-mix(in srgb, var(--litt-accent) 62%, transparent);
+    color: inherit;
+}
+
 .pdf-text-layer ::selection {
     background-color: var(--pdf-selection-background);
     color: transparent;

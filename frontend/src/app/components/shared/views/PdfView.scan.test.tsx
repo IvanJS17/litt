@@ -73,11 +73,12 @@ describe("a scanned page in the viewer", () => {
         const [first, second] = [...layer(1)!.querySelectorAll<HTMLElement>("[data-scan-word]")];
         // Selectable text with the page's own text-layer class (transparent, selectable), and the box in pixels of the 200x100 page.
         expect(first.className).toBe("pdf-text-item");
-        expect(layer(1)!.textContent).toBe("Escritura pública ");
+        expect(layer(1)!.textContent).toBe("Escritura pública");
         expect(first.style.left).toBe("20px");
         expect(first.style.top).toBe("20px");
-        expect(first.style.width).toBe("80px");
-        expect(first.style.height).toBe("10px");
+        // Sized from the box (10 px high) and stretched to it, as pdf.js does for text; the width itself is not set.
+        expect(first.style.fontSize).toBe("10px");
+        expect(first.style.getPropertyValue("--scale-x")).not.toBe("");
         expect(second.style.left).toBe("110px");
         // Page 2 has its own text: its layer is what pdf.js drew, with no scan words added.
         // The viewer draws once more after its first resize measure: scroll page 2 into view after that.
