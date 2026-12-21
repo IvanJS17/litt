@@ -68,7 +68,7 @@ This starts LiTT with local Supabase-compatible auth and Postgres, object
 storage and a local mail catcher. It uses synthetic data only and is not the
 production setup.
 
-Requirements: Git, Docker with Compose v2, and `openssl`. Node.js 22.19 or newer
+Requirements: Git, Docker with Compose v2, and `openssl`. Node.js 22.24 or newer
 is needed for the `npm run stack:*` scripts.
 
 1. Clone the repository and copy the environment templates:
