@@ -5,8 +5,8 @@ storage instead of the infrastructure bundled with Docker Compose.
 
 ## Prerequisites
 
-- Node.js 22.19 or newer. The backend's HTTP client (undici 8) needs it;
-  an older 22.x crashes at boot inside `undici/lib/interceptor/decompress.js`.
+- Node.js 22.24 or newer, the release with Node's security fixes of
+  9 December 2026. The backend refuses to start on an older Node.
 - npm and Git
 - A Supabase project
 - A Cloudflare R2, MinIO, or other S3-compatible bucket
@@ -512,6 +512,23 @@ conversion children, not to their aggregate usage. Set container/cgroup limits
 for the whole service. macOS/Windows retain heap, input/output and time bounds,
 but lack the Linux OS-memory guarantee. Decompression is covered by parser
 memory/time limits; there is no separate ZIP preflight.
+
+### Office conversion in the backend image
+
+The image ships LibreOffice from Debian 13 (trixie), on `node:22-trixie-slim` pinned by digest, as do the
+frontend and Word add-in images (one shared base, so the release size counts it once). Debian 12's
+LibreOffice 7.4.7 is affected by CVE-2026-63278 and has no fixed package there. The build refuses a
+`libreoffice-core-nogui` older than the first fixed trixie package (`4:25.2.3-2+deb13u7`, DSA-6512-1) and
+allows later security updates. The three Dockerfiles also take Debian's security updates (`apt-get upgrade`)
+behind `ARG PACKAGES_AS_OF`: build caches keep that layer, so change the date to pick up newer fixes when the
+image scan reports one.
+
+`.github/workflows/image-scan.yml` builds the three images on a GitHub-hosted runner every day (and on demand,
+and on a pull request that changes a Dockerfile or the scan), scans them with Grype and fails on a high or
+critical finding that has a fix; what has no fix is listed in the run summary for the decision
+`.github/grype.yaml` describes. Before a deploy, build the images from the repository root with
+`--build-arg GIT_SHA=$(git rev-parse HEAD)` as `deploy/prod/README.md` says, and check
+`docker run --rm --entrypoint soffice litt-backend:<tag> --version`.
 
 The deadline covers parsing, not storage/database I/O. No new migration is
 needed beyond #721's `20261027_01_document_text_failed_jobs.sql`.
