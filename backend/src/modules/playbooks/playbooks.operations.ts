@@ -197,10 +197,25 @@ export async function readDocumentTextInParser(
   op: Extract<ExtractionOp, "pdfForModel" | "docxText" | "docxBodyText" | "docxNotes">,
   bytes: ArrayBuffer,
 ): Promise<string> {
+  return (await readDocumentInParser(op, async () => bytes)).text;
+}
+
+/**
+ * Like readDocumentTextInParser, but the file is loaded inside the parser's
+ * admission: a request the parser has no room for is refused before the file
+ * is in memory. A refusal the loader raises itself passes through unchanged.
+ */
+export async function readDocumentInParser(
+  op: Extract<ExtractionOp, "pdfForModel" | "docxText" | "docxBodyText" | "docxNotes">,
+  load: () => Promise<ArrayBuffer>,
+): Promise<{ bytes: ArrayBuffer; text: string }> {
   try {
-    return await withExtractionRequest((extract) => extract(op, bytes));
+    return await withExtractionRequest(async (extract) => {
+      const bytes = await load();
+      return { bytes, text: await extract(op, bytes) };
+    });
   } catch (cause) {
-    if (cause instanceof ExtractionBusyError) throw cause;
+    if (cause instanceof ExtractionBusyError || cause instanceof PlaybookRequestError) throw cause;
     if (cause instanceof ExtractionLimitError)
       throw new PlaybookRequestError("The document is too large to read.", 400, {
         cause,

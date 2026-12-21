@@ -56,6 +56,7 @@ describe("rate-limit windows", () => {
         const watched = sources(SRC).filter((path) => windowLines(readFileSync(path, "utf8")).length > 0);
         expect(watched.map((path) => relative(SRC, path)).sort()).toEqual([
             "app.ts",
+            "modules/auth/auth.routes.ts",
             "modules/client-library/client-library.assistant.routes.ts",
             "modules/client-library/client-library.routes.ts",
             "modules/client-portal/client-portal.routes.ts",

@@ -228,6 +228,7 @@ function makeLimiter(options: {
   skip?: (req: express.Request) => boolean;
   keyGenerator?: (req: express.Request) => string;
   skipSuccessfulRequests?: boolean;
+  skipFailedRequests?: boolean;
   requestWasSuccessful?: (req: express.Request, res: express.Response) => boolean;
 }) {
   return rateLimit({
@@ -238,6 +239,7 @@ function makeLimiter(options: {
     skip: (req) => req.method === "OPTIONS" || options.skip?.(req) === true,
     keyGenerator: options.keyGenerator,
     skipSuccessfulRequests: options.skipSuccessfulRequests,
+    skipFailedRequests: options.skipFailedRequests,
     ...(options.requestWasSuccessful
       ? { requestWasSuccessful: options.requestWasSuccessful }
       : {}),
@@ -300,6 +302,10 @@ const exportLimiter = makeLimiter({
   windowMs: hours(envInt("RATE_LIMIT_EXPORT_WINDOW_HOURS", 1)),
   max: envInt("RATE_LIMIT_EXPORT_MAX", 10),
   message: "Too many export requests. Please try again later.",
+  // The limiter runs before the router's requireAuth, so without this a
+  // request that is refused (no session, no access to the project) would
+  // spend the budget of everyone behind the same address.
+  skipFailedRequests: true,
 });
 
 const skillImportLimiter = makeLimiter({
