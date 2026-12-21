@@ -777,6 +777,8 @@ export interface TabularReview {
   created_at: string;
   updated_at: string;
   document_count?: number;
+  /** Detail endpoint: documents in the review the caller cannot open. */
+  hidden_document_count?: number;
 }
 
 export interface TabularCell {
