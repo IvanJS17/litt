@@ -25,6 +25,7 @@ import {
   sendInternalError,
   sendUpstreamUnavailable,
 } from "../../lib/httpError";
+import { minutes } from "../../lib/limiterWindow";
 import { envInt } from "../../lib/runtimeConfig";
 import { anonymousMailCap, type MailKind } from "../../lib/anonymousMailCap";
 import { betaMode, canSignUp, mayRecoverPassword } from "../../lib/platformAccess";
@@ -90,7 +91,7 @@ export const authRouter = Router();
 // place until it is answered, and only a code Auth rejected keeps it: a
 // malformed request or an Auth outage does not spend the user's budget.
 const mfaVerifyUserLimiter = rateLimit({
-  windowMs: envInt("RATE_LIMIT_AUTH_MFA_USER_WINDOW_MINUTES", 15) * 60 * 1000,
+  windowMs: minutes(envInt("RATE_LIMIT_AUTH_MFA_USER_WINDOW_MINUTES", 15)),
   max: envInt("RATE_LIMIT_AUTH_MFA_USER_MAX", 10),
   standardHeaders: true,
   legacyHeaders: false,
