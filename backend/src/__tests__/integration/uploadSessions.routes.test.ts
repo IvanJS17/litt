@@ -500,6 +500,7 @@ describe("upload session skill destination", () => {
       isCreator: false,
       orgRole: null,
       projectRole: "viewer",
+      skill: { visibility: "private" },
     });
 
     const response = await request(app)
@@ -531,6 +532,7 @@ describe("upload session skill destination", () => {
       isCreator: false,
       orgRole: null,
       projectRole: "editor",
+      skill: { visibility: "private" },
     });
 
     const response = await request(app)
