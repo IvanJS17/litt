@@ -255,8 +255,18 @@ image from the repository root, for example
 (every image build requires `GIT_SHA`, the full commit SHA, and fails without
 it; see `deploy/prod/README.md`). The host-side build cannot catch a
 missing build-context file because every sibling directory exists on the
-host. LiTT does not build images on every pull request (Actions budget, TD-024),
-so run that build locally before handing off such a change.
+host. LiTT does not build images on every pull request (an image build adds
+wall-clock time to every run and the VPS deploy checks the image; the minutes
+themselves are free, TD-024), so run that build locally before handing off such
+a change.
+
+CI runs on GitHub-hosted runners (`ubuntu-latest`). They are free for this
+public repository: the billing reports of October to December 2026 show tens of
+thousands of Linux minutes a month with a net charge of 0. Never add a
+self-hosted runner (`runs-on: self-hosted`): in a public repository it can run
+code from pull requests opened from forks. If the repository ever becomes
+private, CI stops being free (about 45,000 minutes a month at the current
+volume); plan that with the owner before changing visibility or any workflow.
 
 Use targeted Vitest files while iterating, for example:
 
