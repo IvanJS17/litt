@@ -31,6 +31,8 @@ beforeEach(async () => {
     ],
   });
   ({ P, M } = await seedProjects(db));
+  // Creating the seed projects writes project.created; these tests count the audit rows of what they do.
+  h.audits = [];
 });
 afterEach(() => {
   delete process.env.WHATSAPP_ENABLED;
