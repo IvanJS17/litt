@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from "react";
-import { useTranslations } from "next-intl";
+import { useMessages } from "next-intl";
 import {
     PptxEditor,
     useDocumentSearch,
@@ -116,86 +116,17 @@ function useIsNarrow(ref: RefObject<HTMLElement | null>): boolean {
  * substitutes, and makes no network request.
  */
 export default function PptxRenderer({ bytes, quotes, quoteFocusKey, onReady, onRefused }: PptxRendererProps) {
-    const t = useTranslations();
     const document = useMemo(() => new Uint8Array(bytes), [bytes]);
     const containerRef = useRef<HTMLDivElement>(null);
     const narrow = useIsNarrow(containerRef);
     // Until the reader opens or folds the rail, the panel's width decides.
     const [railChoice, setRailChoice] = useState<boolean | null>(null);
-    // The editor fills `{index}`-style holes itself: the words reach it with the holes intact.
-    const locale = useMemo<ComponentProps<typeof PptxEditor>["locale"]>(() => ({
-        app: {
-            loading: t("documents.viewers.pptx.loading"),
-            slidesToggle: t("documents.viewers.pptx.toggleThumbnails"),
-        },
-        rail: {
-            ariaLabel: t("documents.viewers.pptx.slides"),
-            slideLabel: t("documents.viewers.pptx.slideN", { index: "{index}" }),
-            hiddenSlide: t("documents.viewers.pptx.slideHidden"),
-            hiddenSlideLabel: t("documents.viewers.pptx.slideNHidden", { index: "{index}" }),
-            collapse: t("documents.viewers.pptx.hideThumbnails"),
-            expand: t("documents.viewers.pptx.showThumbnails"),
-        },
-        notes: {
-            title: t("documents.viewers.pptx.notesTitle"),
-            placeholder: t("documents.viewers.pptx.noNotes"),
-            collapse: t("documents.viewers.pptx.hideNotes"),
-            expand: t("documents.viewers.pptx.showNotes"),
-        },
-        viewport: { ariaLabel: t("documents.viewers.pptx.viewer") },
-        canvas: {
-            ariaLabel: t("documents.viewers.pptx.canvasLabel", { index: "{index}", total: "{total}" }),
-            inputAriaLabel: t("documents.viewers.pptx.canvasInput"),
-            shapeSelected: t("documents.viewers.pptx.shapeSelected", { kind: "{kind}", name: "{name}" }),
-            shapeSelectedWithAltText: t("documents.viewers.pptx.shapeSelectedWithAltText", { kind: "{kind}", name: "{name}", description: "{description}" }),
-            tableCell: t("documents.viewers.pptx.tableCell", { row: "{row}", column: "{column}" }),
-            placeholderObject: t("documents.viewers.pptx.placeholderObject", { kind: "{kind}" }),
-            kinds: {
-                chart: t("documents.viewers.pptx.kindChart"),
-                diagram: t("documents.viewers.pptx.kindDiagram"),
-                table: t("documents.viewers.pptx.kindTable"),
-                media: t("documents.viewers.pptx.kindMedia"),
-                ole: t("documents.viewers.pptx.kindOle"),
-                unknown: t("documents.viewers.pptx.kindUnknown"),
-            },
-        },
-        find: { label: t("documents.viewers.pptx.find") },
-        toolbar: {
-            presentationView: t("documents.viewers.pptx.viewLabel"),
-            views: {
-                normal: t("documents.viewers.pptx.viewNormal"),
-                slideSorter: t("documents.viewers.pptx.viewSorter"),
-            },
-        },
-        sorter: { ariaLabel: t("documents.viewers.pptx.viewSorter") },
-        zoom: {
-            ariaLabel: t("documents.viewers.pptx.zoom"),
-            zoomIn: t("documents.viewers.pptx.zoomIn"),
-            zoomOut: t("documents.viewers.pptx.zoomOut"),
-            levelAriaLabel: t("documents.viewers.pptx.zoomLevel", { percent: "{percent}" }),
-            fit: t("documents.viewers.pptx.zoomFit"),
-        },
-        // Words of the read-only link panel, and of the notice a key press in viewing mode shows.
-        link: {
-            label: t("documents.viewers.pptx.linkLabel"),
-            open: t("documents.viewers.pptx.linkOpen"),
-            copy: t("documents.viewers.pptx.linkCopy"),
-            copied: t("documents.viewers.pptx.linkCopied"),
-            unsafe: t("documents.viewers.pptx.linkUnsafe"),
-            announce: t("documents.viewers.pptx.linkAnnounce", { url: "{url}" }),
-            goToTarget: t("documents.viewers.pptx.linkGoToTarget", { target: "{target}" }),
-        },
-        disabled: {
-            viewing: t("documents.viewers.pptx.viewing"),
-            zoomMin: t("documents.viewers.pptx.zoomMin"),
-            zoomMax: t("documents.viewers.pptx.zoomMax"),
-            sorterZoom: t("documents.viewers.pptx.sorterZoom"),
-        },
-        statusBar: {
-            slide: t("documents.viewers.pptx.slideOf", { current: "{current}", total: "{total}" }),
-            notes: t("documents.viewers.pptx.notesTitle"),
-        },
-    }), [t]);
+    // The library's whole catalog, in LiTT's words (`documents.viewers.pptx.library`). The
+    // editor falls back to its English for any key missing here, so the catalog carries every
+    // key a reader can reach; a test over the library's own catalog keeps it so. These are
+    // the raw messages, not `t()` output: the editor fills `{index}`-style holes itself.
+    const messages = useMessages() as { documents: { viewers: { pptx: { library: unknown } } } };
+    const locale = messages.documents.viewers.pptx.library as ComponentProps<typeof PptxEditor>["locale"];
     return (
         <div ref={containerRef} className={`${styles.host} flex h-full min-h-0 flex-col`} data-pptx-renderer="eigenpal">
             <PptxEditor

@@ -63,3 +63,24 @@ it("with a size limit, reads a reply that has no stream body as it is", async ()
     expect(new Uint8Array(hook.result.current.bytes!)).toEqual(new Uint8Array([7]));
     hook.unmount();
 });
+
+it("with a size limit, cuts a stream that declares no length once it passes the limit", async () => {
+    const cancel = vi.fn(async () => {});
+    const chunks = [new Uint8Array(6), new Uint8Array(6)];
+    const reader = {
+        read: vi.fn(async () => (chunks.length ? { done: false, value: chunks.shift()! } : { done: true, value: undefined })),
+        cancel,
+    };
+    vi.mocked(authenticatedFetch).mockImplementation(async () => ({
+        ok: true,
+        headers: new Headers(),
+        body: { getReader: () => reader },
+        arrayBuffer: vi.fn(),
+    }) as unknown as Response);
+    const hook = renderHook(() => useFetchDocxBytes("streamed-doc", "v1", undefined, null, false, 10));
+    await waitFor(() => expect(hook.result.current.error).not.toBeNull());
+    expect(hook.result.current.bytes).toBeNull();
+    expect(cancel).toHaveBeenCalled();
+    expect(reader.read).toHaveBeenCalledTimes(2);
+    hook.unmount();
+});

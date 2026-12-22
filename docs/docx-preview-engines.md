@@ -194,9 +194,16 @@ speaker notes are shown and cannot be typed into.
   viewer) and the viewer goes there only when the reader clicks the link in that
   panel, and text such as `<script>` is shown as text.
   `frontend/src/__tests__/docxEditorNetwork.test.ts` fails if a release of the
-  packages starts to name a CDN or font service. Every label the editor can show
-  in viewing mode (zoom menu, link panel, the notice of a key press) comes from
-  the catalog (`documents.viewers.pptx.*`), es-MX and en-US. On a phone the
+  packages starts to name a CDN or font service. The editor falls back to
+  its own English for any key LiTT does not give it, so the catalog carries the
+  library's whole message set except the namespaces of controls the viewer
+  never shows (toolbar, context menu, ribbon, dialogs, side panel, comments,
+  selection pane): `documents.viewers.pptx.library.*`, es-MX and en-US, 381
+  keys. `EigenpalPptxLocale.test.tsx` reads the pinned library's `en.json` and
+  fails if one of those keys is missing from the locale LiTT passes, or if an
+  es-MX value equals the English one without being on its short allow-list
+  (names, `.pptx`, `{percent}%`), so a library upgrade that adds a message
+  fails the test instead of showing English. On a phone the
   finger pans a zoomed slide (`EigenpalPptxRenderer.module.css`).
 - **Size.** A deck larger than 50 MiB is not downloaded whole: its
   `Content-Length`, or the stream once it passes 50 MiB when none is declared,

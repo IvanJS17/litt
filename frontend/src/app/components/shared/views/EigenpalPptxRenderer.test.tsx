@@ -54,15 +54,15 @@ describe("EigenpalPptxRenderer", () => {
         expect(state.setSelection).toHaveBeenCalledWith({ kind: "none" });
     });
 
-    it("gives the editor LiTT's words for the labels it would otherwise show in English", () => {
+    it("gives the editor LiTT's catalog as its words, the library's holes intact", () => {
         renderDeck();
 
         const locale = state.props?.locale as Record<string, Record<string, string>>;
-        // The test catalog is en-US: the point is that each label is a catalog message.
+        // The test catalog is en-US; EigenpalPptxLocale.test.tsx holds the whole-catalog check.
         expect(locale.zoom.fit).toBe("Fit to window");
-        expect(locale.link).toMatchObject({ label: "Link", open: "Open link", copy: "Copy link", copied: "Link copied" });
         expect(locale.link.announce).toBe("Link: {url}. Press F6 for its actions.");
         expect(locale.link.goToTarget).toBe("Go to {target}");
+        expect(locale.rail.slideLabel).toBe("Slide {index}");
         expect(locale.disabled.viewing).toBe("The presentation is open for viewing");
     });
 });
