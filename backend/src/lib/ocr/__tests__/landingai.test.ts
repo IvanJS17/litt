@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { LANDINGAI_HOST, OcrError, parsePdfWithLandingAi } from "../landingai";
+import { LANDINGAI_ASYNC_MAX_BYTES, LANDINGAI_HOST, LANDINGAI_TOTAL_TIMEOUT_MS, OcrError, parsePdfWithLandingAi, totalTimeoutFor } from "../landingai";
 import { estimateOcrCostUsd, splitOcrPages, readOcrPages, OCR_PAGE_BREAK } from "../pages";
 
 // The real LandingAI API is never called: fetch is a mock.
@@ -35,6 +35,8 @@ const deps = (fetchImpl: ReturnType<typeof vi.fn>) => ({
     fetch: fetchImpl as unknown as typeof fetch,
     sleep: async () => undefined,
 });
+// The request body is a multipart stream (not a FormData, which would copy the PDF): read it back as a server would.
+const formOf = (init: RequestInit) => new Response(init.body, { headers: init.headers }).formData();
 const codeOf = async (promise: Promise<unknown>) => {
     try {
         await promise;
@@ -68,7 +70,9 @@ describe("parsePdfWithLandingAi", () => {
         expect(createUrl).toBe(`${LANDINGAI_HOST}/v2/parse/jobs`);
         expect(createInit.method).toBe("POST");
         expect(createInit.redirect).toBe("manual");
-        const form = createInit.body as FormData;
+        const form = await formOf(createInit);
+        expect((form.get("document") as File).name).toBe("document.pdf");
+        expect(new Uint8Array(await (form.get("document") as File).arrayBuffer())).toEqual(pdf);
         expect(form.get("service_tier")).toBe("standard");
         expect(form.get("model")).toBe("dpt-3-pro-20261111");
         expect(JSON.parse(String(form.get("options")))).toEqual({ atomic_grounding: true });
@@ -121,7 +125,7 @@ describe("parsePdfWithLandingAi", () => {
                 json(200, { status: "completed", result: { markdown: "dos\n\n<!-- PAGE BREAK -->\n\ncinco", metadata: { page_count: 6 } } }),
             );
         const result = await parsePdfWithLandingAi(SECRET, pdf, { ...deps(fetchMock), pages: [2, 5] });
-        const form = (fetchMock.mock.calls[0] as [string, RequestInit])[1].body as FormData;
+        const form = await formOf((fetchMock.mock.calls[0] as [string, RequestInit])[1]);
         expect(JSON.parse(String(form.get("options")))).toEqual({ atomic_grounding: true, pages: [2, 5] });
         expect(result.pages).toEqual([{ page: 2, text: "dos" }, { page: 5, text: "cinco" }]);
     });
@@ -230,13 +234,48 @@ describe("parsePdfWithLandingAi", () => {
         expect(code).toBe("ocr_unavailable");
     });
 
+    it("marks a failure after LandingAI took the file as submitted, and one before it as not", async () => {
+        let error: unknown;
+        const after = vi.fn().mockResolvedValueOnce(json(202, { job_id: JOB })).mockResolvedValueOnce(json(500, {}));
+        await parsePdfWithLandingAi(SECRET, pdf, deps(after)).catch((e) => (error = e));
+        expect(error).toMatchObject({ code: "ocr_unavailable", submitted: true });
+        await parsePdfWithLandingAi(SECRET, pdf, deps(vi.fn().mockResolvedValue(json(503, {})))).catch((e) => (error = e));
+        expect(error).toMatchObject({ code: "ocr_unavailable", submitted: false });
+    });
+
+    it("marks a 2xx whose body cannot be used as submitted, so it is never sent again by itself", async () => {
+        const unreadable = vi.fn().mockResolvedValue(new Response("not json", { status: 202 }));
+        expect(await parsePdfWithLandingAi(SECRET, pdf, deps(unreadable)).catch((e) => e)).toMatchObject({ code: "ocr_unavailable", submitted: true });
+        const noJobId = vi.fn().mockResolvedValue(json(202, { status: "pending" }));
+        expect(await parsePdfWithLandingAi(SECRET, pdf, deps(noJobId)).catch((e) => e)).toMatchObject({ code: "ocr_unavailable", submitted: true });
+    });
+
+    it("grows the total time with the file so the send does not eat the polling time", () => {
+        expect(totalTimeoutFor(1)).toBe(LANDINGAI_TOTAL_TIMEOUT_MS + 1000);
+        expect(totalTimeoutFor(100 * 1024 * 1024)).toBe(LANDINGAI_TOTAL_TIMEOUT_MS + 100_000);
+    });
+
     it("refuses an empty, an oversize or a keyless request before anything is sent", async () => {
         const fetchMock = vi.fn();
         expect(await codeOf(parsePdfWithLandingAi(SECRET, new Uint8Array(0), deps(fetchMock)))).toBe("ocr_not_supported");
         expect(await codeOf(parsePdfWithLandingAi("  ", pdf, deps(fetchMock)))).toBe("ocr_key_invalid");
-        const big = { byteLength: 60 * 1024 * 1024 } as unknown as Uint8Array;
+        const big = { byteLength: LANDINGAI_ASYNC_MAX_BYTES + 1 } as unknown as Uint8Array;
         expect(await codeOf(parsePdfWithLandingAi(SECRET, big, deps(fetchMock)))).toBe("ocr_too_large");
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("sends a PDF over 50 MiB: only an async job's own limit refuses a file", async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(json(202, { job_id: JOB, status: "pending", created_at: "x" }))
+            .mockResolvedValueOnce(completed());
+        const big = new Uint8Array(60 * 1024 * 1024);
+        await parsePdfWithLandingAi(SECRET, big, deps(fetchMock));
+        const init = fetchMock.mock.calls[0][1] as RequestInit;
+        const form = await formOf(init);
+        expect((form.get("document") as Blob).size).toBe(big.byteLength);
+        // the declared length is the real one, so the server can take a body it cannot buffer
+        expect(Number((init.headers as Record<string, string>)["content-length"])).toBeGreaterThan(big.byteLength);
     });
 
     it("sends the key only as a header and never puts it in an error", async () => {
@@ -249,7 +288,7 @@ describe("parsePdfWithLandingAi", () => {
         }
         const init = fetchMock.mock.calls[0][1] as RequestInit;
         expect((init.headers as Record<string, string>).authorization).toContain(SECRET);
-        expect(String((init.body as FormData).get("options"))).not.toContain(SECRET);
+        expect(String((await formOf(init)).get("options"))).not.toContain(SECRET);
         expect(JSON.stringify(caught, Object.getOwnPropertyNames(caught as object))).not.toContain(SECRET);
     });
 });

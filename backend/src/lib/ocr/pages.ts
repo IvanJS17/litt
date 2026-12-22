@@ -5,9 +5,6 @@
 /** About one US cent per page at LandingAI's standard tier (5.5 credits for 7 pages, 1 credit = 0.01 USD). */
 export const OCR_USD_PER_PAGE = 0.01;
 
-/** The PDF is sent whole, so it is capped before anything leaves the server. */
-export const OCR_MAX_BYTES = 50 * 1024 * 1024;
-
 export const OCR_PAGE_BREAK = "<!-- PAGE BREAK -->";
 
 /** A reading to merge into a PDF's own text: LandingAI's Markdown and the pages it failed. */

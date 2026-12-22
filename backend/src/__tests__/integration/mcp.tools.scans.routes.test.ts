@@ -558,10 +558,12 @@ describe("read_scanned_document: the web's rules", () => {
         expect(h.jobs).toHaveLength(0);
     });
 
-    it("refuses a file over the size LiTT sends (ocr_too_large) and fences a document outside the connection", async () => {
+    it("queues a file over 50 MiB (the size an upload accepts) and fences a document outside the connection", async () => {
         as("owner");
         tables().document_versions.find((v) => v.id === V_SCAN)!.size_bytes = 60 * 1024 * 1024;
-        expect((await callTool(await connect(), "read_scanned_document", { document_id: DOC_SCAN, acknowledge_cost: true })).code).toBe("ocr_too_large");
+        expect((await callTool(await connect(), "read_scanned_document", { document_id: DOC_SCAN, acknowledge_cost: true })).code).toBeNull();
+        expect(h.jobs).toHaveLength(1);
+        h.jobs.length = 0;
         as("narrow");
         expect((await callTool(await connect({ workspaces: [ORG2] }), "read_scanned_document", { document_id: DOC_SCAN, acknowledge_cost: true })).code).toBe("not_found");
         expect(h.jobs).toHaveLength(0);

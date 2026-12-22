@@ -2361,7 +2361,7 @@
       "ocr_key_missing": "Add a LandingAI key in Settings to read scanned documents.",
       "ocr_no_credits": "Your LandingAI account has no credits.",
       "ocr_not_supported": "LandingAI could not read this document.",
-      "ocr_too_large": "This document is too large to read.",
+      "ocr_too_large": "This document has more pages than LandingAI can read, or its reading is too large to keep.",
       "ocr_unavailable": "LandingAI isn’t available right now. Try again in a moment.",
       "org_creation_restricted": "Creating an organization needs an invitation.",
       "personal_workspace_disabled": "Your firm manages this account: it has no personal workspace. Work in the firm’s workspace.",
