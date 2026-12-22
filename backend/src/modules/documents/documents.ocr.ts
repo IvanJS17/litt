@@ -27,6 +27,17 @@ export const OCR_KEY_MISSING_CODE = "ocr_key_missing";
 export const OCR_NOT_SUPPORTED_CODE: OcrErrorCode = "ocr_not_supported";
 export const OCR_TOO_LARGE_CODE: OcrErrorCode = "ocr_too_large";
 export const DOCUMENT_OCR_JOB = "document.ocr";
+/**
+ * A reading of a file this big holds its bytes in this process (download, the
+ * parser child's copy, the streamed send): one at a time, or API + parser children
+ * overrun the backend's 1 GiB (measured 884 MiB for one 100 MiB reading, 1051 MiB
+ * for two). 25 MiB: below it the peak stays near the baseline, so small readings
+ * keep running in parallel.
+ */
+export const OCR_LARGE_READING_BYTES = 25 * 1024 * 1024;
+const OCR_LARGE_RETRY_MS = 15_000;
+let largeReadingActive = false;
+
 /** A retry after a timeout can bill the same pages twice, so one is all a job gets. */
 const OCR_MAX_ATTEMPTS = 2;
 
@@ -389,6 +400,18 @@ export async function handleDocumentOcr(db: Db, job: DbJob): Promise<void> {
       await finishRow(db, versionId, revision, { status: "failed", error_code: OCR_KEY_MISSING_CODE });
       return;
     }
+    // The check and the claim happen with no await between them, so two jobs never both pass.
+    // A queued one is deferred (no attempt used, nothing counted against the reading's total
+    // time; its row stays "processing") and tries again shortly.
+    const large = Number(version.size_bytes) > OCR_LARGE_READING_BYTES;
+    if (large) {
+      if (largeReadingActive) throw new DbJobDeferredError(new Date(Date.now() + OCR_LARGE_RETRY_MS).toISOString(), "ocr_large_reading_busy");
+      largeReadingActive = true;
+    }
+    // Idempotent per job: the claim is released once (on submit or at the end), never another job's.
+    let held = large;
+    const release = () => { if (held) { held = false; largeReadingActive = false; } };
+    try {
     const raw = await downloadFile(version.storage_path);
     if (!raw) throw new Error("ocr_source_unavailable");
     // Only the pages without a text layer are sent (and billed); a PDF that
@@ -402,6 +425,8 @@ export async function handleDocumentOcr(db: Db, job: DbJob): Promise<void> {
       const result = await parsePdfWithLandingAi(key, raw, {
         ...(scanned.pages.length < scanned.total ? { pages: scanned.pages } : {}),
         onProgress: progressWriter(db, versionId, revision),
+        // The file is with LandingAI: the next large reading may start while this one only polls.
+        ...(large ? { onSubmitted: release } : {}),
       });
       const stored = boundOcrReading(result, scanReadingStoreLimits());
       if (!stored) {
@@ -423,11 +448,15 @@ export async function handleDocumentOcr(db: Db, job: DbJob): Promise<void> {
       });
       if (!saved) return; // superseded by a newer request
     } catch (error) {
-      if (error instanceof OcrError && !error.retryable) {
+      // After LandingAI took the file, a retry would bill the same pages again: end it here ("Volver a intentar" is the person's call).
+      if (error instanceof OcrError && (!error.retryable || error.submitted)) {
         await finishRow(db, versionId, revision, { status: "failed", error_code: error.code });
         return;
       }
       throw error instanceof OcrError ? new Error(error.code) : error;
+    }
+    } finally {
+      release();
     }
   }
   await publishReading(db, { versionId, revision, storage_path: version.storage_path, content_sha256: version.content_sha256 ?? null });

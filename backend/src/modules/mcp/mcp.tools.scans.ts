@@ -17,7 +17,7 @@
 // web's: who may open the document, edit rights for anything that sends or
 // creates, a version held for a pasante's training is not sent anywhere
 // (`training_approval_required`), the key (`resolveScanKey`: the firm's, then
-// the person's own) and the size caps. This module adds only the connection's
+// the person's own) and, for Split, its size caps (reading a scan has none). This module adds only the connection's
 // fence: a document outside the workspaces the connection covers does not exist.
 
 import { z } from "zod";

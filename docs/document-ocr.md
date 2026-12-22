@@ -164,13 +164,21 @@ EU keys are **not** supported. `POST /v2/parse/jobs` (multipart: `document`,
 `atomic_grounding: true`), then
 `GET /v2/parse/jobs/{id}` until `completed` or `failed`. The key goes only in
 the `Authorization` header; redirects are refused; the job id is validated before
-it enters a path; total timeout 10 minutes. The request is a streamed
+it enters a path; total timeout 10 minutes plus 1 s per MiB sent (`totalTimeoutFor`), so a long send never eats the polling time. The request is a streamed
 multipart body (`multipartBody`, `lib/ocr/landingai.ts`) over the bytes already in memory, with an exact
 `Content-Length`: a `FormData` + `Blob` copied a 90 MiB file about three times (about 375 MiB of extra
 memory); streaming adds about 15 MiB. The PDF is not capped at 50 MiB: that is the *synchronous* endpoint's
 limit, and LiTT only uses async jobs, which take up to **1 GiB and 6,000 pages per PDF** on the standard tier
 (https://docs.landing.ai/dpt3/rate-limits). `LANDINGAI_ASYNC_MAX_BYTES` (1 GiB) is the one guard; a stored
 PDF never reaches it because an upload is at most 100 MiB (`MAX_DOCUMENT_UPLOAD_BYTES`).
+
+**One large reading at a time.** A file over 25 MiB (`OCR_LARGE_READING_BYTES`) holds its bytes in the API and in the
+parser child while it is downloaded, scanned and sent (measured 884 MiB for one 100 MiB reading and 1051 MiB for two, against
+the backend's `mem_limit: 1024m`). The job takes a process-level claim before the download and gives it back as soon as LandingAI
+has the file; another large job meanwhile is deferred 15 s (`DbJobDeferredError`: no attempt used, the row stays `processing`,
+nothing counts against its total time). Smaller files run in parallel. **No re-billing:** once LandingAI has accepted the file, a
+timeout or a failure while polling ends the reading as `failed` (`OcrError.submitted`) instead of retrying, since the job id is not
+stored and a retry would send and pay again; the person's "Volver a intentar" is the deliberate way to pay twice.
 
 The model is **pinned** to the `dpt-3-pro-20261111` snapshot: it is the one that
 grounds text **word by word** (`atomic_grounding`, one `{page, range, box}` entry per word;

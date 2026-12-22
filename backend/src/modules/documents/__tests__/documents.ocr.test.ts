@@ -365,6 +365,60 @@ describe("the job", () => {
     await handleDocumentOcr(fake.db, job);
     expect(mocks.parse).toHaveBeenCalledWith("synthetic-key", expect.anything(), { onProgress: expect.any(Function) });
   });
+  it("never has two large readings holding their bytes at once: the second is deferred until the first has sent, without using an attempt", async () => {
+    const big = { ...versionRow, size_bytes: 90 * 1024 * 1024 };
+    const script = () => scriptedDb([
+      { table: "document_versions", data: big },
+      { table: "documents", data: { id: "d1", org_id: "o1", archived_at: null } },
+      { rpc: "document_ocr_state", data: asState(row()) },
+    ]);
+    let submit: () => void = () => undefined;
+    let finish: (r: unknown) => void = () => undefined;
+    mocks.parse.mockImplementationOnce((_k: string, _b: unknown, deps: { onSubmitted?: () => void }) => new Promise((resolve) => {
+      submit = () => deps.onSubmitted?.();
+      finish = resolve;
+    }));
+    const first = handleDocumentOcr(script().db, job);
+    await vi.waitFor(() => expect(mocks.parse).toHaveBeenCalledTimes(1));
+    // A second large reading while the first holds its bytes: deferred, nothing downloaded or sent.
+    mocks.download.mockClear();
+    await expect(handleDocumentOcr(script().db, job)).rejects.toMatchObject({ code: "ocr_large_reading_busy", runAt: expect.any(String) });
+    expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.parse).toHaveBeenCalledTimes(1);
+    // The first has sent: the next large one may start (the first only polls from here).
+    submit();
+    mocks.parse.mockRejectedValueOnce(new OcrError("ocr_key_invalid"));
+    const secondDb = scriptedDb([
+      { table: "document_versions", data: big },
+      { table: "documents", data: { id: "d1", org_id: "o1", archived_at: null } },
+      { rpc: "document_ocr_state", data: asState(row()) },
+      { table: "document_version_ocr", op: "update", data: [{ version_id: "v1" }] },
+    ]);
+    await expect(handleDocumentOcr(secondDb.db, job)).resolves.toBeUndefined();
+    expect(mocks.parse).toHaveBeenCalledTimes(2);
+    finish({ ...read });
+    await first.catch(() => undefined);
+  });
+  it("a small reading is never held back by a large one", async () => {
+    const big = { ...versionRow, size_bytes: 90 * 1024 * 1024 };
+    let finish: (r: unknown) => void = () => undefined;
+    mocks.parse.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const first = handleDocumentOcr(scriptedDb([{ table: "document_versions", data: big }, { table: "documents", data: { id: "d1", org_id: "o1", archived_at: null } }, { rpc: "document_ocr_state", data: asState(row()) }]).db, job);
+    await vi.waitFor(() => expect(mocks.parse).toHaveBeenCalledTimes(1));
+    mocks.parse.mockRejectedValueOnce(new OcrError("ocr_key_invalid"));
+    await expect(handleDocumentOcr(scriptedDb([...head(), { rpc: "document_ocr_state", data: asState(row()) }, { table: "document_version_ocr", op: "update", data: [{ version_id: "v1" }] }]).db, job)).resolves.toBeUndefined();
+    expect(mocks.parse).toHaveBeenCalledTimes(2);
+    finish({ ...read });
+    await first.catch(() => undefined);
+  });
+  it("after LandingAI took the file, a timeout ends the reading as failed instead of retrying and billing again", async () => {
+    const error = new OcrError("ocr_unavailable");
+    error.submitted = true;
+    mocks.parse.mockRejectedValue(error);
+    const fake = scriptedDb([...head(), { rpc: "document_ocr_state", data: asState(row()) }, { table: "document_version_ocr", op: "update", data: [{ version_id: "v1" }] }]);
+    await expect(handleDocumentOcr(fake.db, job)).resolves.toBeUndefined();
+    expect(fake.calls[3].payload).toMatchObject({ status: "failed", error_code: "ocr_unavailable" });
+  });
   it("does not call LandingAI when no page lacks text", async () => {
     mocks.extract.mockResolvedValue({ pages: [], total: 3 });
     const fake = scriptedDb([...head(), { rpc: "document_ocr_state", data: asState(row()) }, { table: "document_version_ocr", op: "update", data: [{ version_id: "v1" }] }]);

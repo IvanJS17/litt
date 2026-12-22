@@ -27,7 +27,13 @@ export const LANDINGAI_SERVICE_TIER = "standard";
  * limit in those docs is the synchronous endpoint's; this client only uses jobs.
  */
 export const LANDINGAI_ASYNC_MAX_BYTES = 1024 * 1024 * 1024;
+/** Base of a reading's total time (send + polling); `totalTimeoutFor` adds the send allowance. */
 export const LANDINGAI_TOTAL_TIMEOUT_MS = 10 * 60_000;
+const MIB = 1024 * 1024;
+/** Time to put a file on the wire: 1 s per MiB (a 1 MiB/s link), on top of a minute for the request itself. */
+const sendAllowanceMs = (bytes: number) => Math.ceil(bytes / MIB) * 1000;
+/** The total grows with the file so a long send never eats the polling time: 600 s + 1 s per MiB. */
+export const totalTimeoutFor = (bytes: number) => LANDINGAI_TOTAL_TIMEOUT_MS + sendAllowanceMs(bytes);
 const REQUEST_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 3_000;
 
@@ -48,6 +54,12 @@ export type OcrErrorCode =
 export class OcrError extends AppError {
     readonly code: OcrErrorCode;
     readonly retryable: boolean;
+    /**
+     * LandingAI had already accepted the file (a job exists and is billed) when this
+     * happened. A new attempt would send and bill the same pages again, so the caller
+     * must not retry on its own: only the person's "Volver a intentar" does.
+     */
+    submitted = false;
     constructor(code: OcrErrorCode) {
         super("ocr.landingai_error", `Scan reading failed: ${code}`);
         this.code = code;
@@ -78,6 +90,8 @@ export type OcrDeps = {
      * only these are billed. Omitted: the whole document.
      */
     pages?: readonly number[];
+    /** Called once LandingAI has the whole file (the job exists): the caller's copy of the bytes is no longer needed to send. */
+    onSubmitted?: () => void;
     /** Called with the job's own progress estimate (0 to 1) on each poll while it runs. */
     onProgress?: (progress: number) => void;
 };
@@ -195,7 +209,7 @@ export async function parsePdfWithLandingAi(
     if (pdf.byteLength === 0) throw new OcrError("ocr_not_supported");
     if (pdf.byteLength > LANDINGAI_ASYNC_MAX_BYTES) throw new OcrError("ocr_too_large");
 
-    const total = AbortSignal.timeout(deps.totalTimeoutMs ?? LANDINGAI_TOTAL_TIMEOUT_MS);
+    const total = AbortSignal.timeout(deps.totalTimeoutMs ?? totalTimeoutFor(pdf.byteLength));
     const signal = deps.signal ? AbortSignal.any([deps.signal, total]) : total;
     const headers = { authorization: `Bearer ${apiKey.trim()}`, accept: "application/json" };
 
@@ -214,12 +228,31 @@ export async function parsePdfWithLandingAi(
         { method: "POST", headers: { ...headers, ...multipart.headers }, body: multipart.body, duplex: "half" } as RequestInit,
         signal,
         // Sending the file takes part of the request's time: allow 1 MiB per second on top of the usual minute, never past the job's own total.
-        REQUEST_TIMEOUT_MS + Math.ceil(pdf.byteLength / (1024 * 1024)) * 1000,
+        REQUEST_TIMEOUT_MS + sendAllowanceMs(pdf.byteLength),
     );
     const jobId = created.body.job_id;
     // The id goes into a path: only the documented shape is accepted.
     if (typeof jobId !== "string" || !/^parse-[0-9a-z]{26}$/i.test(jobId)) throw new OcrError("ocr_unavailable");
 
+    deps.onSubmitted?.();
+    try {
+        return await pollJob(doFetch, sleep, pollMs, signal, headers, jobId, deps);
+    } catch (error) {
+        // The job exists and is billed: whatever ended the wait, a re-send would pay again.
+        if (error instanceof OcrError) error.submitted = true;
+        throw error;
+    }
+}
+
+async function pollJob(
+    doFetch: typeof fetch,
+    sleep: (ms: number) => Promise<void>,
+    pollMs: number,
+    signal: AbortSignal,
+    headers: Record<string, string>,
+    jobId: string,
+    deps: OcrDeps,
+): Promise<OcrResult> {
     for (;;) {
         if (signal.aborted) throw new OcrError("ocr_unavailable");
         const polled = await landingAiRequest(

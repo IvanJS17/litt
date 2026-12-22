@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { LANDINGAI_ASYNC_MAX_BYTES, LANDINGAI_HOST, OcrError, parsePdfWithLandingAi } from "../landingai";
+import { LANDINGAI_ASYNC_MAX_BYTES, LANDINGAI_HOST, LANDINGAI_TOTAL_TIMEOUT_MS, OcrError, parsePdfWithLandingAi, totalTimeoutFor } from "../landingai";
 import { estimateOcrCostUsd, splitOcrPages, readOcrPages, OCR_PAGE_BREAK } from "../pages";
 
 // The real LandingAI API is never called: fetch is a mock.
@@ -232,6 +232,22 @@ describe("parsePdfWithLandingAi", () => {
             }),
         );
         expect(code).toBe("ocr_unavailable");
+    });
+
+    it("marks a failure after LandingAI took the file as submitted, and one before it as not", async () => {
+        let error: unknown;
+        const after = vi.fn().mockResolvedValueOnce(json(202, { job_id: JOB })).mockResolvedValueOnce(json(500, {}));
+        await parsePdfWithLandingAi(SECRET, pdf, deps(after)).catch((e) => (error = e));
+        expect(error).toMatchObject({ code: "ocr_unavailable", submitted: true });
+        const submittedFlags: boolean[] = [];
+        await parsePdfWithLandingAi(SECRET, pdf, { ...deps(vi.fn().mockResolvedValue(json(503, {}))), onSubmitted: () => submittedFlags.push(true) }).catch((e) => (error = e));
+        expect(error).toMatchObject({ code: "ocr_unavailable", submitted: false });
+        expect(submittedFlags).toEqual([]);
+    });
+
+    it("grows the total time with the file so the send does not eat the polling time", () => {
+        expect(totalTimeoutFor(1)).toBe(LANDINGAI_TOTAL_TIMEOUT_MS + 1000);
+        expect(totalTimeoutFor(100 * 1024 * 1024)).toBe(LANDINGAI_TOTAL_TIMEOUT_MS + 100_000);
     });
 
     it("refuses an empty, an oversize or a keyless request before anything is sent", async () => {
