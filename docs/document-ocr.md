@@ -141,6 +141,7 @@ what clears the warning in the list, the panel, conversion and comparison.
    whole, without the option) and saves the reading with its words. While it
    polls, the job's `progress` is saved for the interface.
 3. Re-extracts the text with the reading merged and publishes it.
+4. If the person opened the document while it was being read, its summary was waiting for this text: the job starts it now (`continueSummaryAfterScan`; [`document-summary.md`](document-summary.md)). A scan nobody opened starts none.
 
 Reading again keeps the previous reading in force (text, search and conversion
 keep using it) until the new one is saved; a new one that fails leaves the previous

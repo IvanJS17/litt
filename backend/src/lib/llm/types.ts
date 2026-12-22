@@ -97,6 +97,7 @@ export const USAGE_SURFACES = [
     "subagent",
     "tabular_extract",
     "tabular_prompt",
+    "document_summary",
     "playbook_review",
     "playbook_import",
     "memory",

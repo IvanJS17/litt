@@ -282,8 +282,11 @@
       "closeCitation": "Cerrar cita",
       "copied": "Copiado",
       "copyQuoteAndCitation": "Copiar cita textual y cita",
+      "nextCitation": "Cita siguiente",
       "noRelevantQuotes": "No hay citas textuales relevantes.",
       "pageNumber": "Página {page}",
+      "position": "{current} de {total}",
+      "previousCitation": "Cita anterior",
       "quotes": "Citas textuales",
       "text": "«",
       "text2": "»",
@@ -4837,7 +4840,7 @@
       "change": "Cambiar",
       "editLimit": "Cambiar el límite de {name}",
       "heading": "Límite mensual por miembro",
-      "intro": "Cuenta las respuestas del asistente, las ejecuciones de skills, las revisiones de playbooks y las revisiones tabulares que un miembro inicia con la llave del despacho. Al llegar al límite, no puede iniciar otra con esa llave hasta el día 1 del mes siguiente o hasta que subas el límite. Su propia llave, donde el despacho la permite, no se ve afectada.",
+      "intro": "Cuenta las respuestas del asistente, las ejecuciones de skills, las revisiones de playbooks, las revisiones tabulares y los resúmenes de documentos que un miembro inicia con la llave del despacho. Al llegar al límite, no puede iniciar otra con esa llave hasta el día 1 del mes siguiente o hasta que subas el límite. Su propia llave, donde el despacho la permite, no se ve afectada.",
       "jobsThisMonth": "{count, plural, one {# trabajo este mes} other {# trabajos este mes}}",
       "limitHelp": "Un número entero de 0 a 1,000,000. Con 0, el miembro no puede iniciar ninguno de estos trabajos con la llave del despacho.",
       "limitInvalid": "Escribe un número entero de 0 a 1,000,000, o quita el límite.",
@@ -7500,6 +7503,7 @@
         "subagent": "Subagentes",
         "tabular_extract": "Revisión tabular",
         "tabular_prompt": "Instrucciones de columnas",
+        "document_summary": "Resúmenes de documentos",
         "playbook_review": "Revisiones con playbooks",
         "playbook_import": "Importación de playbooks",
         "playbook_draft": "Borradores de playbooks",
@@ -8945,6 +8949,114 @@
       "selectedfilenameHasLengthVersionsDeletingThis": "{selectedFilename} tiene {length} versiones. Al borrar este documento se borrarán todas sus versiones. No se puede deshacer.",
       "selectedfilenameWillBePermanentlyDeletedThis": "{selectedFilename} se borrará para siempre. No se puede deshacer.",
       "size": "Tamaño",
+      "summary": {
+        "tab": "Resumen",
+        "tabs": "Secciones del panel",
+        "menu": {
+          "open": "Opciones del resumen",
+          "copy": "Copiar resumen",
+          "copied": "Resumen copiado",
+          "regenerate": "Volver a generar",
+          "regenerateNote": "Usa tu llave otra vez y reemplaza el resumen para todos los que abran esta versión."
+        },
+        "loading": "Cargando el resumen…",
+        "generating": "Generando el resumen…",
+        "generatingPages": "Leyendo {count, plural, one {# página} other {# páginas}}. Puedes seguir en el documento.",
+        "generatingKeepWorking": "Puedes seguir en el documento.",
+        "loadFailed": "No se pudo cargar el resumen.",
+        "scanReading": {
+          "title": "Primero hay que leer el escaneado",
+          "body": "El resumen empieza solo cuando termine la lectura.",
+          "progress": "Lectura del escaneado",
+          "progressLine": "Leyendo el escaneado… {progress} %"
+        },
+        "scanKey": {
+          "title": "Falta la llave de LandingAI",
+          "body": "Este documento es un escaneado y LiTT tiene que leerlo antes de resumirlo. Agrega tu llave en Ajustes › Lectura de escaneados, o sube el PDF ya pasado por OCR.",
+          "action": "Abrir Lectura de escaneados"
+        },
+        "scanFailed": {
+          "title": "No se pudo leer el escaneado",
+          "body": "Vuelve a intentar la lectura desde Detalles. El resumen empieza cuando termine."
+        },
+        "needsKey": {
+          "title": "Hace falta una llave de IA",
+          "body": "El resumen usa tu modelo de revisión tabular y tu llave de IA. En un despacho, quien administra las llaves del despacho también puede agregar una.",
+          "action": "Abrir Mis llaves de IA"
+        },
+        "needsModel": {
+          "title": "Elige un modelo de revisión tabular",
+          "body": "El resumen usa tu modelo de revisión tabular. Elige uno en Preferencias de modelos.",
+          "action": "Abrir Preferencias de modelos"
+        },
+        "noPermission": {
+          "title": "Aún no hay resumen de este documento",
+          "body": "Con tu acceso puedes leer el documento, pero no generar su resumen. Lo verás en cuanto alguien lo genere."
+        },
+        "trainingHeld": {
+          "title": "Esta versión espera aprobación",
+          "body": "Un borrador retenido no se envía a ningún modelo hasta que se apruebe."
+        },
+        "unsupported": {
+          "title": "Este tipo de archivo no tiene resumen",
+          "body": "Los resúmenes cubren documentos PDF, Word, PowerPoint y Markdown."
+        },
+        "notStarted": {
+          "title": "Esta versión no tiene resumen",
+          "action": "Generar resumen"
+        },
+        "error": {
+          "title": "No se pudo generar el resumen",
+          "retry": "Volver a intentar",
+          "kind": {
+            "summary_model_failed": "El modelo no pudo responder.",
+            "summary_unverified": "Nada de la respuesta se pudo comprobar contra el documento, así que no se muestra nada.",
+            "summary_no_text": "El documento no tiene texto que resumir.",
+            "summary_unreadable": "No se pudo leer el texto del documento.",
+            "summary_forbidden": "Ya no puedes generar este resumen.",
+            "summary_training_held": "Esta versión espera aprobación.",
+            "summary_unavailable": "No se pudo iniciar el resumen. Inténtalo de nuevo en un momento.",
+            "other": "Inténtalo de nuevo en un momento."
+          }
+        },
+        "keyData": "Datos clave",
+        "points": "Puntos principales",
+        "field": {
+          "instrument": "Instrumento",
+          "date": "Fecha",
+          "notary": "Notario",
+          "party": "Parte",
+          "object": "Objeto o inmueble",
+          "amount": "Precio o monto"
+        },
+        "absent": "No aparece en el documento",
+        "unconfirmed": "No se pudo confirmar en el documento",
+        "page": "p. {page}",
+        "seeInDocument": "Ver en el documento",
+        "citation": "{number}, ver la cita",
+        "showMore": "Mostrar más · {count, plural, one {# punto} other {# puntos}}",
+        "showMoreSections": "Mostrar más · {count, plural, one {# punto} other {# puntos}} en {sections, plural, one {# sección} other {# secciones}}",
+        "showLess": "Mostrar menos",
+        "otherSections": "También: {names}",
+        "footer": "Lo redactó {model}, tu modelo de revisión tabular, con {source, select, org {la llave del despacho} env {la llave de la instalación} other {tu llave}}, sobre la versión {version} ({date}).",
+        "verify": "Verifica cada dato en la página citada antes de usarlo.",
+        "truncatedAt": "Cubre hasta la página {page}: el documento es más largo de lo que se envía al modelo.",
+        "truncated": "Cubre solo el principio: el documento es más largo de lo que se envía al modelo.",
+        "previous": {
+          "label": "Versión {version}",
+          "note": "Este es el resumen de la versión {version}. El de esta versión se está generando y sus páginas pueden no coincidir.",
+          "points": "Puntos principales · versión {version}"
+        },
+        "mobileLabel": "Versión {version} · redactado con IA",
+        "see": "Ver",
+        "scanNotStarted": {
+          "title": "No se pudo empezar a leer el escaneado",
+          "body": "El resumen necesita que el escaneado se lea primero. Puedes intentarlo otra vez; si el archivo es muy grande o la lectura no lo admite, no se podrá resumir."
+        },
+        "firmLimit": {
+          "title": "Llegaste al límite mensual"
+        }
+      },
       "theNewVersionCouldNotBe": "No se pudo subir la nueva versión. Inténtalo de nuevo.",
       "theSelectedFile": "el archivo seleccionado",
       "thisVersion": "esta versión",

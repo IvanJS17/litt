@@ -5,6 +5,7 @@ import { handleExportBuild } from "../application/jobs/exportBuild";
 import { handleMcpRefreshToken } from "../modules/user/user.service";
 import { handleDocumentText, markDocumentTextJobFailed } from "../application/jobs/documentText";
 import { handleDocumentCleanup, handleDocumentPrecomputeText, handleConversionConvert, markConversionFailed, handleDocumentOcr, markDocumentOcrFailed } from "../modules/documents/documents.service";
+import { handleDocumentSummary, markDocumentSummaryFailed } from "../modules/summaries/summaries.service";
 import { handleExtractionExtract, markExtractionJobFailed } from "../modules/tabular/tabular.service";
 import { handleMemoryConsolidation, markMemoryConsolidationFailed } from "../modules/memory/memory.service";
 import { handlePlaybookDraft, handlePlaybookImport, handlePlaybookReview, markPlaybookDraftJobFailed, markPlaybookImportJobFailed, markPlaybookReviewJobFailed } from "../modules/playbooks/playbooks.service";
@@ -26,6 +27,7 @@ export const DB_JOB_HANDLERS: DbJobHandlers = {
   "document.precompute_text": handleDocumentPrecomputeText,
   "document.extract_text": handleDocumentText,
   "document.ocr": handleDocumentOcr,
+  "document.summary": handleDocumentSummary,
   "memory.consolidate": handleMemoryConsolidation,
   "playbook.review": handlePlaybookReview,
   "playbook.import": handlePlaybookImport,
@@ -38,6 +40,7 @@ export const DB_JOB_FAILURE_HOOKS: Record<string, DbJobFailureHook> = {
   "conversion.convert": markConversionFailed,
   "document.extract_text": markDocumentTextJobFailed,
   "document.ocr": markDocumentOcrFailed,
+  "document.summary": markDocumentSummaryFailed,
   "extraction.extract": markExtractionJobFailed,
   "memory.consolidate": markMemoryConsolidationFailed,
   "playbook.review": markPlaybookReviewJobFailed,

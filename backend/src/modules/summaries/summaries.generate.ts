@@ -1,0 +1,476 @@
+// The summary of a document version (docs/document-summary.md): who may ask for it, what opening a document starts,
+// the job that writes it, and the state the «Resumen» tab shows. The summary is derived content: it is read only after
+// the reader's access to the document is checked now (keepReadableDerived, AGENTS rule 2), written by the server after
+// every citation was found in the text, and replaced, never versioned, when generated again.
+
+import { assertAuthorizationStamp } from "../../lib/authorizationEpoch";
+import { AppError } from "../../lib/appError";
+import { currentConfirmedEmail } from "../../lib/confirmedEmail";
+import { DbJobDeferredError, type DbJob } from "../../lib/dbq/types";
+import { continueSummaryAfterScan, enqueueDocumentSummary } from "../../lib/documentSummaryQueue";
+import { cachedTextForModel, loadVersionTextState } from "../../lib/documentTextCache";
+import { loadActiveVersion, type ActiveVersion } from "../../lib/documentVersions";
+import { ensureDocAccess, keepReadableDerived } from "../../lib/access";
+import { reserveIfModelOnFirmKey } from "../../lib/firmKeyJobs";
+import { ExtractionBusyError, ExtractionLimitError, runIsolatedExtraction } from "../../lib/extraction/isolated";
+import { ExtractionParseError } from "../../lib/extraction/failure";
+import { completeText } from "../../lib/llm";
+import { reportModelFailure } from "../../lib/llm/providerFailureReport";
+import { usageKeySource } from "../../lib/llm/usageRecorder";
+import { reportError, setOperation } from "../../lib/observability/report";
+import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
+import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
+import { downloadFile } from "../../lib/storage";
+import { assertVersionReleasable } from "../../lib/trainingRelease";
+import { getScanReadingState, requestScanReading } from "../documents/documents.service";
+import { savedTabularModel, validateSelectedModel } from "../tabular/tabular.service";
+import { boundSummarySource, checkSummaryAnswer } from "./summaries.check";
+import { buildSummaryUserMessage, SUMMARY_SYSTEM_PROMPT } from "./summaries.prompt";
+import {
+    SUMMARY_FILE_TYPES,
+    SUMMARY_OUTPUT_MAX_TOKENS,
+    type Db,
+    type DocumentSummaryState,
+    type SummaryBlocked,
+    type SummaryContent,
+    type SummaryRecord,
+    type SummaryStatus,
+} from "./summaries.shared";
+
+type Row = {
+    version_id: string;
+    source_revision: string;
+    status: Exclude<SummaryStatus, "none">;
+    content: SummaryContent | null;
+    model: string | null;
+    key_source: "user" | "org" | "env" | null;
+    error_kind: string | null;
+    requested_by: string | null;
+    generated_at: string | null;
+};
+
+const ROW_COLUMNS = "version_id, source_revision, status, content, model, key_source, error_kind, requested_by, generated_at";
+
+type Target = {
+    doc: { id: string; org_id: string | null; current_version_id: string | null };
+    version: ActiveVersion;
+    canEdit: boolean;
+};
+
+/** A failed row whose kind is one of these is the «needs a model / a key» state, not an error to retry. */
+const KIND_MODEL_REQUIRED = "summary_model_required";
+const KIND_KEY_REQUIRED = "summary_key_required";
+/** The member's monthly limit on the firm's key refused the job: the same typed state, with its own sentence. */
+const KIND_FIRM_LIMIT = "summary_firm_limit";
+
+async function openTarget(
+    db: Db,
+    args: { documentId: string; userId: string; userEmail: string | undefined; versionId?: string | null },
+): Promise<ServiceResult<Target>> {
+    const { data, error } = await db
+        .from("documents")
+        .select("id, user_id, project_id, org_id, skill_id, current_version_id, archived_at, trashed_at")
+        .eq("id", args.documentId)
+        .maybeSingle();
+    if (error) return internalFailure(error);
+    const doc = data as {
+        id: string;
+        user_id: string | null;
+        project_id: string | null;
+        org_id: string | null;
+        skill_id: string | null;
+        current_version_id: string | null;
+        archived_at: string | null;
+        trashed_at: string | null;
+    } | null;
+    if (!doc || doc.archived_at || doc.trashed_at) return failure("not_found", "Document not found");
+    const access = await ensureDocAccess(doc, args.userId, args.userEmail, db);
+    if (!access.ok) return failure("not_found", "Document not found");
+    // The summary is content computed from the document: served only while the reader can open it now.
+    const readable = await keepReadableDerived(db, { userId: args.userId, userEmail: args.userEmail }, [doc.id], (id) => [id]);
+    if (readable.length !== 1) return failure("not_found", "Document not found");
+    const version = await loadActiveVersion(doc.id, db, args.versionId ?? null);
+    if (!version) return failure("not_found", "No file available");
+    return ok({
+        doc: { id: doc.id, org_id: doc.org_id, current_version_id: doc.current_version_id },
+        version,
+        canEdit: can(access.projectRole, "content.edit"),
+    });
+}
+
+async function loadRow(db: Db, versionId: string): Promise<Row | null> {
+    const { data, error } = await db.from("document_version_summaries").select(ROW_COLUMNS).eq("version_id", versionId).maybeSingle();
+    if (error) throw error;
+    return (data as Row | null) ?? null;
+}
+
+const fileTypeOf = (version: ActiveVersion) => (version.file_type ?? "").toLowerCase();
+const isPdf = (version: ActiveVersion) => fileTypeOf(version) === "pdf";
+/** Every page is an image and nothing read them yet: there is no text to summarize. */
+const isFullyScanned = (version: ActiveVersion) =>
+    isPdf(version) && (version.textless_page_count ?? 0) > 0 && (version.page_count == null || (version.textless_page_count ?? 0) >= version.page_count);
+
+/** What stops a summary from starting for this person now, in the order the interface asks them to fix it; null when nothing does. */
+async function whyBlocked(db: Db, target: Target, userId: string): Promise<SummaryBlocked | null> {
+    if (!SUMMARY_FILE_TYPES.includes(fileTypeOf(target.version))) return "not_supported";
+    if (!target.canEdit) return "no_permission";
+    const releasable = await assertVersionReleasable(db, target.version);
+    if (!releasable.ok) return "training_held";
+    return modelBlock(db, target.doc.org_id, userId);
+}
+
+/** The person's own tabular-review model and the key it runs on (no fallback to another model). */
+async function modelBlock(db: Db, orgId: string | null, userId: string): Promise<SummaryBlocked | null> {
+    const model = await savedTabularModel(db, userId, orgId);
+    const selected = await validateSelectedModel(model, userId, db, orgId);
+    if (selected.ok) return null;
+    return selected.body.code === "missing_api_key" ? "key_required" : "model_required";
+}
+
+function recordOf(row: Row, version: { id: string; version_number: number | null }): SummaryRecord | null {
+    if (row.status !== "ready" || !row.content) return null;
+    return {
+        content: row.content,
+        model: row.model,
+        key_source: row.key_source,
+        generated_at: row.generated_at,
+        version_id: version.id,
+        version_number: version.version_number,
+    };
+}
+
+/** The newest ready summary of an earlier version of the document: what the tab shows dimmed until this version has its own. */
+async function previousSummary(db: Db, documentId: string, versionId: string): Promise<SummaryRecord | null> {
+    const { data: versions, error } = await db
+        .from("document_versions")
+        .select("id, version_number")
+        .eq("document_id", documentId)
+        .is("deleted_at", null)
+        .neq("id", versionId);
+    if (error) throw error;
+    const others = (versions ?? []) as { id: string; version_number: number | null }[];
+    if (!others.length) return null;
+    const { data: rows, error: rowsError } = await db
+        .from("document_version_summaries")
+        .select(ROW_COLUMNS)
+        .in("version_id", others.map((v) => v.id))
+        .eq("status", "ready");
+    if (rowsError) throw rowsError;
+    const ready = ((rows ?? []) as Row[])
+        .map((row) => ({ row, version: others.find((v) => v.id === row.version_id) }))
+        .filter((entry): entry is { row: Row; version: { id: string; version_number: number | null } } => !!entry.version);
+    ready.sort((a, b) => (b.version.version_number ?? -Infinity) - (a.version.version_number ?? -Infinity));
+    return ready[0] ? recordOf(ready[0].row, ready[0].version) : null;
+}
+
+async function describe(
+    db: Db,
+    target: Target,
+    args: { userId: string; userEmail: string | undefined },
+    options: { row?: Row | null; blocked?: SummaryBlocked | null; scanProgress?: number | null } = {},
+): Promise<DocumentSummaryState> {
+    const { version, doc } = target;
+    const stored = options.row === undefined ? await loadRow(db, version.id) : options.row;
+    const row = stored && stored.source_revision === version.text_revision ? stored : null;
+    const status: SummaryStatus = row?.status ?? "none";
+    let blocked = options.blocked ?? null;
+    if (!blocked && row?.status === "failed") {
+        if (row.error_kind === KIND_MODEL_REQUIRED) blocked = "model_required";
+        else if (row.error_kind === KIND_KEY_REQUIRED) blocked = "key_required";
+        else if (row.error_kind === KIND_FIRM_LIMIT) blocked = "firm_limit";
+    }
+    if (!blocked && status === "none") blocked = await whyBlocked(db, target, args.userId);
+    const summary = row ? recordOf(row, version) : null;
+    return {
+        version_id: version.id,
+        version_number: version.version_number,
+        status,
+        blocked,
+        can_generate: target.canEdit,
+        error_kind: row?.status === "failed" ? row.error_kind : null,
+        summary,
+        previous: summary ? null : await previousSummary(db, doc.id, version.id),
+        scan_progress: options.scanProgress ?? null,
+        page_count: version.page_count,
+    };
+}
+
+async function finishRow(db: Db, versionId: string, revision: string, patch: Record<string, unknown>): Promise<boolean> {
+    const { data, error } = await db
+        .from("document_version_summaries")
+        .update({ ...patch, updated_at: new Date().toISOString() })
+        .eq("version_id", versionId)
+        .eq("source_revision", revision)
+        .eq("status", "generating")
+        .select("version_id");
+    if (error) throw error;
+    return (data ?? []).length > 0;
+}
+
+/**
+ * Put the row of this version in the state that starts (or waits for) the summary. True only for the call that
+ * changed the row, so opening the same document twice, or in two windows, starts one job. `keepContent`: a person
+ * generating again keeps the old summary under the new one until it is ready.
+ */
+async function claimRow(
+    db: Db,
+    target: Target,
+    args: { userId: string },
+    existing: Row | null,
+    status: "generating" | "waiting_scan",
+    keepContent: boolean,
+): Promise<boolean> {
+    const revision = target.version.text_revision;
+    if (!revision) throw new Error("document_version_without_revision");
+    const now = new Date().toISOString();
+    const fresh = {
+        source_revision: revision,
+        status,
+        error_kind: null,
+        requested_by: args.userId,
+        updated_at: now,
+        ...(keepContent ? {} : { content: null, model: null, key_source: null, generated_at: null }),
+    };
+    if (existing) {
+        let update = db.from("document_version_summaries").update(fresh).eq("version_id", target.version.id).eq("source_revision", existing.source_revision);
+        // One request starts it: a row already running is left alone.
+        update = update.eq("status", existing.status);
+        const { data, error } = await update.select("version_id");
+        if (error) throw error;
+        return (data ?? []).length > 0;
+    }
+    const { data, error } = await db
+        .from("document_version_summaries")
+        .upsert({ version_id: target.version.id, ...fresh, content: null }, { onConflict: "version_id", ignoreDuplicates: true })
+        .select("version_id");
+    if (error) throw error;
+    return (data ?? []).length > 0;
+}
+
+async function startJob(db: Db, target: Target, actor: { userId: string }): Promise<void> {
+    const revision = target.version.text_revision as string;
+    try {
+        await enqueueDocumentSummary(db, {
+            documentId: target.doc.id,
+            versionId: target.version.id,
+            revision,
+            userId: actor.userId,
+            orgId: target.doc.org_id,
+        });
+    } catch (error) {
+        await finishRow(db, target.version.id, revision, { status: "failed", error_kind: "summary_unavailable" }).catch(() => false);
+        reportError(error, { level: "warning", tags: { component: "summaries", stage: "queue" } });
+    }
+}
+
+/** A scan the person opened is read first: its summary row waits, and the reading's last step starts it. */
+async function scanStep(
+    db: Db,
+    target: Target,
+    args: { userId: string; userEmail: string | undefined },
+    start: boolean,
+): Promise<{ ready: boolean; blocked: SummaryBlocked | null; progress: number | null }> {
+    if (target.version.id !== target.doc.current_version_id)
+        return { ready: false, blocked: "scan_failed", progress: null };
+    const scanArgs = { documentId: target.doc.id, userId: args.userId, userEmail: args.userEmail };
+    let state = await getScanReadingState(db, scanArgs);
+    if (!state.ok) return { ready: false, blocked: "scan_failed", progress: null };
+    // Opening starts the reading (the same «auto» start the viewer uses): once, and only with a key and edit rights.
+    if (start && state.data.status === "none" && state.data.key_available && target.canEdit) {
+        await requestScanReading(db, { ...scanArgs, auto: true });
+        const again = await getScanReadingState(db, scanArgs);
+        if (again.ok) state = again;
+    }
+    const scan = state.data;
+    if (scan.status === "ready") return { ready: true, blocked: null, progress: null };
+    if (scan.status === "processing") return { ready: false, blocked: null, progress: scan.progress };
+    if (scan.status === "failed") return { ready: false, blocked: "scan_failed", progress: null };
+    // Nothing is being read, and the start attempt (if it was made) did not leave a reading running: the summary never
+    // waits for a reading that does not exist. The reason is the one the reading's own state gives.
+    if (!scan.applicable) return { ready: false, blocked: "not_supported", progress: null };
+    if (!scan.key_available) return { ready: false, blocked: "scan_key_required", progress: null };
+    if (!scan.can_edit) return { ready: false, blocked: "no_permission", progress: null };
+    return { ready: false, blocked: "scan_not_started", progress: null };
+}
+
+/** GET: the state of the summary of a version (the current one by default). Starts nothing, except a waiting summary whose scan has been read. */
+export async function getDocumentSummary(
+    db: Db,
+    args: { documentId: string; userId: string; userEmail: string | undefined; versionId?: string | null },
+): Promise<ServiceResult<DocumentSummaryState>> {
+    try {
+        const opened = await openTarget(db, args);
+        if (!opened.ok) return opened;
+        const target = opened.data;
+        let row = await loadRow(db, target.version.id);
+        let progress: number | null = null;
+        if (row?.status === "waiting_scan" && row.source_revision === target.version.text_revision) {
+            const scan = await scanStep(db, target, args, false);
+            progress = scan.progress;
+            if (scan.ready) {
+                await continueSummaryAfterScan(db, target.version.id);
+                row = await loadRow(db, target.version.id);
+            } else if (scan.blocked) {
+                return ok(await describe(db, target, args, { row, blocked: scan.blocked }));
+            }
+        }
+        return ok(await describe(db, target, args, { row, scanProgress: progress }));
+    } catch (error) {
+        return internalFailure(error);
+    }
+}
+
+/**
+ * POST. With `auto` (the document was just opened) it starts the summary only when none was ever started for these
+ * bytes, and otherwise answers with the state, never an error: a missing model or key, a reader who may not edit,
+ * a failed summary start nothing, because a failed one is the person's «Volver a intentar». Without `auto` it is
+ * «Volver a generar» / «Volver a intentar»: it needs the right to edit the document and replaces the summary.
+ */
+export async function requestDocumentSummary(
+    db: Db,
+    args: { documentId: string; userId: string; userEmail: string | undefined; versionId?: string | null; auto?: boolean },
+): Promise<ServiceResult<DocumentSummaryState>> {
+    try {
+        const opened = await openTarget(db, args);
+        if (!opened.ok) return opened;
+        const target = opened.data;
+        const auto = args.auto === true;
+        const stored = await loadRow(db, target.version.id);
+        const current = stored && stored.source_revision === target.version.text_revision ? stored : null;
+
+        if (auto && current) return getDocumentSummary(db, args);
+        if (!auto) {
+            if (!target.canEdit) return failure("forbidden", DOCUMENT_EDIT_FORBIDDEN);
+            if (current && (current.status === "generating" || current.status === "waiting_scan")) return getDocumentSummary(db, args);
+        }
+
+        const blocked = await whyBlocked(db, target, args.userId);
+        if (blocked) return ok(await describe(db, target, args, { row: current, blocked }));
+
+        let status: "generating" | "waiting_scan" = "generating";
+        let progress: number | null = null;
+        if (isFullyScanned(target.version)) {
+            const scan = await scanStep(db, target, args, true);
+            progress = scan.progress;
+            if (scan.blocked) return ok(await describe(db, target, args, { row: current, blocked: scan.blocked }));
+            if (!scan.ready) status = "waiting_scan";
+        }
+
+        const claimed = await claimRow(db, target, args, stored, status, !auto);
+        if (claimed && status === "generating") await startJob(db, target, args);
+        // The reading may have finished between the check and the claim: the row would wait for a step that already ran.
+        if (claimed && status === "waiting_scan") {
+            const again = await scanStep(db, target, args, false);
+            if (again.ready) await continueSummaryAfterScan(db, target.version.id);
+        }
+        return ok(await describe(db, target, args, { scanProgress: progress }));
+    } catch (error) {
+        return internalFailure(error);
+    }
+}
+
+// --- the job ----------------------------------------------------------------
+
+async function loadSummaryText(db: Db, documentId: string, version: ActiveVersion): Promise<string> {
+    const stored = await loadVersionTextState(db, documentId, version.id, version.storage_path);
+    if (stored?.text != null) return cachedTextForModel(stored);
+    // The index has no text for these bytes yet: extract it in the bounded worker, as a tabular review does.
+    const extracted = await runIsolatedExtraction("documentText", () => downloadFile(version.storage_path), { fileType: version.file_type ?? "" });
+    return cachedTextForModel({ revision: "", text: extracted.text, textlessPageCount: extracted.textlessPageCount ?? 0 });
+}
+
+export async function handleDocumentSummary(db: Db, job: DbJob): Promise<void> {
+    setOperation("documents.summary");
+    const { documentId, versionId, revision, userId } = job.payload;
+    if (typeof documentId !== "string" || typeof versionId !== "string" || typeof revision !== "string" || typeof userId !== "string") return;
+
+    const v = await loadActiveVersion(documentId, db, versionId);
+    if (!v || v.text_revision !== revision) return; // replaced or deleted while queued: nothing to summarize
+
+    const row = await loadRow(db, versionId);
+    if (!row || row.source_revision !== revision || row.status !== "generating") return;
+    const fail = async (kind: string) => void (await finishRow(db, versionId, revision, { status: "failed", error_kind: kind }));
+
+    const { data: docData, error: docError } = await db
+        .from("documents")
+        .select("id, user_id, project_id, org_id, skill_id, archived_at, trashed_at")
+        .eq("id", documentId)
+        .maybeSingle();
+    if (docError) throw docError;
+    const doc = docData as { id: string; user_id: string | null; project_id: string | null; org_id: string | null; skill_id: string | null; archived_at: string | null; trashed_at: string | null } | null;
+    if (!doc || doc.archived_at || doc.trashed_at) return fail("summary_forbidden");
+    const orgId = doc.org_id ?? null;
+    // The standing the request had, checked again now (an organization's membership changes advance its epoch).
+    await assertAuthorizationStamp(db, orgId, job.payload.authorization);
+    const userEmail = await currentConfirmedEmail(db, userId);
+    const access = await ensureDocAccess(doc, userId, userEmail, db);
+    if (!access.ok || !can(access.projectRole, "content.edit")) return fail("summary_forbidden");
+    const releasable = await assertVersionReleasable(db, v);
+    if (!releasable.ok) return fail("summary_training_held");
+
+    // The model is the person's tabular-review model on the key their workspace allows; if it cannot run, the work is
+    // refused and never moved to another model (AGENTS rule 7).
+    const selected = await validateSelectedModel(await savedTabularModel(db, userId, orgId), userId, db, orgId);
+    if (!selected.ok) return fail(selected.body.code === "missing_api_key" ? KIND_KEY_REQUIRED : KIND_MODEL_REQUIRED);
+
+    let text: string;
+    try {
+        text = await loadSummaryText(db, documentId, v);
+    } catch (err) {
+        if (err instanceof ExtractionBusyError)
+            throw new DbJobDeferredError(new Date(Date.now() + 30_000).toISOString(), "document_extraction_busy");
+        if (err instanceof ExtractionLimitError || err instanceof ExtractionParseError) return fail("summary_unreadable");
+        throw err;
+    }
+    if (text.trim().length < 20) return fail("summary_no_text");
+    const source = boundSummarySource(text);
+
+    // The firm's key is spent here: a member whose month is used up gets a typed refusal and the model is not called.
+    const reserved = await reserveIfModelOnFirmKey(db, {
+        orgId,
+        userId,
+        model: selected.model,
+        apiKeys: selected.apiKeys,
+        kind: "document_summary",
+        jobRef: job.id,
+    });
+    if (!reserved.ok) return fail(reserved.status === 409 ? KIND_FIRM_LIMIT : "summary_forbidden");
+
+    let raw: string;
+    try {
+        raw = await completeText({
+            model: selected.model,
+            systemPrompt: SUMMARY_SYSTEM_PROMPT,
+            user: await buildSummaryUserMessage(v.filename ?? "", source.text),
+            maxTokens: SUMMARY_OUTPUT_MAX_TOKENS,
+            apiKeys: selected.apiKeys,
+            usage: { userId, orgId, surface: "document_summary" },
+        });
+    } catch (err) {
+        reportModelFailure(new AppError("summaries.generation_failed", "Document summary completion failed", { cause: err }), {}, "[summaries] completion failed");
+        return fail("summary_model_failed");
+    }
+
+    const checked = checkSummaryAnswer(raw, source.text);
+    if (!checked) return fail("summary_unverified");
+
+    // The model took time: the person may have lost the document meanwhile, and then nothing of it is kept.
+    const stillReadable = await keepReadableDerived(db, { userId, userEmail }, [documentId], (id) => [id]);
+    if (stillReadable.length !== 1) return fail("summary_forbidden");
+
+    await finishRow(db, versionId, revision, {
+        status: "ready",
+        content: { ...checked, truncated: source.truncated },
+        model: selected.model.slice(0, 200),
+        key_source: usageKeySource(selected.model, selected.apiKeys),
+        error_kind: null,
+        generated_at: new Date().toISOString(),
+    });
+}
+
+/** The job ran out of attempts (or was refused for good): say so on the row, so the person sees an error and can retry. */
+export async function markDocumentSummaryFailed(db: Db, job: DbJob): Promise<void> {
+    const { versionId, revision } = job.payload;
+    if (typeof versionId !== "string" || typeof revision !== "string") return;
+    await finishRow(db, versionId, revision, { status: "failed", error_kind: "summary_failed" });
+}

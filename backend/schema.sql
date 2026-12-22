@@ -24508,7 +24508,7 @@ create table if not exists public.firm_key_job_reservations (
   org_id uuid not null,
   user_id uuid not null,
   kind text not null
-    check (kind in ('chat', 'workflow', 'playbook_review', 'tabular_run')),
+    check (kind in ('chat', 'workflow', 'playbook_review', 'tabular_run', 'document_summary')),
   job_ref uuid not null,
   created_at timestamptz not null default now(),
   unique (org_id, user_id, kind, job_ref)
@@ -29324,6 +29324,33 @@ $$;
 revoke all on function public.record_api_key_usage(uuid, jsonb) from public, anon, authenticated;
 grant execute on function public.record_api_key_usage(uuid, jsonb) to service_role;
 
+-- 20261222_01_litt_document_summaries: the automatic summary of a document version, checked against its text (docs/document-summary.md); derived content, replaced when generated again
+
+create table if not exists public.document_version_summaries (
+  version_id uuid primary key references public.document_versions(id) on delete cascade,
+  -- The text_revision of the bytes that were summarized: a summary of other bytes is ignored.
+  source_revision uuid not null,
+  -- waiting_scan: a scanned PDF opened before its reading finished; the summary starts when it does.
+  status text not null default 'generating'
+    check (status in ('waiting_scan', 'generating', 'ready', 'failed')),
+  -- {about, key_data, points, ...}: written by the server after the check, never by the model alone.
+  content jsonb,
+  model text check (model is null or length(model) between 1 and 200),
+  -- Whose key paid: the person's own, the firm's, or the deployment's.
+  key_source text check (key_source is null or key_source in ('user', 'org', 'env')),
+  -- A short code (summary_model_failed, summary_bad_answer, ...), never provider text.
+  error_kind text check (error_kind is null or length(error_kind) between 1 and 80),
+  requested_by uuid references auth.users(id) on delete set null,
+  generated_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint document_version_summaries_ready check (status <> 'ready' or content is not null)
+);
+
+alter table public.document_version_summaries enable row level security;
+revoke all on public.document_version_summaries from public, anon, authenticated;
+grant select, insert, update, delete on public.document_version_summaries to service_role;
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -29701,5 +29728,7 @@ insert into public.schema_migrations (filename) values
   ('20261215_02_litt_audit_skill_names.sql'),
   ('20261217_01_litt_ocr_words.sql'),
   ('20261221_01_litt_skill_creator_authored.sql'),
-  ('20261221_02_litt_api_key_usage.sql')
+  ('20261221_02_litt_api_key_usage.sql'),
+  ('20261222_01_litt_document_summaries.sql'),
+  ('20261222_02_litt_document_summary_firm_limit.sql')
 on conflict (filename) do nothing;
