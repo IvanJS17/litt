@@ -774,7 +774,7 @@ describe("explorer uploads", () => {
         });
         expect(
             await screen.findByText(
-                "Each uploaded file must be 100 MB or smaller.",
+                "Each uploaded file must be 200 MB or smaller.",
             ),
         ).toBeVisible();
     });

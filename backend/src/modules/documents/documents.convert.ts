@@ -26,6 +26,8 @@ import type {
 import { AppError } from "../../lib/appError";
 import { ConversionError, docxToPdf } from "../../lib/convert";
 import { CONVERSION_MAX_SOURCE_BYTES, CONVERSION_SOURCE_TOO_LARGE_CODE } from "../../lib/conversionLimits";
+import { wholeArrayBuffer } from "../../lib/extraction/largeFile";
+import type { LocalFile } from "../../lib/localFile";
 import { contentSha256, loadActiveVersion, type ActiveVersion } from "../../lib/documentVersions";
 import { contentTypeForDocumentType, isMarkdownDocumentType } from "../../lib/documentTypes";
 import { ExtractionBusyError, ExtractionLimitError, runIsolatedExtraction } from "../../lib/extraction/isolated";
@@ -42,7 +44,7 @@ import {
     STORAGE_QUOTA_EXCEEDED_DETAIL,
     StorageQuotaExceededError,
 } from "../../lib/storageQuota";
-import { deleteFile, downloadFile, uploadFile, versionStorageKey } from "../../lib/storage";
+import { deleteFile, downloadFile, uploadFile, uploadFileFromPath, versionStorageKey } from "../../lib/storage";
 import { selectAllByKey, selectInBatches } from "../../lib/batchedQuery";
 import { assertVersionReleasable } from "../../lib/trainingRelease";
 import type { OcrFill } from "../../lib/ocr/pages";
@@ -463,7 +465,8 @@ export async function storeDerivedDocument(
         doc: DocRow;
         userId: string;
         filename: string;
-        bytes: Buffer;
+        /** The file's bytes, or the file itself when it is too large to hold in memory. */
+        bytes: Buffer | LocalFile;
         /** A type the product stores (`ALLOWED_DOCUMENT_TYPES`); the conversions pass md, docx or pdf. */
         fileType: string;
         source: "converted" | "compared" | "split" | "generated" | "mcp_client" | "email_intake" | "whatsapp";
@@ -472,6 +475,7 @@ export async function storeDerivedDocument(
     },
 ): Promise<ServiceResult<DocumentConversionResult>> {
     const { doc, filename, bytes: output, fileType, source } = args;
+    const size = Buffer.isBuffer(output) ? output.byteLength : output.size;
     const label =
         source === "compared" ? "compare" : source === "split" ? "split" : source === "generated" || source === "mcp_client" ? "note" : source === "email_intake" ? "email-intake" : source === "whatsapp" ? "whatsapp" : "convert";
     const documentId = randomUUID();
@@ -486,7 +490,7 @@ export async function storeDerivedDocument(
                     : { scope: "library", org_id: doc.org_id ?? null },
                 userId: args.userId,
             },
-            output.byteLength,
+            size,
         );
     } catch (error) {
         if (error instanceof StorageQuotaExceededError)
@@ -494,11 +498,9 @@ export async function storeDerivedDocument(
         return internalFailure(error);
     }
     try {
-        await uploadFile(
-            key,
-            output.buffer.slice(output.byteOffset, output.byteOffset + output.byteLength) as ArrayBuffer,
-            contentTypeForDocumentType(fileType),
-        );
+        if (Buffer.isBuffer(output))
+            await uploadFile(key, wholeArrayBuffer(output), contentTypeForDocumentType(fileType));
+        else await uploadFileFromPath(key, output.path, contentTypeForDocumentType(fileType));
     } catch (error) {
         return internalFailure(
             new AppError("storage.write_failed", `[documents/${label}] storage write failed`, { cause: error }),
@@ -532,10 +534,10 @@ export async function storeDerivedDocument(
         version_number: 1,
         filename,
         file_type: fileType,
-        size_bytes: output.byteLength,
+        size_bytes: size,
         page_count: args.pageCount ?? null,
         textless_page_count: null,
-        content_sha256: contentSha256(output),
+        content_sha256: Buffer.isBuffer(output) ? contentSha256(output) : output.sha256,
     });
     if (versionError || !created) {
         const removed = await deleteDocumentAndVersionFiles(db, documentId);
@@ -552,7 +554,7 @@ export async function storeDerivedDocument(
         version_id: created.id,
         filename,
         file_type: fileType as DocumentConversionType,
-        size_bytes: output.byteLength,
+        size_bytes: size,
         project_id: doc.project_id,
         folder_id: doc.project_id ? (doc.folder_id ?? null) : (doc.library_folder_id ?? null),
     });

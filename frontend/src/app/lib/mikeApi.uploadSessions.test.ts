@@ -731,8 +731,8 @@ describe("direct upload sessions", () => {
     it("splits a selection that exceeds the per-session byte budget", async () => {
         const server = installSuccessfulSessionServer();
 
-        // 21 files at the 100 MB per-file ceiling exceed the 2 GB session
-        // budget, so the batch has to break across two sessions.
+        // 21 files of 100 MB exceed the 2 GB session budget, so the batch
+        // has to break across two sessions.
         await uploadFilesWithSession<{ id: string }>({
             purpose: "document_create",
             destination: { scope: "standalone" },
@@ -754,7 +754,7 @@ describe("direct upload sessions", () => {
             purpose: "document_create",
             destination: { scope: "standalone" },
             files: [
-                { file: fileOfSize("huge.pdf", 120 * 1024 * 1024) },
+                { file: fileOfSize("huge.pdf", 201 * 1024 * 1024) },
                 { file: new File(["pdf"], "small.pdf") },
             ],
         });
@@ -773,7 +773,7 @@ describe("direct upload sessions", () => {
         ]);
         // m14: a shared validation code names the limit, not the filename.
         expect(failedUploadMessage(outcomes)).toBe(
-            "Each uploaded file must be 100 MB or smaller.",
+            "Each uploaded file must be 200 MB or smaller.",
         );
     });
 

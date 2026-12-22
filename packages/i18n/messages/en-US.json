@@ -3653,7 +3653,7 @@
           "heading": "What happens when you accept",
           "items": {
             "i1": "A new request is created in the matter, in the Received state, titled with the email’s subject, of type “Other”, with Standard complexity and nobody assigned.",
-            "i2": "The email’s text and its attachments of allowed types (up to 10, of 15 MB each) are saved as documents of the matter and become round 1 of the request.",
+            "i2": "The email’s text and its attachments of allowed types (up to 10; the whole email up to 50 MB) are saved as documents of the matter and become round 1 of the request.",
             "i3": "Donna reads it like any new request and proposes its type, complexity, urgency and who could take it. You decide.",
             "i4": "If moving it to the matter fails, the email goes back to the list with the reason."
           }

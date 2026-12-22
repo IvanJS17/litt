@@ -3653,7 +3653,7 @@
           "heading": "Qué pasa al aceptar",
           "items": {
             "i1": "Se crea una solicitud nueva en el asunto, en estado Recibida, con el asunto del correo como título, tipo «Otra», complejidad Estándar y sin responsable.",
-            "i2": "El texto del correo y los adjuntos de tipos permitidos (hasta 10, de 15 MB cada uno) se guardan como documentos del asunto y quedan como la ronda 1 de la solicitud.",
+            "i2": "El texto del correo y los adjuntos de tipos permitidos (hasta 10; el correo completo, de hasta 50 MB) se guardan como documentos del asunto y quedan como la ronda 1 de la solicitud.",
             "i3": "Donna la lee como a cualquier solicitud nueva y propone tipo, complejidad, urgencia y quién podría llevarla. Tú decides.",
             "i4": "Si algo falla al pasarlo al asunto, el correo vuelve a la lista con el motivo."
           }

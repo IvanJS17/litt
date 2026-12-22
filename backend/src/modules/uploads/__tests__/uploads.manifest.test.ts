@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { AppError } from "../../../lib/appError";
@@ -24,6 +26,16 @@ function documentRequest(fileCount: number, sizeBytes = 1024) {
     })),
   };
 }
+
+describe("the file size the database takes", () => {
+  it("is the one the app takes: 200 MiB, in the schema and in the migration", () => {
+    expect(MAX_UPLOAD_SIZE_BYTES).toBe(200 * 1024 * 1024);
+    for (const file of ["schema.sql", "migrations/20261222_04_litt_upload_200mib.sql"]) {
+      const sql = readFileSync(path.resolve(__dirname, "../../../..", file), "utf8");
+      expect(sql).toContain(`between 1 and ${MAX_UPLOAD_SIZE_BYTES}`);
+    }
+  });
+});
 
 describe("parseUploadSessionRequest", () => {
   it("accepts an explicit PDF-generation opt-out for replacements and rejects non-booleans", () => {

@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { Readable } from "node:stream";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -42,6 +43,11 @@ vi.mock("baileys", () => {
   return {
     makeWASocket,
     default: makeWASocket,
+    // The media of a message as the library streams it: `message.pieces` MiB of zeros.
+    downloadMediaMessage: async (message: { pieces: number }, type: string) => {
+      if (type !== "stream") throw new Error("the media is streamed, never buffered whole");
+      return Readable.from(Array.from({ length: message.pieces }, () => Buffer.alloc(1024 * 1024)));
+    },
     BufferJSON: { replacer: (_k: string, v: unknown) => v, reviver: (_k: string, v: unknown) => v },
     initAuthCreds: () => ({ registrationId: 7, noiseKey: { public: "n" } }),
     proto: { Message: { AppStateSyncKeyData: { fromObject: (value: unknown) => ({ revived: value }) } } },
@@ -110,6 +116,23 @@ describe("the WhatsApp library, as LiTT uses it", () => {
     sock().ev.emit("messages.upsert", { type: "append", messages: [live] });
     expect(seen.onMessage).toHaveBeenCalledTimes(1);
     expect(seen.onMessage).toHaveBeenCalledWith({ chatJid: "1@g.us", fromMe: false, raw: live, download: expect.any(Function), door: expect.any(Object) });
+  });
+
+  it("streams a file: a large one stays on disk, and one that sends more than the limit is not kept", async () => {
+    const seen = handlers();
+    await createBaileysTransport().open({ auth: null, persist: async () => {}, handlers: seen });
+    const ask = (pieces: number, maxBytes: number) => {
+      // The declared size is small on purpose: the arriving bytes are what counts.
+      sock().ev.emit("messages.upsert", { type: "notify", messages: [{ key: { remoteJid: "1@g.us" }, message: { documentMessage: { fileLength: 1 } }, pieces }] });
+      return (seen.onMessage.mock.calls.at(-1)![0] as import("../whatsapp.shared").WaIncoming).download!(maxBytes);
+    };
+    expect(await ask(1, 2 * 1024 * 1024)).toHaveLength(1024 * 1024);
+    expect(await ask(3, 2 * 1024 * 1024)).toBeNull();
+    const large = (await ask(26, 200 * 1024 * 1024)) as import("../../../lib/localFile").LocalFile;
+    expect(large.size).toBe(26 * 1024 * 1024);
+    expect(existsSync(large.path)).toBe(true);
+    await large.discard();
+    expect(existsSync(large.path)).toBe(false);
   });
 
   it("gives the group door only what it needs: the account's own ids, the LID mapping, and a text reply that quotes the message", async () => {

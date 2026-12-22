@@ -22,6 +22,7 @@ import type { DbJob } from "../../lib/dbq/types";
 import { AppError } from "../../lib/appError";
 import { loadVersionTextState } from "../../lib/documentTextCache";
 import { ExtractionBusyError, ExtractionLimitError, withBackgroundExtraction } from "../../lib/extraction/isolated";
+import { wholeArrayBuffer } from "../../lib/extraction/largeFile";
 import { reportError } from "../../lib/observability/report";
 import type { MailParseResult } from "../../lib/extraction/mailParse";
 import type { Db } from "../../lib/supabase";
@@ -78,7 +79,7 @@ type MessageRow = {
 };
 
 async function parseIsolated(source: Buffer): Promise<MailParseResult> {
-  const bytes = source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength) as ArrayBuffer;
+  const bytes = wholeArrayBuffer(source);
   return withBackgroundExtraction({ waitMs: PARSER_WAIT_MS }, (extract) =>
     extract("mailParse", bytes, {
       args: { maxAttachments: MAX_ATTACHMENTS, maxAttachmentBytes: MAX_ATTACHMENT_BYTES, maxChars: MAX_BODY_CHARS },

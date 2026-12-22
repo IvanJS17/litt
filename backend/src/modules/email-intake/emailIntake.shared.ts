@@ -13,9 +13,10 @@ export const POLL_RETRY_INTERVAL_MS = 15 * 60_000;
 /** Most new messages one poll records; the rest wait for the next poll. */
 export const MAX_NEW_PER_POLL = 100;
 /** A message bigger than this is recorded but never read. */
-export const MAX_MESSAGE_BYTES = 20 * 1024 * 1024;
+export const MAX_MESSAGE_BYTES = 50 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 10;
-export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+/** One attachment may be as big as the message allows. */
+export const MAX_ATTACHMENT_BYTES = MAX_MESSAGE_BYTES;
 /** The most of a message's text that is kept. */
 export const MAX_BODY_CHARS = 50_000;
 export const MAX_SUBJECT_CHARS = 300;

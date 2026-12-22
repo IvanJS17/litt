@@ -59,6 +59,7 @@ import {
 import { createServerSupabase, type Db } from "../../lib/supabase";
 import { ExtractionBusyError, ExtractionLimitError, withBackgroundExtraction } from "../../lib/extraction/isolated";
 import { isAllocationFailure } from "../../lib/extraction/limits";
+import { claimLargeFile, isLargeFile, wholeArrayBuffer } from "../../lib/extraction/largeFile";
 import { PersonalWorkspaceDisabledError } from "../../lib/managedAccounts";
 import { sessionDestinationWritable } from "./uploads.access";
 import { MAX_UPLOAD_SIZE_BYTES, UPLOAD_VERIFICATION_LEASE_SECONDS } from "./uploads.manifest";
@@ -342,6 +343,16 @@ async function validateMediaFile(filePath: string, fileType: string): Promise<vo
   }
 }
 
+/** A large file is loaded and parsed only while nothing else large is (lib/extraction/largeFile.ts). */
+async function withLargeFileClaim<T>(size: number, work: () => Promise<T>): Promise<T> {
+  const release = isLargeFile(size) ? await claimLargeFile(PARSER_SLOT_WAIT_MS) : null;
+  try {
+    return await work();
+  } finally {
+    release?.();
+  }
+}
+
 class DocxValidationError extends AppError {
   constructor(
     readonly code: "invalid_docx_package" | "document_too_large" | "processing_failed",
@@ -362,13 +373,11 @@ async function validateDocxFile(artifact: SealedFileArtifact): Promise<void> {
     // UPLOAD_PROCESSING_CONCURRENCY workers cannot fill it and turn away
     // interactive parses. Only that one upload holds its (size-bounded)
     // bytes while it waits; the rest wait outside the gate holding nothing.
-    await withBackgroundExtraction({ waitMs: PARSER_SLOT_WAIT_MS }, async (extract) => {
+    await withLargeFileClaim(artifact.size, () => withBackgroundExtraction({ waitMs: PARSER_SLOT_WAIT_MS }, async (extract) => {
       const bytes = await readFile(artifact.filePath);
-      const result = await extract("validateDocxPackage", bytes.buffer.slice(
-        bytes.byteOffset, bytes.byteOffset + bytes.byteLength,
-      ) as ArrayBuffer);
+      const result = await extract("validateDocxPackage", wholeArrayBuffer(bytes));
       if (!result.valid) throw new DocxValidationError("invalid_docx_package");
-    });
+    }));
   } catch (error) {
     // Still busy after the wait: processUploadJob requeues without charging
     // an attempt, so it must arrive unwrapped.
@@ -444,13 +453,12 @@ type PdfCounts = { pageCount: number; textlessPageCount: number };
 
 async function readPdfCounts(filePath: string): Promise<PdfCounts | null> {
   try {
-    return await withBackgroundExtraction({ waitMs: PARSER_SLOT_WAIT_MS }, async (extract) => {
+    const { size } = await stat(filePath);
+    return await withLargeFileClaim(size, () => withBackgroundExtraction({ waitMs: PARSER_SLOT_WAIT_MS }, async (extract) => {
       const bytes = await readFile(filePath);
-      const { pages, total } = await extract("pdfTextlessPages", bytes.buffer.slice(
-        bytes.byteOffset, bytes.byteOffset + bytes.byteLength,
-      ) as ArrayBuffer);
+      const { pages, total } = await extract("pdfTextlessPages", wholeArrayBuffer(bytes));
       return { pageCount: total, textlessPageCount: pages.length };
-    });
+    }));
   } catch (error) {
     if (error instanceof ExtractionBusyError) throw error;
     return null;

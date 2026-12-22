@@ -159,7 +159,14 @@ describe("delivering a message to a matter", () => {
     expect(source).toMatch(/withBackgroundExtraction/);
     expect(source).toMatch(/"mailParse"/);
     expect(source).not.toMatch(/from "mailparser"/);
-    expect(MAX_MESSAGE_BYTES).toBeLessThanOrEqual(25 * 1024 * 1024);
+    expect(MAX_MESSAGE_BYTES).toBe(50 * 1024 * 1024);
+  });
+
+  it("takes a 40 MiB message", async () => {
+    // As the mailbox answers it: the size is only declared, nothing that large is allocated.
+    server.fetchSource = async (_credentials, _message, maxBytes) =>
+      40 * 1024 * 1024 > maxBytes ? { tooLarge: true } : { source: Buffer.from("raw message") };
+    expect(await run()).toMatchObject({ delivered: true });
   });
 
   it("counts what the parser left out (type, size or number) and what the storage limit refused, and keeps the rest", async () => {

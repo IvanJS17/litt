@@ -1,3 +1,6 @@
+import { rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ audits: [] as Record<string, unknown>[] }));
@@ -272,6 +275,25 @@ describe("files", () => {
     await runner().tick();
     expect(documents.files).toHaveLength(0);
     expect(text()).toContain(`[archivo no guardado: ${name}`);
+  });
+
+  it("stores a 150 MiB document from the worker's disk and refuses a 201 MiB one with the size notice", async () => {
+    // Only the sizes are large: the first bytes on disk are what the signature check reads.
+    const path = join(tmpdir(), `litt-wa-test-${crypto.randomUUID()}`);
+    writeFileSync(path, PDF);
+    const discard = vi.fn(async () => {});
+    const large = { path, size: 150 * 1024 * 1024, sha256: "0".repeat(64), discard };
+    try {
+      await deliver({ ...fileMessage(ASUNTO, "I2", "Escritura.pdf", large.size, null), download: async () => large } as never);
+      await deliver(fileMessage(ASUNTO, "I3", "Demasiado.pdf", 201 * 1024 * 1024, PDF));
+      quiet();
+      await runner().tick();
+      expect(documents.files.map((file) => [file.filename, file.bytes])).toEqual([["Escritura.pdf", large]]);
+      expect(discard).toHaveBeenCalled();
+      expect(text()).toContain("[archivo no guardado: Demasiado.pdf (pesa demasiado)]");
+    } finally {
+      rmSync(path, { force: true });
+    }
   });
 
   it("says when the storage is full", async () => {

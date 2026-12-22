@@ -40,7 +40,7 @@ export function maxBytesForDocumentType(fileType: string | null | undefined): nu
 }
 
 /** The size cap on any one stored document file (uploads and saved edits). */
-export const MAX_DOCUMENT_UPLOAD_BYTES = 100 * 1024 * 1024;
+export const MAX_DOCUMENT_UPLOAD_BYTES = 200 * 1024 * 1024;
 
 export const ALLOWED_DOCUMENT_TYPES_LABEL =
   "pdf, docx, doc, xlsx, xlsm, xls, pptx, ppt, md";

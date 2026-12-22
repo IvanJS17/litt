@@ -1,9 +1,8 @@
 import JSZip from "jszip";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { isAllocationFailure } from "./extraction/limits";
+import { MAX_DOCUMENT_UPLOAD_BYTES as DOCX_MAX_BYTES } from "./documentTypes";
 
-// Same 100 MiB upload ceiling; parser-only code must not import uploads.
-const DOCX_MAX_BYTES = 100 * 1024 * 1024;
 class InvalidDocxPackageError extends Error {}
 
 const DOCX_MAIN_DOCUMENT_CONTENT_TYPE =
