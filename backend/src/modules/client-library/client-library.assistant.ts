@@ -342,6 +342,7 @@ export async function answerClientQuestion(call: AnswerClientQuestionInput, deps
       db,
       {
         surface: ASSISTANT_SURFACE,
+        usageSurface: "client_work",
         userId: askedBy.userId,
         orgId: scope.orgId,
         matterId: scope.matterId,

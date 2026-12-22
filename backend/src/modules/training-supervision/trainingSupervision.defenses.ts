@@ -467,6 +467,7 @@ export async function generateDefenseQuestions(
             systemPrompt: DEFENSE_SYSTEM_PROMPT,
             user: buildDefensePrompt(input, promptNonce()),
             maxTokens: DEFENSE_MAX_TOKENS,
+            usage: { userId: actor.actorId, orgId, surface: "training" },
         });
         questions = parseDefenseQuestions(text, defenseInputText(input));
         if (!questions) throw new Error("questions without the required format");

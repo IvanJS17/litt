@@ -359,7 +359,7 @@ describe("one call of the plan (C4, C5, C6)", () => {
         expect(res.status).toBe(200);
         expect(h.llm.calls).toHaveLength(1);
         const call = h.llm.calls[0];
-        expect(Object.keys(call).sort()).toEqual(["abortSignal", "apiKeys", "maxTokens", "model", "onUsage", "systemPrompt", "user"]);
+        expect(Object.keys(call).sort()).toEqual(["abortSignal", "apiKeys", "maxTokens", "model", "onUsage", "systemPrompt", "usage", "user"]);
         expect(call.systemPrompt).toBe(buildReadAllSystemPrompt(catalogForSuggestions()));
         const user = String(call.user);
         const nonce = /DOCUMENTS ([0-9a-f]{24})>>>/.exec(user)![1];
@@ -375,7 +375,7 @@ describe("one call of the plan (C4, C5, C6)", () => {
                 "Answer now with the JSON array only.",
             ].join("\n"),
         );
-        const sent = JSON.stringify({ ...call, apiKeys: undefined, abortSignal: undefined });
+        const sent = JSON.stringify({ ...call, apiKeys: undefined, abortSignal: undefined, usage: undefined });
         for (const secret of ["a-acta-secreta", "b-poderes", "Iguala Patito SA", "Elena Editora", "elena@example.test", EDITOR, MATTER, PROJECT, ORG, DOC_A, V_A, V_B, RUN, "sk-own"])
             expect(sent, secret).not.toContain(secret);
         expect(String(call.systemPrompt)).not.toContain("TEXTO VIEJO");

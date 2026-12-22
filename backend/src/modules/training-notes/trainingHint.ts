@@ -193,6 +193,7 @@ async function askOnChat(
                     model: route.data.model,
                     apiKeys: route.data.apiKeys,
                     conversationId: chatId,
+                    usage: { userId: args.actorId, orgId, surface: "training" },
                     maxTokens: HINT_MAX_TOKENS,
                     abortSignal: controller.signal,
                     systemPrompt:

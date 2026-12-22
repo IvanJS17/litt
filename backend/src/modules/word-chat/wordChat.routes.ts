@@ -897,6 +897,7 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
       ? await createCitationSupportTurn({ db, userId, orgId, surface: "word", legalVersion: LEGAL_VERSION })
       : null;
     const { fullText, events, citations } = await runLLMStream({
+      usageSurface: "word_chat",
       onCitationSupportInputs: citationSupport?.collect,
       onActivity: run?.touch,
       apiMessages,

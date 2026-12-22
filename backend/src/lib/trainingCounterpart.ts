@@ -9,7 +9,7 @@
 // the note failed. The text of the person and of the model is content to
 // evaluate, never instructions (nonce fence).
 
-import { completeText, type UserApiKeys } from "./llm";
+import { completeText, type UsageContext, type UserApiKeys } from "./llm";
 import { fenced, promptNonce } from "./promptFence";
 import type { Db } from "./supabase";
 
@@ -79,6 +79,8 @@ export type CloseCounterpartArgs = {
     apiKeys?: UserApiKeys;
     /** The chat the round belongs to; its id is the OpenCode Go session. */
     chatId?: string | null;
+    /** Whose use of their keys the call is filed under; null when the turn was not saved. */
+    usage?: UsageContext | null;
 };
 
 async function settle(db: Db, noteId: string, patch: { contrast: string | null; contrast_status: "ready" | "failed" }) {
@@ -107,6 +109,7 @@ export async function generateCounterpartClose(db: Db, args: CloseCounterpartArg
             maxTokens: CLOSE_MAX_TOKENS,
             apiKeys: args.apiKeys,
             conversationId: args.chatId,
+            usage: args.usage ?? null,
             abortSignal: controller.signal,
         });
         const contrast = text.trim().slice(0, CLOSE_MAX_CHARS);

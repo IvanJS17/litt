@@ -45,6 +45,7 @@ import { notifyTabularReviewsChanged } from "@/app/lib/tabularReviewChanges";
 import { notifyProjectsChanged } from "@/app/lib/projectChanges";
 import type { RouterProfileLists } from "@mike/client";
 import { reportedUpstreamMessage } from "@mike/client";
+import { toApiKeyUsage, type ApiKeyUsage } from "@/app/lib/apiKeyUsage";
 import {
     reportApiFailure,
     reportGatewayLimit,
@@ -2823,6 +2824,30 @@ export async function setOrgPersonalApiKeysAllowed(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ capability, allowed }),
     });
+}
+
+/**
+ * The use of AI keys over a range of days: the caller's own (no organization),
+ * or a firm's use of its own keys, member by member, for its owners and
+ * administrators. No range is the current calendar month.
+ */
+export async function getApiKeyUsage(
+    params: { orgId?: string | null; from?: string; to?: string },
+    signal?: AbortSignal,
+): Promise<ApiKeyUsage> {
+    const qs = new URLSearchParams();
+    if (params.orgId) qs.set("org_id", params.orgId);
+    if (params.from) qs.set("from", params.from);
+    if (params.to) qs.set("to", params.to);
+    const query = qs.toString();
+    const wire = await apiRequest<unknown>(
+        "usage.read",
+        query ? `/usage?${query}` : "/usage",
+        { signal },
+    );
+    const usage = toApiKeyUsage(wire);
+    if (!usage) throw new Error("The usage answer has an unexpected shape.");
+    return usage;
 }
 
 /** Each member's jobs this month on the firm's key and monthly limit; owners and admins read it. */

@@ -13,6 +13,7 @@ import "./instrument";
 import { parentPort, workerData } from "node:worker_threads";
 import { startAllWorkers, stopAllWorkers, WORKER_ROLES, type WorkerRole } from "./workerRuntime";
 import { flushReports, reportError } from "./lib/observability/report";
+import { flushModelUsage } from "./lib/llm/usageRecorder";
 
 // index.ts starts one thread per role; with no role, this thread runs them all.
 const role = (workerData as { role?: WorkerRole } | null)?.role;
@@ -26,6 +27,7 @@ parentPort?.on("message", (message: unknown) => {
                 reportError(err, { tags: { component: "worker-thread" } });
                 console.error("[worker-thread] shutdown error", err);
             })
+            .then(() => flushModelUsage())
             .then(() => flushReports())
             .finally(() => process.exit(0));
     }

@@ -6,7 +6,7 @@
 // Recording is never part of the call: a failed write leaves one static
 // `[report]` line and the answer goes on unchanged.
 import { AppError } from "./appError";
-import type { CompletionUsage } from "./llm/types";
+import type { CompletionUsage, UsageContext, UsageSurface } from "./llm/types";
 import { reportError } from "./observability/report";
 import type { Db } from "./supabase";
 
@@ -38,6 +38,12 @@ export type AiCallScope = {
     projectId?: string | null;
     provider: string;
     model: string;
+    /**
+     * Where the person's use of their keys files this call (lib/llm/usageRecorder,
+     * docs/ai-key-usage.md). Without a person or a surface the call is counted
+     * here only.
+     */
+    usageSurface?: UsageSurface;
 };
 
 function count(value: number | null): number | null {
@@ -79,22 +85,28 @@ type Completion<P extends { onUsage?: (usage: CompletionUsage) => void }> = (par
 /**
  * `complete` with the call's usage recorded once it answered. A call that
  * fails records nothing (the provider reported nothing to record). The
- * returned function takes the same parameters.
+ * returned function takes the same parameters, less the one that says whom the
+ * tokens belong to: the scope says it (`null` when no person is behind it).
  */
 export function meteredCompletion<P extends { onUsage?: (usage: CompletionUsage) => void }>(
     db: Db,
     scope: AiCallScope,
     complete: Completion<P>,
-): Completion<P> {
+): Completion<P extends { usage: unknown } ? Omit<P, "usage"> : P> {
+    const usage: UsageContext | null =
+        scope.userId && scope.usageSurface
+            ? { userId: scope.userId, orgId: scope.orgId, surface: scope.usageSurface }
+            : null;
     return async (params) => {
-        let usage: CompletionUsage = { inputTokens: null, outputTokens: null };
+        let reported: CompletionUsage = { inputTokens: null, outputTokens: null };
         const answer = await complete({
             ...params,
-            onUsage: (reported) => {
-                usage = reported;
+            usage,
+            onUsage: (value) => {
+                reported = value;
             },
-        });
-        await recordAiCallUsage(db, scope, usage);
+        } as P);
+        await recordAiCallUsage(db, scope, reported);
         return answer;
     };
 }

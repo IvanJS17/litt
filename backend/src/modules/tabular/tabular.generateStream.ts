@@ -832,6 +832,7 @@ export async function streamTabularGenerateSync(args: {
             existingByColumn,
             model,
             apiKeys,
+            usage: { userId: args.userId, orgId: args.orgId, surface: "tabular_extract" },
             generationId,
             abortSignal,
             citationCheck,

@@ -295,6 +295,11 @@ export async function runExtractionJob(
             existingByColumn,
             model: tabular_model,
             apiKeys: api_keys,
+            usage: {
+                userId,
+                orgId: (review as { org_id?: string | null } | null)?.org_id ?? null,
+                surface: "tabular_extract",
+            },
             generationId,
             mayReadRow: createRowReadCheck({
                 db,

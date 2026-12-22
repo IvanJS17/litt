@@ -24,6 +24,7 @@ import {
   type ModelApiKeyField,
 } from "@/app/components/settings/modelProviders";
 import { OrganizationMemberKeyLimits } from "./OrganizationMemberKeyLimits";
+import { ApiKeyUsageSection } from "@/app/components/usage/ApiKeyUsageSection";
 import { useWorkspace } from "@/app/contexts/WorkspaceContext";
 import { routerSelectionsFromLists } from "@/app/hooks/useModelRouterSelections";
 import {
@@ -384,6 +385,10 @@ export function OrganizationProviderKeys({
         {canManage && savedFields.length > 0 ? (
           <OrganizationMemberKeyLimits orgId={orgId} viewerIsOwner={isOrgOwner(viewerRole)} />
         ) : null}
+
+        {/* How much the members use the firm's keys, in tokens: the managers'
+            alone, below the limit it complements. */}
+        {canManage && savedFields.length > 0 ? <ApiKeyUsageSection orgId={orgId} /> : null}
 
         {/* Members cannot add a provider, so the list of ones to add is the
             managers' alone. The saved keys above are always in view; the

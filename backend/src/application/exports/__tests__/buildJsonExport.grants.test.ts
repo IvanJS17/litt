@@ -142,3 +142,38 @@ describe("account export: API keys", () => {
         expect(JSON.stringify(exported.api_keys)).not.toMatch(/ciphertext|auth_tag|"iv"/);
     });
 });
+
+describe("account export: the use of AI keys", () => {
+    const usageRow = (over: Record<string, unknown>) => ({
+        id: 1,
+        user_id: "u1",
+        org_id: null,
+        day: "2026-12-02",
+        model: "claude-sonnet-5-5",
+        provider: "claude",
+        key_source: "user",
+        surface: "chat",
+        requests: 3,
+        input_tokens: 100,
+        output_tokens: 20,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+        ...over,
+    });
+
+    it("carries the holder's own totals in the workspace asked for, and no one else's", async () => {
+        const { db } = makeDb({
+            api_key_usage_daily: [
+                usageRow({ id: 1 }),
+                usageRow({ id: 2, user_id: "u2" }),
+                usageRow({ id: 3, org_id: "org-1" }),
+            ],
+        });
+        const exported = await buildUserAccountExport(db, "u1", "u1@example.com", null);
+        expect((exported as any).api_key_usage).toEqual([
+            expect.objectContaining({ day: "2026-12-02", requests: 3, org_id: null }),
+        ]);
+        expect((exported as any).api_key_usage[0]).not.toHaveProperty("id");
+        expect((exported as any).api_key_usage[0]).not.toHaveProperty("user_id");
+    });
+});
