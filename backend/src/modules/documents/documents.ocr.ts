@@ -408,7 +408,8 @@ export async function handleDocumentOcr(db: Db, job: DbJob): Promise<void> {
       if (largeReadingActive) throw new DbJobDeferredError(new Date(Date.now() + OCR_LARGE_RETRY_MS).toISOString(), "ocr_large_reading_busy");
       largeReadingActive = true;
     }
-    // Idempotent per job: the claim is released once (on submit or at the end), never another job's.
+    // Idempotent per job: the claim is released once, when the reading ends, never another job's.
+    // It is held while polling too: the bytes stay referenced until the reading returns.
     let held = large;
     const release = () => { if (held) { held = false; largeReadingActive = false; } };
     try {
@@ -425,8 +426,6 @@ export async function handleDocumentOcr(db: Db, job: DbJob): Promise<void> {
       const result = await parsePdfWithLandingAi(key, raw, {
         ...(scanned.pages.length < scanned.total ? { pages: scanned.pages } : {}),
         onProgress: progressWriter(db, versionId, revision),
-        // The file is with LandingAI: the next large reading may start while this one only polls.
-        ...(large ? { onSubmitted: release } : {}),
       });
       const stored = boundOcrReading(result, scanReadingStoreLimits());
       if (!stored) {

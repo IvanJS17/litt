@@ -90,8 +90,6 @@ export type OcrDeps = {
      * only these are billed. Omitted: the whole document.
      */
     pages?: readonly number[];
-    /** Called once LandingAI has the whole file (the job exists): the caller's copy of the bytes is no longer needed to send. */
-    onSubmitted?: () => void;
     /** Called with the job's own progress estimate (0 to 1) on each poll while it runs. */
     onProgress?: (progress: number) => void;
 };
@@ -234,7 +232,6 @@ export async function parsePdfWithLandingAi(
     // The id goes into a path: only the documented shape is accepted.
     if (typeof jobId !== "string" || !/^parse-[0-9a-z]{26}$/i.test(jobId)) throw new OcrError("ocr_unavailable");
 
-    deps.onSubmitted?.();
     try {
         return await pollJob(doFetch, sleep, pollMs, signal, headers, jobId, deps);
     } catch (error) {

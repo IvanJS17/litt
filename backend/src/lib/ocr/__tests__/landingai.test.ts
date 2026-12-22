@@ -239,10 +239,8 @@ describe("parsePdfWithLandingAi", () => {
         const after = vi.fn().mockResolvedValueOnce(json(202, { job_id: JOB })).mockResolvedValueOnce(json(500, {}));
         await parsePdfWithLandingAi(SECRET, pdf, deps(after)).catch((e) => (error = e));
         expect(error).toMatchObject({ code: "ocr_unavailable", submitted: true });
-        const submittedFlags: boolean[] = [];
-        await parsePdfWithLandingAi(SECRET, pdf, { ...deps(vi.fn().mockResolvedValue(json(503, {}))), onSubmitted: () => submittedFlags.push(true) }).catch((e) => (error = e));
+        await parsePdfWithLandingAi(SECRET, pdf, deps(vi.fn().mockResolvedValue(json(503, {})))).catch((e) => (error = e));
         expect(error).toMatchObject({ code: "ocr_unavailable", submitted: false });
-        expect(submittedFlags).toEqual([]);
     });
 
     it("grows the total time with the file so the send does not eat the polling time", () => {

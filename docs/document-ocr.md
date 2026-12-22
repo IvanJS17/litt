@@ -174,8 +174,8 @@ PDF never reaches it because an upload is at most 100 MiB (`MAX_DOCUMENT_UPLOAD_
 
 **One large reading at a time.** A file over 25 MiB (`OCR_LARGE_READING_BYTES`) holds its bytes in the API and in the
 parser child while it is downloaded, scanned and sent (measured 884 MiB for one 100 MiB reading and 1051 MiB for two, against
-the backend's `mem_limit: 1024m`). The job takes a process-level claim before the download and gives it back as soon as LandingAI
-has the file; another large job meanwhile is deferred 15 s (`DbJobDeferredError`: no attempt used, the row stays `processing`,
+the backend's `mem_limit: 1024m`). The job takes a process-level claim before the download and gives it back only when the reading
+has ended (the bytes stay referenced while it polls); another large job meanwhile is deferred 15 s (`DbJobDeferredError`: no attempt used, the row stays `processing`,
 nothing counts against its total time). Smaller files run in parallel. **No re-billing:** once LandingAI has accepted the file, a
 timeout or a failure while polling ends the reading as `failed` (`OcrError.submitted`) instead of retrying, since the job id is not
 stored and a retry would send and pay again; the person's "Volver a intentar" is the deliberate way to pay twice.
