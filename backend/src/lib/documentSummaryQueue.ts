@@ -57,7 +57,9 @@ export async function continueSummaryAfterScan(db: Db, versionId: string): Promi
             .maybeSingle();
         const v = version as { document_id: string; text_revision: string | null } | null;
         if (!v || v.text_revision !== waiting.source_revision) return;
-        const { data: doc } = await db.from("documents").select("org_id").eq("id", v.document_id).maybeSingle();
+        // A document in a matter's Papelera has no summary started for it until it is restored.
+        const { data: doc } = await db.from("documents").select("org_id").eq("id", v.document_id).is("trashed_at", null).maybeSingle();
+        if (!doc) return;
         const claimed = await db
             .from("document_version_summaries")
             .update({ status: "generating", error_kind: null, updated_at: new Date().toISOString() })
@@ -72,7 +74,7 @@ export async function continueSummaryAfterScan(db: Db, versionId: string): Promi
                 versionId,
                 revision: waiting.source_revision,
                 userId: waiting.requested_by,
-                orgId: (doc as { org_id: string | null } | null)?.org_id ?? null,
+                orgId: (doc as { org_id: string | null }).org_id ?? null,
             });
         } catch {
             // A row that says «generating» with no job behind it would wait forever.
