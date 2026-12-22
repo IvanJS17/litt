@@ -4,9 +4,11 @@ import { assertAuthorizationStamp } from "../../lib/authorizationEpoch";
 import {
     buildUserAccountExport,
     buildUserChatsExport,
+    buildUserFunctionExport,
     buildUserTabularReviewsExport,
     userExportFilename,
 } from "./buildJsonExport";
+import { buildEverythingArchive } from "./buildEverythingArchive";
 import { AUDIT_CSV_FILENAME, buildAuditCsv, type AuditQuery } from "../../lib/auditExport";
 import { accountErasureRequested, createDocumentAccessChecker } from "../../lib/access";
 import { currentConfirmedEmail } from "../../lib/confirmedEmail";
@@ -47,7 +49,12 @@ const JSON_EXPORT_AUDIT_ACTIONS: Record<JsonExportType, string> = {
     account: "export.account",
     chats: "export.chats",
     "tabular-reviews": "export.tabular",
+    projects: "export.projects",
+    library: "export.library",
+    playbooks: "export.playbooks",
+    skills: "export.skills",
 };
+const EVERYTHING_EXPORT_AUDIT_ACTION = "export.everything";
 async function buildJsonExport(
     db: Db,
     userId: string,
@@ -60,7 +67,9 @@ async function buildJsonExport(
             ? await buildUserAccountExport(db, userId, userEmail, orgId)
             : type === "chats"
               ? await buildUserChatsExport(db, userId, userEmail, orgId)
-              : await buildUserTabularReviewsExport(db, userId, userEmail, orgId);
+              : type === "tabular-reviews"
+                ? await buildUserTabularReviewsExport(db, userId, userEmail, orgId)
+                : await buildUserFunctionExport(db, userId, userEmail, orgId, type);
     return {
         body: Buffer.from(JSON.stringify(data, null, 2), "utf8"),
         filename: userExportFilename(type, userId, orgId),
@@ -261,6 +270,19 @@ async function buildMemoryZipExport(
         contentType: "application/zip",
     };
 }
+async function buildEverythingExport(
+    db: Db,
+    userId: string,
+    userEmail: string | null,
+    orgId: string | null,
+): Promise<ExportArtifact> {
+    const built = await buildEverythingArchive(db, userId, userEmail, orgId);
+    return {
+        body: { filePath: built.filePath, remove: built.remove },
+        filename: orgId ? `litt-everything-export-org-${orgId.slice(0, 8)}.zip` : "litt-everything-export.zip",
+        contentType: "application/zip",
+    };
+}
 export async function buildExport(db: Db, job: ExportBuildRequest): Promise<Record<string, unknown>> {
     // LiTT C4: an organization audit export runs only under the epoch it was
     // queued with. Personal exports carry no stamp — they are the caller's own
@@ -302,7 +324,9 @@ export async function buildExport(db: Db, job: ExportBuildRequest): Promise<Reco
             ? await buildDocumentsZipExport(db, job, userId, userEmail)
             : type === "memory-zip"
                 ? await buildMemoryZipExport(db, userId, userEmail, orgId)
-                : await buildJsonExport(db, userId, userEmail, type, orgId);
+                : type === "everything"
+                  ? await buildEverythingExport(db, userId, userEmail, orgId)
+                  : await buildJsonExport(db, userId, userEmail, type, orgId);
     // Path is namespaced under the user (account erasure purges the prefix)
     // and keyed by job id (a re-run overwrites its own artifact — idempotent).
     const storagePath = `exports/${userId}/${job.id}-${artifact.filename}`;
@@ -331,6 +355,14 @@ export async function buildExport(db: Db, job: ExportBuildRequest): Promise<Reco
             userId,
             userEmail,
             action: "export.memory",
+            surface: "account",
+        });
+    }
+    else if (type === "everything") {
+        await recordAudit(db, {
+            userId,
+            userEmail,
+            action: EVERYTHING_EXPORT_AUDIT_ACTION,
             surface: "account",
         });
     }

@@ -1,4 +1,5 @@
 import { loadMemoryExport } from "../../lib/memory/export";
+import type { FunctionExportType } from "./exportContracts";
 import {
     checkProjectAccess,
     checkSkillAccess,
@@ -36,7 +37,7 @@ function nowStamp() {
 }
 
 export function userExportFilename(
-    kind: "account" | "chats" | "tabular-reviews",
+    kind: "account" | "chats" | "tabular-reviews" | FunctionExportType,
     userId: string,
     orgId: string | null = null,
 ) {
@@ -1275,11 +1276,17 @@ export async function buildUserAccountExport(
     const documentIds = idsFrom(documents);
     const reviewIds = idsFrom(tabularReviews);
 
-    const [folders, versions, edits, tabularCells] = await Promise.all([
+    const [folders, versions, edits, tabularCells, libraryFolders] = await Promise.all([
         selectByIds(db, "project_subfolders", "project_id", projectIds),
         selectByIds(db, "document_versions", "document_id", documentIds),
         selectByIds(db, "document_edits", "document_id", documentIds),
         loadReadableReviewCells(db, reviewIds, userId, userEmail, tally),
+        // The person's own library folders in this workspace (the library
+        // itself is the standalone documents above).
+        selectAll(db, "library_folders", {
+            filter: (query) => inWorkspace(query.eq("user_id", userId), orgId),
+            order: ["created_at"],
+        }),
     ]);
 
     return {
@@ -1305,6 +1312,7 @@ export async function buildUserAccountExport(
               }),
         projects,
         project_subfolders: folders,
+        library_folders: libraryFolders,
         documents,
         document_versions: versions,
         document_edits: edits,
@@ -1356,4 +1364,96 @@ export async function buildUserAccountExport(
         obligation_rule_question_answers: ruleSuggestions.answers,
         audit_events: auditEvents,
     };
+}
+
+type AccountExport = Awaited<ReturnType<typeof buildUserAccountExport>>;
+
+/** The `held_back` kinds of the account export that each function's slice carries. */
+const HELD_BACK_KINDS: Record<FunctionExportType, string[]> = {
+    projects: ["projects", "documents"],
+    library: ["documents"],
+    playbooks: ["playbook_runs"],
+    skills: ["skills", "documents"],
+};
+
+/**
+ * One function's slice of the account export: matters (projects), library,
+ * playbooks or skills. It is cut from the account export itself, so every
+ * row left out of that one (a document, a review run or a playbook run the
+ * person cannot open today) is left out here too and counted in `held_back`,
+ * and a function can never carry what the account export would not. Rows of
+ * other people stay out because the account export only reads the person's
+ * own rows.
+ */
+export function sliceFunctionExport(account: AccountExport, kind: FunctionExportType) {
+    const record = account as unknown as Record<string, Row[] | undefined>;
+    const rows = (key: string): Row[] => record[key] ?? [];
+    // Only the counts of what this function carries: a library download does
+    // not announce held-back chats.
+    const heldBackKinds = HELD_BACK_KINDS[kind];
+    const allHeldBack = "held_back" in account ? account.held_back : undefined;
+    const counts = Object.fromEntries(
+        Object.entries(allHeldBack?.counts ?? {}).filter(([name]) => heldBackKinds.includes(name)),
+    );
+    const head = {
+        exported_at: account.exported_at,
+        ...(allHeldBack && Object.keys(counts).length > 0 ? { held_back: { note: allHeldBack.note, counts } } : {}),
+        user: account.user,
+        workspace: account.workspace,
+    };
+    const documents = rows("documents");
+    const documentsOf = (keep: (row: Row) => boolean) => {
+        const picked = documents.filter(keep);
+        const ids = new Set(idsFrom(picked));
+        return {
+            documents: picked,
+            document_versions: rows("document_versions").filter((row) => ids.has(row.document_id as string)),
+            document_edits: rows("document_edits").filter((row) => ids.has(row.document_id as string)),
+        };
+    };
+    switch (kind) {
+        case "projects": {
+            const projectIds = new Set(idsFrom(rows("projects")));
+            return {
+                ...head,
+                projects: rows("projects"),
+                project_subfolders: rows("project_subfolders"),
+                ...documentsOf((row) => projectIds.has(row.project_id as string)),
+            };
+        }
+        case "library":
+            return {
+                ...head,
+                library_folders: rows("library_folders"),
+                ...documentsOf((row) => row.project_id == null && row.skill_id == null),
+            };
+        case "playbooks":
+            return {
+                ...head,
+                playbooks: rows("playbooks"),
+                playbook_sources: rows("playbook_sources"),
+                playbook_changes: rows("playbook_changes"),
+                playbook_runs: rows("playbook_runs"),
+                playbook_imports: rows("playbook_imports"),
+            };
+        case "skills": {
+            const skillIds = new Set(idsFrom(rows("skills")));
+            return {
+                ...head,
+                skills: rows("skills"),
+                skill_shares_by_user: rows("skill_shares_by_user"),
+                ...documentsOf((row) => typeof row.skill_id === "string" && skillIds.has(row.skill_id)),
+            };
+        }
+    }
+}
+
+export async function buildUserFunctionExport(
+    db: Db,
+    userId: string,
+    userEmail: string | null | undefined,
+    orgId: ExportWorkspace,
+    kind: FunctionExportType,
+) {
+    return sliceFunctionExport(await buildUserAccountExport(db, userId, userEmail, orgId), kind);
 }
