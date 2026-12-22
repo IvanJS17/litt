@@ -1,6 +1,6 @@
 import { abortable } from "../../lib/abortable";
 import { BoundedTextError, trimChars } from "../../lib/modelJsonFence";
-import { completeText, type UserApiKeys } from "../../lib/llm";
+import { completeText, type UsageContext, type UserApiKeys } from "../../lib/llm";
 import {
     providerFailureKind,
     providerFailureStatus,
@@ -126,6 +126,8 @@ export async function generateAssistantChatTitle(args: {
     apiKeys?: UserApiKeys;
     abortSignal?: AbortSignal;
     conversationId?: string;
+    /** Whose use of their keys the title is filed under. */
+    usage?: UsageContext;
 }): Promise<string> {
     const controller = new AbortController();
     const abort = () => controller.abort(args.abortSignal?.reason);
@@ -149,6 +151,7 @@ export async function generateAssistantChatTitle(args: {
                 maxTokens: 64,
                 apiKeys: args.apiKeys,
                 conversationId: args.conversationId,
+                usage: args.usage ?? null,
                 abortSignal: controller.signal,
             }),
             controller.signal,

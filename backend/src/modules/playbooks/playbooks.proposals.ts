@@ -554,6 +554,7 @@ export async function compilePlaybookProposals(
           user,
           maxTokens: 16_000,
           apiKeys: resolved.apiKeys,
+          usage: { userId, orgId: work.orgId, surface: "playbook_draft" },
         }),
         timeoutMs,
       );

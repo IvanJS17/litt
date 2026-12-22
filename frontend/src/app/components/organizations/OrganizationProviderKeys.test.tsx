@@ -97,6 +97,15 @@ vi.mock("./OrganizationMemberKeyLimits", () => ({
   ),
 }));
 
+vi.mock("@/app/components/usage/ApiKeyUsageSection", () => ({
+  ApiKeyUsageSection: ({ orgId }: { orgId: string | null }) => (
+    <section aria-label="Use of the firm’s keys" data-testid="api-key-usage">
+      <h2>Use of the firm’s keys</h2>
+      {orgId}
+    </section>
+  ),
+}));
+
 import { OrganizationProviderKeys } from "./OrganizationProviderKeys";
 
 type Saved = Record<
@@ -589,6 +598,7 @@ describe("Llaves del despacho, in the order the decision asks", () => {
     expect(headings).toEqual([
       "Members’ own keys",
       "AI keys of Acme LLP",
+      "Use of the firm’s keys",
       "Available Providers",
       "Web search keys",
       "Scan reading",
@@ -736,5 +746,28 @@ describe("the monthly limit per member", () => {
     await screen.findByRole("region", { name: "AI keys of Acme LLP" });
     expect(screen.queryByRole("switch", { name: "OpenAI provider" })).toBeNull();
     expect(screen.queryByTestId("member-key-limits")).toBeNull();
+  });
+});
+
+describe("the use of the firm's keys", () => {
+  it("is shown to a manager, for this firm, once the firm has a key", async () => {
+    mocks.getOrgApiKeys.mockResolvedValue(orgSettings({ openai: {} }));
+    renderTab();
+    expect(await screen.findByTestId("api-key-usage")).toHaveTextContent("org-1");
+  });
+
+  it("is not shown to a member, nor before the firm has a key", async () => {
+    mocks.getOrgApiKeys.mockResolvedValueOnce(orgSettings({}));
+    const first = renderTab();
+    await screen.findByRole("region", { name: "AI keys of Acme LLP" });
+    expect(screen.queryByTestId("api-key-usage")).toBeNull();
+    first.unmount();
+
+    mocks.getOrgApiKeys.mockResolvedValueOnce(
+      orgSettings({ openai: {} }, { can_manage: false }),
+    );
+    renderTab();
+    await screen.findByRole("region", { name: "AI keys of Acme LLP" });
+    expect(screen.queryByTestId("api-key-usage")).toBeNull();
   });
 });

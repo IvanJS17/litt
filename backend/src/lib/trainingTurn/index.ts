@@ -361,6 +361,9 @@ export function finishTrainingTurn(
     }
     // A counterpart turn has no answer to compare with: its note is
     // already skipped. The close of a round is contrasted with its own sections.
+    const counterpartUsage = args.turn
+        ? { userId: args.turn.userId, orgId: args.plan?.orgId ?? null, surface: "training" as const }
+        : null;
     if (args.note && args.plan?.mode === "counterpart_close") {
         launchCounterpartClose(db, {
             noteId: args.note.id,
@@ -369,6 +372,7 @@ export function finishTrainingTurn(
             model: args.model,
             apiKeys: args.apiKeys,
             chatId: args.turn?.chatId,
+            usage: counterpartUsage,
         });
     } else if (args.note && !args.plan?.mode) {
         launchTurnContrast(db, {
@@ -379,6 +383,7 @@ export function finishTrainingTurn(
             apiKeys: args.apiKeys,
             answerUnverified: hasUnverifiedCitation(args.citations),
             chatId: args.turn?.chatId,
+            usage: counterpartUsage,
         });
     }
     if (args.plan) {

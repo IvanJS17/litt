@@ -248,11 +248,11 @@ describe("what is sent", () => {
         answer();
         await run();
         const call = h.llm.calls[0];
-        expect(Object.keys(call).sort()).toEqual(["abortSignal", "apiKeys", "maxTokens", "model", "onUsage", "systemPrompt", "user"]);
+        expect(Object.keys(call).sort()).toEqual(["abortSignal", "apiKeys", "maxTokens", "model", "onUsage", "systemPrompt", "usage", "user"]);
         expect(call.systemPrompt).toBe(buildProposeSystemPrompt(catalogCodes()));
         for (const rule of OBLIGATION_RULES) expect(String(call.systemPrompt)).toContain(`- ${rule.code}`);
         expect(String(call.user)).toContain(TEXT);
-        const sent = JSON.stringify({ ...call, apiKeys: undefined, abortSignal: undefined });
+        const sent = JSON.stringify({ ...call, apiKeys: undefined, abortSignal: undefined, usage: undefined });
         for (const secret of ["LGSM.docx", "Biblioteca legal", "Elena Editora", "elena@example.test", EDITOR, LAW_PROJECT, ORG, DOC, VERSION, "sk-own"])
             expect(sent, secret).not.toContain(secret);
         expect(String(call.systemPrompt)).not.toContain("| "); // codes only: no names, no wording of the rules

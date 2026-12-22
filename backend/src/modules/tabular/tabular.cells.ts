@@ -416,6 +416,7 @@ export async function regenerateTabularCell(
             column.format,
             column.tags,
             api_keys,
+            { userId, orgId: review.org_id ?? null, surface: "tabular_extract" },
         );
 
         if (!result) {

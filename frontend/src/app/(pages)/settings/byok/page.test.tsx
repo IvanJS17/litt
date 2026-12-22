@@ -60,6 +60,12 @@ vi.mock("@/app/contexts/UserProfileContext", () => {
     return { useUserProfile };
 });
 
+vi.mock("@/app/components/usage/ApiKeyUsageSection", () => ({
+    ApiKeyUsageSection: ({ orgId }: { orgId: string | null }) => (
+        <section data-testid="api-key-usage">{orgId === null ? "own use" : "firm use"}</section>
+    ),
+}));
+
 import ByokPage from "./page";
 
 describe("BYOK page cloud-platform keys", () => {
@@ -390,5 +396,22 @@ describe("BYOK page for a firm-managed account", () => {
         const { container } = render(<ByokPage />);
         expect(container).not.toBeEmptyDOMElement();
         expect(screen.getByText("Your firm manages this.")).toBeVisible();
+    });
+
+    it("still shows the person their own use, on the firm's keys", () => {
+        render(<ByokPage />);
+        expect(screen.getByTestId("api-key-usage")).toHaveTextContent("own use");
+    });
+});
+
+describe("BYOK page: the use of my keys", () => {
+    beforeEach(() => {
+        workspace.firm = null;
+        managed.value = false;
+    });
+
+    it("shows the person's own use below their keys, never a firm's", () => {
+        render(<ByokPage />);
+        expect(screen.getByTestId("api-key-usage")).toHaveTextContent("own use");
     });
 });

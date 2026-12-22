@@ -1211,6 +1211,8 @@ export async function titleTabularChat(
         reviewTitle: string | null;
         projectName: string | null;
         apiKeys: UserApiKeys;
+        /** The person asking, and the review's workspace. */
+        usage?: { userId: string; orgId: string | null };
     },
 ): Promise<string | null> {
     const title = await generateChatTitle(
@@ -1218,6 +1220,7 @@ export async function titleTabularChat(
         args.userContent,
         { reviewTitle: args.reviewTitle, projectName: args.projectName },
         args.apiKeys,
+        args.usage ? { ...args.usage, surface: "chat_title" } : null,
     );
     if (!title) return null;
     await db

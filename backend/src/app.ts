@@ -73,6 +73,7 @@ import { clientPortalRouter } from "./modules/client-portal/client-portal.routes
 import { clientResponseHeaders } from "./middleware/clientAccounts";
 import { emailIntakeRouter } from "./modules/email-intake/emailIntake.routes";
 import { whatsappRouter } from "./modules/whatsapp/whatsapp.routes";
+import { usageRouter } from "./modules/usage/usage.routes";
 import { donnaUsageRouter, personCapacityRouter, requestCountsRouter, requestsRouter, requestTypesRouter } from "./modules/requests/requests.routes";
 import { manifestPublicKey } from "./lib/manifestSigning";
 import {
@@ -669,6 +670,7 @@ app.use("/client/questions", clientQuestionAddressLimiter);
 app.use("/client", clientPortalRouter);
 app.use("/mcp-connect", mcpConsentRouter);
 app.use("/chat", chatRouter);
+app.use("/usage", usageRouter);
 app.use("/word-chat", wordChatRouter);
 app.use("/models", modelsRouter);
 app.use("/projects/:projectId/ai-executions", aiRecoveryRouter);

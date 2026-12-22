@@ -353,6 +353,7 @@ export async function runTabularChatTurn(
     let assistantSaved = false;
     try {
         const { fullText, events, citations } = await runLLMStream({
+            usageSurface: "tabular_chat",
             onActivity: sink.touch,
             apiMessages,
             docStore: new Map(),
@@ -460,6 +461,7 @@ export async function runTabularChatTurn(
                 reviewTitle: clientReviewTitle ?? reviewTitle ?? null,
                 projectName: clientProjectName ?? null,
                 apiKeys: api_keys,
+                usage: { userId, orgId: orgId ?? null },
             });
             if (title) {
                 write(

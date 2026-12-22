@@ -117,6 +117,7 @@ export async function compareReading(
             systemPrompt: READING_SYSTEM_PROMPT,
             user: buildReadingPrompt(source, promptNonce()),
             maxTokens: READING_MAX_TOKENS,
+            usage: { userId: args.userId, orgId: row.org_id, surface: "training" },
         });
         const machine = parseMachineFindings(listed, source, locateQuote);
         if (!machine) throw new Error("findings without the required format");
@@ -130,6 +131,7 @@ export async function compareReading(
                 systemPrompt: READING_COMPARE_SYSTEM_PROMPT,
                 user: buildComparePrompt(items, machine.findings, promptNonce()),
                 maxTokens: READING_COMPARE_MAX_TOKENS,
+                usage: { userId: args.userId, orgId: row.org_id, surface: "training" },
             });
             const matches = parseMatches(paired, items.length, machine.findings.length);
             if (!matches) throw new Error("comparison without the required format");

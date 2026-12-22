@@ -815,6 +815,7 @@ export async function buildUserAccountExport(
         sharedProjects,
         sharedTabularReviews,
         auditEvents,
+        apiKeyUsage,
         appMemory,
     ] = await Promise.all([
         personalOnly(
@@ -951,6 +952,14 @@ export async function buildUserAccountExport(
         selectAll(db, "audit_events", {
             filter: (query) => inWorkspace(query.eq("user_id", userId), orgId),
             order: ["created_at"],
+        }),
+        // The use of AI keys is the holder's own numbers (docs/ai-key-usage.md):
+        // no text, no key, no matter, so nothing here depends on reading a source.
+        selectAll(db, "api_key_usage_daily", {
+            filter: (query) => inWorkspace(query.eq("user_id", userId), orgId),
+            columns:
+                "id, org_id, day, model, provider, key_source, surface, requests, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens",
+            order: ["day"],
         }),
         loadMemoryExport(db, "user", userId, orgId),
     ]);
@@ -1363,6 +1372,7 @@ export async function buildUserAccountExport(
         obligation_rule_questions: ruleSuggestions.questions,
         obligation_rule_question_answers: ruleSuggestions.answers,
         audit_events: auditEvents,
+        api_key_usage: apiKeyUsage.map(({ id: _id, ...row }) => row),
     };
 }
 

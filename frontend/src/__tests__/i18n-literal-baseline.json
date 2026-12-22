@@ -233,6 +233,7 @@
     "frontend/src/app/components/ui",
     "frontend/src/app/components/versions",
     "frontend/src/app/components/skills",
+    "frontend/src/app/components/usage",
     "frontend/src/app/connect",
     "frontend/src/app/error.tsx",
     "frontend/src/app/forgot-password/page.tsx",

@@ -273,6 +273,15 @@ function buildEntries(t: Translate): SettingsSearchEntry[] {
             href: "/settings/byok",
         },
         {
+            id: "byok-usage",
+            tabId: "byok",
+            tab: t("settings.map.tab.byok.title"),
+            title: t("settings.searchIndex.byokUsage.title"),
+            description: t("settings.searchIndex.byokUsage.description"),
+            keywords: keywordList(t("settings.searchIndex.byokUsage.keywords")),
+            href: "/settings/byok#api-key-usage",
+        },
+        {
             id: "web-search",
             tabId: "web-search",
             tab: t("settings.map.tab.webSearch.title"),

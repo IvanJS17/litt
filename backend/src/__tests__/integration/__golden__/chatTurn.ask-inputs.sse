@@ -14,7 +14,7 @@ id: 5
 data: {"type":"citations","status":"final","citations":[]}
 
 id: 6
-data: {"type":"response_details","model":"gpt-6.1-sol","reasoning":"high"}
+data: {"type":"response_details","model":"gpt-6.1-sol","reasoning":"high","usage":{"input_tokens":10,"output_tokens":5}}
 
 id: 7
 data: [DONE]

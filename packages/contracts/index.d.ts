@@ -4785,3 +4785,62 @@ export type WhatsappQr = {
   qr_svg: string | null;
   expires_at: string | null;
 };
+
+// ---------------------------------------------------------------------------
+// GET /usage: the tokens of model calls made on API keys (docs/ai-key-usage.md)
+// ---------------------------------------------------------------------------
+
+/** Requests and tokens in one group of usage, with an estimate at list price. */
+export type ApiKeyUsageRow = {
+  /**
+   * The group: a UTC day (YYYY-MM-DD), model id, provider id, key source
+   * ("user", "org" or "env"), feature id or user id. The page names it.
+   */
+  key: string;
+  requests: number;
+  /** Input tokens not read from or written to a provider's cache. */
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  /**
+   * What the priced part of the usage costs at the providers' list prices,
+   * in micro-dollars (millionths of a US dollar); null when none of it is
+   * on a model with a known price. An estimate: the key's provider bills it.
+   */
+  cost_micros: number | null;
+  /**
+   * True when part of the usage is on a model with no known price, which
+   * `cost_micros` then leaves out: the amount is a floor, not the whole.
+   */
+  cost_partial: boolean;
+};
+
+export type ApiKeyUsageMemberRow = ApiKeyUsageRow & {
+  user_id: string;
+  name: string | null;
+  email: string | null;
+};
+
+export type ApiKeyUsage = {
+  /** The firm the read covers; null for the caller's own usage. */
+  org_id: string | null;
+  /**
+   * "own": the caller's usage in every workspace, on any key.
+   * "firm_keys": a firm's usage on the firm's own keys, for its owners and
+   * administrators.
+   */
+  scope: "own" | "firm_keys";
+  /** Start of the range, inclusive (a UTC midnight, ISO 8601). */
+  from: string;
+  /** End of the range, exclusive. */
+  to: string;
+  totals: ApiKeyUsageRow;
+  by_day: ApiKeyUsageRow[];
+  by_model: ApiKeyUsageRow[];
+  by_provider: ApiKeyUsageRow[];
+  by_key_source: ApiKeyUsageRow[];
+  by_feature: ApiKeyUsageRow[];
+  /** Empty for the caller's own usage. */
+  by_member: ApiKeyUsageMemberRow[];
+};

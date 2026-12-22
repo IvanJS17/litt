@@ -924,6 +924,8 @@ export async function runMemoryCuratorScope(
     model: string;
     apiKeys: UserApiKeys;
     actorUserId: string;
+    /** The organization whose keys the curator runs on; null for Personal. */
+    orgId?: string | null;
     actorEmail: string | null;
     stateId: string;
     generation: number;
@@ -958,6 +960,7 @@ export async function runMemoryCuratorScope(
   let writeFailure: unknown;
   try {
     await services.stream({
+      usage: { userId: args.actorUserId, orgId: args.orgId ?? null, surface: "memory" },
       model: args.model,
       apiKeys: args.apiKeys,
       maxIterations: 3,
@@ -1640,6 +1643,7 @@ export async function handleMemoryConsolidation(
         model,
         apiKeys: settings.api_keys,
         actorUserId: state.actor_user_id,
+        orgId: conversation.orgId,
         actorEmail: conversation.actorEmail,
         stateId: state.id,
         generation: requestedGeneration,

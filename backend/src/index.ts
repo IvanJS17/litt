@@ -27,6 +27,7 @@ import {
 import { reportError } from "./lib/observability/report";
 import { drainStdout } from "./lib/log";
 import { flushToolActivity } from "./lib/toolActivity";
+import { flushModelUsage } from "./lib/llm/usageRecorder";
 import {
   closeHttpServer,
   createShutdown,
@@ -203,9 +204,12 @@ async function stopBackgroundWork(): Promise<void> {
     await stopAllWorkers();
     // Inline jobs make tool calls too; log what they counted while stopping.
     flushToolActivity();
+    await flushModelUsage();
     await drainStdout();
     return;
   }
+  // The model usage this process recorded; worker threads write their own.
+  await flushModelUsage();
   await drainStdout();
   await Promise.all(
     [...workerThreads.values()].map(

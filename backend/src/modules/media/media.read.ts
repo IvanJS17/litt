@@ -123,6 +123,7 @@ async function readImage(db: Db, version: VersionRow, doc: { org_id: string | nu
     apiKeys: resolved.apiKeys,
     abortSignal: AbortSignal.timeout(IMAGE_READ_TIMEOUT_MS),
     images: [{ data: new Uint8Array(bytes), mediaType: mediaTypeOf((version.file_type ?? "").toLowerCase()) }],
+    usage: { userId: doc.user_id, orgId: doc.org_id, surface: "client_work" },
     onUsage: (reported) => {
       usage = reported;
     },
