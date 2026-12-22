@@ -7425,7 +7425,7 @@
       "deleteAllSkills": "Delete all skills",
       "permanentlyDeleteYourSkills": "Permanently delete your skills and their attachments. Skills published to the whole firm stay.",
       "keptTitle": "Some items stayed",
-      "kept": "{count, plural, one {# item was kept} other {# items were kept}}. It may be shared with the whole firm, you may no longer have access, or AI evidence may refer to it and is never deleted."
+      "kept": "{count, plural, one {# item was kept} other {# items were kept}}. Items published to the whole firm, items you can no longer open, and items the AI used in work that stays on record are kept."
     },
     "profilePhotoSettings": {
       "chooseAnotherImage": "Choose another image.",

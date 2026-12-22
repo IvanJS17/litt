@@ -7425,7 +7425,7 @@
       "deleteAllSkills": "Borrar todos los skills",
       "permanentlyDeleteYourSkills": "Borra para siempre tus skills y sus archivos adjuntos. Los publicados para todo el despacho se quedan.",
       "keptTitle": "Algunos elementos se quedaron",
-      "kept": "{count, plural, one {Quedó # elemento sin borrar} other {Quedaron # elementos sin borrar}}. Puede ser porque lo comparte todo el despacho, porque ya no tienes acceso o porque hay evidencia de IA que no se borra."
+      "kept": "{count, plural, one {Quedó # elemento sin borrar} other {Quedaron # elementos sin borrar}}. Se quedan los publicados para todo el despacho, los que ya no puedes abrir y los que la IA usó en un trabajo que queda en el registro."
     },
     "profilePhotoSettings": {
       "chooseAnotherImage": "Elige otra imagen.",

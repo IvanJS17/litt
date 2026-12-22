@@ -2554,7 +2554,7 @@ deleted) and TD-008 hold: nothing here deletes a firm, its library, its matters'
 | «Borrar todos los datos» (one request for everything) | **left out** | Not asked for; every bulk delete stays its own button. |
 | Cancelling running playbook work on delete, deleting the export files that copy what was deleted | **left out** | A running review is «kept» (single route answers 409); exports expire after 24 hours as before. Both need their own change. |
 | `userDataInventory.ts` and its schema test | **left out** | A good control, not part of this topic; stays in the list of deferred pieces. |
-| Playbook guide and reference files, skill assets added by co-editors, part-splitting at 2 GB | **left out** | See `not_included` in the manifest; no retention or storage decision is needed to add them later. |
+| Playbook guide and reference files, skill assets added by co-editors, part-splitting at 2 GB | **left out** | The ZIP does not carry these files and `manifest.not_included` does not list them (it lists only the readable documents the export could not include); only their metadata is in `data/*.json`. No retention or storage decision is needed to add them later. |
 
 ### 48.1 Watch
 

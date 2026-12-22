@@ -2552,6 +2552,25 @@ describe("user.routes", () => {
             expect(res.body.code).toBe("mfa_verification_required");
             expect(deleteUserPrivateMemories).not.toHaveBeenCalled();
         });
+
+        it.each([
+            ["/user/library", () => deleteAllUserLibrary],
+            ["/user/playbooks", () => deleteAllUserPlaybooks],
+            ["/user/skills", () => deleteAllUserSkills],
+        ])(
+            "DELETE %s is rejected with 403 mfa_verification_required when MFA is unsatisfied",
+            async (path, mock) => {
+                requireMfaIfEnrolled.mockImplementation(rejectMfa);
+
+                const res = await request(app)
+                    .delete(path)
+                    .set(...AUTH);
+
+                expect(res.status).toBe(403);
+                expect(res.body.code).toBe("mfa_verification_required");
+                expect(mock()).not.toHaveBeenCalled();
+            },
+        );
     });
 
     // ── GET /user/mcp-connectors/oauth/finish (popup hand-off page) ─────

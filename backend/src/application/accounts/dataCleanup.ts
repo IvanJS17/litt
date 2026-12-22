@@ -1042,7 +1042,7 @@ export type BulkDeleteOutcome = { deleted: number; kept: number };
  * evidence stay fail-closed). A bulk delete never tries to delete such a row:
  * it stays, counted as kept, instead of failing the whole request halfway.
  */
-const DOCUMENT_EVIDENCE_REFS = [
+export const DOCUMENT_EVIDENCE_REFS = [
     ["ai_executions", "document_id"],
     ["ai_reviews", "document_id"],
     ["ai_document_version_pages", "document_id"],
@@ -1050,7 +1050,7 @@ const DOCUMENT_EVIDENCE_REFS = [
     ["ai_review_exports", "artifact_document_id"],
     ["ai_redline_bundles", "document_id"],
 ] as const;
-const PROJECT_EVIDENCE_REFS = [
+export const PROJECT_EVIDENCE_REFS = [
     ["ai_executions", "project_id"],
     ["ai_reviews", "project_id"],
     ["ai_review_exports", "project_id"],
