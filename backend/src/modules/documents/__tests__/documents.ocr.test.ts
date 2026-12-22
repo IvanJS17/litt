@@ -113,6 +113,21 @@ describe("requesting a reading", () => {
     expect(JSON.stringify(queued)).not.toContain("synthetic-key");
     fake.done();
   });
+  it("queues a PDF over 50 MiB too, by hand and on opening: the size an upload accepts is readable", async () => {
+    mocks.active.mockResolvedValue({ ...scanned, size_bytes: 90 * 1024 * 1024 });
+    const steps = () => [
+      { rpc: "document_ocr_state", data: null },
+      { table: "document_version_ocr", op: "upsert" },
+      { rpc: "document_ocr_state", data: asState(row()) },
+    ];
+    const manual = scriptedDb(steps());
+    expect(await requestScanReading(manual.db, args)).toMatchObject({ ok: true, data: { status: "processing" } });
+    const opened = scriptedDb(steps());
+    expect(await requestScanReading(opened.db, { ...args, auto: true })).toMatchObject({ ok: true, data: { status: "processing" } });
+    expect(mocks.enqueue).toHaveBeenCalledTimes(2);
+    const state = scriptedDb([{ rpc: "document_ocr_state", data: null }]);
+    expect(await getScanReadingState(state.db, args)).toMatchObject({ data: { needs_reading: true, auto_start: true } });
+  });
   it("does not queue twice while one is running", async () => {
     const fake = scriptedDb([{ rpc: "document_ocr_state", data: asState(row()) }, { rpc: "document_ocr_state", data: asState(row()) }]);
     expect(await requestScanReading(fake.db, args)).toMatchObject({ ok: true });
@@ -147,7 +162,6 @@ describe("requesting a reading", () => {
     ["needs edit rights", () => mocks.access.mockResolvedValue({ ...allowed, projectRole: "viewer" }), "forbidden", undefined],
     ["is refused for a version held for training", () => mocks.released.mockResolvedValue({ ok: false, kind: "conflict", detail: "held", code: "training_approval_required" }), "conflict", "training_approval_required"],
     ["needs a scanned PDF", () => mocks.active.mockResolvedValue({ ...scanned, textless_page_count: 0 }), "validation", "ocr_not_supported"],
-    ["caps the size", () => mocks.active.mockResolvedValue({ ...scanned, size_bytes: 60 * 1024 * 1024 }), "validation", "ocr_too_large"],
     ["needs a key", () => mocks.key.mockResolvedValue(null), "conflict", "ocr_key_missing"],
   ])("%s", async (_name, arrange, kind, code) => {
     arrange();
@@ -171,8 +185,12 @@ describe("reading on upload", () => {
     expect(mocks.enqueue).toHaveBeenCalledTimes(1);
     fake.done();
   });
+  it("starts for a PDF over 50 MiB as for any other", async () => {
+    mocks.active.mockResolvedValue({ ...scanned, size_bytes: 90 * 1024 * 1024 });
+    await queueScanReadingOnUpload(scriptedDb(steps()).db, upload);
+    expect(mocks.enqueue).toHaveBeenCalledTimes(1);
+  });
   it.each([
-    ["over the size cap", () => mocks.active.mockResolvedValue({ ...scanned, size_bytes: 60 * 1024 * 1024 })],
     ["with text", () => mocks.active.mockResolvedValue({ ...scanned, textless_page_count: 0 })],
     ["without a key", () => mocks.key.mockResolvedValue(null)],
     ["held for training", () => mocks.released.mockResolvedValue({ ok: false, kind: "conflict", detail: "x" })],

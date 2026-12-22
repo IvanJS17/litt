@@ -2358,7 +2358,7 @@
       "ocr_key_missing": "Agrega una llave de LandingAI en Ajustes para leer escaneados.",
       "ocr_no_credits": "Tu cuenta de LandingAI no tiene créditos.",
       "ocr_not_supported": "LandingAI no pudo leer este documento.",
-      "ocr_too_large": "Este documento es demasiado grande para leerlo.",
+      "ocr_too_large": "Este documento tiene más páginas de las que LandingAI puede leer, o su lectura es demasiado grande para guardarla.",
       "ocr_unavailable": "LandingAI no está disponible por ahora. Inténtalo de nuevo en un momento.",
       "org_creation_restricted": "Crear un despacho requiere una invitación.",
       "personal_workspace_disabled": "Tu despacho administra esta cuenta: no tiene espacio personal. Trabaja en el espacio del despacho.",

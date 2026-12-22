@@ -11,7 +11,7 @@ import { loadActiveVersion, type ActiveVersion } from "../../lib/documentVersion
 import { ExtractionBusyError, withBackgroundExtraction } from "../../lib/extraction/isolated";
 import { resolveScanKey } from "../../lib/ocr/key";
 import { OcrError, parsePdfWithLandingAi, LANDINGAI_MODEL, type OcrErrorCode } from "../../lib/ocr/landingai";
-import { OCR_MAX_BYTES, boundOcrReading, boundOcrWords, estimateOcrCostUsd, type OcrPageWords } from "../../lib/ocr/pages";
+import { boundOcrReading, boundOcrWords, estimateOcrCostUsd, type OcrPageWords } from "../../lib/ocr/pages";
 import { scanReadingStoreLimits } from "../../lib/runtimeConfig";
 import { reportError, setOperation } from "../../lib/observability/report";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
@@ -98,7 +98,7 @@ async function describeState(db: Db, userId: string, target: Target): Promise<Sc
   const pages = version.page_count ?? null;
   const credits = current?.credits === null || current?.credits === undefined ? null : Number(current.credits);
   const processing = status === "processing";
-  const canQueue = isPdf && keyAvailable && target.canEdit && !processing && (version.size_bytes ?? 0) <= OCR_MAX_BYTES;
+  const canQueue = isPdf && keyAvailable && target.canEdit && !processing;
   const hasWords = current?.has_words === true;
   const autoStart = canQueue
     && ((!current && (textless ?? 0) > 0) || (current?.status === "ready" && !hasWords && (current.pages_read ?? 0) > 0));
@@ -225,15 +225,13 @@ export async function requestScanReading(
       const same = current?.source_revision === target.version.text_revision ? current : null;
       const unread = !same && isScannedPdf(target.version);
       const withoutBoxes = same?.status === "ready" && same.has_words !== true && (same.pages_read ?? 0) > 0;
-      const keyed = (unread || withoutBoxes) && (target.version.size_bytes ?? 0) <= OCR_MAX_BYTES
+      const keyed = (unread || withoutBoxes)
         && (await resolveScanKey(db, args.userId, target.doc.org_id)) !== null;
       if (keyed) await queueReading(db, target, args, current);
       return ok(await describeState(db, args.userId, target));
     }
     if (!isScannedPdf(target.version))
       return failure("validation", "This document has no scanned pages to read.", OCR_NOT_SUPPORTED_CODE);
-    if ((target.version.size_bytes ?? 0) > OCR_MAX_BYTES)
-      return failure("validation", "The document is too large to read.", OCR_TOO_LARGE_CODE);
     if ((await resolveScanKey(db, args.userId, target.doc.org_id)) === null)
       return failure(
         "conflict",
@@ -273,7 +271,7 @@ export async function getScanWords(
 
 /**
  * After an upload: read the scan by itself when a key is available, however many
- * pages it has (the size cap of the file still applies). Never throws and never
+ * pages it has and however large the file (an upload is at most 100 MiB). Never throws and never
  * blocks the upload; whatever it skips, opening the document tries again.
  */
 export async function queueScanReadingOnUpload(
@@ -283,7 +281,6 @@ export async function queueScanReadingOnUpload(
   try {
     const version = await loadActiveVersion(args.documentId, db, args.versionId);
     if (!version || !isScannedPdf(version)) return;
-    if ((version.size_bytes ?? 0) > OCR_MAX_BYTES) return;
     const { data: doc, error } = await db.from("documents").select("id, org_id").eq("id", args.documentId).maybeSingle();
     if (error || !doc) return;
     const releasable = await assertVersionReleasable(db, version);

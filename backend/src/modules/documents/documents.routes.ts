@@ -520,7 +520,7 @@ documentsRouter.get(
 // Starts reading the document\'s scanned pages in the background (202). Edit
 // rights, as for converting; 409 training_approval_required for a version held
 // for training; 409 ocr_key_missing without a usable key; 400 ocr_not_supported
-// when there is nothing to read; 400 ocr_too_large over the size cap. With
+// when there is nothing to read; a reading LandingAI refuses as too large (too many pages) ends as ocr_too_large. With
 // `{ "auto": true }` (the document was just opened) it starts only a reading
 // that was never made and otherwise answers 202 with the state, never an error.
 documentsRouter.post(

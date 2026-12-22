@@ -9,7 +9,7 @@
 // document nor LandingAI's response text appears in a message or a log: every
 // failure is a static code the interface already knows (OcrError.code).
 import { AppError } from "../appError";
-import { OCR_MAX_BYTES, readOcrPages, readOcrWords, type OcrPage, type OcrPageWords } from "./pages";
+import { readOcrPages, readOcrWords, type OcrPage, type OcrPageWords } from "./pages";
 
 /** US region. An EU key (ade.eu-west-1.landing.ai) does not work here. */
 export const LANDINGAI_HOST = "https://api.ade.landing.ai";
@@ -21,6 +21,12 @@ export const LANDINGAI_HOST = "https://api.ade.landing.ai";
 export const LANDINGAI_MODEL = "dpt-3-pro-20261111";
 /** Half the credits of the priority tier; nobody is waiting on the reply. */
 export const LANDINGAI_SERVICE_TIER = "standard";
+/**
+ * What an async Parse Job takes: 1 GiB per PDF (https://docs.landing.ai/dpt3/rate-limits),
+ * far over the 100 MiB an upload accepts, so any stored PDF is readable. The 50 MiB
+ * limit in those docs is the synchronous endpoint's; this client only uses jobs.
+ */
+export const LANDINGAI_ASYNC_MAX_BYTES = 1024 * 1024 * 1024;
 export const LANDINGAI_TOTAL_TIMEOUT_MS = 10 * 60_000;
 const REQUEST_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 3_000;
@@ -96,6 +102,51 @@ function failedJobError(code: unknown): OcrError {
     return new OcrError("ocr_unavailable");
 }
 
+/**
+ * A multipart/form-data body that streams the PDF in 1 MiB views of the bytes the
+ * caller already holds. `FormData` + `Blob` would copy a 100 MiB file twice or more
+ * (measured: about 375 MiB of extra RSS for 90 MiB; streaming adds about 15 MiB).
+ * Field values are fixed ASCII strings and the file name is ours.
+ */
+export function multipartBody(
+    fields: Record<string, string>,
+    file: { name: string; filename: string; type: string; bytes: ArrayBuffer | Uint8Array },
+): { body: ReadableStream<Uint8Array>; headers: Record<string, string> } {
+    const boundary = `----litt-${crypto.randomUUID()}`;
+    const text = new TextEncoder();
+    const head = text.encode(
+        Object.entries(fields)
+            .map(([name, value]) => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`)
+            .join("") +
+            `--${boundary}\r\nContent-Disposition: form-data; name="${file.name}"; filename="${file.filename}"\r\nContent-Type: ${file.type}\r\n\r\n`,
+    );
+    const tail = text.encode(`\r\n--${boundary}--\r\n`);
+    const bytes = file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes);
+    const CHUNK = 1024 * 1024;
+    let at = -1;
+    const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+            if (at === -1) {
+                controller.enqueue(head);
+                at = 0;
+            } else if (at < bytes.byteLength) {
+                controller.enqueue(bytes.subarray(at, at + CHUNK));
+                at += CHUNK;
+            } else {
+                controller.enqueue(tail);
+                controller.close();
+            }
+        },
+    });
+    return {
+        body,
+        headers: {
+            "content-type": `multipart/form-data; boundary=${boundary}`,
+            "content-length": String(head.byteLength + bytes.byteLength + tail.byteLength),
+        },
+    };
+}
+
 /** One call to the fixed LandingAI host: redirects refused, a static OcrError for every failure. Shared with Split. */
 export async function landingAiRequest(
     doFetch: typeof fetch,
@@ -142,23 +193,28 @@ export async function parsePdfWithLandingAi(
     const pollMs = deps.pollIntervalMs ?? POLL_INTERVAL_MS;
     if (!apiKey.trim()) throw new OcrError("ocr_key_invalid");
     if (pdf.byteLength === 0) throw new OcrError("ocr_not_supported");
-    if (pdf.byteLength > OCR_MAX_BYTES) throw new OcrError("ocr_too_large");
+    if (pdf.byteLength > LANDINGAI_ASYNC_MAX_BYTES) throw new OcrError("ocr_too_large");
 
     const total = AbortSignal.timeout(deps.totalTimeoutMs ?? LANDINGAI_TOTAL_TIMEOUT_MS);
     const signal = deps.signal ? AbortSignal.any([deps.signal, total]) : total;
     const headers = { authorization: `Bearer ${apiKey.trim()}`, accept: "application/json" };
 
-    const form = new FormData();
-    form.set("document", new Blob([new Uint8Array(pdf)], { type: "application/pdf" }), "document.pdf");
-    form.set("model", LANDINGAI_MODEL);
-    form.set("service_tier", LANDINGAI_SERVICE_TIER);
-    form.set("options", JSON.stringify({ atomic_grounding: true, ...(deps.pages ? { pages: deps.pages } : {}) }));
+    const multipart = multipartBody(
+        {
+            model: LANDINGAI_MODEL,
+            service_tier: LANDINGAI_SERVICE_TIER,
+            options: JSON.stringify({ atomic_grounding: true, ...(deps.pages ? { pages: deps.pages } : {}) }),
+        },
+        { name: "document", filename: "document.pdf", type: "application/pdf", bytes: pdf },
+    );
 
     const created = await landingAiRequest(
         doFetch,
         `${LANDINGAI_HOST}/v2/parse/jobs`,
-        { method: "POST", headers, body: form },
+        { method: "POST", headers: { ...headers, ...multipart.headers }, body: multipart.body, duplex: "half" } as RequestInit,
         signal,
+        // Sending the file takes part of the request's time: allow 1 MiB per second on top of the usual minute, never past the job's own total.
+        REQUEST_TIMEOUT_MS + Math.ceil(pdf.byteLength / (1024 * 1024)) * 1000,
     );
     const jobId = created.body.job_id;
     // The id goes into a path: only the documented shape is accepted.

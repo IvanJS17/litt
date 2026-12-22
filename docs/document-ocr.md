@@ -21,8 +21,8 @@ Reading is **automatic and always on when a key is available**: as easy as givin
   (`textLayerWarning`, `textLayerNotice`, "no text layer").
 - **Key saved and on:** on upload (`document_create`, new version, replaced
   version), if `extractPdfTextForIndex` finds pages without text, LiTT reads the
-  PDF in the background, **whatever its number of pages** (only the 50 MiB file
-  cap applies). The upload is not blocked.
+  PDF in the background, **whatever its number of pages or size**: any PDF an
+  upload accepts (up to 100 MiB) is read. The upload is not blocked.
 - **Already uploaded and never read:** the first time the document is opened
   (the viewer or the document panel) or read by the assistant (`read_document`
   and the tools that read through it), the reading starts by itself, once. A
@@ -164,7 +164,13 @@ EU keys are **not** supported. `POST /v2/parse/jobs` (multipart: `document`,
 `atomic_grounding: true`), then
 `GET /v2/parse/jobs/{id}` until `completed` or `failed`. The key goes only in
 the `Authorization` header; redirects are refused; the job id is validated before
-it enters a path; total timeout 10 minutes; the PDF is capped at 50 MiB.
+it enters a path; total timeout 10 minutes. The request is a streamed
+multipart body (`multipartBody`, `lib/ocr/landingai.ts`) over the bytes already in memory, with an exact
+`Content-Length`: a `FormData` + `Blob` copied a 90 MiB file about three times (about 375 MiB of extra
+memory); streaming adds about 15 MiB. The PDF is not capped at 50 MiB: that is the *synchronous* endpoint's
+limit, and LiTT only uses async jobs, which take up to **1 GiB and 6,000 pages per PDF** on the standard tier
+(https://docs.landing.ai/dpt3/rate-limits). `LANDINGAI_ASYNC_MAX_BYTES` (1 GiB) is the one guard; a stored
+PDF never reaches it because an upload is at most 100 MiB (`MAX_DOCUMENT_UPLOAD_BYTES`).
 
 The model is **pinned** to the `dpt-3-pro-20261111` snapshot: it is the one that
 grounds text **word by word** (`atomic_grounding`, one `{page, range, box}` entry per word;
@@ -178,7 +184,7 @@ the pin is changed here and in `LANDINGAI_MODEL`, after checking the new snapsho
 | `ocr_key_invalid` | 401/403, or the job failed with `invalid_api_key` |
 | `ocr_no_credits` | 402 |
 | `ocr_unavailable` | 429, 5xx, timeout, network, malformed answer (retryable) |
-| `ocr_too_large` | over the cap or LandingAI's limits |
+| `ocr_too_large` | LandingAI refuses the file (413, too many pages, too large), or the reading has more pages than a reading may store |
 | `ocr_not_supported` | 422 (encrypted, corrupt, unreadable) |
 | `ocr_key_missing` | 409 on `POST`, no usable key |
 
@@ -195,8 +201,8 @@ All are in `CODE_KINDS` and `errors.code` (en-US and es-MX).
   training hold).
 - `POST /single-documents/:id/ocr` : starts a reading (202). Needs edit rights,
   as for converting and comparing. 409 `training_approval_required` for a version
-  held for training; 409 `ocr_key_missing`; 400 `ocr_not_supported` /
-  `ocr_too_large`. With body `{"auto": true}` (the document was just opened) it
+  held for training; 409 `ocr_key_missing`; 400 `ocr_not_supported`. A file
+  LandingAI refuses as too large ends the job as `failed` with `ocr_too_large`. With body `{"auto": true}` (the document was just opened) it
   starts only a reading that was never made and otherwise answers 202 with the
   state, never an error (no key, no edit rights, a training hold or a failed
   reading simply start nothing).
@@ -262,7 +268,7 @@ LandingAI reading of it (2.7 credits).
   owner accepted this cost on the person's or the firm's key: no page limit and no
   confirmation. The estimate (`textless_page_count * 0.01`) is still in the state and the
   connected-apps tools, whose explicit "read with confirmed cost" flow is unchanged.
-- 50 MiB per PDF (the only size limit).
+- Size: the upload limit (100 MiB); LandingAI's async jobs take up to 1 GiB and 6,000 pages per PDF. No LiTT cap below that.
 - The whole PDF file still goes to LandingAI in the United States (`options.pages` selects what is parsed and billed, not what is uploaded). Without LandingAI's zero
   data retention (Team and Enterprise plans only) it may keep documents and use
   them to improve and train its models. The user's account pays LandingAI
