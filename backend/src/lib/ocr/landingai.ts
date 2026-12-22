@@ -166,6 +166,8 @@ export async function landingAiRequest(
     init: RequestInit,
     signal: AbortSignal,
     timeoutMs: number = REQUEST_TIMEOUT_MS,
+    /** A bound on the answer's size, read before it is parsed (Extract; docs/document-summary.md). */
+    maxBytes?: number,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
     let response: Response;
     try {
@@ -185,13 +187,33 @@ export async function landingAiRequest(
         throw statusError(response.status);
     }
     try {
-        return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+        const parsed = maxBytes === undefined ? await response.json() : JSON.parse(await boundedBody(response, maxBytes));
+        return { status: response.status, body: parsed as Record<string, unknown> };
     } catch {
         // The service answered 2xx: it took the request. A body that cannot be read must never lead to a re-send.
         const unreadable = new OcrError("ocr_unavailable");
         unreadable.submitted = true;
         throw unreadable;
     }
+}
+
+/** The body as text, never more than `maxBytes`: past that the rest is not read and the call fails. */
+async function boundedBody(response: Response, maxBytes: number): Promise<string> {
+    const reader = response.body?.getReader();
+    if (!reader) return "";
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > maxBytes) {
+            await reader.cancel().catch(() => undefined);
+            throw new Error("response_too_large");
+        }
+        chunks.push(value);
+    }
+    return Buffer.concat(chunks).toString("utf8");
 }
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>

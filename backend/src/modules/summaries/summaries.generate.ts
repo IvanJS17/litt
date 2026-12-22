@@ -18,6 +18,9 @@ import { completeText } from "../../lib/llm";
 import { reportModelFailure } from "../../lib/llm/providerFailureReport";
 import { usageKeySource } from "../../lib/llm/usageRecorder";
 import { reportError, setOperation } from "../../lib/observability/report";
+import { OcrError } from "../../lib/ocr/landingai";
+import { extractWithLandingAi } from "../../lib/ocr/landingaiExtract";
+import { resolveScanKey } from "../../lib/ocr/key";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import { downloadFile } from "../../lib/storage";
@@ -25,6 +28,7 @@ import { assertVersionReleasable } from "../../lib/trainingRelease";
 import { getScanReadingState, requestScanReading } from "../documents/documents.service";
 import { savedTabularModel, validateSelectedModel } from "../tabular/tabular.service";
 import { boundSummarySource, checkSummaryAnswer } from "./summaries.check";
+import { buildDeedDocument, DEED_MARKDOWN_FORMAT, DEED_SCHEMA, deedKeyData } from "./summaries.deed";
 import { buildSummaryUserMessage, SUMMARY_SYSTEM_PROMPT } from "./summaries.prompt";
 import {
     SUMMARY_FILE_TYPES,
@@ -63,7 +67,7 @@ const KIND_KEY_REQUIRED = "summary_key_required";
 /** The member's monthly limit on the firm's key refused the job: the same typed state, with its own sentence. */
 const KIND_FIRM_LIMIT = "summary_firm_limit";
 
-async function openTarget(
+export async function openTarget(
     db: Db,
     args: { documentId: string; userId: string; userEmail: string | undefined; versionId?: string | null },
 ): Promise<ServiceResult<Target>> {
@@ -98,7 +102,7 @@ async function openTarget(
     });
 }
 
-async function loadRow(db: Db, versionId: string): Promise<Row | null> {
+export async function loadRow(db: Db, versionId: string): Promise<Row | null> {
     const { data, error } = await db.from("document_version_summaries").select(ROW_COLUMNS).eq("version_id", versionId).maybeSingle();
     if (error) throw error;
     return (data as Row | null) ?? null;
@@ -356,7 +360,8 @@ export async function requestDocumentSummary(
             if (!scan.ready) status = "waiting_scan";
         }
 
-        const claimed = await claimRow(db, target, args, stored, status, !auto);
+        // Only a summary of these same bytes is kept: its Extract lines are reused (readDeedKeyData).
+        const claimed = await claimRow(db, target, args, stored, status, !auto && current !== null);
         if (claimed && status === "generating") await startJob(db, target, args);
         // The reading may have finished between the check and the claim: the row would wait for a step that already ran.
         if (claimed && status === "waiting_scan") {
@@ -377,6 +382,38 @@ async function loadSummaryText(db: Db, documentId: string, version: ActiveVersio
     // The index has no text for these bytes yet: extract it in the bounded worker, as a tabular review does.
     const extracted = await runIsolatedExtraction("documentText", () => downloadFile(version.storage_path), { fileType: version.file_type ?? "" });
     return cachedTextForModel({ revision: "", text: extracted.text, textlessPageCount: extracted.textlessPageCount ?? 0 });
+}
+
+/**
+ * «Datos clave» of a deed from LandingAI Extract, on the key that reads the person's or the firm's scans. Null
+ * leaves the model's lines as they are: not a deed, no pages, or no key. A version already extracted is not sent
+ * again. A failed call is never repeated by itself (the job has one attempt and the row ends `ready`): only
+ * «Volver a generar» sends it, and pays, again.
+ */
+async function readDeedKeyData(
+    db: Db,
+    args: { userId: string; orgId: string | null; previous: SummaryContent | null; content: SummaryContent; text: string },
+): Promise<Partial<SummaryContent> | null> {
+    // The row holds these bytes only (claimRow keeps its content when the person generates again).
+    const { previous } = args;
+    if (previous?.extract?.status === "done")
+        return { document_kind: "escritura", key_data: previous.key_data, extract: previous.extract };
+    if (args.content.document_kind !== "escritura") return null;
+    const document = buildDeedDocument(args.text);
+    if (!document) return null;
+    const key = await resolveScanKey(db, args.userId, args.orgId);
+    if (!key) return null;
+    try {
+        const result = await extractWithLandingAi(key, { markdown: document.markdown, schema: DEED_SCHEMA });
+        const key_data = deedKeyData(document, result.fields);
+        if (!key_data.some((datum) => datum.status === "found"))
+            return { extract: { status: "failed", error: "extract_unverified", credits: result.credits } };
+        return { key_data, extract: { status: "done", model: result.model, credits: result.credits, format: DEED_MARKDOWN_FORMAT } };
+    } catch (error) {
+        const code = error instanceof OcrError ? error.code : "ocr_unavailable";
+        reportError(error, { level: "warning", tags: { component: "summaries", stage: "extract" } });
+        return { extract: { status: "failed", error: code } };
+    }
 }
 
 export async function handleDocumentSummary(db: Db, job: DbJob): Promise<void> {
@@ -454,13 +491,19 @@ export async function handleDocumentSummary(db: Db, job: DbJob): Promise<void> {
     const checked = checkSummaryAnswer(raw, source.text);
     if (!checked) return fail("summary_unverified");
 
-    // The model took time: the person may have lost the document meanwhile, and then nothing of it is kept.
-    const stillReadable = await keepReadableDerived(db, { userId, userEmail }, [documentId], (id) => [id]);
-    if (stillReadable.length !== 1) return fail("summary_forbidden");
+    // The model took time: the person may have lost the document meanwhile, and then nothing of it is kept
+    // (nor sent on to LandingAI).
+    const readableNow = async () => (await keepReadableDerived(db, { userId, userEmail }, [documentId], (id) => [id])).length === 1;
+    if (!(await readableNow())) return fail("summary_forbidden");
+
+    const content: SummaryContent = { ...checked, truncated: source.truncated };
+    const deed = await readDeedKeyData(db, { userId, orgId, previous: row.content, content, text: source.text });
+    // Extract took time too.
+    if (deed && !(await readableNow())) return fail("summary_forbidden");
 
     await finishRow(db, versionId, revision, {
         status: "ready",
-        content: { ...checked, truncated: source.truncated },
+        content: { ...content, ...deed },
         model: selected.model.slice(0, 200),
         key_source: usageKeySource(selected.model, selected.apiKeys),
         error_kind: null,

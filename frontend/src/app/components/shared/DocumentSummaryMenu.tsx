@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, RotateCw } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { Copy, Download, RotateCw } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { Dropdown, DropdownContent, DropdownItem, DropdownTrigger, TOUCH_TARGET_CLASS } from "@mike/ui";
 import type { AppTranslate } from "@/i18n/Translate";
-import type { SummaryRecord } from "@/app/lib/mikeApi";
+import { downloadDocumentSummaryPdf, type SummaryRecord } from "@/app/lib/mikeApi";
+import { downloadBlob } from "@/app/lib/downloadDocument";
+import { notifyError } from "@/app/lib/userFacingError";
 import { LIQUID_GLASS_HOVER_CLASS } from "@/app/components/ui/liquid-surface";
 import { showToast } from "@/app/components/ui/toast";
 import { cn } from "@/app/lib/utils";
@@ -45,19 +47,22 @@ export function summaryPlainText(record: SummaryRecord, t: Translate): string {
     return lines.join("\n");
 }
 
-/** The ··· menu of the «Resumen» tab: copy it, or generate it again (which spends the person's key again and replaces it). */
+/** The ··· menu of the «Resumen» tab: copy it, download it as its own PDF, or generate it again (which spends the person's key again and replaces it). */
 export function DocumentSummaryMenu({
+    documentId,
     record,
     canGenerate,
     busy,
     onRegenerate,
 }: {
+    documentId: string;
     record: SummaryRecord | null;
     canGenerate: boolean;
     busy: boolean;
     onRegenerate: () => void;
 }) {
     const t = useTranslations();
+    const locale = useLocale();
     const [open, setOpen] = useState(false);
     const s = "shared.documentSidePanel.summary.menu";
     if (!record && !canGenerate) return null;
@@ -69,6 +74,16 @@ export function DocumentSummaryMenu({
             showToast({ tone: "success", title: t(`${s}.copied`) });
         } catch {
             // The browser refused the clipboard: nothing was copied, and nothing claims it was.
+        }
+    };
+
+    const download = async () => {
+        if (!record) return;
+        try {
+            const file = await downloadDocumentSummaryPdf(documentId, record.version_id, locale);
+            downloadBlob(file.blob, file.filename || "summary.pdf");
+        } catch (error) {
+            notifyError(error, { action: t(`${s}.downloadPdf`) });
         }
     };
 
@@ -92,6 +107,12 @@ export function DocumentSummaryMenu({
                     <DropdownItem onSelect={() => void copy()}>
                         <Copy aria-hidden="true" className="h-3.5 w-3.5" />
                         {t(`${s}.copy`)}
+                    </DropdownItem>
+                )}
+                {record && (
+                    <DropdownItem onSelect={() => void download()}>
+                        <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                        {t(`${s}.downloadPdf`)}
                     </DropdownItem>
                 )}
                 {canGenerate && (

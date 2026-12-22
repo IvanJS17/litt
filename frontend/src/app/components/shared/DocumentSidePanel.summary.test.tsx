@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Document } from "@/app/components/shared/types";
-import { startDocumentSummary } from "@/app/lib/mikeApi";
+import { downloadDocumentSummaryPdf, startDocumentSummary } from "@/app/lib/mikeApi";
+import { downloadBlob } from "@/app/lib/downloadDocument";
 import { DocumentSidePanel } from "./DocumentSidePanel";
 import { state } from "./__fixtures__/documentSummary";
 
@@ -16,8 +17,11 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
     startDocumentSummary: vi.fn(),
     getDocumentSummary: vi.fn(),
+    downloadDocumentSummaryPdf: vi.fn(),
     getScanReading: vi.fn(async () => new Promise(() => undefined)),
 }));
+
+vi.mock("@/app/lib/downloadDocument", () => ({ downloadBlob: vi.fn() }));
 
 const doc: Document = {
     id: "doc-1", project_id: "p1", filename: "escritura.pdf", file_type: "pdf", storage_path: "x", pdf_storage_path: null,
@@ -74,5 +78,18 @@ describe("the summary in the document panel", () => {
         expect(pdf.props).toHaveBeenLastCalledWith(expect.objectContaining({ quotes: [{ page: 1, quote: "Escritura pública número 4,872" }] }));
         fireEvent.click(screen.getAllByRole("button", { name: "Details" })[0]);
         expect(window.localStorage.getItem("litt.documentPanelTab")).toBe("details");
+    });
+
+    it("downloads the summary as its own PDF from the menu, and says LandingAI Extract read the key data", async () => {
+        const record = state().summary!;
+        vi.mocked(startDocumentSummary).mockResolvedValue(state({ summary: { ...record, content: { ...record.content, extract: { status: "done" } } } }));
+        const blob = new Blob(["%PDF"]);
+        vi.mocked(downloadDocumentSummaryPdf).mockResolvedValue({ blob, filename: "Summary - escritura.pdf" });
+        open();
+        await screen.findByText("Key data: LandingAI Extract.");
+        fireEvent.pointerDown(screen.getByRole("button", { name: "Summary options" }), { button: 0, ctrlKey: false });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Download summary as PDF" }));
+        await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(blob, "Summary - escritura.pdf"));
+        expect(downloadDocumentSummaryPdf).toHaveBeenCalledWith("doc-1", "v1", "en-US");
     });
 });

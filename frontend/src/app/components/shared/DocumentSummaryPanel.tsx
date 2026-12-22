@@ -424,6 +424,7 @@ function Ready({
                         })}
                     </p>
                 )}
+                {content.extract && <p>{t(content.extract.status === "done" ? `${s}.extract.source` : `${s}.extract.failed`)}</p>}
                 <p>{t(`${s}.verify`)}</p>
             </footer>
         </div>

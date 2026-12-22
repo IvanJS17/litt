@@ -61,7 +61,7 @@ export function boundSummarySource(text: string): { text: string; truncated: { l
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value);
 
-const oneLine = (value: unknown, max: number): string => {
+export const oneLine = (value: unknown, max: number): string => {
     if (typeof value !== "string") return "";
     // Single-spaced and bounded: a label or title is one line of the screen.
     return value.split(/\s+/).filter(Boolean).join(" ").slice(0, max);
@@ -176,5 +176,6 @@ export function checkSummaryAnswer(raw: string, source: string): Omit<SummaryCon
 
     const anyFound = key_data.some((datum) => datum.status === "found");
     if (!about.length && !anyFound && !points.length) return null;
-    return { about, key_data, points };
+    const document_kind = parsed.document_kind === "escritura" ? "escritura" : "otro";
+    return { document_kind, about, key_data, points };
 }

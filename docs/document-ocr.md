@@ -93,7 +93,7 @@ Saving, replacing and removing a firm key is done by whoever already manages the
 firm's keys (owners and admins, Organization > Keys; unchanged). The switch is the
 saved key's own `enabled` flag (same pattern as the other keys).
 
-`resolveScanKey` (`lib/ocr/key.ts`) is the only reader. The key never enters a
+`resolveScanKey` (`lib/ocr/key.ts`) is the only reader. The same key runs LandingAI Extract for the key data of a deed's summary ([`document-summary.md`](document-summary.md)). The key never enters a
 job payload, a log or an error message.
 
 ## Where the text is stored
