@@ -189,11 +189,19 @@ speaker notes are shown and cannot be typed into.
   with `next/dynamic` (`ssr: false`), so it is not in the server bundle.
 - **No outside requests, no scripts.** The editor draws slides as DOM and SVG
   from the file's own parts. A picture the file links from another site is not
-  fetched (a grey box is drawn), a hyperlink on a slide does not open anything
-  when clicked in the viewer, and text such as `<script>` is shown as text.
+  fetched (a grey box is drawn), one click on a hyperlink opens a read-only panel
+  with the address (the same kind of panel as `.docx-hyperlink-popup` in the Word
+  viewer) and the viewer goes there only when the reader clicks the link in that
+  panel, and text such as `<script>` is shown as text.
   `frontend/src/__tests__/docxEditorNetwork.test.ts` fails if a release of the
-  packages starts to name a CDN or font service. Words of the editor come from
-  the catalog (`documents.viewers.pptx.*`), es-MX and en-US.
+  packages starts to name a CDN or font service. Every label the editor can show
+  in viewing mode (zoom menu, link panel, the notice of a key press) comes from
+  the catalog (`documents.viewers.pptx.*`), es-MX and en-US. On a phone the
+  finger pans a zoomed slide (`EigenpalPptxRenderer.module.css`).
+- **Size.** A deck larger than 50 MiB is not downloaded whole: its
+  `Content-Length`, or the stream once it passes 50 MiB when none is declared,
+  stops the read before the file is buffered (`useFetchDocxBytes`, `maxBytes`,
+  opt-in; `DocxView` does not pass it).
 - **Fallback.** A deck larger than 50 MiB, or one the editor refuses or fails
   on, shows the PDF rendition the server still makes (`PdfView`), as before.
 - **Where.** The assistant and project panels (`DocumentContent`), the side

@@ -20,7 +20,7 @@ import type { CitationQuote } from "../types";
 const PptxRenderer = dynamic(() => import("./EigenpalPptxRenderer"), { ssr: false });
 const PPTX_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
-/** A deck larger than this is not parsed in the page; the PDF rendition opens instead. */
+/** A deck larger than this is neither downloaded whole nor parsed; the PDF rendition opens instead. */
 export const PPTX_MAX_VIEW_BYTES = 50 * 1024 * 1024;
 
 const bufferIds = new WeakMap<ArrayBuffer, number>();
@@ -73,7 +73,7 @@ function PptxViewContent({
 }: Props) {
     const t = useTranslations();
     const quoteTexts = useMemo(() => (quotes ?? []).map((entry) => entry.quote), [quotes]);
-    const { bytes, loading, error } = useFetchDocxBytes(documentId, versionId, refetchKey, null, cacheBytes);
+    const { bytes, loading, error } = useFetchDocxBytes(documentId, versionId, refetchKey, null, cacheBytes, PPTX_MAX_VIEW_BYTES);
     // Which bytes the renderer has opened or given up on.
     const [readyBytes, setReadyBytes] = useState<ArrayBuffer | null>(null);
     const [failedBytes, setFailedBytes] = useState<ArrayBuffer | null>(null);

@@ -64,4 +64,17 @@ describe("PptxView", () => {
         expect(await screen.findByTestId("pdf-rendition")).toBeInTheDocument();
         expect(screen.queryByTestId("pptx-renderer")).toBeNull();
     });
+    it("does not download a deck its length says is too large", async () => {
+        const cancel = vi.fn();
+        const body = new ReadableStream<Uint8Array>({ pull: () => { throw new Error("body was read"); }, cancel });
+        const response = new Response(body, { headers: { "content-length": String(PPTX_MAX_VIEW_BYTES + 1) } });
+        const arrayBuffer = vi.spyOn(response, "arrayBuffer");
+        vi.mocked(authenticatedFetch).mockImplementation(async () => response);
+        const id = freshId();
+        render(<PptxView documentId={id} />);
+
+        expect(await screen.findByTestId("pdf-rendition")).toBeInTheDocument();
+        expect(arrayBuffer).not.toHaveBeenCalled();
+        expect(cancel).toHaveBeenCalled();
+    });
 });

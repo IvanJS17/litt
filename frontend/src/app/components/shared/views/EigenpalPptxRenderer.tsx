@@ -11,6 +11,7 @@ import {
 } from "@pptx-editor.dev/react";
 import "@pptx-editor.dev/core/styles/editor.css";
 import { quoteSearchTexts } from "./pptxQuoteSearch";
+import styles from "./EigenpalPptxRenderer.module.css";
 
 // Adapted from open-legal-products/mike 44068a52c (AGPL-3.0): LiTT words for the
 // editor, and no status or error text that is not in the catalog.
@@ -145,6 +146,18 @@ export default function PptxRenderer({ bytes, quotes, quoteFocusKey, onReady, on
         canvas: {
             ariaLabel: t("documents.viewers.pptx.canvasLabel", { index: "{index}", total: "{total}" }),
             inputAriaLabel: t("documents.viewers.pptx.canvasInput"),
+            shapeSelected: t("documents.viewers.pptx.shapeSelected", { kind: "{kind}", name: "{name}" }),
+            shapeSelectedWithAltText: t("documents.viewers.pptx.shapeSelectedWithAltText", { kind: "{kind}", name: "{name}", description: "{description}" }),
+            tableCell: t("documents.viewers.pptx.tableCell", { row: "{row}", column: "{column}" }),
+            placeholderObject: t("documents.viewers.pptx.placeholderObject", { kind: "{kind}" }),
+            kinds: {
+                chart: t("documents.viewers.pptx.kindChart"),
+                diagram: t("documents.viewers.pptx.kindDiagram"),
+                table: t("documents.viewers.pptx.kindTable"),
+                media: t("documents.viewers.pptx.kindMedia"),
+                ole: t("documents.viewers.pptx.kindOle"),
+                unknown: t("documents.viewers.pptx.kindUnknown"),
+            },
         },
         find: { label: t("documents.viewers.pptx.find") },
         toolbar: {
@@ -160,6 +173,23 @@ export default function PptxRenderer({ bytes, quotes, quoteFocusKey, onReady, on
             zoomIn: t("documents.viewers.pptx.zoomIn"),
             zoomOut: t("documents.viewers.pptx.zoomOut"),
             levelAriaLabel: t("documents.viewers.pptx.zoomLevel", { percent: "{percent}" }),
+            fit: t("documents.viewers.pptx.zoomFit"),
+        },
+        // Words of the read-only link panel, and of the notice a key press in viewing mode shows.
+        link: {
+            label: t("documents.viewers.pptx.linkLabel"),
+            open: t("documents.viewers.pptx.linkOpen"),
+            copy: t("documents.viewers.pptx.linkCopy"),
+            copied: t("documents.viewers.pptx.linkCopied"),
+            unsafe: t("documents.viewers.pptx.linkUnsafe"),
+            announce: t("documents.viewers.pptx.linkAnnounce", { url: "{url}" }),
+            goToTarget: t("documents.viewers.pptx.linkGoToTarget", { target: "{target}" }),
+        },
+        disabled: {
+            viewing: t("documents.viewers.pptx.viewing"),
+            zoomMin: t("documents.viewers.pptx.zoomMin"),
+            zoomMax: t("documents.viewers.pptx.zoomMax"),
+            sorterZoom: t("documents.viewers.pptx.sorterZoom"),
         },
         statusBar: {
             slide: t("documents.viewers.pptx.slideOf", { current: "{current}", total: "{total}" }),
@@ -167,7 +197,7 @@ export default function PptxRenderer({ bytes, quotes, quoteFocusKey, onReady, on
         },
     }), [t]);
     return (
-        <div ref={containerRef} className="flex h-full min-h-0 flex-col" data-pptx-renderer="eigenpal">
+        <div ref={containerRef} className={`${styles.host} flex h-full min-h-0 flex-col`} data-pptx-renderer="eigenpal">
             <PptxEditor
                 document={document}
                 mode="view"

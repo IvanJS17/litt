@@ -1,0 +1,6 @@
+/* The library's sheet sets `touch-action: none` on the slide surface, so a finger
+   cannot move a slide that is zoomed past the panel. A module rule beats it (a
+   Tailwind utility sits in a lower layer than that unlayered sheet). */
+.host :global(.pptx-surface) {
+    touch-action: pan-x pan-y;
+}

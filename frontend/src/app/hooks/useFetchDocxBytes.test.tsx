@@ -54,3 +54,12 @@ it("invalidates a source URL preview and its in-flight request after a save", as
     expect(new Uint8Array(reopened.result.current.bytes!)).toEqual(new Uint8Array([2]));
     expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+it("with a size limit, reads a reply that has no stream body as it is", async () => {
+    const fetch = vi.mocked(authenticatedFetch);
+    fetch.mockImplementation(async () => ({ ok: true, headers: new Headers(), body: null, arrayBuffer: async () => new Uint8Array([7]).buffer }) as unknown as Response);
+    const hook = renderHook(() => useFetchDocxBytes("limited-doc", "v1", undefined, null, false, 10));
+    await waitFor(() => expect(hook.result.current.bytes).not.toBeNull());
+    expect(new Uint8Array(hook.result.current.bytes!)).toEqual(new Uint8Array([7]));
+    hook.unmount();
+});
