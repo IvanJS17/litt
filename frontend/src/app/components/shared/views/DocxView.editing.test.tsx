@@ -30,7 +30,11 @@ function MockRenderer({ mode, toolbarVisible = true, readOnly, onChange, onRevis
     const scroll = useRef<HTMLDivElement>(null);
     const content = useRef<HTMLDivElement>(null);
     useEffect(() => {
-        if (scroll.current && content.current) onReady({ scroll: scroll.current, content: content.current, exportDocx: async () => new Uint8Array([2]).buffer });
+        if (scroll.current && content.current) {
+            onReady({ scroll: scroll.current, content: content.current, exportDocx: async () => new Uint8Array([2]).buffer });
+            // Marker for tests: the view now holds the surface, so a decision can be stored.
+            scroll.current.dataset.registered = "true";
+        }
     }, [onReady]);
     return (
         <div ref={scroll} data-testid="renderer" data-mode={mode} data-toolbar={String(toolbarVisible)} data-readonly={String(!!readOnly)}>
@@ -40,6 +44,13 @@ function MockRenderer({ mode, toolbarVisible = true, readOnly, onChange, onRevis
             <button type="button" onClick={() => onRevisionsResolved?.(["1002", "1001"], "accept")}>decide</button>
         </div>
     );
+}
+
+// The renderer registers its surface in a passive effect; deciding before that
+// would reach the view with nothing to export and no save would happen.
+async function decide() {
+    await waitFor(() => expect(screen.getByTestId("renderer").dataset.registered).toBe("true"));
+    fireEvent.click(screen.getByRole("button", { name: "decide" }));
 }
 
 beforeEach(() => {
@@ -128,7 +139,7 @@ it("a change decided in the document is stored first and only then told to the c
     });
     try {
         render(<DocxView documentId="doc-1" versionId="v1" canEdit defaultMode="edit" />);
-        fireEvent.click(await screen.findByRole("button", { name: "decide" }));
+        await decide();
         await waitFor(() => expect(heard).toHaveLength(1));
         expect(saveVersion).toHaveBeenCalledOnce();
         // The card hears of it after the file without the change is stored.
@@ -145,7 +156,7 @@ it("tells the chat nothing when the decision could not be stored; the failed sav
     try {
         saveVersion.mockRejectedValue(new Error("offline"));
         render(<DocxView documentId="doc-1" versionId="v1" canEdit defaultMode="edit" />);
-        fireEvent.click(await screen.findByRole("button", { name: "decide" }));
+        await decide();
         await waitFor(() => expect(saveVersion).toHaveBeenCalledOnce());
         await act(async () => { await Promise.resolve(); });
         expect(heard).toEqual([]);
