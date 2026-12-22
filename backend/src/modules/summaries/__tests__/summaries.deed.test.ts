@@ -194,7 +194,8 @@ describe("the summary as a PDF", () => {
     expect(response.headers["content-disposition"]).toContain("Resumen - escritura.pdf");
     expect(response.body.toString()).toBe("%PDF-synthetic");
     const xml = await (await JSZip.loadAsync(mocks.toPdf.mock.calls[0][0] as Buffer)).file("word/document.xml")!.async("string");
-    const words = xml.replace(/<\/w:p>/g, "\n").replace(/<[^>]*>/g, "");
+    // The text of each paragraph: its runs joined.
+    const words = xml.split("</w:p>").map((paragraph) => [...paragraph.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((run) => run[1]).join("")).join("\n");
     for (const part of ["escritura.pdf", "Versión 3", "claude-sonnet-5-5", "LandingAI Extract", "De qué trata", "Datos clave", "Julio Paz Ríos", "p. 1", "Puntos principales", "(p. 2)", "Verifica cada dato en la página citada"])
       expect(words).toContain(part);
   });
