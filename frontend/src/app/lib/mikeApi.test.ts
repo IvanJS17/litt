@@ -7,6 +7,8 @@ import { getGoogleWorkspaceStatus, startGoogleWorkspaceOAuth, cancelGoogleWorksp
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssistantEvent, Chat } from "@/app/components/shared/types";
 import { subscribeTabularReviewChanges } from "./tabularReviewChanges";
+import { subscribeProjectChanges } from "./projectChanges";
+import { setStepUpRunner } from "./stepUpRunner";
 import { getTabularReviewHistoryStatuses } from "./mikeApi";
 
 // Backend 5xx responses are recorded against the operation that failed, with
@@ -2493,6 +2495,39 @@ describe("tabular review CRUD", () => {
             await expect(updateTabularReview("r1", { title: "Refused" })).rejects.toThrow();
             expect(listener).toHaveBeenCalledTimes(5);
         } finally { unsubscribe(); }
+    });
+
+    it("refreshes project lists after successful project writes, but not a refused one", async () => {
+        const listener = vi.fn();
+        const unsubscribe = subscribeProjectChanges(listener);
+        try {
+            fetchMock.mockImplementation(async () => jsonResponse({ id: "p1" }));
+            await createProject("Matter");
+            await updateProject("p1", { name: "Renamed" });
+            await deleteProject("p1");
+            await deleteAllProjects();
+            expect(listener).toHaveBeenCalledTimes(4);
+            fetchMock.mockResolvedValueOnce(jsonResponse({ detail: "Forbidden" }, { status: 403 }));
+            await expect(updateProject("p1", { name: "Refused" })).rejects.toThrow();
+            expect(listener).toHaveBeenCalledTimes(4);
+        } finally { unsubscribe(); }
+    });
+
+    it("tells the project lists about a delete only after the step-up succeeded", async () => {
+        const listener = vi.fn();
+        const unsubscribe = subscribeProjectChanges(listener);
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        setStepUpRunner(async (action) => { await gate; return action(); });
+        try {
+            fetchMock.mockImplementation(async () => jsonResponse({}));
+            const pending = deleteProject("p1");
+            await Promise.resolve();
+            expect(listener).not.toHaveBeenCalled();
+            release();
+            await pending;
+            expect(listener).toHaveBeenCalledTimes(1);
+        } finally { setStepUpRunner(null); unsubscribe(); }
     });
 
     it("createTabularReview posts the folder grouping mode through unchanged", async () => {
