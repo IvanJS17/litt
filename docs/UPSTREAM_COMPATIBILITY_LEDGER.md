@@ -2586,3 +2586,31 @@ stays out of the server bundle.
   `TRSidePanel.tsx` is applied on top of the `presentation` branches; `PptxView.test.tsx` and the deck test in
   `DocumentContent.test.tsx` fail if a deck goes back to the PDF viewer.
 - The viewer is for reading. Nothing here lets a deck be changed or saved.
+
+## 50. Privacidad y datos: export and delete by function, and «Descargar todo» (2026-12-21)
+
+Owner approval 2026-12-20 (topic 7 of the 2026-12-21 intake: adapt, without deleting the firm's library). Upstream
+`ec429df5c` (#1091) and `307df4272` (#1092) are ported by hand; LiTT changed 43 of the files they touch, so nothing is merged
+and the next cycle shows both commits without net change in the files listed here. Owner decision of 2026-12-09 (firms are never
+deleted) and TD-008 hold: nothing here deletes a firm, its library, its matters' work or any evidence, and nothing deletes by itself.
+
+| Upstream piece | Disposition | What is in this change |
+|---|---|---|
+| Export by function: projects, library, playbooks, skills | **adapt** | Each is a slice of LiTT's account export (`sliceFunctionExport`), so it leaves through the same readable-now filters (`keepReadableDerived`, held-back counts, only the person's own rows) and carries `library_folders`, which the account export lacked. Held-back counts shown are those of that function. |
+| «Exportar todo» ZIP | **adapt** | One `export.build` job (`everything`) built from the account export once: `data/*.json` per function, chats, tabular reviews, memory, and the files of the documents that export lists, minus a pasante's unapproved draft (`assertVersionReleasable`). One archive, never split: past 2000 files or 2 GB, a file missing from storage or a draft pending approval goes to `manifest.json` → `not_included` and the export still finishes. Earlier versions travel as data, not as files. |
+| The download streams the finished export | **adopt** | `lib/objectDownload.ts` (the helper `downloads.routes.ts` already had, moved) now also serves `GET /user/exports/:id/download`, which read the whole artifact into memory. Missing object is still «Export expired». |
+| Delete by function: library, playbooks, skills | **adapt** | `DELETE /user/library\|playbooks\|skills` with the stack of the other bulk deletes (`ownDataRightsScope`, `requireMfaIfEnrolled`, the firm's switch for members). Library: the person's own documents outside matters and skills, through `deleteCollectionDocuments` (the library's own bulk delete). Playbooks and skills: one by one through `deletePlaybook`, `deletePlaybookRun` and `deleteSkill`, so the single-item rules, audit and storage cleanup are those routes'; 403, 404 and 409 are «kept». Answers 204, or `{ kept }`. |
+| `deleteUserProjects` without the private-matter guard (#1092) | **rejected, the LiTT version stays** | Still `checkProjectAccess` + `mayDeleteContainer` in a firm; it now also returns `kept`. A matter closed to its creator stays. |
+| Documents and matters with AI evidence | **adapt** | The evidence tables refer to them with `on delete restrict` (insert-only). A bulk delete asks first (`idsHeldByEvidence`) and keeps them, counted in `kept`, instead of failing half way. Applies to the library, skills' assets and matters. |
+| Organization-wide purge of library and skills (#1091) | **left out** | Contradicts the 2026-12-09 decision and TD-008. `DELETE /orgs/:orgId/data/:kind` stays 405; `purgeContent.ts`, `orgs.dataCleanup.ts` and `OrganizationPrivacyData.tsx` are as in `origin/main`. |
+| Skills and playbooks published to the whole firm | **LiTT rule** | A bulk delete keeps them (account erasure already hands them to a firm owner for the same reason). They go one by one from their own page. |
+| «Borrar todos los datos» (one request for everything) | **left out** | Not asked for; every bulk delete stays its own button. |
+| Cancelling running playbook work on delete, deleting the export files that copy what was deleted | **left out** | A running review is «kept» (single route answers 409); exports expire after 24 hours as before. Both need their own change. |
+| `userDataInventory.ts` and its schema test | **left out** | A good control, not part of this topic; stays in the list of deferred pieces. |
+| Playbook guide and reference files, skill assets added by co-editors, part-splitting at 2 GB | **left out** | The ZIP does not carry these files and `manifest.not_included` does not list them (it lists only the readable documents the export could not include); only their metadata is in `data/*.json`. No retention or storage decision is needed to add them later. |
+
+### 50.1 Watch
+
+- A later upstream change to `buildJsonExport.ts` is applied on top of `sliceFunctionExport`; `buildJsonExport.functions.test.ts` fails if a function export carries a row the account export would hold back.
+- `dataCleanup.ts`: `deleteAllUserLibrary`, `deleteAllUserSkills`, `deleteAllUserPlaybooks` and `deleteUserProjects` keep the evidence check and the firm-published rule (`dataCleanup.test.ts`, «deletes by function»).
+- No route may delete a firm's library, skills or playbooks in bulk; `orgs.routes` «unsupported organization endpoints» keeps 405.

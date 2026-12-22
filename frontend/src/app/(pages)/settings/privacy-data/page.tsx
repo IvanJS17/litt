@@ -28,24 +28,109 @@ import {
 } from "@/app/components/popups/MfaVerificationPopup";
 import {
   deleteAllChats,
+  deleteAllLibrary,
   deleteAllMemories,
+  deleteAllPlaybooks,
   deleteAllProjects,
+  deleteAllSkills,
   deleteAllTabularReviews,
   isMfaRequiredError,
+  type BulkDeleteResult,
   type UserExportType,
 } from "@/app/lib/mikeApi";
-import { notifyError } from "@/app/lib/userFacingError";
+import { notifyError, notifyInfo } from "@/app/lib/userFacingError";
 import { saveUserExport } from "@/app/lib/userExportDownload";
 import { useTranslations } from "next-intl";
 import type { Translate } from "@/i18n/Translate";
 
-type DeleteDataAction = "chats" | "tabular-reviews" | "projects" | "memory";
+type DeleteDataAction =
+  | "chats"
+  | "tabular-reviews"
+  | "projects"
+  | "library"
+  | "playbooks"
+  | "skills"
+  | "memory";
 type ExportDataAction =
   | "export-chats"
   | "export-tabular-reviews"
   | "export-account"
-  | "export-memory";
+  | "export-projects"
+  | "export-library"
+  | "export-playbooks"
+  | "export-skills"
+  | "export-memory"
+  | "export-everything";
 type MfaRetryAction = DeleteDataAction | ExportDataAction;
+
+/**
+ * Every export of this screen: the job it asks for, the name its file falls
+ * back to, and the words the person reads. Exports by function (projects,
+ * library, playbooks, skills) and «Descargar todo» are cut from the same
+ * builder as the account export, so they carry only what the person can open
+ * today.
+ */
+const EXPORTS = {
+  "export-chats": { type: "chats", file: "litt-chat-export.json", fail: "settings.privacyData.actions.exportYourChats" },
+  "export-tabular-reviews": {
+    type: "tabular-reviews",
+    file: "litt-tabular-reviews-export.json",
+    fail: "settings.privacyData.actions.exportYourTabularReviews",
+  },
+  "export-account": { type: "account", file: "litt-account-export.json", fail: "settings.privacyData.actions.exportYourAccountData" },
+  "export-projects": {
+    type: "projects",
+    file: "litt-projects-export.json",
+    fail: "settings.privacyData.actions.exportYourProjects",
+    label: "settings.privacyData.exportProjects",
+    description: "settings.privacyData.downloadProjects",
+  },
+  "export-library": {
+    type: "library",
+    file: "litt-library-export.json",
+    fail: "settings.privacyData.actions.exportYourLibrary",
+    label: "settings.privacyData.exportLibrary",
+    description: "settings.privacyData.downloadLibrary",
+  },
+  "export-playbooks": {
+    type: "playbooks",
+    file: "litt-playbooks-export.json",
+    fail: "settings.privacyData.actions.exportYourPlaybooks",
+    label: "settings.privacyData.exportPlaybooks",
+    description: "settings.privacyData.downloadPlaybooks",
+  },
+  "export-skills": {
+    type: "skills",
+    file: "litt-skills-export.json",
+    fail: "settings.privacyData.actions.exportYourSkills",
+    label: "settings.privacyData.exportSkills",
+    description: "settings.privacyData.downloadSkills",
+  },
+  "export-memory": { type: "memory-zip", file: "litt-memory-export.zip", fail: "settings.privacyData.actions.exportYourMemory" },
+  "export-everything": {
+    type: "everything",
+    file: "litt-everything-export.zip",
+    fail: "settings.privacyData.actions.exportEverything",
+  },
+} as const satisfies Record<
+  ExportDataAction,
+  { type: UserExportType; file: string; fail: string; label?: string; description?: string }
+>;
+
+/** The exports by function, in the order of the screen. */
+const FUNCTION_EXPORTS = [
+  "export-projects",
+  "export-library",
+  "export-playbooks",
+  "export-skills",
+] as const;
+
+/** The deletes by function that follow the single-item rules; each says what it kept. */
+const FUNCTION_DELETES = [
+  { kind: "library", label: "settings.privacyData.deleteAllLibrary", description: "settings.privacyData.permanentlyDeleteYourLibrary" },
+  { kind: "playbooks", label: "settings.privacyData.deleteAllPlaybooks", description: "settings.privacyData.permanentlyDeleteYourPlaybooks" },
+  { kind: "skills", label: "settings.privacyData.deleteAllSkills", description: "settings.privacyData.permanentlyDeleteYourSkills" },
+] as const satisfies readonly { kind: DeleteDataAction; label: string; description: string }[];
 
 const isDev = process.env.NODE_ENV !== "production";
 const devLog = (...args: Parameters<typeof console.log>) => {
@@ -85,6 +170,13 @@ function deleteDataCopy(
         title: t("settings.privacyData.deleteTitle.projects", values),
         message: `${t(personal ? "settings.privacyData.deleteBody.projectsPersonal" : "settings.privacyData.deleteBody.projectsShared", values)} ${undo}`,
       };
+    case "library":
+    case "playbooks":
+    case "skills":
+      return {
+        title: t(`settings.privacyData.deleteTitle.${action}`, values),
+        message: `${t(`settings.privacyData.deleteBody.${action}`, values)} ${undo}`,
+      };
     case "memory":
       return {
         title: t("settings.privacyData.deleteTitle.memory", values),
@@ -98,6 +190,9 @@ const DELETE_ACTION_KEYS = {
   chats: "settings.privacyData.actions.deleteYourChats",
   "tabular-reviews": "settings.privacyData.actions.deleteYourTabularReviews",
   projects: "settings.privacyData.actions.deleteYourProjects",
+  library: "settings.privacyData.actions.deleteYourLibrary",
+  playbooks: "settings.privacyData.actions.deleteYourPlaybooks",
+  skills: "settings.privacyData.actions.deleteYourSkills",
   memory: "settings.privacyData.actions.deleteYourMemory",
 } as const satisfies Record<DeleteDataAction, string>;
 
@@ -196,125 +291,43 @@ function PrivacyData({
   );
   const [pendingMfaAction, setPendingMfaAction] =
     useState<MfaRetryAction | null>(null);
-  const [isExportingAccount, setIsExportingAccount] = useState(false);
-  const [isExportingChats, setIsExportingChats] = useState(false);
-  const [isExportingTabularReviews, setIsExportingTabularReviews] =
-    useState(false);
-  const [isExportingMemory, setIsExportingMemory] = useState(false);
+  const [exportingAction, setExportingAction] =
+    useState<ExportDataAction | null>(null);
 
   const runAsyncExport = (type: UserExportType, fallbackFilename: string) =>
     saveUserExport(type, { workspace }, fallbackFilename);
 
-  const handleExportAccountData = async () => {
-    devLog("[privacy-data/mfa] export account requested");
-    setIsExportingAccount(true);
+  const handleExport = async (action: ExportDataAction) => {
+    devLog("[privacy-data/mfa] export requested", { action });
+    const { type, file, fail } = EXPORTS[action];
+    setExportingAction(action);
     try {
       if (await needsMfaVerification()) {
-        setPendingMfaAction("export-account");
+        setPendingMfaAction(action);
         return;
       }
-      await runAsyncExport("account", "litt-account-export.json");
+      await runAsyncExport(type, file);
     } catch (error) {
-      devLog("[privacy-data/mfa] export account failed", {
+      devLog("[privacy-data/mfa] export failed", {
+        action,
         isMfaRequired: isMfaRequiredError(error),
         error,
       });
       if (isMfaRequiredError(error)) {
-        setPendingMfaAction("export-account");
+        setPendingMfaAction(action);
         return;
       }
       notifyError(error, {
-        action: t("settings.privacyData.actions.exportYourAccountData"),
-        onRetry: () => void handleExportAccountData(),
+        action: t(fail),
+        onRetry: () => void handleExport(action),
       });
     } finally {
-      setIsExportingAccount(false);
+      setExportingAction(null);
     }
   };
-
-  const handleExportChatData = async () => {
-    devLog("[privacy-data/mfa] export chats requested");
-    setIsExportingChats(true);
-    try {
-      if (await needsMfaVerification()) {
-        setPendingMfaAction("export-chats");
-        return;
-      }
-      await runAsyncExport("chats", "litt-chat-export.json");
-    } catch (error) {
-      devLog("[privacy-data/mfa] export chats failed", {
-        isMfaRequired: isMfaRequiredError(error),
-        error,
-      });
-      if (isMfaRequiredError(error)) {
-        setPendingMfaAction("export-chats");
-        return;
-      }
-      notifyError(error, {
-        action: t("settings.privacyData.actions.exportYourChats"),
-        onRetry: () => void handleExportChatData(),
-      });
-    } finally {
-      setIsExportingChats(false);
-    }
-  };
-
-  const handleExportTabularReviewsData = async () => {
-    devLog("[privacy-data/mfa] export tabular reviews requested");
-    setIsExportingTabularReviews(true);
-    try {
-      if (await needsMfaVerification()) {
-        setPendingMfaAction("export-tabular-reviews");
-        return;
-      }
-      await runAsyncExport(
-        "tabular-reviews",
-        "litt-tabular-reviews-export.json",
-      );
-    } catch (error) {
-      devLog("[privacy-data/mfa] export tabular reviews failed", {
-        isMfaRequired: isMfaRequiredError(error),
-        error,
-      });
-      if (isMfaRequiredError(error)) {
-        setPendingMfaAction("export-tabular-reviews");
-        return;
-      }
-      notifyError(error, {
-        action: t("settings.privacyData.actions.exportYourTabularReviews"),
-        onRetry: () => void handleExportTabularReviewsData(),
-      });
-    } finally {
-      setIsExportingTabularReviews(false);
-    }
-  };
-
-  const handleExportMemoryData = async () => {
-    devLog("[privacy-data/mfa] export memory requested");
-    setIsExportingMemory(true);
-    try {
-      if (await needsMfaVerification()) {
-        setPendingMfaAction("export-memory");
-        return;
-      }
-      await runAsyncExport("memory-zip", "litt-memory-export.zip");
-    } catch (error) {
-      devLog("[privacy-data/mfa] export memory failed", {
-        isMfaRequired: isMfaRequiredError(error),
-        error,
-      });
-      if (isMfaRequiredError(error)) {
-        setPendingMfaAction("export-memory");
-        return;
-      }
-      notifyError(error, {
-        action: t("settings.privacyData.actions.exportYourMemory"),
-        onRetry: () => void handleExportMemoryData(),
-      });
-    } finally {
-      setIsExportingMemory(false);
-    }
-  };
+  const exporting = (action: ExportDataAction) => exportingAction === action;
+  const exportLabel = (action: ExportDataAction) =>
+    exporting(action) ? t("settings.privacyData.exporting") : t("settings.privacyData.export");
 
   const handleDeleteData = async (action: DeleteDataAction) => {
     devLog("[privacy-data/mfa] delete requested", { action });
@@ -334,9 +347,25 @@ function PrivacyData({
       } else if (action === "memory") {
         await deleteAllMemories(workspace);
       } else {
-        await deleteAllProjects(workspace);
-        setCurrentChatId(null);
-        await loadChats();
+        const result: BulkDeleteResult =
+          action === "library"
+            ? await deleteAllLibrary(workspace)
+            : action === "playbooks"
+              ? await deleteAllPlaybooks(workspace)
+              : action === "skills"
+                ? await deleteAllSkills(workspace)
+                : await deleteAllProjects(workspace);
+        if (action === "projects") {
+          setCurrentChatId(null);
+          await loadChats();
+        }
+        // What stayed is said, never silently dropped.
+        if (result.kept > 0) {
+          notifyInfo(
+            t("settings.privacyData.keptTitle"),
+            t("settings.privacyData.kept", { count: result.kept }),
+          );
+        }
       }
       setPendingDeleteAction(null);
     } catch (error) {
@@ -368,16 +397,10 @@ function PrivacyData({
     setPendingMfaAction(null);
     if (!action) return;
 
-    if (action === "export-account") {
-      await handleExportAccountData();
-    } else if (action === "export-chats") {
-      await handleExportChatData();
-    } else if (action === "export-tabular-reviews") {
-      await handleExportTabularReviewsData();
-    } else if (action === "export-memory") {
-      await handleExportMemoryData();
+    if (action in EXPORTS) {
+      await handleExport(action as ExportDataAction);
     } else {
-      await handleDeleteData(action);
+      await handleDeleteData(action as DeleteDataAction);
     }
   };
 
@@ -410,13 +433,13 @@ function PrivacyData({
               <PillButtonUI
                 tone="white"
                 size="sm"
-                onClick={handleExportChatData}
-                disabled={isExportingChats}
-                loading={isExportingChats}
+                onClick={() => void handleExport("export-chats")}
+                disabled={!!exportingAction}
+                loading={exporting("export-chats")}
                 className="shrink-0"
               >
                 <Download className="h-4 w-4 shrink-0" />
-                {isExportingChats ? t("settings.privacyData.exporting") : t("settings.privacyData.export")}
+                {exportLabel("export-chats")}
               </PillButtonUI>
             </SettingsRow>
             <SettingsRow>
@@ -429,13 +452,13 @@ function PrivacyData({
               <PillButtonUI
                 tone="white"
                 size="sm"
-                onClick={handleExportTabularReviewsData}
-                disabled={isExportingTabularReviews}
-                loading={isExportingTabularReviews}
+                onClick={() => void handleExport("export-tabular-reviews")}
+                disabled={!!exportingAction}
+                loading={exporting("export-tabular-reviews")}
                 className="shrink-0"
               >
                 <Download className="h-4 w-4 shrink-0" />
-                {isExportingTabularReviews ? t("settings.privacyData.exporting") : t("settings.privacyData.export")}
+                {exportLabel("export-tabular-reviews")}
               </PillButtonUI>
             </SettingsRow>
             <SettingsRow>
@@ -450,15 +473,39 @@ function PrivacyData({
               <PillButtonUI
                 tone="white"
                 size="sm"
-                onClick={handleExportAccountData}
-                disabled={isExportingAccount}
-                loading={isExportingAccount}
+                onClick={() => void handleExport("export-account")}
+                disabled={!!exportingAction}
+                loading={exporting("export-account")}
                 className="shrink-0"
               >
                 <Download className="h-4 w-4 shrink-0" />
-                {isExportingAccount ? t("settings.privacyData.exporting") : t("settings.privacyData.export")}
+                {exportLabel("export-account")}
               </PillButtonUI>
             </SettingsRow>
+            {FUNCTION_EXPORTS.map((action) => (
+              <SettingsRow key={action}>
+                <div className="space-y-1">
+                  <SettingsLabel>
+                    {t(EXPORTS[action].label)}
+                  </SettingsLabel>
+                  <SettingsDescription>
+                    {t(EXPORTS[action].description)}
+                  </SettingsDescription>
+                </div>
+                <PillButtonUI
+                  tone="white"
+                  size="sm"
+                  aria-label={t(EXPORTS[action].label)}
+                  onClick={() => void handleExport(action)}
+                  disabled={!!exportingAction}
+                  loading={exporting(action)}
+                  className="shrink-0"
+                >
+                  <Download className="h-4 w-4 shrink-0" />
+                  {exportLabel(action)}
+                </PillButtonUI>
+              </SettingsRow>
+            ))}
             <SettingsRow>
               <div className="space-y-1">
                 <SettingsLabel>{t("settings.privacyData.exportMemory")}</SettingsLabel>
@@ -470,13 +517,38 @@ function PrivacyData({
                 tone="white"
                 size="sm"
                 aria-label={t("settings.privacyData.exportMemory")}
-                onClick={handleExportMemoryData}
-                disabled={isExportingMemory}
-                loading={isExportingMemory}
+                onClick={() => void handleExport("export-memory")}
+                disabled={!!exportingAction}
+                loading={exporting("export-memory")}
                 className="shrink-0"
               >
                 <Download className="h-4 w-4 shrink-0" />
-                {isExportingMemory ? t("settings.privacyData.exporting") : t("settings.privacyData.export")}
+                {exportLabel("export-memory")}
+              </PillButtonUI>
+            </SettingsRow>
+          </GlassCardUI>
+          {/* Everything at once, in a card of its own below the exports by function. */}
+          <GlassCardUI>
+            <SettingsRow>
+              <div className="space-y-1">
+                <SettingsLabel>{t("settings.privacyData.exportEverythingTitle")}</SettingsLabel>
+                <SettingsDescription>
+                  {t("settings.privacyData.exportEverythingDescription")}
+                </SettingsDescription>
+              </div>
+              <PillButtonUI
+                tone="white"
+                size="sm"
+                aria-label={t("settings.privacyData.exportEverythingTitle")}
+                onClick={() => void handleExport("export-everything")}
+                disabled={!!exportingAction}
+                loading={exporting("export-everything")}
+                className="shrink-0"
+              >
+                <Download className="h-4 w-4 shrink-0" />
+                {exporting("export-everything")
+                  ? t("settings.privacyData.exporting")
+                  : t("settings.privacyData.exportEverythingButton")}
               </PillButtonUI>
             </SettingsRow>
           </GlassCardUI>
@@ -556,6 +628,28 @@ function PrivacyData({
                 {t("settings.privacyData.deleteButton")}
               </PillButtonUI>
             </SettingsRow>
+            {FUNCTION_DELETES.map(({ kind, label, description }) => (
+              <SettingsRow key={kind}>
+                <div className="space-y-1">
+                  <SettingsLabel>{t(label)}</SettingsLabel>
+                  <SettingsDescription>
+                    {t(description)}
+                  </SettingsDescription>
+                </div>
+                <PillButtonUI
+                  tone="whiteDanger"
+                  size="sm"
+                  aria-label={t(label)}
+                  onClick={() => setPendingDeleteAction(kind)}
+                  disabled={!!deletingAction}
+                  loading={deletingAction === kind}
+                  className="w-full shrink-0 sm:w-auto"
+                >
+                  <Trash2 className="h-4 w-4 shrink-0" />
+                  {t("settings.privacyData.deleteButton")}
+                </PillButtonUI>
+              </SettingsRow>
+            ))}
             <SettingsRow>
               <div className="space-y-1">
                 <SettingsLabel>{t("settings.privacyData.deleteAllMemory")}</SettingsLabel>

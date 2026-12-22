@@ -34,7 +34,7 @@ import { createServerSupabase, type Db } from "../../lib/supabase";
 import { sendInternalError } from "../../lib/httpError";
 import { sendServiceFailure } from "../../lib/serviceResult";
 import { dbJobsEnabled } from "../../lib/dbq/runner";
-import { buildContentDisposition } from "../../lib/storage";
+import { sendObjectDownload } from "../../lib/objectDownload";
 import { normalizeApiKeyProvider } from "../../lib/providerCredentials/index";
 import { completeUserMcpConnectorOAuth } from "../../lib/mcpConnectors";
 import { legalSourceSettings, setPersonalLegalSources } from "./user.legalSources";
@@ -104,7 +104,10 @@ import { validateSubagentRoutes } from "../../lib/subagentRoutes";
 import {
     deletePrivateMemories,
     deleteUserChats,
+    deleteUserLibrary,
+    deleteUserPlaybooksData,
     deleteUserProjectsData,
+    deleteUserSkillsData,
     deleteUserTabularReviews,
 } from "../../application/accounts/clearAccountData";
 import {
@@ -1769,7 +1772,61 @@ userRouter.delete(
             res.locals.userEmail as string | undefined,
         );
         if (!result.ok) return void sendInternalError(res, result.error);
-        res.status(204).send();
+        sendBulkDeleteResult(res, result.kept);
+    }),
+);
+
+// DELETE /user/library|playbooks|skills?workspace=
+// Each deletes only the caller's own rows of one function in the active
+// workspace, with the single-item rules, the same second factor and the same
+// firm switch as the deletes above. None of them reaches a matter, another
+// member's rows or anything the firm shares (a skill or playbook published to
+// the whole firm stays and is counted as kept).
+userRouter.delete(
+    "/library",
+    requireAuth,
+    ownDataRightsScope,
+    requireMfaIfEnrolled,
+    asyncRoute(async (req, res) => {
+        const userId = res.locals.userId as string;
+        const db = createServerSupabase();
+        const workspace = await dataActionWorkspace(db, userId, req.query.workspace, "delete", res);
+        if (!workspace) return;
+        const result = await deleteUserLibrary(db, userId, workspace.orgId);
+        if (!result.ok) return void sendInternalError(res, result.error);
+        sendBulkDeleteResult(res, result.kept);
+    }),
+);
+
+userRouter.delete(
+    "/playbooks",
+    requireAuth,
+    ownDataRightsScope,
+    requireMfaIfEnrolled,
+    asyncRoute(async (req, res) => {
+        const userId = res.locals.userId as string;
+        const db = createServerSupabase();
+        const workspace = await dataActionWorkspace(db, userId, req.query.workspace, "delete", res);
+        if (!workspace) return;
+        const result = await deleteUserPlaybooksData(db, userId, workspace.orgId, res.locals.userEmail as string | undefined);
+        if (!result.ok) return void sendInternalError(res, result.error);
+        sendBulkDeleteResult(res, result.kept);
+    }),
+);
+
+userRouter.delete(
+    "/skills",
+    requireAuth,
+    ownDataRightsScope,
+    requireMfaIfEnrolled,
+    asyncRoute(async (req, res) => {
+        const userId = res.locals.userId as string;
+        const db = createServerSupabase();
+        const workspace = await dataActionWorkspace(db, userId, req.query.workspace, "delete", res);
+        if (!workspace) return;
+        const result = await deleteUserSkillsData(db, userId, workspace.orgId, res.locals.userEmail as string | undefined);
+        if (!result.ok) return void sendInternalError(res, result.error);
+        sendBulkDeleteResult(res, result.kept);
     }),
 );
 
@@ -1928,12 +1985,7 @@ userRouter.get(
                         ? "Export expired"
                         : "Export not found",
             });
-        res.setHeader("Content-Type", result.contentType);
-        res.setHeader(
-            "Content-Disposition",
-            buildContentDisposition("attachment", result.filename),
-        );
-        res.send(result.body);
+        await sendObjectDownload(req, res, result.download);
     }),
 );
 

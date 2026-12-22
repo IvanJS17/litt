@@ -604,7 +604,7 @@ describe("handleExportBuild", () => {
         await expect(
             handleExportBuild(
                 makeDb() as never,
-                JOB("export.build", { userId: "u1", type: "everything" }),
+                JOB("export.build", { userId: "u1", type: "not-an-export" }),
             ),
         ).rejects.toThrow(/malformed payload/);
     });

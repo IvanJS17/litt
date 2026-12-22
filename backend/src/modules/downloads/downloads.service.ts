@@ -6,7 +6,7 @@
 // req/res — the route maps the result onto status codes, headers, and body.
 
 import type { Db } from "../../lib/supabase";
-import type { Readable } from "node:stream";
+import type { ObjectDownload } from "../../lib/objectDownload";
 import { headFile, openFileStream } from "../../lib/storage";
 import { verifyDownload } from "../../lib/downloadTokens";
 import { ensureDocAccess } from "../../lib/access";
@@ -24,23 +24,8 @@ function contentTypeFor(filename: string): string {
     return contentTypeForDocumentType(documentSuffix(filename));
 }
 
-/**
- * An object a download token resolved to: what the response headers need,
- * and a way to open the bytes. Opening is deferred so a conditional or HEAD
- * request can be answered from the metadata without reading the object.
- */
-export type ObjectDownload = {
-    size: number;
-    etag: string | null;
-    contentType: string;
-    filename: string;
-    /**
-     * Open the object as a stream. Rejects (StorageOperationError) when the
-     * store cannot serve it, before any byte is produced; `signal` releases
-     * the read when the client goes away.
-     */
-    open: (signal: AbortSignal) => Promise<Readable>;
-};
+/** An object a download token resolved to (lib/objectDownload). */
+export type { ObjectDownload };
 
 /**
  * Metadata for the object at `path`, or null when it is not there. A HEAD,

@@ -767,11 +767,44 @@ export async function deleteAllChats(workspace?: string): Promise<void> {
     });
 }
 
-export async function deleteAllProjects(workspace?: string): Promise<void> {
-    await apiRequest<void>("projects.manage", workspacePath("/user/projects", workspace), {
-        method: "DELETE",
-    });
+/**
+ * What a «Borrar todo» left alone: the server answers 204 when nothing stayed
+ * and `{ kept }` when something did (a matter closed to its creator, a skill
+ * shared with the firm, anything AI evidence refers to).
+ */
+export type BulkDeleteResult = { kept: number };
+
+async function bulkDelete(
+    operation: string,
+    path: string,
+    workspace?: string,
+): Promise<BulkDeleteResult> {
+    const body = await apiRequest<{ kept?: unknown } | undefined>(
+        operation,
+        workspacePath(path, workspace),
+        { method: "DELETE" },
+    );
+    return { kept: typeof body?.kept === "number" ? body.kept : 0 };
+}
+
+export async function deleteAllProjects(
+    workspace?: string,
+): Promise<BulkDeleteResult> {
+    const result = await bulkDelete("projects.manage", "/user/projects", workspace);
     notifyProjectsChanged();
+    return result;
+}
+
+export function deleteAllLibrary(workspace?: string): Promise<BulkDeleteResult> {
+    return bulkDelete("documents.directory", "/user/library", workspace);
+}
+
+export function deleteAllPlaybooks(workspace?: string): Promise<BulkDeleteResult> {
+    return bulkDelete("playbooks.save", "/user/playbooks", workspace);
+}
+
+export function deleteAllSkills(workspace?: string): Promise<BulkDeleteResult> {
+    return bulkDelete("skills.run", "/user/skills", workspace);
 }
 
 export async function deleteAllTabularReviews(
@@ -910,7 +943,12 @@ export type UserExportType =
     | "tabular-reviews"
     | "audit-csv"
     | "documents-zip"
-    | "memory-zip";
+    | "memory-zip"
+    | "projects"
+    | "library"
+    | "playbooks"
+    | "skills"
+    | "everything";
 
 export type UserExportStatus =
     | { status: "pending" }
