@@ -73,7 +73,7 @@ export function canonicalModelId(modelId: string): string {
     id = id
         .replace(/^(?:anthropic|openai|gemini|google|mistral(?:ai)?):/, "")
         .replace(CLOUD_VENDOR_PREFIX, "")
-        .replace(/@.*$/, "")
+        .split("@")[0]
         .replace(/-v\d+(?::\d+)?$/, "");
     if (id.startsWith("claude-")) {
         id = id.replace(/\./g, "-").replace(/-20\d{6}$/, "");

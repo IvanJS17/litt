@@ -447,7 +447,7 @@ describe("what is sent (C4, C5)", () => {
         await run();
         expect(h.llm.calls).toHaveLength(1);
         const call = h.llm.calls[0];
-        expect(Object.keys(call).sort()).toEqual(["abortSignal", "apiKeys", "maxTokens", "model", "onUsage", "systemPrompt", "user"]);
+        expect(Object.keys(call).sort()).toEqual(["abortSignal", "apiKeys", "maxTokens", "model", "onUsage", "systemPrompt", "usage", "user"]);
         expect(call.systemPrompt).toBe(buildSuggestSystemPrompt(catalogForSuggestions()));
         const user = String(call.user);
         const nonce = /DOCUMENT ([0-9a-f]{24})>>>/.exec(user)![1];
@@ -461,7 +461,7 @@ describe("what is sent (C4, C5)", () => {
             ].join("\n"),
         );
         // Nothing of LiTT's own data travels, and none of the catalog's citations or notes.
-        const sent = JSON.stringify({ ...call, apiKeys: undefined, abortSignal: undefined });
+        const sent = JSON.stringify({ ...call, apiKeys: undefined, abortSignal: undefined, usage: undefined });
         for (const secret of ["acta-secreta.docx", "Iguala Patito SA", "Acta constitutiva Patito", "Elena Editora", "elena@example.test", EDITOR, MATTER, PROJECT, ORG, DOC, VERSION])
             expect(sent, secret).not.toContain(secret);
         for (const rule of RAW_CATALOG.reglas) {

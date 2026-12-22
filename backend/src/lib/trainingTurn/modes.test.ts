@@ -398,6 +398,7 @@ describe("the note of a mode", () => {
             answer: "cierre",
             model: "m",
             apiKeys: undefined,
+            usage: null,
         });
     });
 

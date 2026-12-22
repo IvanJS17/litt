@@ -100,7 +100,7 @@
     },
     {
       "k": "sse",
-      "v": "id: 6\ndata: {\"type\":\"response_details\",\"model\":\"gpt-6.1-sol\",\"reasoning\":\"high\"}\n\n"
+      "v": "id: 6\ndata: {\"type\":\"response_details\",\"model\":\"gpt-6.1-sol\",\"reasoning\":\"high\",\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}\n\n"
     },
     {
       "k": "db.insert",
@@ -125,7 +125,11 @@
             {
               "type": "response_details",
               "model": "gpt-6.1-sol",
-              "reasoning": "high"
+              "reasoning": "high",
+              "usage": {
+                "input_tokens": 10,
+                "output_tokens": 5
+              }
             }
           ],
           "citations": null,
@@ -165,7 +169,11 @@
               {
                 "type": "response_details",
                 "model": "gpt-6.1-sol",
-                "reasoning": "high"
+                "reasoning": "high",
+                "usage": {
+                  "input_tokens": 10,
+                  "output_tokens": 5
+                }
               }
             ]
           },
