@@ -42,7 +42,9 @@ export async function extractWithLandingAi(
     const headers = { authorization: `Bearer ${apiKey}`, accept: "application/json" };
 
     const form = new FormData();
-    form.set("markdown", input.markdown);
+    // A file part, not a text field: a text field goes out with CRLF line breaks, and the ranges of the answer
+    // are counted on what LandingAI receives, not on the Markdown they are looked up in.
+    form.set("markdown", new Blob([input.markdown], { type: "text/markdown" }), "document.md");
     form.set("schema", JSON.stringify(input.schema));
     form.set("model", LANDINGAI_EXTRACT_MODEL);
     form.set("service_tier", LANDINGAI_SERVICE_TIER);
@@ -54,23 +56,30 @@ export async function extractWithLandingAi(
         undefined,
         LANDINGAI_EXTRACT_RESPONSE_MAX_BYTES,
     );
-    const jobId = created.body.job_id;
-    // The id goes into a path: only the documented shape is accepted.
-    if (typeof jobId !== "string" || !/^extract-[0-9a-z]{26}$/i.test(jobId)) throw new OcrError("ocr_unavailable");
+    // From here on the job was accepted (2xx): whatever goes wrong, a re-send would pay again.
+    try {
+        const jobId = created.body.job_id;
+        // The id goes into a path: only the documented shape is accepted.
+        if (typeof jobId !== "string" || !/^extract-[0-9a-z]{26}$/i.test(jobId)) throw new OcrError("ocr_unavailable");
 
-    for (;;) {
-        if (signal.aborted) throw new OcrError("ocr_unavailable");
-        const { body } = await landingAiRequest(
-            doFetch,
-            `${LANDINGAI_HOST}/v2/extract/jobs/${jobId}`,
-            { method: "GET", headers },
-            signal,
-            undefined,
-            LANDINGAI_EXTRACT_RESPONSE_MAX_BYTES,
-        );
-        if (body.status === "completed") return readExtractResult(body);
-        if (body.status !== "pending" && body.status !== "processing") throw new OcrError("ocr_unavailable");
-        await sleep(deps.pollIntervalMs ?? POLL_INTERVAL_MS);
+        for (;;) {
+            if (signal.aborted) throw new OcrError("ocr_unavailable");
+            const { body } = await landingAiRequest(
+                doFetch,
+                `${LANDINGAI_HOST}/v2/extract/jobs/${jobId}`,
+                { method: "GET", headers },
+                signal,
+                undefined,
+                LANDINGAI_EXTRACT_RESPONSE_MAX_BYTES,
+            );
+            if (body.status === "completed") return readExtractResult(body);
+            if (body.status !== "pending" && body.status !== "processing") throw new OcrError("ocr_unavailable");
+            await sleep(deps.pollIntervalMs ?? POLL_INTERVAL_MS);
+        }
+    } catch (error) {
+        const failure = error instanceof OcrError ? error : new OcrError("ocr_unavailable");
+        failure.submitted = true;
+        throw failure;
     }
 }
 

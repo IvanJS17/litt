@@ -32,6 +32,8 @@ vi.mock("../../tabular/tabular.service", async () => ({
   validateSelectedModel: async () => ({ ok: true, model: "claude-sonnet-5-5", apiKeys: {} }),
   createTextQuoteCheck: (await vi.importActual<typeof import("../../tabular/tabular.citationSupport")>("../../tabular/tabular.citationSupport")).createTextQuoteCheck,
 }));
+import { extractWithLandingAi } from "../../../lib/ocr/landingaiExtract";
+import { buildDeedDocument, DEED_SCHEMA, deedKeyData } from "../summaries.deed";
 import { handleDocumentSummary, requestDocumentSummary } from "../summaries.generate";
 import { summariesRouter } from "../summaries.routes";
 
@@ -67,13 +69,18 @@ const reply = (status: number, body: unknown) => new Response(JSON.stringify(bod
 const JOB_ID = `extract-${"a".repeat(26)}`;
 let sent = "";
 const fetchMock = vi.fn();
-const landingAiWorks = () =>
+/** The Markdown as LandingAI receives it: read from the serialized multipart body, where its ranges are counted. */
+async function received(body: FormData): Promise<string> {
+  const part = (await new Response(body).formData()).get("markdown")!;
+  return typeof part === "string" ? part : part.text();
+}
+const landingAiWorks = (answerFor: (markdown: string) => unknown = extraction) =>
   fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
     if (init.method === "POST") {
-      sent = String((init.body as FormData).get("markdown"));
+      sent = await received(init.body as FormData);
       return reply(202, { job_id: JOB_ID, status: "pending" });
     }
-    return reply(200, { status: "completed", result: { extraction_metadata: extraction(sent), metadata: { model_version: "extract-20260903", billing: { total_credits: 1.2 } } } });
+    return reply(200, { status: "completed", result: { extraction_metadata: answerFor(sent), metadata: { model_version: "extract-20260903", billing: { total_credits: 1.2 } } } });
   });
 const posts = () => fetchMock.mock.calls.filter(([, init]) => (init as RequestInit).method === "POST");
 
@@ -129,6 +136,41 @@ describe("a deed's key data", () => {
     expect(row.content.extract.status).toBe("done");
   });
 
+  // LandingAI counts its ranges on the bytes it receives: a text field would reach it with CRLF line breaks.
+  it("puts a value of a later page on that page when the Markdown has many lines", async () => {
+    const lines = "Cláusula.\n".repeat(60);
+    const markdown = buildDeedDocument(`[Page 1]\n${lines}\n[Page 2]\nAnte el notario Julio Paz Ríos.\n[Page 3]\nFirma: Julio Paz Ríos, notario.`)!;
+    vi.stubGlobal("fetch", fetchMock);
+    landingAiWorks((text) => {
+      const start = text.indexOf("Julio Paz Ríos");
+      return { notario_nombre: { value: "Julio Paz Ríos", ranges: [{ start, end: start + "Julio Paz Ríos".length }] } };
+    });
+    const result = await extractWithLandingAi("synthetic-landing-key", { markdown: markdown.markdown, schema: DEED_SCHEMA });
+    expect(deedKeyData(markdown, result.fields).find((datum) => datum.field === "notary")?.citation?.page).toBe(2);
+    expect(sent).toBe(markdown.markdown);
+  });
+
+  it("cites the RFC and the notaría number on their own page, never under the name's", () => {
+    const deed = buildDeedDocument(
+      "[Page 1]\nAnte el notario Julio Paz Ríos comparece Ana Soto Vega.\n[Page 2]\nCláusulas.\n[Page 3]\nNotaría Pública número 77. RFC SOVA800101AB1.",
+    )!;
+    const leaf = (value: string) => {
+      const start = deed.markdown.indexOf(value);
+      return { value, ranges: [{ start, end: start + value.length }] };
+    };
+    const rows = deedKeyData(deed, {
+      notario_nombre: leaf("Julio Paz Ríos"),
+      notaria_numero: leaf("77"),
+      personas: [{ nombre: leaf("Ana Soto Vega"), roles: [{ value: "vendedor" }], rfc: leaf("SOVA800101AB1") }],
+    });
+    expect(rows.filter((row) => row.field === "notary" || row.field === "party")).toEqual([
+      { field: "notary", label: null, status: "found", value: "Julio Paz Ríos", citation: { page: 1, quote: "Julio Paz Ríos" } },
+      { field: "notary", label: "Notaría", status: "found", value: "77", citation: { page: 3, quote: "Notaría Pública número 77" } },
+      { field: "party", label: "Vendedor", status: "found", value: "Ana Soto Vega", citation: { page: 1, quote: "Ana Soto Vega" } },
+      { field: "party", label: "RFC", status: "found", value: "SOVA800101AB1", citation: { page: 3, quote: "SOVA800101AB1" } },
+    ]);
+  });
+
   it("never carries Extract's lines over to other bytes of the file", async () => {
     const { db, row } = world();
     await handleDocumentSummary(db, job);
@@ -167,6 +209,8 @@ describe("a deed's key data", () => {
     await handleDocumentSummary(db, job);
     expect(mocks.enqueue).not.toHaveBeenCalled();
     expect(posts()).toHaveLength(1);
+    // Whatever failed after LandingAI took the job says so: a caller must not send it again.
+    await expect(extractWithLandingAi("synthetic-landing-key", { markdown: "x", schema: DEED_SCHEMA })).rejects.toMatchObject({ submitted: true });
   });
 });
 
@@ -196,7 +240,12 @@ describe("the summary as a PDF", () => {
     const xml = await (await JSZip.loadAsync(mocks.toPdf.mock.calls[0][0] as Buffer)).file("word/document.xml")!.async("string");
     // The text of each paragraph: its runs joined.
     const words = xml.split("</w:p>").map((paragraph) => [...paragraph.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((run) => run[1]).join("")).join("\n");
-    for (const part of ["escritura.pdf", "Versión 3", "claude-sonnet-5-5", "LandingAI Extract", "De qué trata", "Datos clave", "Julio Paz Ríos", "p. 1", "Puntos principales", "(p. 2)", "Verifica cada dato en la página citada"])
+    for (const part of ["escritura.pdf", "Versión 3", "claude-sonnet-5-5", "LandingAI Extract", "De qué trata", "Datos clave", "Julio Paz Ríos", "p.\u00a01", "Puntos principales", "Ana Soto vende. p.\u00a02", "Verifica cada dato en la página citada"])
       expect(words).toContain(part);
+    // The disclaimer and «Página X de Y» are the footer of every page, not the last lines of the body.
+    const footer = await (await JSZip.loadAsync(mocks.toPdf.mock.calls[0][0] as Buffer)).file("word/footer1.xml")!.async("string");
+    expect(footer).toContain("No forma parte del documento ni lo sustituye.");
+    expect(footer).toMatch(/>Página <[\s\S]*>PAGE<[\s\S]*> de <[\s\S]*>NUMPAGES</);
+    expect(words).not.toContain("No forma parte del documento");
   });
 });

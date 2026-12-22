@@ -5,7 +5,7 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { BorderStyle, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
+import { AlignmentType, BorderStyle, Document, Footer, LevelFormat, Packer, PageNumber, Paragraph, Table, TableCell, TableRow, TabStopType, TextRun, WidthType } from "docx";
 import { ConversionError, docxToPdf } from "../../lib/convert";
 import { ExtractionBusyError } from "../../lib/extraction/limits";
 import { CATALOG_DIR } from "../../lib/methodology/messages";
@@ -16,10 +16,17 @@ import type { Db, SummaryCitation, SummaryContent } from "./summaries.shared";
 
 type Tree = { [key: string]: string | Tree };
 
+/** Read once per language: the catalog is large and reading it blocks the process. */
+const trees = new Map<MethodologyLocale, Tree>();
+
 /** A message of `shared.documentSidePanel.summary`, with its `{name}` arguments filled in. */
 function catalog(locale: MethodologyLocale) {
-    const all = JSON.parse(readFileSync(path.join(CATALOG_DIR, `${locale}.json`), "utf8")) as Tree;
-    const root = ["shared", "documentSidePanel", "summary"].reduce<Tree>((node, key) => node[key] as Tree, all);
+    let root = trees.get(locale);
+    if (!root) {
+        const all = JSON.parse(readFileSync(path.join(CATALOG_DIR, `${locale}.json`), "utf8")) as Tree;
+        root = ["shared", "documentSidePanel", "summary"].reduce<Tree>((node, key) => node[key] as Tree, all);
+        trees.set(locale, root);
+    }
     return (key: string, args: Record<string, string | number> = {}): string => {
         let node: string | Tree | undefined = root;
         for (const part of key.split(".")) node = typeof node === "object" ? node[part] : undefined;
@@ -29,40 +36,72 @@ function catalog(locale: MethodologyLocale) {
 }
 type Say = ReturnType<typeof catalog>;
 
+// The design system's fonts, installed in the image from backend/fonts: the text in Newsreader; metadata, table,
+// section headings, page references and footer in Inter.
+const SERIF = "Newsreader";
+const SANS = "Inter";
+const INK = "151A26";
+const MUTED = "5B6170";
+const RULE = "D9DBE0";
+
 /** Characters XML cannot hold would leave a file LibreOffice cannot open. */
 const printable = (text: string) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, " ");
-const run = (text: string, options: { bold?: boolean; color?: string; size?: number } = {}) =>
-    new TextRun({ text: printable(text), font: "Times New Roman", size: 22, ...options });
-const paragraph = (text: string, options: Parameters<typeof run>[1] = {}) =>
-    new Paragraph({ spacing: { after: 120 }, children: [run(text, options)] });
-const heading = (text: string, level: (typeof HeadingLevel)[keyof typeof HeadingLevel] = HeadingLevel.HEADING_2, size = 24) =>
-    new Paragraph({ heading: level, spacing: { before: 200, after: 120 }, children: [run(text, { bold: true, size, color: "151A26" })] });
+type RunOptions = { font?: string; size?: number; bold?: boolean; color?: string };
+const run = (text: string, options: RunOptions = {}) => new TextRun({ text: printable(text), font: SERIF, size: 22, ...options });
+const paragraph = (children: TextRun[], options: { before?: number; after?: number; line?: number; keepNext?: boolean } = {}) =>
+    new Paragraph({ spacing: { before: options.before ?? 0, after: options.after ?? 120, line: options.line }, keepNext: options.keepNext, children });
+const meta = (text: string) => paragraph([run(text, { font: SANS, size: 18, color: MUTED })], { after: 40 });
+const heading = (text: string) => paragraph([run(text, { font: SANS, size: 18, bold: true, color: INK })], { before: 280, after: 100, keepNext: true });
 
+/** «p. 1, p. 2». The space inside each reference does not break, so a line never ends on «p.». */
 function pagesOf(say: Say, citations: readonly (SummaryCitation | null)[]): string {
     const pages = [...new Set(citations.map((citation) => citation?.page).filter((page): page is number => !!page))];
-    return pages.map((page) => say("page", { page })).join(", ");
+    return pages.map((page) => say("page", { page }).replace(" ", "\u00a0")).join(", ");
 }
-const inBrackets = (pages: string) => (pages ? ` (${pages})` : "");
+const pageRun = (say: Say, citations: readonly (SummaryCitation | null)[]) => run(pagesOf(say, citations), { font: SANS, size: 16, color: MUTED });
 
 function keyDataTable(say: Say, content: SummaryContent): Table {
-    const cell = (text: string, width: number, color?: string) =>
-        new TableCell({ width: { size: width, type: WidthType.DXA }, margins: { top: 60, bottom: 60, right: 120 }, children: [new Paragraph({ children: [run(text, { size: 20, color })] })] });
-    const line = { style: BorderStyle.SINGLE, size: 4, color: "CCCCCC" };
+    const cell = (text: string, width: number, color: string, right = false) =>
+        new TableCell({
+            width: { size: width, type: WidthType.DXA },
+            margins: { top: 70, bottom: 70, right: 120 },
+            children: [new Paragraph({ alignment: right ? AlignmentType.RIGHT : undefined, children: [run(text, { font: SANS, size: 18, color })] })],
+        });
+    const line = { style: BorderStyle.SINGLE, size: 4, color: RULE };
     const none = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
     return new Table({
-        columnWidths: [2400, 5760, 1200],
+        columnWidths: [2400, 6000, 960],
         borders: { top: line, bottom: line, left: none, right: none, insideHorizontal: line, insideVertical: none },
-        rows: content.key_data.map(
-            (datum) =>
-                new TableRow({
-                    cantSplit: true,
-                    children: [
-                        cell(datum.label ?? say(`field.${datum.field}`), 2400, "555555"),
-                        cell(datum.status === "found" ? (datum.value ?? "") : say(datum.status === "absent" ? "absent" : "unconfirmed"), 5760, datum.status === "found" ? undefined : "555555"),
-                        cell(datum.status === "found" ? pagesOf(say, [datum.citation]) : "", 1200, "555555"),
-                    ],
-                }),
-        ),
+        rows: content.key_data.map((datum) => {
+            const found = datum.status === "found";
+            return new TableRow({
+                cantSplit: true,
+                children: [
+                    cell(datum.label ?? say(`field.${datum.field}`), 2400, MUTED),
+                    cell(found ? (datum.value ?? "") : say(datum.status === "absent" ? "absent" : "unconfirmed"), 6000, found ? INK : MUTED),
+                    cell(found ? pagesOf(say, [datum.citation]) : "—", 960, MUTED, true),
+                ],
+            });
+        }),
+    });
+}
+
+/** On every page: that this is not the document, and «Página X de Y» against the right margin. */
+function pageFooter(say: Say): Footer {
+    const pageOf = say("pdf.pageOf")
+        .split(/(\{page\}|\{total\})/)
+        .map((part) => (part === "{page}" ? PageNumber.CURRENT : part === "{total}" ? PageNumber.TOTAL_PAGES : part));
+    return new Footer({
+        children: [
+            new Paragraph({
+                tabStops: [{ type: TabStopType.RIGHT, position: 9360 }],
+                border: { top: { style: BorderStyle.SINGLE, size: 4, color: RULE, space: 6 } },
+                children: [
+                    run(say("pdf.disclaimer"), { font: SANS, size: 15, color: MUTED }),
+                    new TextRun({ font: SANS, size: 15, color: MUTED, children: ["\t", ...pageOf] }),
+                ],
+            }),
+        ],
     });
 }
 
@@ -82,37 +121,49 @@ export async function summaryDocx(source: SummaryPdfSource, locale: MethodologyL
         ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "America/Mexico_City" }).format(new Date(source.generated_at))
         : "—";
     const children: (Paragraph | Table)[] = [
-        heading(say("pdf.title"), HeadingLevel.HEADING_1, 32),
-        paragraph(say("pdf.document", { name: source.filename })),
-        paragraph(say("pdf.version", { version: source.version_number ?? "—", date }), { color: "555555" }),
+        paragraph([run(say("pdf.title"), { size: 36, bold: true, color: INK })]),
+        meta(say("pdf.document", { name: source.filename })),
+        meta(say("pdf.version", { version: source.version_number ?? "—", date })),
     ];
-    if (source.model) children.push(paragraph(say("pdf.model", { model: source.model }), { color: "555555" }));
-    if (content.extract?.status === "done") children.push(paragraph(say("extract.source"), { color: "555555" }));
+    if (source.model) children.push(meta(say("pdf.model", { model: source.model })));
+    if (content.extract?.status === "done") children.push(meta(say("extract.source")));
     if (content.about.length) {
-        children.push(heading(say("pdf.about")));
-        children.push(paragraph(content.about.map((sentence) => `${sentence.text}${inBrackets(pagesOf(say, sentence.citations))}`).join(" ")));
+        const sentences = content.about.flatMap((sentence) => [run(`${sentence.text} `, { size: 23 }), pageRun(say, sentence.citations), run(" ")]);
+        children.push(heading(say("pdf.about")), paragraph(sentences, { line: 300 }));
     }
     if (content.key_data.length) children.push(heading(say("keyData")), keyDataTable(say, content));
     if (content.points.length) {
         children.push(heading(say("points")));
         let section: string | null = null;
         for (const point of content.points) {
-            if (point.section && point.section !== section) children.push(paragraph(point.section, { bold: true }));
+            if (point.section && point.section !== section) children.push(heading(point.section));
             section = point.section;
             children.push(
                 new Paragraph({
-                    bullet: { level: 0 },
-                    spacing: { after: 80 },
-                    children: [...(point.title ? [run(`${point.title}: `, { bold: true })] : []), run(`${point.text}${inBrackets(pagesOf(say, point.citations))}`)],
+                    numbering: { reference: "points", level: 0 },
+                    spacing: { after: 80, line: 290 },
+                    children: [...(point.title ? [run(`${point.title}: `, { bold: true })] : []), run(`${point.text} `), pageRun(say, point.citations)],
                 }),
             );
         }
     }
     if (content.truncated)
-        children.push(paragraph(content.truncated.last_page ? say("truncatedAt", { page: content.truncated.last_page }) : say("truncated"), { color: "555555" }));
-    children.push(paragraph(say("pdf.verify"), { bold: true }), paragraph(say("pdf.disclaimer"), { color: "555555", size: 18 }));
+        children.push(meta(content.truncated.last_page ? say("truncatedAt", { page: content.truncated.last_page }) : say("truncated")));
+    children.push(paragraph([run(say("pdf.verify"), { font: SANS, size: 18, bold: true, color: INK })], { before: 280 }));
     const document = new Document({
-        sections: [{ properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } }, children }],
+        styles: { default: { document: { run: { font: SERIF } } } },
+        // Our own bullet: the default one is a heavier glyph that neither font has.
+        numbering: {
+            config: [{
+                reference: "points",
+                levels: [{ level: 0, format: LevelFormat.BULLET, text: "•", alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 720, hanging: 360 } }, run: { font: SERIF } } }],
+            }],
+        },
+        sections: [{
+            properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440, footer: 600 } } },
+            footers: { default: pageFooter(say) },
+            children,
+        }],
     });
     return Packer.toBuffer(document);
 }

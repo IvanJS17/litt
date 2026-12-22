@@ -412,12 +412,23 @@ async function apiBlobRequest(operation: Operation, path: string, post?: { body:
         throw await toApiError(response, path, post ? "POST" : "GET", operation);
     }
 
-    const disposition = response.headers.get("content-disposition") ?? "";
-    const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
     return {
         blob: await response.blob(),
-        filename: filenameMatch?.[1] ?? null,
+        filename: dispositionFilename(response.headers.get("content-disposition") ?? ""),
     };
+}
+
+/** `filename*` (RFC 5987) keeps the accents; `filename` is its ASCII fallback. */
+function dispositionFilename(disposition: string): string | null {
+    const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+    if (encoded) {
+        try {
+            return decodeURIComponent(encoded.trim());
+        } catch {
+            // Not valid percent-encoding: the plain name below.
+        }
+    }
+    return disposition.match(/filename="?([^";]+)"?/i)?.[1] ?? null;
 }
 
 async function toApiError(

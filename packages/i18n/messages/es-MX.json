@@ -2554,6 +2554,7 @@
       "refreshGoogleConnector": "actualizar el conector de Google",
       "loadYourPupils": "cargar a tus aprendices",
       "downloadThisVersion": "descargar esta versión",
+      "downloadTheSummaryPdf": "descargar el resumen en PDF",
       "loadTheComparison": "cargar la comparación",
       "checkYourSession": "comprobar tu sesión",
       "loadYourProfile": "cargar tu perfil",
@@ -8958,7 +8959,8 @@
           "copied": "Resumen copiado",
           "regenerate": "Volver a generar",
           "regenerateNote": "Usa tu llave otra vez y reemplaza el resumen para todos los que abran esta versión.",
-          "downloadPdf": "Descargar resumen en PDF"
+          "downloadPdf": "Descargar resumen en PDF",
+          "downloadingPdf": "Preparando el PDF…"
         },
         "loading": "Cargando el resumen…",
         "generating": "Generando el resumen…",
@@ -9076,6 +9078,7 @@
           "about": "De qué trata",
           "verify": "Verifica cada dato en la página citada",
           "disclaimer": "Este resumen lo redactó un modelo de IA en LiTT. No forma parte del documento ni lo sustituye.",
+          "pageOf": "Página {page} de {total}",
           "filename": "Resumen - {name}"
         }
       },

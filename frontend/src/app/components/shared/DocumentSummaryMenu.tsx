@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Download, RotateCw } from "lucide-react";
+import { Copy, Download, Loader2, RotateCw } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Dropdown, DropdownContent, DropdownItem, DropdownTrigger, TOUCH_TARGET_CLASS } from "@mike/ui";
 import type { AppTranslate } from "@/i18n/Translate";
@@ -64,6 +64,7 @@ export function DocumentSummaryMenu({
     const t = useTranslations();
     const locale = useLocale();
     const [open, setOpen] = useState(false);
+    const [downloading, setDownloading] = useState(false);
     const s = "shared.documentSidePanel.summary.menu";
     if (!record && !canGenerate) return null;
 
@@ -78,12 +79,15 @@ export function DocumentSummaryMenu({
     };
 
     const download = async () => {
-        if (!record) return;
+        if (!record || downloading) return;
+        setDownloading(true);
         try {
             const file = await downloadDocumentSummaryPdf(documentId, record.version_id, locale);
             downloadBlob(file.blob, file.filename || "summary.pdf");
         } catch (error) {
-            notifyError(error, { action: t(`${s}.downloadPdf`) });
+            notifyError(error, { action: t("errors.action.downloadTheSummaryPdf") });
+        } finally {
+            setDownloading(false);
         }
     };
 
@@ -93,13 +97,18 @@ export function DocumentSummaryMenu({
                 <button
                     type="button"
                     aria-label={t(`${s}.open`)}
+                    aria-busy={downloading}
                     className={cn(
                         TOUCH_TARGET_CLASS,
                         "flex h-7 w-7 shrink-0 items-center justify-center rounded-full leading-none text-gray-700 transition-colors hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
                         LIQUID_GLASS_HOVER_CLASS,
                     )}
                 >
-                    <span aria-hidden className="text-xs tracking-widest">···</span>
+                    {downloading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                    ) : (
+                        <span aria-hidden className="text-xs tracking-widest">···</span>
+                    )}
                 </button>
             </DropdownTrigger>
             <DropdownContent align="end" className="w-64">
@@ -110,9 +119,9 @@ export function DocumentSummaryMenu({
                     </DropdownItem>
                 )}
                 {record && (
-                    <DropdownItem onSelect={() => void download()}>
+                    <DropdownItem disabled={downloading} onSelect={() => void download()}>
                         <Download aria-hidden="true" className="h-3.5 w-3.5" />
-                        {t(`${s}.downloadPdf`)}
+                        {downloading ? t(`${s}.downloadingPdf`) : t(`${s}.downloadPdf`)}
                     </DropdownItem>
                 )}
                 {canGenerate && (

@@ -2554,6 +2554,7 @@
       "refreshGoogleConnector": "refresh the Google connector",
       "loadYourPupils": "load your pupils",
       "downloadThisVersion": "download this version",
+      "downloadTheSummaryPdf": "download the summary as a PDF",
       "loadTheComparison": "load the comparison",
       "checkYourSession": "check your session",
       "loadYourProfile": "load your profile",
@@ -8958,7 +8959,8 @@
           "copied": "Summary copied",
           "regenerate": "Generate again",
           "regenerateNote": "Uses your key again and replaces the summary for everyone who opens this version.",
-          "downloadPdf": "Download summary as PDF"
+          "downloadPdf": "Download summary as PDF",
+          "downloadingPdf": "Preparing the PDF…"
         },
         "loading": "Loading the summary…",
         "generating": "Generating the summary…",
@@ -9076,6 +9078,7 @@
           "about": "What it is about",
           "verify": "Check every fact on the cited page",
           "disclaimer": "An AI model in LiTT wrote this summary. It is not part of the document and does not replace it.",
+          "pageOf": "Page {page} of {total}",
           "filename": "Summary - {name}"
         }
       },

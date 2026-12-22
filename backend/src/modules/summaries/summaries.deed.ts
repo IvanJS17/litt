@@ -211,6 +211,25 @@ function datumOf(field: KeyDataField, label: string | null, value: string, citat
         : { field, label, status: "unconfirmed", value: null, citation: null };
 }
 
+/**
+ * A line, with the RFC or notaría number that goes with it. That second piece has its own proof: it is written in
+ * the same line only when it is on the same page, otherwise in a line of its own with its page and quote. One that
+ * is not proved, or whose line is not, is left out.
+ */
+function pushWithExtra(
+    out: KeyDatum[],
+    field: KeyDataField,
+    label: string | null,
+    value: string,
+    citation: SummaryCitation | null,
+    extra: { label: string; value: string; inline: string; citation: SummaryCitation | null } | null,
+): void {
+    const proved = citation && extra?.citation ? { ...extra, citation: extra.citation } : null;
+    const samePage = proved !== null && proved.citation.page === citation?.page;
+    out.push(datumOf(field, label, samePage ? `${value}${proved.inline}` : value, citation));
+    if (proved && !samePage) out.push(datumOf(field, proved.label, proved.value, proved.citation));
+}
+
 /** Extract's answer as the lines of «Datos clave», each value proved on its page. */
 export function deedKeyData(document: DeedDocument, fields: Record<string, unknown>): KeyDatum[] {
     const out: KeyDatum[] = [];
@@ -218,11 +237,9 @@ export function deedKeyData(document: DeedDocument, fields: Record<string, unkno
         if (field === "party") {
             for (const person of readPeople(fields.personas)) {
                 const roles = person.roles.join(", ");
-                const citation = prove(document, person.nombre);
-                // The RFC is shown only when it is itself on a page of the document.
-                const rfc = person.rfc && prove(document, person.rfc) ? ` · RFC ${person.rfc.value}` : "";
                 const label = roles ? roles.charAt(0).toUpperCase() + roles.slice(1) : null;
-                out.push(datumOf("party", label, `${person.nombre.value}${rfc}`, citation));
+                pushWithExtra(out, "party", label, person.nombre.value, prove(document, person.nombre),
+                    person.rfc && { label: "RFC", value: person.rfc.value, inline: ` · RFC ${person.rfc.value}`, citation: prove(document, person.rfc) });
             }
             continue;
         }
@@ -231,12 +248,9 @@ export function deedKeyData(document: DeedDocument, fields: Record<string, unkno
             if (ALWAYS_SHOWN.includes(field)) out.push({ field, label: null, status: "absent", value: null, citation: null });
             continue;
         }
-        let value = leaf.value;
-        if (field === "notary") {
-            const office = readLeaf(fields.notaria_numero);
-            if (office && prove(document, office)) value = `${value}, Notaría ${office.value}`;
-        }
-        out.push(datumOf(field, null, value, prove(document, leaf)));
+        const office = field === "notary" ? readLeaf(fields.notaria_numero) : null;
+        pushWithExtra(out, field, null, leaf.value, prove(document, leaf),
+            office && { label: "Notaría", value: office.value, inline: `, Notaría ${office.value}`, citation: prove(document, office) });
     }
     return out;
 }
