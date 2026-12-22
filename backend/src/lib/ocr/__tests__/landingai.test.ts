@@ -243,6 +243,13 @@ describe("parsePdfWithLandingAi", () => {
         expect(error).toMatchObject({ code: "ocr_unavailable", submitted: false });
     });
 
+    it("marks a 2xx whose body cannot be used as submitted, so it is never sent again by itself", async () => {
+        const unreadable = vi.fn().mockResolvedValue(new Response("not json", { status: 202 }));
+        expect(await parsePdfWithLandingAi(SECRET, pdf, deps(unreadable)).catch((e) => e)).toMatchObject({ code: "ocr_unavailable", submitted: true });
+        const noJobId = vi.fn().mockResolvedValue(json(202, { status: "pending" }));
+        expect(await parsePdfWithLandingAi(SECRET, pdf, deps(noJobId)).catch((e) => e)).toMatchObject({ code: "ocr_unavailable", submitted: true });
+    });
+
     it("grows the total time with the file so the send does not eat the polling time", () => {
         expect(totalTimeoutFor(1)).toBe(LANDINGAI_TOTAL_TIMEOUT_MS + 1000);
         expect(totalTimeoutFor(100 * 1024 * 1024)).toBe(LANDINGAI_TOTAL_TIMEOUT_MS + 100_000);

@@ -393,72 +393,74 @@ export async function handleDocumentOcr(db: Db, job: DbJob): Promise<void> {
 
   const existing = await loadScanState(db, versionId);
   if (!existing || existing.source_revision !== revision) return;
-  // A retry after the reading was saved only has the merge left: never pay twice.
-  if (existing.status !== "ready") {
-    const key = await resolveScanKey(db, userId, orgId);
-    if (key === null) {
-      await finishRow(db, versionId, revision, { status: "failed", error_code: OCR_KEY_MISSING_CODE });
-      return;
-    }
-    // The check and the claim happen with no await between them, so two jobs never both pass.
-    // A queued one is deferred (no attempt used, nothing counted against the reading's total
-    // time; its row stays "processing") and tries again shortly.
-    const large = Number(version.size_bytes) > OCR_LARGE_READING_BYTES;
-    if (large) {
-      if (largeReadingActive) throw new DbJobDeferredError(new Date(Date.now() + OCR_LARGE_RETRY_MS).toISOString(), "ocr_large_reading_busy");
-      largeReadingActive = true;
-    }
-    // Idempotent per job: the claim is released once, when the reading ends, never another job's.
-    // It is held while polling too: the bytes stay referenced until the reading returns.
-    let held = large;
-    const release = () => { if (held) { held = false; largeReadingActive = false; } };
-    try {
-    const raw = await downloadFile(version.storage_path);
-    if (!raw) throw new Error("ocr_source_unavailable");
-    // Only the pages without a text layer are sent (and billed); a PDF that
-    // is scanned throughout goes whole, without the page selection.
-    const scanned = await scannedPages(raw);
-    if (scanned.pages.length === 0) {
-      await finishRow(db, versionId, revision, { status: "failed", error_code: OCR_NOT_SUPPORTED_CODE });
-      return;
-    }
-    try {
-      const result = await parsePdfWithLandingAi(key, raw, {
-        ...(scanned.pages.length < scanned.total ? { pages: scanned.pages } : {}),
-        onProgress: progressWriter(db, versionId, revision),
-      });
-      const stored = boundOcrReading(result, scanReadingStoreLimits());
-      if (!stored) {
-        // more pages than a reading may store: nothing of it is kept, and it is the same ending as a file too large to read
-        await finishRow(db, versionId, revision, { status: "failed", error_code: OCR_TOO_LARGE_CODE });
-        return;
-      }
-      const saved = await finishRow(db, versionId, revision, {
-        status: "ready",
-        pages: stored.pages,
-        model: result.model || LANDINGAI_MODEL,
-        credits: result.credits,
-        page_count: result.pageCount || null,
-        failed_pages: stored.failedPages,
-        // Always a list (maybe empty), so a reading that has no boxes is not read again just to look for them.
-        words: boundOcrWords(result.words ?? []),
-        progress: null,
-        error_code: null,
-      });
-      if (!saved) return; // superseded by a newer request
-    } catch (error) {
-      // After LandingAI took the file, a retry would bill the same pages again: end it here ("Volver a intentar" is the person's call).
-      if (error instanceof OcrError && (!error.retryable || error.submitted)) {
-        await finishRow(db, versionId, revision, { status: "failed", error_code: error.code });
-        return;
-      }
-      throw error instanceof OcrError ? new Error(error.code) : error;
-    }
-    } finally {
-      release();
-    }
+  // Only a reading in progress is worked on. A finished one (failed or ready) is never read again by a
+  // job that was claimed late or twice: the person's "Volver a intentar" puts the row back in
+  // "processing" before it queues the job. A "ready" one only has the merge left: never pay twice.
+  if (existing.status !== "processing" && existing.status !== "ready") return;
+  // The check and the claim happen with no await between them, so two jobs never both pass.
+  // A queued one is deferred (no attempt used, nothing counted against the reading's total
+  // time; its row stays "processing") and tries again shortly. A size that is not known counts as large.
+  const large = version.size_bytes == null || !(Number(version.size_bytes) <= OCR_LARGE_READING_BYTES);
+  if (large) {
+    if (largeReadingActive) throw new DbJobDeferredError(new Date(Date.now() + OCR_LARGE_RETRY_MS).toISOString(), "ocr_large_reading_busy");
+    largeReadingActive = true;
   }
-  await publishReading(db, { versionId, revision, storage_path: version.storage_path, content_sha256: version.content_sha256 ?? null });
+  // The claim covers every step that holds the file's bytes: the scan, the polling (the bytes stay
+  // referenced until the reading returns) and the merge, which downloads the file again.
+  // Released once, in finally, never another job's.
+  try {
+    if (existing.status === "processing") {
+      const key = await resolveScanKey(db, userId, orgId);
+      if (key === null) {
+        await finishRow(db, versionId, revision, { status: "failed", error_code: OCR_KEY_MISSING_CODE });
+        return;
+      }
+      const raw = await downloadFile(version.storage_path);
+      if (!raw) throw new Error("ocr_source_unavailable");
+      // Only the pages without a text layer are sent (and billed); a PDF that
+      // is scanned throughout goes whole, without the page selection.
+      const scanned = await scannedPages(raw);
+      if (scanned.pages.length === 0) {
+        await finishRow(db, versionId, revision, { status: "failed", error_code: OCR_NOT_SUPPORTED_CODE });
+        return;
+      }
+      try {
+        const result = await parsePdfWithLandingAi(key, raw, {
+          ...(scanned.pages.length < scanned.total ? { pages: scanned.pages } : {}),
+          onProgress: progressWriter(db, versionId, revision),
+        });
+        const stored = boundOcrReading(result, scanReadingStoreLimits());
+        if (!stored) {
+          // more pages than a reading may store: nothing of it is kept, and it is the same ending as a file too large to read
+          await finishRow(db, versionId, revision, { status: "failed", error_code: OCR_TOO_LARGE_CODE });
+          return;
+        }
+        const saved = await finishRow(db, versionId, revision, {
+          status: "ready",
+          pages: stored.pages,
+          model: result.model || LANDINGAI_MODEL,
+          credits: result.credits,
+          page_count: result.pageCount || null,
+          failed_pages: stored.failedPages,
+          // Always a list (maybe empty), so a reading that has no boxes is not read again just to look for them.
+          words: boundOcrWords(result.words ?? []),
+          progress: null,
+          error_code: null,
+        });
+        if (!saved) return; // superseded by a newer request
+      } catch (error) {
+        // After LandingAI took the file, a retry would bill the same pages again: end it here ("Volver a intentar" is the person's call).
+        if (error instanceof OcrError && (!error.retryable || error.submitted)) {
+          await finishRow(db, versionId, revision, { status: "failed", error_code: error.code });
+          return;
+        }
+        throw error instanceof OcrError ? new Error(error.code) : error;
+      }
+    }
+    await publishReading(db, { versionId, revision, storage_path: version.storage_path, content_sha256: version.content_sha256 ?? null });
+  } finally {
+    if (large) largeReadingActive = false;
+  }
 }
 
 /** Saves the service's progress estimate as a whole percent, when it moved by five points: a few writes per reading, none of them touching the text. */

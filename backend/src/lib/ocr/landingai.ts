@@ -187,7 +187,10 @@ export async function landingAiRequest(
     try {
         return { status: response.status, body: (await response.json()) as Record<string, unknown> };
     } catch {
-        throw new OcrError("ocr_unavailable");
+        // The service answered 2xx: it took the request. A body that cannot be read must never lead to a re-send.
+        const unreadable = new OcrError("ocr_unavailable");
+        unreadable.submitted = true;
+        throw unreadable;
     }
 }
 
@@ -228,16 +231,16 @@ export async function parsePdfWithLandingAi(
         // Sending the file takes part of the request's time: allow 1 MiB per second on top of the usual minute, never past the job's own total.
         REQUEST_TIMEOUT_MS + sendAllowanceMs(pdf.byteLength),
     );
-    const jobId = created.body.job_id;
-    // The id goes into a path: only the documented shape is accepted.
-    if (typeof jobId !== "string" || !/^parse-[0-9a-z]{26}$/i.test(jobId)) throw new OcrError("ocr_unavailable");
-
+    // From here on the file was accepted (2xx): whatever goes wrong, a re-send would pay again.
     try {
+        const jobId = created.body.job_id;
+        // The id goes into a path: only the documented shape is accepted.
+        if (typeof jobId !== "string" || !/^parse-[0-9a-z]{26}$/i.test(jobId)) throw new OcrError("ocr_unavailable");
         return await pollJob(doFetch, sleep, pollMs, signal, headers, jobId, deps);
     } catch (error) {
-        // The job exists and is billed: whatever ended the wait, a re-send would pay again.
-        if (error instanceof OcrError) error.submitted = true;
-        throw error;
+        const failure = error instanceof OcrError ? error : new OcrError("ocr_unavailable");
+        failure.submitted = true;
+        throw failure;
     }
 }
 

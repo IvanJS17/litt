@@ -164,7 +164,7 @@ EU keys are **not** supported. `POST /v2/parse/jobs` (multipart: `document`,
 `atomic_grounding: true`), then
 `GET /v2/parse/jobs/{id}` until `completed` or `failed`. The key goes only in
 the `Authorization` header; redirects are refused; the job id is validated before
-it enters a path; total timeout 10 minutes plus 1 s per MiB sent (`totalTimeoutFor`), so a long send never eats the polling time. The request is a streamed
+it enters a path; total timeout 10 minutes plus 1 s per MiB sent (`totalTimeoutFor`), so a normal send (up to 1 MiB/s) never eats the polling time; on a slower link it does. The request is a streamed
 multipart body (`multipartBody`, `lib/ocr/landingai.ts`) over the bytes already in memory, with an exact
 `Content-Length`: a `FormData` + `Blob` copied a 90 MiB file about three times (about 375 MiB of extra
 memory); streaming adds about 15 MiB. The PDF is not capped at 50 MiB: that is the *synchronous* endpoint's
