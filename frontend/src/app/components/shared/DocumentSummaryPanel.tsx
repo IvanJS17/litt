@@ -55,7 +55,7 @@ export function DocumentSummaryPanel({
                 icon={AlertCircle}
                 title={t("shared.documentSidePanel.summary.loadFailed")}
                 action={
-                    <PillButtonUI tone="black" size="sm" onClick={onReload}>
+                    <PillButtonUI tone="black" size="sm" className={TOUCH_TARGET_CLASS} onClick={onReload}>
                         {t("shared.documentSidePanel.summary.error.retry")}
                     </PillButtonUI>
                 }
@@ -91,7 +91,7 @@ export function DocumentSummaryPanel({
                 role="alert"
                 action={
                     state.can_generate ? (
-                        <PillButtonUI tone="black" size="sm" onClick={onGenerate} disabled={busy} loading={busy}>
+                        <PillButtonUI tone="black" size="sm" className={TOUCH_TARGET_CLASS} onClick={onGenerate} disabled={busy} loading={busy}>
                             {t("shared.documentSidePanel.summary.error.retry")}
                         </PillButtonUI>
                     ) : undefined
@@ -108,7 +108,7 @@ export function DocumentSummaryPanel({
             title={t("shared.documentSidePanel.summary.notStarted.title")}
             action={
                 state.can_generate ? (
-                    <PillButtonUI tone="black" size="sm" onClick={onGenerate} disabled={busy} loading={busy}>
+                    <PillButtonUI tone="black" size="sm" className={TOUCH_TARGET_CLASS} onClick={onGenerate} disabled={busy} loading={busy}>
                         {t("shared.documentSidePanel.summary.notStarted.action")}
                     </PillButtonUI>
                 ) : undefined
@@ -150,8 +150,8 @@ function Notice({
 }) {
     return (
         <div role={role} className={cn("space-y-1.5 rounded-xl p-3", LIQUID_GLASS_FLAT_CLASS)}>
-            <div className="flex items-center gap-2">
-                {Icon && <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-600" />}
+            <div className="flex items-start gap-2">
+                {Icon && <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-gray-600" />}
                 <p className="text-sm font-medium text-gray-900">{title}</p>
             </div>
             {body && <p className="text-xs leading-5 text-gray-600">{body}</p>}
@@ -265,7 +265,7 @@ function Blocked({
                     body={t(`${s}.scanNotStarted.body`)}
                     action={
                         state.can_generate ? (
-                            <PillButtonUI tone="black" size="sm" onClick={onGenerate} disabled={busy} loading={busy}>
+                            <PillButtonUI tone="black" size="sm" className={TOUCH_TARGET_CLASS} onClick={onGenerate} disabled={busy} loading={busy}>
                                 {t(`${s}.error.retry`)}
                             </PillButtonUI>
                         ) : undefined
@@ -285,7 +285,7 @@ function Blocked({
                 <Notice
                     title={t(`${s}.notStarted.title`)}
                     action={
-                        <PillButtonUI tone="black" size="sm" onClick={onGenerate} disabled={busy} loading={busy}>
+                        <PillButtonUI tone="black" size="sm" className={TOUCH_TARGET_CLASS} onClick={onGenerate} disabled={busy} loading={busy}>
                             {t(`${s}.notStarted.action`)}
                         </PillButtonUI>
                     }
@@ -455,7 +455,7 @@ function KeyData({
                     const isActive = citation !== null && citation === activeCitation;
                     return (
                         <div key={position} className={cn(
-                                "col-span-3 grid grid-cols-subgrid items-start rounded-md border-b border-gray-200/70 pb-2 last:border-b-0 last:pb-0",
+                                "col-span-3 grid grid-cols-subgrid items-start border-b border-gray-200/70 pb-2 last:border-b-0 last:pb-0",
                                 isActive && "bg-interactive-soft",
                             )}>
                             <dt className="text-gray-500">{datum.label ?? t(`${s}.field.${datum.field}`)}</dt>

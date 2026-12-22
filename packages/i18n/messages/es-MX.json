@@ -4840,7 +4840,7 @@
       "change": "Cambiar",
       "editLimit": "Cambiar el límite de {name}",
       "heading": "Límite mensual por miembro",
-      "intro": "Cuenta las respuestas del asistente, las ejecuciones de skills, las revisiones de playbooks y las revisiones tabulares que un miembro inicia con la llave del despacho. Al llegar al límite, no puede iniciar otra con esa llave hasta el día 1 del mes siguiente o hasta que subas el límite. Su propia llave, donde el despacho la permite, no se ve afectada.",
+      "intro": "Cuenta las respuestas del asistente, las ejecuciones de skills, las revisiones de playbooks, las revisiones tabulares y los resúmenes de documentos que un miembro inicia con la llave del despacho. Al llegar al límite, no puede iniciar otra con esa llave hasta el día 1 del mes siguiente o hasta que subas el límite. Su propia llave, donde el despacho la permite, no se ve afectada.",
       "jobsThisMonth": "{count, plural, one {# trabajo este mes} other {# trabajos este mes}}",
       "limitHelp": "Un número entero de 0 a 1,000,000. Con 0, el miembro no puede iniciar ninguno de estos trabajos con la llave del despacho.",
       "limitInvalid": "Escribe un número entero de 0 a 1,000,000, o quita el límite.",
