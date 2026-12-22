@@ -8,7 +8,7 @@ The document panel has two tabs, **Resumen** and **Detalles** (the last one used
 
 - **The first time the document's current version is opened** (the panel mounts): `POST /single-documents/:id/summary {auto: true}`. The server starts it only when no summary was ever started for those bytes (`text_revision`); opening twice, or in two windows, starts one job (the row is claimed with an insert that ignores a duplicate, and the queue dedupes on `document.summary:<version>:<revision>`). A failed summary is never started again by itself.
 - **Never on upload**, and never for an older version by opening it (a person can ask for it there).
-- **A scanned PDF** (every page without text) is read first: opening it starts the scan reading as usual ([`document-ocr.md`](document-ocr.md)) and the summary row waits (`waiting_scan`). The last step of the reading job (`continueSummaryAfterScan`) starts it. A scan nobody opened has no row, so reading on upload never starts a summary. Without a LandingAI key the tab says so (`scan_key_required`) and links to Settings › Scan reading.
+- **A scanned PDF** (every page without text) is read first: opening it starts the scan reading as usual ([`document-ocr.md`](document-ocr.md)) and the summary row waits (`waiting_scan`). The last step of the reading job (`continueSummaryAfterScan`) starts it. A scan nobody opened has no row, so reading on upload never starts a summary. Without a LandingAI key the tab says so (`scan_key_required`) and links to Settings › Scan reading. The row waits only while a reading is really running (`processing`): if the start attempt leaves none (not supported, no key, no right, a file the reading refuses, whatever the reason), the answer is a typed block (`not_supported`, `scan_key_required`, `no_permission`, `scan_not_started`), no row waits, and the tab stops polling.
 - **A new version** has no row: its summary starts when it is opened. Until then the tab shows the newest earlier summary dimmed and labelled with its version, never as the current one.
 - **«Volver a generar»** (menu ···) and **«Volver a intentar»** replace the summary (no history): derived content, not evidence.
 
@@ -42,7 +42,10 @@ One row per version (`version_id`, deleted with it): `source_revision`, `status`
 - `GET /single-documents/:id/summary?version_id=` — the state (`status`, `blocked`, `can_generate`, `error_kind`, `summary`, `previous`, `scan_progress`). Starts nothing, except a waiting summary whose scan has since been read.
 - `POST /single-documents/:id/summary` — `{auto: true}` on open (202, never an error for a missing key or right); without `auto`, «Volver a generar» (needs edit rights, 403 otherwise).
 
+## The firm's key limit
+
+A summary that runs on the firm's key is one job of kind `document_summary` for the member's monthly limit (`reserveIfModelOnFirmKey`, migration `20261222_02_litt_document_summary_firm_limit.sql`), reserved before the model is called. A refused reservation fails the row with `summary_firm_limit`, which the tab shows as the `firm_limit` card (the sentence of `firm_key_monthly_limit`); no model is called. A person's own key and the installation's never reserve.
+
 ## Not done
 
 - No LandingAI Extract, no PDF of the summary, no cost shown in the tab.
-- The firm's per-member monthly limit on firm-key jobs (`lib/firmKeyJobs.ts`) is not applied to summaries yet; the tokens are recorded.
