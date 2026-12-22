@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { ReactNode } from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import enUS from "../../../../../../packages/i18n/messages/en-US.json";
 import esMX from "../../../../../../packages/i18n/messages/es-MX.json";
 import { IntlClientProvider } from "@/i18n/IntlClientProvider";
 import PptxRenderer from "./EigenpalPptxRenderer";
@@ -71,7 +72,7 @@ const required = [...english.keys()].filter((k) => !EDITING_ONLY.has(k.split("."
 
 function localeFor(locale: "es-MX" | "en-US"): Map<string, string> {
     render(
-        <IntlClientProvider locale={locale} messages={locale === "es-MX" ? (esMX as never) : undefined}>
+        <IntlClientProvider locale={locale} messages={(locale === "es-MX" ? esMX : enUS) as never}>
             <PptxRenderer bytes={new ArrayBuffer(1)} onReady={vi.fn()} onRefused={vi.fn()} />
         </IntlClientProvider>,
     );
