@@ -1,6 +1,7 @@
 import { captureInlineDocumentCleanup, completeInlineDocumentCleanup } from "../documents/documents.service";
 // skills crud — implementation behind the module facade.
 import { exceedsCodePoints, NAME_TOO_LONG_DETAIL } from "../../lib/nameLimit";
+import { isDeepStrictEqual } from "node:util";
 import { type Db } from "../../lib/supabase";
 import { getOrgRole, parseContentVisibility } from "../../lib/access";
 import { isPersonalOrg } from "../../lib/personalOrgs";
@@ -244,13 +245,22 @@ export async function updateSkill(
       };
     updates.visibility = requestedVisibility.visibility;
   }
+  // The modal sends the title on every save: an echo of what is stored is not
+  // an edit, so it neither writes nor counts against the creator's trust.
+  const modelFields = ["title", "prompt_md", "columns_config"] as const;
+  for (const field of modelFields)
+    if (field in updates && isDeepStrictEqual(updates[field], access.skill[field]))
+      delete updates[field];
   // Trust is deliberately one-way: instructions someone else changed are not
   // the creator's, and saving them again as the creator does not make them so.
-  if (
-    !access.isCreator &&
-    ("title" in updates || "prompt_md" in updates || "columns_config" in updates)
-  )
+  if (!access.isCreator && modelFields.some((field) => field in updates))
     updates.creator_authored = false;
+  // An echo of unchanged fields leaves nothing to write.
+  if (Object.keys(updates).length === 0)
+    return {
+      ok: true,
+      body: withSkillAccess(withDatabaseSkill(access.skill as SkillRecord), access),
+    };
   const update = db.from("skills").update(updates).eq("id", skillId);
   // A private skill may have been published since the access check above.
   if (access.skill.org_id) update.eq("visibility", access.skill.visibility);

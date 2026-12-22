@@ -14,8 +14,8 @@
 # The add-in bundles shared code from packages/ (@mike/ui, @mike/client and
 # the contracts), frontend/public/icons and frontend/src/app/fonts through its webpack/tsconfig
 # aliases, so pull requests and pushes use the same path filter: anything
-# else cannot change what this job proves, and skipping it saves Actions
-# minutes (TD-024).
+# else cannot change what this job proves, and skipping it saves wall-clock
+# time (TD-024).
 name: Word add-in
 
 on:
