@@ -32,6 +32,7 @@ const state = vi.hoisted(() => ({
     uploadProjectDocuments: vi.fn(),
     moveDocumentToFolder: vi.fn(),
     loadChats: vi.fn().mockResolvedValue(undefined),
+    removedChatId: null as string | null,
     setCurrentChatId: vi.fn(),
     setNewChatMessages: vi.fn(),
     streamProjectChat: vi.fn(),
@@ -81,6 +82,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
 vi.mock("@/app/contexts/ChatHistoryContext", () => ({
     useChatHistoryContext: () => ({
         setSideChatId: () => {},
+        removedChatId: state.removedChatId,
         setCurrentChatId: state.setCurrentChatId,
         setNewChatMessages: state.setNewChatMessages,
         newChatMessages: null,
@@ -291,6 +293,7 @@ beforeEach(() => {
     state.deleteDocument.mockReset().mockResolvedValue(undefined);
     state.uploadProjectDocuments.mockReset();
     state.chats = [];
+    state.removedChatId = null;
     state.attachmentFilename = "Budget.xlsx";
     state.projectChats = [];
     state.loadChats.mockResolvedValue(undefined);
@@ -343,6 +346,43 @@ describe("project side chat menu", () => {
 
         openActions();
         expect(await screen.findByRole("menuitem", { name: "Open side chat" })).toBeInTheDocument();
+    });
+});
+
+describe("project side chat deleted from the sidebar", () => {
+    it("closes the side panel when that chat is the one removed", async () => {
+        window.history.replaceState(
+            null,
+            "",
+            "/projects/p1/assistant/chat?side=side-1",
+        );
+        state.removedChatId = "side-1";
+        await renderWorkspace();
+        await waitFor(() => expect(window.location.search).toBe(""));
+        expect(screen.getAllByRole("button", { name: "Send question" })).toHaveLength(1);
+    });
+
+    it("keeps the side panel when a different chat is the one removed", async () => {
+        window.history.replaceState(
+            null,
+            "",
+            "/projects/p1/assistant/chat?side=new",
+        );
+        state.removedChatId = "c9";
+        const params = Promise.resolve({ id: "p1" });
+        await act(async () => {
+            render(
+                <Suspense fallback="Loading">
+                    <ProjectAssistantChatPage params={params} />
+                </Suspense>,
+            );
+        });
+        await waitFor(() =>
+            expect(screen.getAllByRole("button", { name: "Send question" })).toHaveLength(2),
+        );
+        await act(async () => {});
+        expect(window.location.search).toBe("?side=new");
+        expect(screen.getAllByRole("button", { name: "Send question" })).toHaveLength(2);
     });
 });
 
