@@ -11,6 +11,7 @@ import { continueSummaryAfterScan, enqueueDocumentSummary } from "../../lib/docu
 import { cachedTextForModel, loadVersionTextState } from "../../lib/documentTextCache";
 import { loadActiveVersion, type ActiveVersion } from "../../lib/documentVersions";
 import { ensureDocAccess, keepReadableDerived } from "../../lib/access";
+import { reserveIfModelOnFirmKey } from "../../lib/firmKeyJobs";
 import { ExtractionBusyError, ExtractionLimitError, runIsolatedExtraction } from "../../lib/extraction/isolated";
 import { ExtractionParseError } from "../../lib/extraction/failure";
 import { completeText } from "../../lib/llm";
@@ -59,6 +60,8 @@ type Target = {
 /** A failed row whose kind is one of these is the «needs a model / a key» state, not an error to retry. */
 const KIND_MODEL_REQUIRED = "summary_model_required";
 const KIND_KEY_REQUIRED = "summary_key_required";
+/** The member's monthly limit on the firm's key refused the job: the same typed state, with its own sentence. */
+const KIND_FIRM_LIMIT = "summary_firm_limit";
 
 async function openTarget(
     db: Db,
@@ -174,6 +177,7 @@ async function describe(
     if (!blocked && row?.status === "failed") {
         if (row.error_kind === KIND_MODEL_REQUIRED) blocked = "model_required";
         else if (row.error_kind === KIND_KEY_REQUIRED) blocked = "key_required";
+        else if (row.error_kind === KIND_FIRM_LIMIT) blocked = "firm_limit";
     }
     if (!blocked && status === "none") blocked = await whyBlocked(db, target, args.userId);
     const summary = row ? recordOf(row, version) : null;
@@ -281,7 +285,12 @@ async function scanStep(
     if (scan.status === "ready") return { ready: true, blocked: null, progress: null };
     if (scan.status === "processing") return { ready: false, blocked: null, progress: scan.progress };
     if (scan.status === "failed") return { ready: false, blocked: "scan_failed", progress: null };
-    return { ready: false, blocked: scan.key_available ? null : "scan_key_required", progress: null };
+    // Nothing is being read, and the start attempt (if it was made) did not leave a reading running: the summary never
+    // waits for a reading that does not exist. The reason is the one the reading's own state gives.
+    if (!scan.applicable) return { ready: false, blocked: "not_supported", progress: null };
+    if (!scan.key_available) return { ready: false, blocked: "scan_key_required", progress: null };
+    if (!scan.can_edit) return { ready: false, blocked: "no_permission", progress: null };
+    return { ready: false, blocked: "scan_not_started", progress: null };
 }
 
 /** GET: the state of the summary of a version (the current one by default). Starts nothing, except a waiting summary whose scan has been read. */
@@ -415,6 +424,17 @@ export async function handleDocumentSummary(db: Db, job: DbJob): Promise<void> {
     }
     if (text.trim().length < 20) return fail("summary_no_text");
     const source = boundSummarySource(text);
+
+    // The firm's key is spent here: a member whose month is used up gets a typed refusal and the model is not called.
+    const reserved = await reserveIfModelOnFirmKey(db, {
+        orgId,
+        userId,
+        model: selected.model,
+        apiKeys: selected.apiKeys,
+        kind: "document_summary",
+        jobRef: job.id,
+    });
+    if (!reserved.ok) return fail(reserved.status === 409 ? KIND_FIRM_LIMIT : "summary_forbidden");
 
     let raw: string;
     try {

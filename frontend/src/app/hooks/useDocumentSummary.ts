@@ -45,7 +45,8 @@ export function useDocumentSummary(args: {
         return () => controller.abort();
     }, [documentId, versionId, isCurrent, enabled, attempt]);
 
-    const waiting = state?.status === "generating" || state?.status === "waiting_scan";
+    // A block (no reading is running, a limit, a missing key) is final until the person acts: nothing is polled for it.
+    const waiting = (state?.status === "generating" || state?.status === "waiting_scan") && !state.blocked;
     useEffect(() => {
         if (!waiting) return;
         const controller = new AbortController();

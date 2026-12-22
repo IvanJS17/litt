@@ -5102,7 +5102,9 @@ export type SummaryBlocked =
     | "training_held"
     | "not_supported"
     | "scan_key_required"
-    | "scan_failed";
+    | "scan_not_started"
+    | "scan_failed"
+    | "firm_limit";
 export interface DocumentSummaryState {
     version_id: string;
     version_number: number | null;

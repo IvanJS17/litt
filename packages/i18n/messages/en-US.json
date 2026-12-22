@@ -8967,7 +8967,8 @@
         "scanReading": {
           "title": "The scan has to be read first",
           "body": "The summary starts by itself when the reading ends.",
-          "progress": "Scan reading"
+          "progress": "Scan reading",
+          "progressLine": "Reading the scan… {progress}%"
         },
         "scanKey": {
           "title": "A LandingAI key is missing",
@@ -9043,7 +9044,17 @@
         "truncated": "Covers only the beginning: the document is longer than what is sent to the model.",
         "previous": {
           "label": "Version {version}",
-          "note": "This is the summary of version {version}. The summary of this version is being generated, and its pages may not match."
+          "note": "This is the summary of version {version}. The summary of this version is being generated, and its pages may not match.",
+          "points": "Main points · version {version}"
+        },
+        "mobileLabel": "Version {version} · written by AI",
+        "see": "View",
+        "scanNotStarted": {
+          "title": "The scan could not start being read",
+          "body": "The summary needs the scan read first. You can try again; if the file is too large or the reading does not accept it, it cannot be summarized."
+        },
+        "firmLimit": {
+          "title": "Monthly limit reached"
         }
       },
       "theNewVersionCouldNotBe": "The new version could not be uploaded. Try again.",

@@ -6,8 +6,9 @@ import type { DbJob } from "../../../lib/dbq/types";
 const mocks = vi.hoisted(() => ({
   access: vi.fn(), readable: vi.fn(), active: vi.fn(), released: vi.fn(), enqueue: vi.fn(), complete: vi.fn(),
   savedModel: vi.fn(), validate: vi.fn(), scanState: vi.fn(), scanStart: vi.fn(), textState: vi.fn(),
-  stamp: vi.fn(), assertStamp: vi.fn(),
+  stamp: vi.fn(), assertStamp: vi.fn(), reserve: vi.fn(),
 }));
+vi.mock("../../../lib/firmKeyJobs", () => ({ reserveIfModelOnFirmKey: mocks.reserve }));
 vi.mock("../../../lib/access", () => ({ ensureDocAccess: mocks.access, keepReadableDerived: mocks.readable }));
 vi.mock("../../../lib/documentVersions", () => ({ loadActiveVersion: mocks.active }));
 vi.mock("../../../lib/trainingRelease", () => ({ assertVersionReleasable: mocks.released }));
@@ -58,6 +59,7 @@ beforeEach(() => {
   mocks.savedModel.mockResolvedValue("claude-sonnet-5-5");
   mocks.validate.mockResolvedValue({ ok: true, model: "claude-sonnet-5-5", apiKeys: { claude: "synthetic-key", keySources: { claude: "org" } } });
   mocks.stamp.mockResolvedValue({ orgId: "o1", epoch: 1 });
+  mocks.reserve.mockResolvedValue({ ok: true });
   mocks.textState.mockResolvedValue({ revision: "r1", text: TEXT, textlessPageCount: 0 });
 });
 
@@ -129,6 +131,28 @@ describe("the job", () => {
     expect(JSON.stringify(saved.content)).not.toContain("la vendedora");
   });
 
+  it("saves nothing when the reader lost the document during the model call (the second access check, alone)", async () => {
+    const { db, tables } = world();
+    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1" });
+    mocks.complete.mockResolvedValue(MODEL_ANSWER);
+    // The job never opens the document through the routes: its only readable check is the one after the model answered.
+    mocks.readable.mockResolvedValue([]);
+    await handleDocumentSummary(db, job);
+    expect(mocks.complete).toHaveBeenCalledTimes(1);
+    expect(tables.document_version_summaries[0]).toMatchObject({ status: "failed", error_kind: "summary_forbidden", content: null });
+  });
+
+  it("counts against the member's monthly limit on the firm's key and calls no model once it is reached", async () => {
+    const { db, tables } = world();
+    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1" });
+    mocks.reserve.mockResolvedValue({ ok: false, status: 409, code: "firm_key_monthly_limit", detail: "límite" });
+    await handleDocumentSummary(db, job);
+    expect(mocks.reserve).toHaveBeenCalledWith(db, expect.objectContaining({ orgId: "o1", userId: "u1", kind: "document_summary", jobRef: "j", model: "claude-sonnet-5-5" }));
+    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(tables.document_version_summaries[0]).toMatchObject({ status: "failed", error_kind: "summary_firm_limit" });
+    expect(await getDocumentSummary(db, args)).toMatchObject({ ok: true, data: { status: "failed", blocked: "firm_limit", summary: null } });
+  });
+
   it("is refused, with no model call, when the person's model or key cannot run", async () => {
     const { db, tables } = world();
     tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1" });
@@ -140,6 +164,18 @@ describe("the job", () => {
 });
 
 describe("a scanned document", () => {
+  it("never waits for a reading that was not started: the reason is a typed block and no row waits", async () => {
+    const scanned = { ...version("v1", 1, "r1"), textless_page_count: 3 };
+    const { db, tables } = world([scanned]);
+    // Key and right are in place, yet the reading's start left nothing running (e.g. a file the reading refuses).
+    mocks.scanState.mockResolvedValue({ ok: true, data: { status: "none", applicable: true, key_available: true, can_edit: true, progress: null } });
+    const result = await requestDocumentSummary(db, { ...args, auto: true });
+    expect(mocks.scanStart).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ ok: true, data: { status: "none", blocked: "scan_not_started" } });
+    expect(tables.document_version_summaries).toEqual([]);
+    expect(mocks.enqueue).not.toHaveBeenCalled();
+  });
+
   it("waits for its reading and the reading's last step starts the summary, but a scan nobody opened starts nothing", async () => {
     const scanned = { ...version("v1", 1, "r1"), textless_page_count: 3 };
     const { db, tables } = world([scanned]);

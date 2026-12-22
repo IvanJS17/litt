@@ -885,8 +885,8 @@ export function DocumentSidePanel({
                     )}
                 >
                     {summaryAvailable && (
-                        <div className="mb-3 hidden shrink-0 items-center justify-between gap-2 md:flex">
-                            <div role="group" aria-label={t("shared.documentSidePanel.summary.tabs")} className="flex items-center gap-1">
+                        <div className={cn("mb-3 flex shrink-0 items-center justify-between gap-2", !showSummary && "max-md:hidden")}>
+                            <div role="group" aria-label={t("shared.documentSidePanel.summary.tabs")} className="flex items-center gap-1 max-md:hidden">
                                 <TabPillButtonUI surface="plain" active={tab === "summary"} onClick={() => chooseTab("summary")}>
                                     {t("shared.documentSidePanel.summary.tab")}
                                 </TabPillButtonUI>
@@ -894,13 +894,20 @@ export function DocumentSidePanel({
                                     {t("shared.documentSidePanel.details")}
                                 </TabPillButtonUI>
                             </div>
-                            {tab === "summary" && (
-                                <DocumentSummaryMenu
-                                    record={summaryRecord}
-                                    canGenerate={summary.state?.can_generate === true}
-                                    busy={summary.busy}
-                                    onRegenerate={() => void summary.generate()}
-                                />
+                            {summaryRecord && (
+                                <p className="text-xs text-gray-500 md:hidden">
+                                    {t("shared.documentSidePanel.summary.mobileLabel", { version: summaryRecord.version_number ?? "—" })}
+                                </p>
+                            )}
+                            {showSummary && (
+                                <div className="ml-auto">
+                                    <DocumentSummaryMenu
+                                        record={summaryRecord}
+                                        canGenerate={summary.state?.can_generate === true}
+                                        busy={summary.busy}
+                                        onRegenerate={() => void summary.generate()}
+                                    />
+                                </div>
                             )}
                         </div>
                     )}

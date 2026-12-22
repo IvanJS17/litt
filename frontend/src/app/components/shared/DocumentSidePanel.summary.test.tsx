@@ -65,6 +65,9 @@ describe("the summary in the document panel", () => {
         await act(async () => undefined);
         // The phone selector comes first in the page; the tabs of the column are hidden at this width.
         fireEvent.click((await screen.findAllByRole("button", { name: "Summary" }))[0]);
+        // The ··· menu has its own row under the selector at this width, with the version it speaks of.
+        expect(screen.getByText("Version 2 · written by AI")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Summary options" })).toBeInTheDocument();
         fireEvent.click(await screen.findByRole("button", { name: "1, view citation" }));
         // The page the person is on is the document again, with its citation card above the page.
         expect(screen.getByText("1 of 3")).toBeInTheDocument();

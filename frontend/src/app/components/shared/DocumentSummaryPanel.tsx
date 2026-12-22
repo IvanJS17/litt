@@ -2,15 +2,18 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronUp, KeyRound, Lock, ScanText, type LucideIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { CitationPillUI, LittStatusMarkUI, MeterUI, PillButtonUI, TOUCH_TARGET_CLASS, TextButtonUI } from "@mike/ui";
+import { CitationPillUI, LittStatusMarkUI, MeterUI, PillButtonUI, TOUCH_TARGET_CLASS, TextButtonUI, noticeActionClassName } from "@mike/ui";
 import type { AppTranslate } from "@/i18n/Translate";
 import type { SummaryCitationIndex } from "@/app/lib/documentSummaryCitations";
 import type { DocumentSummaryState, SummaryBlocked, SummaryCitation, SummaryContent, SummaryRecord } from "@/app/lib/mikeApi";
 import { formatShortDateTime } from "@/app/lib/dateText";
 import { LIQUID_GLASS_FLAT_CLASS } from "@/app/components/ui/liquid-surface";
 import { cn } from "@/app/lib/utils";
+
+/** A square bullet on each main point (not list-style: with a section title first, the marker would land on the title). */
+const POINT_CLASS = "relative pl-4 before:absolute before:left-1 before:top-2.5 before:h-1 before:w-1 before:bg-gray-400 before:content-['']";
 
 /** Points shown before «Mostrar más» when the document has no sections. */
 const POINTS_FOLDED = 5;
@@ -49,9 +52,10 @@ export function DocumentSummaryPanel({
     if (loadFailed)
         return (
             <Notice
+                icon={AlertCircle}
                 title={t("shared.documentSidePanel.summary.loadFailed")}
                 action={
-                    <PillButtonUI tone="white" size="normal" onClick={onReload}>
+                    <PillButtonUI tone="black" size="sm" onClick={onReload}>
                         {t("shared.documentSidePanel.summary.error.retry")}
                     </PillButtonUI>
                 }
@@ -66,9 +70,14 @@ export function DocumentSummaryPanel({
 
     if (state.status === "waiting_scan")
         return (
-            <Notice title={t("shared.documentSidePanel.summary.scanReading.title")} body={t("shared.documentSidePanel.summary.scanReading.body")}>
+            <Notice icon={ScanText} title={t("shared.documentSidePanel.summary.scanReading.title")} body={t("shared.documentSidePanel.summary.scanReading.body")}>
                 {state.scan_progress ? (
-                    <MeterUI className="mt-3" label={t("shared.documentSidePanel.summary.scanReading.progress")} value={state.scan_progress} valueText={`${state.scan_progress}%`} />
+                    <>
+                        <MeterUI className="mt-3" label={t("shared.documentSidePanel.summary.scanReading.progress")} value={state.scan_progress} valueText={`${state.scan_progress}%`} />
+                        <p className="mt-1.5 text-xs text-gray-600">
+                            {t("shared.documentSidePanel.summary.scanReading.progressLine", { progress: state.scan_progress })}
+                        </p>
+                    </>
                 ) : null}
             </Notice>
         );
@@ -76,12 +85,13 @@ export function DocumentSummaryPanel({
     if (state.status === "failed")
         return (
             <Notice
+                icon={AlertCircle}
                 title={t("shared.documentSidePanel.summary.error.title")}
                 body={errorSentence(t, state.error_kind)}
                 role="alert"
                 action={
                     state.can_generate ? (
-                        <PillButtonUI tone="white" size="normal" onClick={onGenerate} disabled={busy} loading={busy}>
+                        <PillButtonUI tone="black" size="sm" onClick={onGenerate} disabled={busy} loading={busy}>
                             {t("shared.documentSidePanel.summary.error.retry")}
                         </PillButtonUI>
                     ) : undefined
@@ -98,7 +108,7 @@ export function DocumentSummaryPanel({
             title={t("shared.documentSidePanel.summary.notStarted.title")}
             action={
                 state.can_generate ? (
-                    <PillButtonUI tone="white" size="normal" onClick={onGenerate} disabled={busy} loading={busy}>
+                    <PillButtonUI tone="black" size="sm" onClick={onGenerate} disabled={busy} loading={busy}>
                         {t("shared.documentSidePanel.summary.notStarted.action")}
                     </PillButtonUI>
                 ) : undefined
@@ -124,12 +134,14 @@ function errorSentence(t: AppTranslate, kind: string | null): string {
 }
 
 function Notice({
+    icon: Icon,
     title,
     body,
     action,
     children,
     role,
 }: {
+    icon?: LucideIcon;
     title: string;
     body?: string;
     action?: ReactNode;
@@ -137,8 +149,11 @@ function Notice({
     role?: "alert";
 }) {
     return (
-        <div role={role} className="space-y-1.5 py-1">
-            <p className="text-sm font-medium text-gray-900">{title}</p>
+        <div role={role} className={cn("space-y-1.5 rounded-xl p-3", LIQUID_GLASS_FLAT_CLASS)}>
+            <div className="flex items-center gap-2">
+                {Icon && <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-600" />}
+                <p className="text-sm font-medium text-gray-900">{title}</p>
+            </div>
             {body && <p className="text-xs leading-5 text-gray-600">{body}</p>}
             {children}
             {action && <div className="pt-1.5">{action}</div>}
@@ -187,18 +202,24 @@ function PreviousSummary({ record }: { record: SummaryRecord }) {
     const about = record.content.about.map((sentence) => sentence.text).join(" ");
     const points = record.content.points.slice(0, 3);
     return (
-        <div className="space-y-2 opacity-60">
+        <div className="space-y-3 opacity-60">
             <p className="text-xs font-medium text-gray-700">{t("shared.documentSidePanel.summary.previous.label", { version })}</p>
             <p className="text-xs leading-5 text-gray-600">{t("shared.documentSidePanel.summary.previous.note", { version })}</p>
             {about && <p className="font-serif text-base leading-6 text-gray-900">{about}</p>}
-            <ul className="space-y-1.5 font-serif text-sm leading-6 text-gray-900">
-                {points.map((point, position) => (
-                    <li key={position}>
-                        {point.title && <strong>{point.title}: </strong>}
-                        {point.text}
-                    </li>
-                ))}
-            </ul>
+            {record.content.key_data.length > 0 && <KeyData content={record.content} index={null} activeCitation={null} onSelect={() => undefined} />}
+            {points.length > 0 && (
+                <>
+                    <h3 className="text-xs font-medium text-gray-900">{t("shared.documentSidePanel.summary.previous.points", { version })}</h3>
+                    <ul className="space-y-1.5 font-serif text-sm leading-6 text-gray-900">
+                        {points.map((point, position) => (
+                            <li key={position} className={POINT_CLASS}>
+                                {point.title && <strong>{point.title}: </strong>}
+                                {point.text}
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
         </div>
     );
 }
@@ -217,37 +238,54 @@ function Blocked({
     const t = useTranslations();
     const s = "shared.documentSidePanel.summary";
     const link = (href: string, label: string) => (
-        <Link href={href} className="text-xs font-medium text-interactive underline underline-offset-2 hover:text-interactive-hover">
+        <Link href={href} className={noticeActionClassName("primary")}>
             {label}
         </Link>
     );
     switch (blocked) {
         case "key_required":
             return (
-                <Notice title={t(`${s}.needsKey.title`)} body={t(`${s}.needsKey.body`)} action={link("/settings/byok", t(`${s}.needsKey.action`))} />
+                <Notice icon={KeyRound} title={t(`${s}.needsKey.title`)} body={t(`${s}.needsKey.body`)} action={link("/settings/byok", t(`${s}.needsKey.action`))} />
             );
         case "model_required":
             return (
-                <Notice title={t(`${s}.needsModel.title`)} body={t(`${s}.needsModel.body`)} action={link("/settings/models", t(`${s}.needsModel.action`))} />
+                <Notice icon={KeyRound} title={t(`${s}.needsModel.title`)} body={t(`${s}.needsModel.body`)} action={link("/settings/models", t(`${s}.needsModel.action`))} />
             );
         case "scan_key_required":
             return (
-                <Notice title={t(`${s}.scanKey.title`)} body={t(`${s}.scanKey.body`)} action={link("/settings/scan-reading", t(`${s}.scanKey.action`))} />
+                <Notice icon={ScanText} title={t(`${s}.scanKey.title`)} body={t(`${s}.scanKey.body`)} action={link("/settings/scan-reading", t(`${s}.scanKey.action`))} />
             );
         case "scan_failed":
-            return <Notice title={t(`${s}.scanFailed.title`)} body={t(`${s}.scanFailed.body`)} />;
+            return <Notice icon={ScanText} title={t(`${s}.scanFailed.title`)} body={t(`${s}.scanFailed.body`)} />;
+        case "scan_not_started":
+            return (
+                <Notice
+                    icon={ScanText}
+                    title={t(`${s}.scanNotStarted.title`)}
+                    body={t(`${s}.scanNotStarted.body`)}
+                    action={
+                        state.can_generate ? (
+                            <PillButtonUI tone="black" size="sm" onClick={onGenerate} disabled={busy} loading={busy}>
+                                {t(`${s}.error.retry`)}
+                            </PillButtonUI>
+                        ) : undefined
+                    }
+                />
+            );
+        case "firm_limit":
+            return <Notice icon={AlertCircle} role="alert" title={t(`${s}.firmLimit.title`)} body={t("errors.code.firm_key_monthly_limit")} />;
         case "training_held":
-            return <Notice title={t(`${s}.trainingHeld.title`)} body={t(`${s}.trainingHeld.body`)} />;
+            return <Notice icon={Lock} title={t(`${s}.trainingHeld.title`)} body={t(`${s}.trainingHeld.body`)} />;
         case "not_supported":
-            return <Notice title={t(`${s}.unsupported.title`)} body={t(`${s}.unsupported.body`)} />;
+            return <Notice icon={AlertCircle} title={t(`${s}.unsupported.title`)} body={t(`${s}.unsupported.body`)} />;
         case "no_permission":
-            return <Notice title={t(`${s}.noPermission.title`)} body={t(`${s}.noPermission.body`)} />;
+            return <Notice icon={Lock} title={t(`${s}.noPermission.title`)} body={t(`${s}.noPermission.body`)} />;
         default:
             return state.can_generate ? (
                 <Notice
                     title={t(`${s}.notStarted.title`)}
                     action={
-                        <PillButtonUI tone="white" size="normal" onClick={onGenerate} disabled={busy} loading={busy}>
+                        <PillButtonUI tone="black" size="sm" onClick={onGenerate} disabled={busy} loading={busy}>
                             {t(`${s}.notStarted.action`)}
                         </PillButtonUI>
                     }
@@ -343,7 +381,7 @@ function Ready({
                             return (
                                 <li key={position} className="list-none">
                                     {heading && <p className="mb-1 mt-2 text-xs font-medium text-gray-600">{point.section}</p>}
-                                    <p className={cn("rounded-md font-serif text-sm leading-6 text-gray-900", isActive && "bg-interactive-soft")}>
+                                    <p className={cn("rounded-md font-serif text-sm leading-6 text-gray-900", POINT_CLASS, isActive && "bg-interactive-soft")}>
                                         {point.title && <strong className="font-semibold">{point.title}: </strong>}
                                         {point.text}
                                         <Pills list={index.list} indexes={index.points[position]} active={activeCitation} onSelect={onSelectCitation} />
@@ -399,7 +437,8 @@ function KeyData({
     onSelect,
 }: {
     content: SummaryContent;
-    index: SummaryCitationIndex;
+    /** Null for the dimmed data of an earlier version: its pages may not match, so no row offers a page. */
+    index: SummaryCitationIndex | null;
     activeCitation: number | null;
     onSelect: (index: number) => void;
 }) {
@@ -410,12 +449,15 @@ function KeyData({
             <h3 id="summary-key-data" className="mb-2 text-xs font-medium text-gray-900">
                 {t(`${s}.keyData`)}
             </h3>
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-2 text-xs">
+            <dl className="grid grid-cols-[fit-content(34%)_minmax(0,1fr)_auto] gap-x-3 gap-y-2 text-xs">
                 {content.key_data.map((datum, position) => {
-                    const citation = index.keyData[position];
+                    const citation = index ? index.keyData[position] : null;
                     const isActive = citation !== null && citation === activeCitation;
                     return (
-                        <div key={position} className={cn("col-span-3 grid grid-cols-subgrid items-start rounded-md", isActive && "bg-interactive-soft")}>
+                        <div key={position} className={cn(
+                                "col-span-3 grid grid-cols-subgrid items-start rounded-md border-b border-gray-200/70 pb-2 last:border-b-0 last:pb-0",
+                                isActive && "bg-interactive-soft",
+                            )}>
                             <dt className="text-gray-500">{datum.label ?? t(`${s}.field.${datum.field}`)}</dt>
                             <dd className={cn("min-w-0 [overflow-wrap:anywhere]", datum.status === "found" ? "text-gray-900" : "text-gray-500")}>
                                 {datum.status === "found" ? datum.value : datum.status === "absent" ? t(`${s}.absent`) : t(`${s}.unconfirmed`)}
@@ -434,8 +476,14 @@ function KeyData({
                                                 : "bg-gray-200/80 text-gray-800 hover:bg-gray-200 hover:text-gray-950",
                                         )}
                                     >
-                                        {datum.citation.page ? t(`${s}.page`, { page: datum.citation.page }) : "·"}
-                                        <span className="sr-only"> · {t(`${s}.seeInDocument`)}</span>
+                                        {datum.citation.page ? (
+                                            <>
+                                                {t(`${s}.page`, { page: datum.citation.page })}
+                                                <span className="sr-only"> · {t(`${s}.seeInDocument`)}</span>
+                                            </>
+                                        ) : (
+                                            t(`${s}.see`)
+                                        )}
                                     </button>
                                 )}
                             </dd>

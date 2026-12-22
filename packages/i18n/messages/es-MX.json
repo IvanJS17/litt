@@ -8967,7 +8967,8 @@
         "scanReading": {
           "title": "Primero hay que leer el escaneado",
           "body": "El resumen empieza solo cuando termine la lectura.",
-          "progress": "Lectura del escaneado"
+          "progress": "Lectura del escaneado",
+          "progressLine": "Leyendo el escaneado… {progress} %"
         },
         "scanKey": {
           "title": "Falta la llave de LandingAI",
@@ -9043,7 +9044,17 @@
         "truncated": "Cubre solo el principio: el documento es más largo de lo que se envía al modelo.",
         "previous": {
           "label": "Versión {version}",
-          "note": "Este es el resumen de la versión {version}. El de esta versión se está generando y sus páginas pueden no coincidir."
+          "note": "Este es el resumen de la versión {version}. El de esta versión se está generando y sus páginas pueden no coincidir.",
+          "points": "Puntos principales · versión {version}"
+        },
+        "mobileLabel": "Versión {version} · redactado con IA",
+        "see": "Ver",
+        "scanNotStarted": {
+          "title": "No se pudo empezar a leer el escaneado",
+          "body": "El resumen necesita que el escaneado se lea primero. Puedes intentarlo otra vez; si el archivo es muy grande o la lectura no lo admite, no se podrá resumir."
+        },
+        "firmLimit": {
+          "title": "Llegaste al límite mensual"
         }
       },
       "theNewVersionCouldNotBe": "No se pudo subir la nueva versión. Inténtalo de nuevo.",

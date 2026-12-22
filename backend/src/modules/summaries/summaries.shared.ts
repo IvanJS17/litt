@@ -45,7 +45,9 @@ export type SummaryBlocked =
     | "training_held"
     | "not_supported"
     | "scan_key_required"
-    | "scan_failed";
+    | "scan_not_started"
+    | "scan_failed"
+    | "firm_limit";
 
 export type SummaryRecord = {
     content: SummaryContent;

@@ -24508,7 +24508,7 @@ create table if not exists public.firm_key_job_reservations (
   org_id uuid not null,
   user_id uuid not null,
   kind text not null
-    check (kind in ('chat', 'workflow', 'playbook_review', 'tabular_run')),
+    check (kind in ('chat', 'workflow', 'playbook_review', 'tabular_run', 'document_summary')),
   job_ref uuid not null,
   created_at timestamptz not null default now(),
   unique (org_id, user_id, kind, job_ref)
@@ -29729,5 +29729,6 @@ insert into public.schema_migrations (filename) values
   ('20261217_01_litt_ocr_words.sql'),
   ('20261221_01_litt_skill_creator_authored.sql'),
   ('20261221_02_litt_api_key_usage.sql'),
-  ('20261222_01_litt_document_summaries.sql')
+  ('20261222_01_litt_document_summaries.sql'),
+  ('20261222_02_litt_document_summary_firm_limit.sql')
 on conflict (filename) do nothing;
