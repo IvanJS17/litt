@@ -197,9 +197,15 @@ speaker notes are shown and cannot be typed into.
   packages starts to name a CDN or font service. The editor falls back to
   its own English for any key LiTT does not give it, so the catalog carries the
   library's whole message set except the namespaces of controls the viewer
-  never shows (toolbar, context menu, ribbon, dialogs, side panel, comments,
-  selection pane): `documents.viewers.pptx.library.*`, es-MX and en-US, 381
-  keys. `EigenpalPptxLocale.test.tsx` reads the pinned library's `en.json` and
+  never shows (the toolbar and ribbon, which are not mounted; the canvas, slide
+  rail and section menus, which are turned off with `contextMenu={false}` and
+  `popups={{ railContextMenu: false, sectionContextMenu: false }}`; the dialogs,
+  side panel, comments and selection pane that only open from those):
+  `documents.viewers.pptx.library.*`, es-MX and en-US, 381 keys. What the
+  viewer does show of the editor's chrome is the slide rail, the view switch and
+  zoom pill over the slide, the read-only badge and notice, the notes, the find
+  bar and the link panel; `EigenpalPptxRailMenu.test.tsx` right-clicks a thumbnail
+  of the real editor and fails if a menu opens. `EigenpalPptxLocale.test.tsx` reads the pinned library's `en.json` and
   fails if one of those keys is missing from the locale LiTT passes, or if an
   es-MX value equals the English one without being on its short allow-list
   (names, `.pptx`, `{percent}%`), so a library upgrade that adds a message

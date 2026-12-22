@@ -65,4 +65,13 @@ describe("EigenpalPptxRenderer", () => {
         expect(locale.rail.slideLabel).toBe("Slide {index}");
         expect(locale.disabled.viewing).toBe("The presentation is open for viewing");
     });
+
+    it("turns off every menu that offers slide actions: the canvas's, the rail's and the sections'", () => {
+        renderDeck();
+
+        expect(state.props?.mode).toBe("view");
+        expect(state.props?.contextMenu).toBe(false);
+        // `contextMenu={false}` does not reach the rail; EigenpalPptxRailMenu.test.tsx drives the real editor.
+        expect(state.props?.popups).toEqual({ railContextMenu: false, sectionContextMenu: false });
+    });
 });

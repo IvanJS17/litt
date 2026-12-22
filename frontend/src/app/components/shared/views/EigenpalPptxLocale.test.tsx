@@ -45,12 +45,19 @@ function flatten(tree: Tree, prefix = ""): Map<string, string> {
 }
 
 /**
- * Namespaces left out, each because the read-only viewer cannot show them: the toolbar, context
- * menu and ribbon are off (`toolbar={false}`, `contextMenu={false}`); the rest are the dialogs,
- * panels and formatting controls that only open from those, or from the side panel, which the
- * viewer does not mount. `toolbar` is left out except the view switch, which the status bar
- * does show (asserted below). Everything else, errors and `disabled` notices included, is
- * required, so a key a future editor version starts showing in viewing mode is caught here.
+ * Namespaces left out, each because the read-only viewer cannot show them: the toolbar and
+ * ribbon are not mounted (`toolbar={false}`); the canvas menu, the rail's slide menu and the
+ * section menu are off (`contextMenu={false}` and `popups` turn off all three, which
+ * `EigenpalPptxRailMenu.test.tsx` checks against the real editor, because the first one alone
+ * leaves the rail's menu working); the rest are the dialogs, panels and formatting controls that
+ * only open from those, or from the side panel, which the viewer does not mount. `toolbar` is
+ * left out except the view switch (`presentationView` and `views.*`), which the editor's default
+ * workspace floats over the slide next to the zoom pill and the read-only badge. The status bar
+ * is not mounted (the sugar `PptxEditor` mounts the slide rail, the workspace, the find bar,
+ * the edit notice, the loading and font notices, the notes pane and the slideshow), so its
+ * `statusBar.*` keys are required only because they are cheap to keep. Everything else, errors and
+ * `disabled` notices included, is required, so a key a future editor version starts showing in
+ * viewing mode is caught here.
  */
 const EDITING_ONLY = new Set([
     "toolbar", "shapes", "panel", "contextMenu", "menu", "fontDialog", "table", "pattern", "pictureFormat",
@@ -64,6 +71,9 @@ const VIEW_SWITCH = ["toolbar.presentationView", "toolbar.views.normal", "toolba
 const SAME_IN_SPANISH = new Set([
     "app.productName", "app.extension", "app.adapter", "zoom.ariaLabel", "zoom.level", "zoom.levelAriaLabel", "toolbar.views.normal",
 ]);
+
+/** English shortened on purpose: the library's wording does not fit a phone-width find bar. */
+const SHORTER_IN_ENGLISH = new Map([["find.findPlaceholder", "Find"]]);
 
 const english = flatten(
     JSON.parse(readFileSync(createRequire(import.meta.url).resolve("@pptx-editor.dev/i18n/en.json"), "utf8")) as Tree,
@@ -96,7 +106,7 @@ describe("the PPTX editor's words", () => {
 
     it("in en-US gives the library's English verbatim", () => {
         const en = localeFor("en-US");
-        const different = required.filter((k) => en.get(k) !== english.get(k));
+        const different = required.filter((k) => en.get(k) !== (SHORTER_IN_ENGLISH.get(k) ?? english.get(k)));
         expect(different).toEqual([]);
     });
 

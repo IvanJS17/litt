@@ -1496,7 +1496,7 @@
           "find": {
             "label": "Find and replace",
             "find": "Find",
-            "findPlaceholder": "Find in presentation",
+            "findPlaceholder": "Find",
             "replace": "Replace",
             "replacePlaceholder": "Replace with",
             "replaceOne": "Replace",

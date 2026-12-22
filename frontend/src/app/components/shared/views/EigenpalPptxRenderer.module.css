@@ -4,3 +4,22 @@
 .host :global(.pptx-surface) {
     touch-action: pan-x pan-y;
 }
+
+/* The find bar is 320 px wide in the library's sheet: in es-MX the "Replace with" field
+   shrinks to 67 px at 1366 and to a sliver at 390, so the placeholder is cut. The bar takes
+   up to 420 px (never wider than the panel), the replace field gets its own line and the
+   options wrap instead of leaving the bar. */
+.host :global(.pptx-find) {
+    width: min(420px, calc(100% - 24px));
+    right: 12px;
+}
+.host :global(.pptx-find__row--replace) {
+    flex-wrap: wrap;
+}
+.host :global(.pptx-find__row--replace .pptx-find__input) {
+    flex: 1 0 100%;
+}
+.host :global(.pptx-find__options) {
+    flex-wrap: wrap;
+    row-gap: 4px;
+}

@@ -1496,7 +1496,7 @@
           "find": {
             "label": "Buscar y reemplazar",
             "find": "Buscar",
-            "findPlaceholder": "Buscar en la presentación",
+            "findPlaceholder": "Buscar",
             "replace": "Reemplazar",
             "replacePlaceholder": "Reemplazar con",
             "replaceOne": "Reemplazar",

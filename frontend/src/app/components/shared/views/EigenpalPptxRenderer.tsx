@@ -108,6 +108,16 @@ function useIsNarrow(ref: RefObject<HTMLElement | null>): boolean {
 }
 
 /**
+ * `contextMenu={false}` turns off only the canvas menu. The slide rail and its section headers
+ * mount their own menus (New slide, Duplicate, Delete, Hide, Move, Add section…), which open
+ * on a right click or the ContextMenu key even in viewing mode, so they are turned off here.
+ * Every other popup (dialogs, the paragraph, font and picture panels) opens only from the
+ * toolbar, the ribbon or the canvas menu, none of which the viewer mounts; the link panel and
+ * the find bar are the two the viewer keeps.
+ */
+export const VIEW_POPUPS = { railContextMenu: false, sectionContextMenu: false } as const;
+
+/**
  * EigenPal's PPTX editor in viewing mode, with no formatting toolbar, canvas
  * menu or slide actions. The slide rail and speaker notes stay: they are how
  * a reader moves through a deck and reads what the presenter would say, and
@@ -135,6 +145,7 @@ export default function PptxRenderer({ bytes, quotes, quoteFocusKey, onReady, on
                 locale={locale}
                 toolbar={false}
                 contextMenu={false}
+                popups={VIEW_POPUPS}
                 openFailure={false}
                 slideRail={{
                     open: railChoice ?? !narrow,
