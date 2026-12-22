@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { ExtractionBusyError, runIsolatedExtraction, stopExtractionProcess } from "../isolated";
-import { claimLargeFile, LARGE_FILE_BYTES, tryClaimLargeFile } from "../largeFile";
+import { claimLargeFile, holdsLargeClaim, LARGE_FILE_BYTES, tryClaimLargeFile, withLargeClaim } from "../largeFile";
 
 afterAll(() => stopExtractionProcess());
 
@@ -25,5 +25,18 @@ describe("a large file", () => {
     await expect(claimLargeFile(0)).rejects.toBeInstanceOf(ExtractionBusyError);
     release();
     (await claimLargeFile(0))();
+  });
+
+  it("is held by the call that took it, not by whatever else runs on the thread", async () => {
+    let finish!: () => void;
+    let inside: boolean | undefined;
+    const holder = withLargeClaim(tryClaimLargeFile(), () => new Promise<void>((resolve) => {
+      inside = holdsLargeClaim();
+      finish = resolve;
+    }));
+    expect([inside, holdsLargeClaim()]).toEqual([true, false]);
+    finish();
+    await holder;
+    tryClaimLargeFile()!();
   });
 });

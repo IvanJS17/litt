@@ -774,7 +774,7 @@ describe("explorer uploads", () => {
         });
         expect(
             await screen.findByText(
-                "Each uploaded file must be 200 MB or smaller.",
+                "A file is too large. The most per file: PDF 200 MB; Word, Excel, PowerPoint and text 50 MB; images 20 MB; audio 25 MB.",
             ),
         ).toBeVisible();
     });

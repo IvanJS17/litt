@@ -181,7 +181,7 @@ archives with more than 1,000 entries are rejected. A V8 heap budget is not a
 hard limit on total process RSS; deployment/container memory limits remain the
 outer resource boundary.
 
-Drive reads stop at 100 MiB by default (below LiTT's 200 MiB upload allowance). A progressing
+Drive reads stop at 100 MiB by default (LiTT's upload allowance is 200 MiB for a PDF, 50 MiB for the other documents). A progressing
 transfer may exceed 30 seconds; idle time and total elapsed time are separate.
 Operators can set these positive-integer environment values in `backend/.env`:
 

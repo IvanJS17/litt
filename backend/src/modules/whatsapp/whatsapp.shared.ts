@@ -4,7 +4,6 @@
  */
 
 import type { WhatsappClosedReason, WhatsappSessionStatus } from "@mike/contracts";
-import { MAX_DOCUMENT_UPLOAD_BYTES } from "../../lib/documentTypes";
 import type { LocalFile } from "../../lib/localFile";
 
 /**
@@ -78,8 +77,6 @@ export const MAX_SENDER_CHARS = 60;
 export const MAX_OPEN_REQUESTS_SHOWN = 15;
 /** The text of one batch that goes to the classifier (the end of it, where the latest words are). */
 export const MAX_CLASSIFY_CHARS = 6_000;
-/** A file of a group is stored only up to this size (the library is asked for no more). */
-export const MAX_FILE_BYTES = MAX_DOCUMENT_UPLOAD_BYTES;
 /** Most files one group may store per day. */
 export const MAX_FILES_PER_GROUP_DAY = 40;
 

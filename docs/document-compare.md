@@ -96,6 +96,12 @@ seven days). The counts in `docxCompare.test.ts` are the 17.1.0 column.
   the redline that comes back is capped at 64 MB (binary results have their
   own cap, `EXTRACTION_MAX_BINARY_BYTES`); the parser's time and memory limits
   apply as for any op, and it is retired after an error or a deadline.
+- **One large pair at a time:** when the two files together are over 25 MB the
+  comparison takes the large-file claim (`docs/document-ocr.md`) before reading
+  either; if another large file is being read it answers
+  `compare_unavailable` («busy, try again») and holds nothing. At worst the API
+  holds both sources and the packed pair (about 200 MB) beside a parser child
+  with the pair (100 MB) and the engine.
 - **Memory budget:** the parser's default (`EXTRACTION_MAX_MEMORY_MB`, 1024)
   is enough; it was **not** raised. Measured peaks of a comparison: 357-389 MB
   resident in the review's runs through the real parser process (prlimit as in

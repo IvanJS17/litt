@@ -1,10 +1,10 @@
 import JSZip from "jszip";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { isAllocationFailure } from "./extraction/limits";
-import { MAX_DOCUMENT_UPLOAD_BYTES } from "./documentTypes";
+import { maxBytesForDocumentType } from "./documentTypes";
 
 // The declared size of word/document.xml, which is decompressed and parsed in memory: it stays at 100 MiB
-// although a whole file may now be larger (its pictures are what make it so).
+// although the compressed file is capped lower (XML compresses well).
 const DOCX_MAIN_XML_MAX_BYTES = 100 * 1024 * 1024;
 
 class InvalidDocxPackageError extends Error {}
@@ -192,7 +192,7 @@ function hasDocxMainDocumentOverride(contentTypes: string): boolean {
  * Off-mode callers deliberately retain in-process behavior without containment.
  */
 export async function validateDocxPackage(bytes: ArrayBuffer): Promise<boolean> {
-  if (bytes.byteLength > MAX_DOCUMENT_UPLOAD_BYTES) return false;
+  if (bytes.byteLength > maxBytesForDocumentType("docx")) return false;
   try {
     const zip = await JSZip.loadAsync(bytes);
     // Older Windows writers store "\" separators; accept them as "/" the way

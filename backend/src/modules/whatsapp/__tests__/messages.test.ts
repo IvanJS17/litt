@@ -18,7 +18,8 @@ import { createIngest } from "../whatsapp.ingest";
 import { WhatsappManager } from "../whatsapp.manager";
 import { createWhatsappSink } from "../whatsapp.sink";
 import type { WaIncoming } from "../whatsapp.shared";
-import { BATCH_MAX_MESSAGES, BATCH_QUIET_MS, MAX_FILE_BYTES } from "../whatsapp.shared";
+import { BATCH_MAX_MESSAGES, BATCH_QUIET_MS } from "../whatsapp.shared";
+import { MAX_DOCUMENT_UPLOAD_BYTES } from "../../../lib/documentTypes";
 import { conversationFilename } from "../../documents/documents.whatsapp";
 import { OWNER, ORG, clock, fakeTransport, seedProjects, world } from "./world";
 
@@ -266,7 +267,7 @@ describe("a matter that is not an iguala", () => {
 describe("files", () => {
   it.each([
     ["a type that is not allowed", "virus.exe", 100, Buffer.from("MZ")],
-    ["a file larger than the limit", "Enorme.pdf", MAX_FILE_BYTES + 1, PDF],
+    ["a file larger than the limit", "Enorme.pdf", MAX_DOCUMENT_UPLOAD_BYTES + 1, PDF],
     ["a file whose bytes are not its type", "Falso.pdf", 20, Buffer.from("no soy un pdf")],
     ["a file that cannot be downloaded", "Perdido.pdf", 20, null],
   ])("does not store %s and says so in the conversation", async (_label, name, length, bytes) => {
@@ -277,7 +278,7 @@ describe("files", () => {
     expect(text()).toContain(`[archivo no guardado: ${name}`);
   });
 
-  it("stores a 150 MiB document from the worker's disk and refuses a 201 MiB one with the size notice", async () => {
+  it("stores a 150 MiB PDF from the worker's disk and refuses a 201 MiB one and a 60 MiB Word file with the size notice", async () => {
     // Only the sizes are large: the first bytes on disk are what the signature check reads.
     const path = join(tmpdir(), `litt-wa-test-${crypto.randomUUID()}`);
     writeFileSync(path, PDF);
@@ -285,12 +286,14 @@ describe("files", () => {
     const large = { path, size: 150 * 1024 * 1024, sha256: "0".repeat(64), discard };
     try {
       await deliver({ ...fileMessage(ASUNTO, "I2", "Escritura.pdf", large.size, null), download: async () => large } as never);
+      await vi.waitFor(() => expect(discard).toHaveBeenCalled());
       await deliver(fileMessage(ASUNTO, "I3", "Demasiado.pdf", 201 * 1024 * 1024, PDF));
+      await deliver(fileMessage(ASUNTO, "I4", "Grande.docx", 60 * 1024 * 1024, Buffer.from("PK\u0003\u0004 un docx")));
       quiet();
       await runner().tick();
       expect(documents.files.map((file) => [file.filename, file.bytes])).toEqual([["Escritura.pdf", large]]);
-      expect(discard).toHaveBeenCalled();
       expect(text()).toContain("[archivo no guardado: Demasiado.pdf (pesa demasiado)]");
+      expect(text()).toContain("[archivo no guardado: Grande.docx (pesa demasiado)]");
     } finally {
       rmSync(path, { force: true });
     }

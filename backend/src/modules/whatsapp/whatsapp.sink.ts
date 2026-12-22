@@ -24,7 +24,7 @@ import type { DonnaDoor } from "./whatsapp.door";
 import type { AssignedMessageSink } from "./whatsapp.ingest";
 import { fileFitsItsType, fitsItsType, parseMessage, type ParsedMessage } from "./whatsapp.message";
 import type { LocalFile } from "../../lib/localFile";
-import { MAX_FILES_PER_GROUP_DAY, MAX_FILE_BYTES, type WaIncoming } from "./whatsapp.shared";
+import { MAX_FILES_PER_GROUP_DAY, type WaIncoming } from "./whatsapp.shared";
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -101,8 +101,8 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
     const heic = message.kind !== "voice" && isHeicExtension(extension);
     const media = isMediaDocumentType(extension) || heic;
     if (message.kind !== "file" ? !media : !ALLOWED_DOCUMENT_TYPES.has(extension) && !media) return missed(WHY.type);
-    // The same limit the person's own upload has (20 MB a picture, 25 MB a recording), and the file limit for the rest.
-    const limit = heic ? MAX_IMAGE_BYTES : media ? maxBytesForDocumentType(extension) : MAX_FILE_BYTES;
+    // The same limit by type the person's own upload has; a HEIC picture counts as a picture.
+    const limit = heic ? MAX_IMAGE_BYTES : maxBytesForDocumentType(extension);
     if (file.bytes !== null && file.bytes > limit) return missed(WHY.size);
     if (!incoming.download || !group.assigned_by) return missed(WHY.download);
 

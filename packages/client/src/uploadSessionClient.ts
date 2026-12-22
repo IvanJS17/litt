@@ -1,3 +1,4 @@
+import { maxUploadBytes, UPLOAD_CAPS_MB } from "./documentUploadTypes";
 import { settleWithConcurrency } from "./settleWithConcurrency";
 import { createSecureUuid } from "./secureUuid";
 import { clientTranslator } from "./locale";
@@ -77,7 +78,6 @@ const UPLOAD_PROCESSING_TIMEOUT_MS = 30 * 60 * 1000;
 const PUT_TIMEOUT_MS = 120 * 1000;
 const PUT_TIMEOUT_MS_PER_MIB = 4 * 1000;
 const MAX_UPLOAD_SESSION_FILES = 50;
-const MAX_UPLOAD_FILE_BYTES = 200 * 1024 * 1024;
 const MAX_UPLOAD_SESSION_BYTES = 2 * 1024 * 1024 * 1024;
 
 /**
@@ -92,9 +92,7 @@ export const UPLOAD_LIMIT_MESSAGES: Record<string, string> = {
         });
     },
     get upload_file_too_large() {
-        return clientTranslator()("documents.upload.fileTooLarge", {
-            size: Math.round(MAX_UPLOAD_FILE_BYTES / (1024 * 1024)),
-        });
+        return clientTranslator()("documents.upload.fileTooLarge", UPLOAD_CAPS_MB);
     },
     get upload_batch_too_large() {
         return clientTranslator()("documents.upload.batchTooLarge", {
@@ -488,7 +486,7 @@ export async function uploadFilesWithSessionCore<T>(args: {
     const outcomes = new Map<string, UploadOutcome<T>>();
     const eligible: ResolvedInput[] = [];
     for (const input of inputs) {
-        if (input.file.size > MAX_UPLOAD_FILE_BYTES) {
+        if (input.file.size > maxUploadBytes(input.file.name)) {
             const outcome: UploadOutcome<T> = {
                 clientId: input.clientId,
                 filename: input.file.name,

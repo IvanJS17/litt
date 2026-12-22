@@ -4,6 +4,7 @@
  */
 
 import type { EmailIntakeRuleKind } from "@mike/contracts";
+import { MAX_OFFICE_TEXT_BYTES } from "../../lib/documentTypes";
 
 // ---- Limits -----------------------------------------------------------------
 
@@ -15,8 +16,8 @@ export const MAX_NEW_PER_POLL = 100;
 /** A message bigger than this is recorded but never read. */
 export const MAX_MESSAGE_BYTES = 50 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 10;
-/** One attachment may be as big as the message allows. */
-export const MAX_ATTACHMENT_BYTES = MAX_MESSAGE_BYTES;
+/** One attachment may be as big as the message allows, never above the cap of the non-PDF types (lib/documentTypes.ts). */
+export const MAX_ATTACHMENT_BYTES = Math.min(MAX_MESSAGE_BYTES, MAX_OFFICE_TEXT_BYTES);
 /** The most of a message's text that is kept. */
 export const MAX_BODY_CHARS = 50_000;
 export const MAX_SUBJECT_CHARS = 300;

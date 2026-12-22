@@ -773,7 +773,7 @@ describe("direct upload sessions", () => {
         ]);
         // m14: a shared validation code names the limit, not the filename.
         expect(failedUploadMessage(outcomes)).toBe(
-            "Each uploaded file must be 200 MB or smaller.",
+            "A file is too large. The most per file: PDF 200 MB; Word, Excel, PowerPoint and text 50 MB; images 20 MB; audio 25 MB.",
         );
     });
 

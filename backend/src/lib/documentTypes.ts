@@ -32,15 +32,21 @@ export function isAudioDocumentType(fileType: string | null | undefined) {
 export function isMediaDocumentType(fileType: string | null | undefined) {
   return isImageDocumentType(fileType) || isAudioDocumentType(fileType);
 }
-/** The most bytes one stored file of this type may have. */
+/** The most bytes a PDF may have (scans and deeds), and so the most any stored file has: the database checks this one number. */
+export const MAX_DOCUMENT_UPLOAD_BYTES = 200 * 1024 * 1024;
+/** Word, Excel, PowerPoint and Markdown. */
+export const MAX_OFFICE_TEXT_BYTES = 50 * 1024 * 1024;
+
+/**
+ * The most bytes a new file of this type may have, whatever door it comes through (web, API, MCP, WhatsApp, email).
+ * The one rule by type; the client keeps a copy (packages/client/src/documentUploadTypes.ts) that a test compares.
+ * Reading a stored file is not limited by it.
+ */
 export function maxBytesForDocumentType(fileType: string | null | undefined): number {
   if (isImageDocumentType(fileType)) return MAX_IMAGE_BYTES;
   if (isAudioDocumentType(fileType)) return MAX_AUDIO_BYTES;
-  return MAX_DOCUMENT_UPLOAD_BYTES;
+  return (fileType ?? "").toLowerCase() === "pdf" ? MAX_DOCUMENT_UPLOAD_BYTES : MAX_OFFICE_TEXT_BYTES;
 }
-
-/** The size cap on any one stored document file (uploads and saved edits). */
-export const MAX_DOCUMENT_UPLOAD_BYTES = 200 * 1024 * 1024;
 
 export const ALLOWED_DOCUMENT_TYPES_LABEL =
   "pdf, docx, doc, xlsx, xlsm, xls, pptx, ppt, md";

@@ -833,8 +833,10 @@ failed is not a refusal: the worker retries the job and the HTTP steps answer a
 server error. A retried job never rewrites the owner or placement of a
 document row an earlier attempt created.
 
-Upload sessions accept at most 50 supported files, 200 MB per file, and 2 GB
-in total. Users may run multiple independent upload sessions concurrently and,
+Upload sessions accept at most 50 supported files and 2 GB in total. The limit
+per file is by type: PDF 200 MB; Word, Excel, PowerPoint and Markdown 50 MB;
+pictures 20 MB; recordings 25 MB (`maxBytesForDocumentType`; the database checks
+only the largest, 200 MiB, and the app enforces the rest). Users may run multiple independent upload sessions concurrently and,
 by default, may create at most 50 sessions per hour. Upload-session mutation,
 polling, and hourly creation limits can be overridden with the
 `RATE_LIMIT_UPLOAD_SESSION_*` environment variables documented in

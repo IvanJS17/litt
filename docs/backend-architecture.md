@@ -141,7 +141,10 @@ request is bounded where it is held:
   (`CONVERSION_MAX_SOURCE_BYTES` in `lib/conversionLimits.ts`, the same bound as the
   convert, compare and split routes): the stored size is read first, so a
   larger source is not downloaded and does not wait for a place, and the
-  route answers 400 with the code `convert_source_too_large`. A display holds
+  route answers 400 with the code `convert_source_too_large`. A source over
+  25 MiB is read and converted only while no other large file is being read
+  (the claim of `lib/extraction/largeFile.ts`); otherwise the route answers 503
+  without reading it. A display holds
   its source from the download, and then the converted file until its response
   closes, so at most as many displays hold one as the converter has places (ten
   per thread); the next is answered 503 with `Retry-After` without reading

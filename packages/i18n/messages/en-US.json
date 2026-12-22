@@ -1328,7 +1328,7 @@
     "upload": {
       "batchTooLarge": "An upload batch must be {size} GB or smaller.",
       "documentTooLarge": "{count, plural, one {{names} is too large or complex to process.} other {{names} are too large or complex to process.}}",
-      "fileTooLarge": "Each uploaded file must be {size} MB or smaller.",
+      "fileTooLarge": "A file is too large. The most per file: PDF {pdf} MB; Word, Excel, PowerPoint and text {office} MB; images {image} MB; audio {audio} MB.",
       "filesFailed": "{names} could not be uploaded. Please try again.",
       "invalidDocx": "{count, plural, one {{names} is not a valid DOCX file.} other {{names} are not valid DOCX files.}}",
       "invalidMarkdown": "{count, plural, one {{names} is not a valid UTF-8 text file.} other {{names} are not valid UTF-8 text files.}}",

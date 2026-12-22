@@ -1,6 +1,7 @@
 // One large file at a time in the whole API process: its bytes sit in this process and again in a parser process, and
 // two of them would overrun the container's memory (deploy/prod/compose.yaml). The claim is shared by the API's thread
 // and its worker threads (index.ts hands each thread the same memory), so it has no database and no queue.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { threadId, workerData } from "node:worker_threads";
 import { ExtractionBusyError } from "./limits";
 
@@ -40,8 +41,29 @@ export async function claimLargeFile(waitMs: number): Promise<() => void> {
   }
 }
 
-export function thisThreadHoldsLargeClaim(): boolean {
-  return Atomics.load(holder, 0) === threadId + 1;
+const held = new AsyncLocalStorage<{ live: boolean }>();
+
+/**
+ * Runs `work` as the holder of the claim that `release` gives back: the parses `work` makes do not ask for it again.
+ * It is given back when `work` ends, or earlier if `work` calls `letGo`. Without a release (a small file) `work` just
+ * runs. Per call, not per thread: another request on the same thread is not the holder.
+ */
+export async function withLargeClaim<T>(release: (() => void) | null | undefined, work: (letGo: () => void) => Promise<T>): Promise<T> {
+  if (!release) return work(() => {});
+  const claim = { live: true };
+  const letGo = () => {
+    claim.live = false;
+    release();
+  };
+  try {
+    return await held.run(claim, () => work(letGo));
+  } finally {
+    letGo();
+  }
+}
+
+export function holdsLargeClaim(): boolean {
+  return held.getStore()?.live === true;
 }
 
 /** A thread that died holding the claim gives it back (index.ts). */

@@ -80,7 +80,7 @@ export const requestDocumentUpload = defineMcpTool({
     name: "request_document_upload",
     title: "Request a document upload",
     description:
-        "Opens an upload of one file into a matter and returns a one-time signed URL for it. The file bytes are sent to that URL with an HTTP PUT (not through this tool); then complete_document_upload tells LiTT to process it. Supported types and the 100 MB limit are the same as in the web app.",
+        "Opens an upload of one file into a matter and returns a one-time signed URL for it. The file bytes are sent to that URL with an HTTP PUT (not through this tool); then complete_document_upload tells LiTT to process it. Supported types and size limits are the same as in the web app: a PDF up to 200 MB; Word, Excel, PowerPoint and Markdown up to 50 MB; a picture up to 20 MB and a recording up to 25 MB.",
     inputSchema: z.object({
         matter_id: idSchema("matter_id"),
         folder_id: idSchema("folder_id").optional().describe("A folder of the matter. Omit and the file lands in the matter's «Por clasificar» folder, where it waits to be filed (see propose_organization); nothing moves it from there without the person's confirmation."),

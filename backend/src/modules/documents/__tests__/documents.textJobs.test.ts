@@ -26,6 +26,7 @@ vi.mock("../../../lib/observability/report", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../lib/observability/report")>()),
   setOperation: reports.setOperation,
 }));
+import { tryClaimLargeFile } from "../../../lib/extraction/largeFile";
 import { handleDocumentPrecomputeText } from "../documents.textJobs";
 const job = {
   payload: { versionId: "v", storagePath: "old-source", fileType: "doc" },
@@ -106,4 +107,15 @@ it("does not retry or publish a precomputation that exceeds parser limits", asyn
   await expect(handleDocumentPrecomputeText(fake.db, job)).rejects.toBeInstanceOf(NonRetryableJobError);
   expect(mocks.uploadFile).not.toHaveBeenCalled();
   fake.done();
+});
+
+it("defers a large file without downloading it while another large one is being read", async () => {
+  const fake = scriptedDb([{ table: "document_versions", data: { id: "v", size_bytes: 40 * 1024 * 1024 } }]);
+  const release = tryClaimLargeFile()!;
+  try {
+    await expect(handleDocumentPrecomputeText(fake.db, job)).rejects.toBeInstanceOf(DbJobDeferredError);
+    expect(mocks.downloadFile).not.toHaveBeenCalled();
+  } finally {
+    release();
+  }
 });

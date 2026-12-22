@@ -10,7 +10,7 @@ import { NonRetryableJobError } from "../../lib/dbq/runner";
 import { DbJobDeferredError, type DbJob } from "../../lib/dbq/types";
 import { loadActiveVersion, type ActiveVersion } from "../../lib/documentVersions";
 import { ExtractionBusyError, withBackgroundExtraction } from "../../lib/extraction/isolated";
-import { isLargeFile, tryClaimLargeFile } from "../../lib/extraction/largeFile";
+import { isLargeFile, tryClaimLargeFile, withLargeClaim } from "../../lib/extraction/largeFile";
 import { resolveScanKey } from "../../lib/ocr/key";
 import { OcrError, parsePdfWithLandingAi, LANDINGAI_MODEL, type OcrErrorCode } from "../../lib/ocr/landingai";
 import { boundOcrReading, boundOcrWords, estimateOcrCostUsd, type OcrPageWords } from "../../lib/ocr/pages";
@@ -398,8 +398,8 @@ export async function handleDocumentOcr(db: Db, job: DbJob): Promise<void> {
   if (release === null) throw new DbJobDeferredError(new Date(Date.now() + OCR_LARGE_RETRY_MS).toISOString(), "ocr_large_reading_busy");
   // The claim covers every step that holds the file's bytes: the scan, the polling (the bytes stay
   // referenced until the reading returns) and the merge, which downloads the file again.
-  // Released once, in finally, never another job's.
-  try {
+  // Released once, when this ends, never another job's.
+  const finished = await withLargeClaim(release, async () => {
     if (existing.status === "processing") {
       const key = await resolveScanKey(db, userId, orgId);
       if (key === null) {
@@ -449,9 +449,9 @@ export async function handleDocumentOcr(db: Db, job: DbJob): Promise<void> {
       }
     }
     await publishReading(db, { versionId, revision, storage_path: version.storage_path, content_sha256: version.content_sha256 ?? null });
-  } finally {
-    release?.();
-  }
+    return true;
+  });
+  if (!finished) return;
   // A summary the person asked for by opening this scan was waiting for its text (docs/document-summary.md).
   await continueSummaryAfterScan(db, versionId);
 }

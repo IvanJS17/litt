@@ -87,7 +87,7 @@ describe("parseUploadSessionRequest", () => {
     ).toThrow(UploadSessionValidationError);
   });
 
-  it("rejects a file over the individual 100 MB limit", () => {
+  it("rejects a file over the individual 200 MB limit", () => {
     expect(() =>
       parseUploadSessionRequest(
         documentRequest(1, MAX_UPLOAD_SIZE_BYTES + 1),
@@ -95,6 +95,17 @@ describe("parseUploadSessionRequest", () => {
         SESSION_ID,
       ),
     ).toThrow(UploadSessionValidationError);
+  });
+
+  it("caps by type: a 150 MiB PDF is taken, a 60 MiB Word or Markdown file is not", () => {
+    const one = (filename: string, mib: number) => ({
+      ...documentRequest(1),
+      files: [{ client_id: "f", filename, size_bytes: mib * 1024 * 1024 }],
+    });
+    expect(parseUploadSessionRequest(one("escritura.pdf", 150), USER_ID, SESSION_ID).files).toHaveLength(1);
+    for (const filename of ["contrato.docx", "notas.md"]) {
+      expect(() => parseUploadSessionRequest(one(filename, 60), USER_ID, SESSION_ID)).toThrow(/larger than 50 MB/);
+    }
   });
 
   it("rejects a batch over the 2 GB aggregate limit", () => {

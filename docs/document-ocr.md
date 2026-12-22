@@ -22,7 +22,7 @@ Reading is **automatic and always on when a key is available**: as easy as givin
 - **Key saved and on:** on upload (`document_create`, new version, replaced
   version), if `extractPdfTextForIndex` finds pages without text, LiTT reads the
   PDF in the background, **whatever its number of pages or size**: any PDF an
-  upload accepts (up to 200 MiB) is read. The upload is not blocked.
+  upload accepts (a PDF, up to 200 MiB) is read. The upload is not blocked.
 - **Already uploaded and never read:** the first time the document is opened
   (the viewer or the document panel) or read by the assistant (`read_document`
   and the tools that read through it), the reading starts by itself, once. A
@@ -174,16 +174,25 @@ limit, and LiTT only uses async jobs, which take up to **1 GiB and 6,000 pages p
 PDF never reaches it because an upload is at most 200 MiB (`MAX_DOCUMENT_UPLOAD_BYTES`).
 
 **One large file at a time.** A file over 25 MiB (`LARGE_FILE_BYTES`, `lib/extraction/largeFile.ts`) holds its bytes in
-the API and in a parser child while it is read. One claim, shared by the API's threads, covers the reading of a scan (taken
-before the download, given back only when the reading has ended, since the bytes stay referenced while it polls), the
-text extraction job, the upload's validation and every parse of a large file, so two never overlap. A scan or extraction
-job that finds it taken is deferred (`DbJobDeferredError`: no attempt used, the row stays as it was, nothing counts against
-its total time); an upload is queued again without charging an attempt. Smaller files run in parallel. A large file goes to
-the parser in pieces and the parser ends after it, so its memory goes back.
+the API, and often in a parser child too, while it is read. One claim, shared by the API's threads, covers: the reading of a
+scan (taken before the download, given back only when the reading has ended, since the bytes stay referenced while it
+polls), the text extraction job, the `.doc`/`.ppt` text precompute, the delivery of a large email, the upload's validation
+and page count of a PDF or Word file, the upload's Office → PDF rendition, a comparison of two Word files, the preview of a
+Word or presentation file with no stored PDF, and every other parse of a large file. A `.md` upload is validated in pieces
+and needs no claim. Who finds the claim taken does not keep the file while it waits: a job (scan, extraction, precompute,
+email) is deferred before downloading (`DbJobDeferredError`: no attempt used), an upload is queued again without charging an
+attempt, and a comparison or a preview answers «busy, try again» before reading (the validation of an upload, whose file is on
+disk, waits for up to a minute first). Smaller files run in parallel. A large file goes to the parser in pieces and the
+parser ends after it, so its memory goes back.
 
-Measured with a synthetic 190 MiB PDF (parent and parser child together, above the process's own baseline): text
-extraction ~730 MiB, upload validation ~730 MiB, scan reading ~740 MiB. The production API sits at ~600 MB, so the
-backend's `mem_limit` is 1536m (`deploy/prod/compose.yaml`). **No re-billing:** once LandingAI has accepted the file, a
+Measured with a synthetic 190 MiB PDF (parent and parser child together, above the process's own baseline): upload
+validation ~730 MiB, text extraction ~720 MiB, scan reading ~750 MiB. The production API sits at ~600 MB, so the backend's
+`mem_limit` is 1536m (`deploy/prod/compose.yaml`): about 200 MiB to spare before swap. The worst case is more than one large
+reading: beside it run the files of up to 25 MiB (each request holds its own; up to ten previews per thread), and an
+interactive parse of a large file that has no cached text (the assistant reading a PDF that is still being indexed, up to
+three requests per thread) downloads it and then waits for the claim holding it. That can reach into swap
+(`memswap_limit` 2048m). LibreOffice's own memory for a rendition is not in these figures.
+**No re-billing:** once LandingAI has accepted the file, a
 timeout or a failure while polling ends the reading as `failed` (`OcrError.submitted`) instead of retrying, since the job id is not
 stored and a retry would send and pay again; the person's "Volver a intentar" is the deliberate way to pay twice.
 

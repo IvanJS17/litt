@@ -1,8 +1,10 @@
 -- Migration date: 2026-12-22
 --
--- One stored file may now be 200 MiB (209715200 bytes), up from 100 MiB (104857600): the owner asked that WhatsApp
--- files be taken up to 200 MB, and there is one cap for every document (MAX_DOCUMENT_UPLOAD_BYTES). The database
--- states it twice: the check of upload_session_files and the manifest validation of create_upload_session.
+-- One stored file may now be 200 MiB (209715200 bytes), up from 100 MiB (104857600): the owner asked that PDFs
+-- (scans, deeds) and WhatsApp files be taken up to 200 MB. The database checks only that largest size; the cap of
+-- each type (Word, Excel, PowerPoint and Markdown 50 MiB, pictures 20, recordings 25) is the app's
+-- (maxBytesForDocumentType). The database states the number twice: the check of upload_session_files and the
+-- manifest validation of create_upload_session.
 -- The function is rewritten from its own current definition, changing only that number (its grants and owner stay).
 --
 -- Safe to re-run: the constraint is dropped and re-added, and an already rewritten function is left as it is.
