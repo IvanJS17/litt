@@ -282,8 +282,11 @@
       "closeCitation": "Close citation",
       "copied": "Copied",
       "copyQuoteAndCitation": "Copy Quote and Citation",
+      "nextCitation": "Next citation",
       "noRelevantQuotes": "No relevant quotes.",
       "pageNumber": "Page {page}",
+      "position": "{current} of {total}",
+      "previousCitation": "Previous citation",
       "quotes": "Quotes",
       "text": "“",
       "text2": "”",
@@ -7500,6 +7503,7 @@
         "subagent": "Subagents",
         "tabular_extract": "Tabular review",
         "tabular_prompt": "Column prompts",
+        "document_summary": "Document summaries",
         "playbook_review": "Playbook reviews",
         "playbook_import": "Playbook imports",
         "playbook_draft": "Playbook drafts",
@@ -8945,6 +8949,103 @@
       "selectedfilenameHasLengthVersionsDeletingThis": "{selectedFilename} has {length} versions. Deleting this document will delete all of its versions. This can't be undone.",
       "selectedfilenameWillBePermanentlyDeletedThis": "{selectedFilename} will be permanently deleted. This can't be undone.",
       "size": "Size",
+      "summary": {
+        "tab": "Summary",
+        "tabs": "Panel sections",
+        "menu": {
+          "open": "Summary options",
+          "copy": "Copy summary",
+          "copied": "Summary copied",
+          "regenerate": "Generate again",
+          "regenerateNote": "Uses your key again and replaces the summary for everyone who opens this version."
+        },
+        "loading": "Loading the summary…",
+        "generating": "Generating the summary…",
+        "generatingPages": "Reading {count, plural, one {# page} other {# pages}}. You can keep working in the document.",
+        "generatingKeepWorking": "You can keep working in the document.",
+        "loadFailed": "The summary could not be loaded.",
+        "scanReading": {
+          "title": "The scan has to be read first",
+          "body": "The summary starts by itself when the reading ends.",
+          "progress": "Scan reading"
+        },
+        "scanKey": {
+          "title": "A LandingAI key is missing",
+          "body": "This document is a scan, and LiTT has to read it before summarizing it. Add your key in Settings › Scan reading, or upload the PDF already run through OCR.",
+          "action": "Open Scan reading"
+        },
+        "scanFailed": {
+          "title": "The scan could not be read",
+          "body": "Try the reading again from Details. The summary starts when it ends."
+        },
+        "needsKey": {
+          "title": "An AI key is needed",
+          "body": "The summary uses your tabular review model and your AI key. In a firm, whoever manages the firm's keys can add one too.",
+          "action": "Open My AI keys"
+        },
+        "needsModel": {
+          "title": "Choose a tabular review model",
+          "body": "The summary uses your tabular review model. Choose one in Model preferences.",
+          "action": "Open Model preferences"
+        },
+        "noPermission": {
+          "title": "There is no summary of this document yet",
+          "body": "With your access you can read the document but not generate its summary. You will see it as soon as someone generates it."
+        },
+        "trainingHeld": {
+          "title": "This version is waiting for approval",
+          "body": "A draft that is held is not sent to any model until it is approved."
+        },
+        "unsupported": {
+          "title": "This kind of file has no summary",
+          "body": "Summaries cover PDF, Word, PowerPoint and Markdown documents."
+        },
+        "notStarted": {
+          "title": "This version has no summary",
+          "action": "Generate summary"
+        },
+        "error": {
+          "title": "The summary could not be generated",
+          "retry": "Try again",
+          "kind": {
+            "summary_model_failed": "The model could not answer.",
+            "summary_unverified": "Nothing in the answer could be checked against the document, so nothing is shown.",
+            "summary_no_text": "The document has no text to summarize.",
+            "summary_unreadable": "The text of the document could not be read.",
+            "summary_forbidden": "You can no longer generate this summary.",
+            "summary_training_held": "This version is waiting for approval.",
+            "summary_unavailable": "The summary could not be started. Try again in a moment.",
+            "other": "Try again in a moment."
+          }
+        },
+        "keyData": "Key data",
+        "points": "Main points",
+        "field": {
+          "instrument": "Instrument",
+          "date": "Date",
+          "notary": "Notary",
+          "party": "Party",
+          "object": "Subject matter",
+          "amount": "Price or amount"
+        },
+        "absent": "Not in the document",
+        "unconfirmed": "Could not be confirmed in the document",
+        "page": "p. {page}",
+        "seeInDocument": "View in the document",
+        "citation": "{number}, view citation",
+        "showMore": "Show more · {count, plural, one {# point} other {# points}}",
+        "showMoreSections": "Show more · {count, plural, one {# point} other {# points}} in {sections, plural, one {# section} other {# sections}}",
+        "showLess": "Show less",
+        "otherSections": "Also: {names}",
+        "footer": "Written by {model}, your tabular review model, with {source, select, org {the firm's key} env {the installation's key} other {your key}}, on version {version} ({date}).",
+        "verify": "Check each fact on the cited page before you rely on it.",
+        "truncatedAt": "Covers up to page {page}: the document is longer than what is sent to the model.",
+        "truncated": "Covers only the beginning: the document is longer than what is sent to the model.",
+        "previous": {
+          "label": "Version {version}",
+          "note": "This is the summary of version {version}. The summary of this version is being generated, and its pages may not match."
+        }
+      },
       "theNewVersionCouldNotBe": "The new version could not be uploaded. Try again.",
       "theSelectedFile": "the selected file",
       "thisVersion": "this version",

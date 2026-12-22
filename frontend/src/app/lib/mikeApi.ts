@@ -5065,6 +5065,115 @@ export async function startScanReading(
     );
 }
 
+/**
+ * The summary of a document version (docs/document-summary.md). `status` and `blocked` are machine states the
+ * interface turns into sentences; every quote in `content` was found in the document's text by the server.
+ */
+export interface SummaryCitation {
+    page: number | null;
+    quote: string;
+}
+export type SummaryKeyField = "instrument" | "date" | "notary" | "party" | "object" | "amount";
+export interface SummaryKeyDatum {
+    field: SummaryKeyField;
+    label: string | null;
+    status: "found" | "absent" | "unconfirmed";
+    value: string | null;
+    citation: SummaryCitation | null;
+}
+export interface SummaryContent {
+    about: { text: string; citations: SummaryCitation[] }[];
+    key_data: SummaryKeyDatum[];
+    points: { section: string | null; title: string; text: string; citations: SummaryCitation[] }[];
+    truncated: { last_page: number | null } | null;
+}
+export interface SummaryRecord {
+    content: SummaryContent;
+    model: string | null;
+    key_source: "user" | "org" | "env" | null;
+    generated_at: string | null;
+    version_id: string;
+    version_number: number | null;
+}
+export type SummaryBlocked =
+    | "model_required"
+    | "key_required"
+    | "no_permission"
+    | "training_held"
+    | "not_supported"
+    | "scan_key_required"
+    | "scan_failed";
+export interface DocumentSummaryState {
+    version_id: string;
+    version_number: number | null;
+    status: "none" | "waiting_scan" | "generating" | "ready" | "failed";
+    blocked: SummaryBlocked | null;
+    can_generate: boolean;
+    error_kind: string | null;
+    summary: SummaryRecord | null;
+    previous: SummaryRecord | null;
+    scan_progress: number | null;
+    page_count: number | null;
+}
+
+const SUMMARY_STATUSES = ["none", "waiting_scan", "generating", "ready", "failed"];
+
+function checkedSummaryState(state: DocumentSummaryState | null): DocumentSummaryState {
+    const content = (record: SummaryRecord | null | undefined) =>
+        record == null || (["about", "key_data", "points"] as const).every((part) => Array.isArray(record.content?.[part]));
+    if (
+        !state ||
+        typeof state.version_id !== "string" ||
+        !SUMMARY_STATUSES.includes(state.status) ||
+        !content(state.summary) ||
+        !content(state.previous) ||
+        (state.status === "ready" && !state.summary)
+    )
+        throw new Error("Malformed document summary response");
+    return state;
+}
+
+/** The state of a version's summary (the current version by default). Starts nothing. */
+export async function getDocumentSummary(
+    documentId: string,
+    versionId?: string | null,
+    signal?: AbortSignal,
+): Promise<DocumentSummaryState> {
+    const qs = versionId ? `?version_id=${encodeURIComponent(versionId)}` : "";
+    return checkedSummaryState(
+        await apiRequest<DocumentSummaryState | null>(
+            "documents.summary_state",
+            `/single-documents/${encodeURIComponent(documentId)}/summary${qs}`,
+            { signal },
+        ),
+    );
+}
+
+/**
+ * Start the summary (202). `auto` is the document being opened: the server starts it only when none was ever started
+ * for these bytes and otherwise answers with the state. Without `auto` it is «Volver a generar»: it replaces the summary
+ * and needs the right to edit the document (403).
+ */
+export async function startDocumentSummary(
+    documentId: string,
+    options: { auto?: boolean; versionId?: string | null } = {},
+): Promise<DocumentSummaryState> {
+    return checkedSummaryState(
+        await apiRequest<DocumentSummaryState | null>(
+            "documents.summary_start",
+            `/single-documents/${encodeURIComponent(documentId)}/summary`,
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    ...(options.auto ? { auto: true } : {}),
+                    ...(options.versionId ? { version_id: options.versionId } : {}),
+                }),
+            },
+        ),
+    );
+}
+
 /** One word of a scanned page: [xmin, ymin, xmax, ymax, text], boxes as fractions of the page (0 to 1). */
 export type ScanWord = [number, number, number, number, string];
 export type ScanWordsPage = { page: number; words: ScanWord[] };

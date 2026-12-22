@@ -2,7 +2,7 @@
 
 import type { AppTranslate } from "@/i18n/Translate";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { QuoteIcon } from "@radix-ui/react-icons";
 import { PillButtonUI, TextButtonUI, TextSlabUI } from "@mike/ui";
 import type { PanelDocument, PanelDocumentQuote } from "../shared/types";
@@ -29,6 +29,11 @@ interface CommonProps {
     citationRef?: number;
     onSelect?: (quote: CitationQuoteSectionItem, index: number) => void;
     onIndexChange?: (index: number) => void;
+    /**
+     * Walk the citations one by one with ‹ ›, with «2 of 10» between them, instead of the numbered buttons:
+     * a list that can be long (the document summary). The caller moves `currentIndex`.
+     */
+    onStep?: (delta: -1 | 1) => void;
     /** Renders the dismiss control. Omit where the section cannot be closed. */
     onClose?: () => void;
 }
@@ -95,6 +100,7 @@ export function CitationQuotesSection({
     citationRef,
     onSelect,
     onIndexChange,
+    onStep,
     onClose,
 }: Props) {
     const t = useTranslations();
@@ -122,7 +128,32 @@ export function CitationQuotesSection({
                 <div className="mb-2 flex items-center justify-between">
                     <ContextNumberBadge number={citationRef} label={t("assistant.citationQuotesSection.citation")} />
                     <div className="ml-auto flex items-center gap-2">
-                        {hasMultipleQuotes && (
+                        {hasMultipleQuotes && onStep && (
+                            <div className="flex items-center gap-1">
+                                <button
+                                    type="button"
+                                    disabled={currentIndex <= 0}
+                                    aria-label={t("assistant.citationQuotesSection.previousCitation")}
+                                    onClick={() => onStep(-1)}
+                                    className="flex h-6 w-6 items-center justify-center rounded-full text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                                >
+                                    <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5" />
+                                </button>
+                                <span className="text-xs text-gray-500">
+                                    {t("assistant.citationQuotesSection.position", { current: currentIndex + 1, total: quotes.length })}
+                                </span>
+                                <button
+                                    type="button"
+                                    disabled={currentIndex >= quotes.length - 1}
+                                    aria-label={t("assistant.citationQuotesSection.nextCitation")}
+                                    onClick={() => onStep(1)}
+                                    className="flex h-6 w-6 items-center justify-center rounded-full text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                                >
+                                    <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+                                </button>
+                            </div>
+                        )}
+                        {hasMultipleQuotes && !onStep && (
                             <div className="flex items-center gap-1">
                                 <span className="mr-0.5 text-xs font-medium text-gray-500">
                                     {t("assistant.citationQuotesSection.quotes")}

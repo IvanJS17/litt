@@ -133,6 +133,22 @@ export function cellCitationInputs(args: {
     return inputs;
 }
 
+/**
+ * Where a quote sits in a text, or null when the text does not hold it. It is the matching a cell's citations get
+ * above (`createQuoteVerifier`: exact, then tolerant of case, spacing, punctuation and line-end hyphens) over one
+ * text, for a caller that checks a model's quotes against the text the model read (the document summary). `excerpt`
+ * is the source's own words, not the model's.
+ */
+export function createTextQuoteCheck(source: string): (quote: string) => { start: number; end: number; excerpt: string } | null {
+    const verify = createQuoteVerifier(source);
+    return (quote) => {
+        const verification = verify(quote);
+        if (!verification.verified || typeof verification.start_char !== "number" || typeof verification.end_char !== "number")
+            return null;
+        return { start: verification.start_char, end: verification.end_char, excerpt: verification.source_excerpt ?? quote };
+    };
+}
+
 /** What a cell looks like to the review chat: its words without the citation markers. */
 const plainCell = (cell: { summary: string; reasoning?: string }) => {
     try {
