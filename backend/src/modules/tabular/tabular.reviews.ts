@@ -932,6 +932,10 @@ export async function getTabularReviewDetail(
         data: {
             review: {
                 ...clientReview,
+                // Only the ids this reader can open; the rest is the count.
+                ...(Array.isArray(clientReview.document_ids)
+                    ? { document_ids: docIds }
+                    : {}),
                 is_owner: access.isCreator,
                 access_role: access.projectRole,
                 is_running: isReviewGenerationRunning(review),

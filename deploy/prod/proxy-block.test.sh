@@ -17,7 +17,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 BLOCK_FILE="${PROXY_BLOCK:-$HERE/Caddyfile.litt}"
 CADDY=caddy:2.11.4-alpine   # actualizada a mano (Dependabot no vigila este archivo)
-NODE=node:22-slim
+NODE=node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298
 P="${LITT_TEST_PREFIX:-litt-proxy-block-test}-$$"
 NET="$P-net"; UP="$P-up"; PROXY="$P-caddy"
 SECRET=$(printf 'a1B2%.0s' {1..8})   # 32 caracteres alfanuméricos, sintético

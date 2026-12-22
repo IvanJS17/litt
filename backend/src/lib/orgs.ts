@@ -271,11 +271,13 @@ export async function updateOrg(
     if (!name)
         return { ok: false, kind: "validation", detail: "name is required" };
 
-    const { data: previous } = await db
+    const { data: previous, error: previousError } = await db
         .from("organizations")
         .select("name")
         .eq("id", params.orgId)
         .maybeSingle();
+    if (previousError)
+        return { ok: false, kind: "db_error", detail: previousError.message };
     const previousName = (previous as { name?: string } | null)?.name ?? null;
     const { data: org, error } = await db
         .from("organizations")
