@@ -388,7 +388,10 @@ export function OrganizationProviderKeys({
 
         {/* How much the members use the firm's keys, in tokens: the managers'
             alone, below the limit it complements. */}
-        {canManage && savedFields.length > 0 ? <ApiKeyUsageSection orgId={orgId} /> : null}
+        {/* A firm with only a LandingAI key spends too (scan reading). */}
+        {canManage && !loading && (savedFields.length > 0 || hasOrgKey("landingai")) ? (
+          <ApiKeyUsageSection orgId={orgId} />
+        ) : null}
 
         {/* Members cannot add a provider, so the list of ones to add is the
             managers' alone. The saved keys above are always in view; the

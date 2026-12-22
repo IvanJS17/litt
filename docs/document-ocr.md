@@ -13,6 +13,8 @@ for it: the environment is never read (`envApiKey("landingai")` is always
 `null`), and there is no `LANDINGAI_API_KEY`. It is not an AI model, so it is
 absent from the model catalog and from the chat's model picker.
 
+The credits of each reading show in «Uso de llaves de IA» ([`ai-key-usage.md`](ai-key-usage.md)).
+
 ## Behavior
 
 Reading is **automatic and always on when a key is available**: as easy as giving a scanned PDF to a chat assistant.

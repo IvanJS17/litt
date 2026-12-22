@@ -20,7 +20,7 @@ import { randomUUID } from "node:crypto";
 import { readAuthorizationStamp, type AuthorizationStamp } from "../../lib/authorizationEpoch";
 import { type UserApiKeys } from "../../lib/llm";
 import { recordAudit } from "../../lib/audit";
-import { reserveIfModelOnFirmKey } from "../../lib/firmKeyJobs";
+import { releaseFirmKeyJob, reserveIfModelOnFirmKey } from "../../lib/firmKeyJobs";
 import { failure, internalFailure } from "../../lib/serviceResult";
 import { isReported, reportError } from "../../lib/observability/report";
 import { BACKEND_REPORTING_OWNER } from "../../lib/reportedUpstreamCodes";
@@ -208,8 +208,12 @@ export async function startTabularGeneration(
     // atomic lease claim; otherwise a request can snapshot pending cells while
     // another run is finishing and regenerate results completed after its
     // stale snapshot.
+    // Nothing reaches a model before the run is handed back: a run that ends
+    // here gives its place in the member's month back.
+    const giveBackPlace = () => releaseFirmKeyJob(db, { userId, jobRef: generationId });
     const work = await loadTabularGenerateWork(db, { reviewId, userId, userEmail });
     if (!work.ok) {
+        await giveBackPlace();
         await release();
         return internalFailure(work.error);
     }
@@ -237,7 +241,10 @@ export async function startTabularGeneration(
         aborted: run.signal.aborted,
         release,
     };
-    if (started.aborted) return { ok: true, data: started };
+    if (started.aborted) {
+        await giveBackPlace();
+        return { ok: true, data: started };
+    }
 
     // Claim the cells this run intends to fill by stamping them with the
     // generation id. Every write extraction then performs is guarded on that
@@ -246,6 +253,7 @@ export async function startTabularGeneration(
     try {
         await claimCellsForGeneration({ db, reviewId, generationId, columns: args.columns, rows, cellMap });
     } catch (claimError) {
+        await giveBackPlace();
         await release();
         return internalFailure(claimError);
     }

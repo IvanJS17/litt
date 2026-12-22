@@ -29351,6 +29351,243 @@ alter table public.document_version_summaries enable row level security;
 revoke all on public.document_version_summaries from public, anon, authenticated;
 grant select, insert, update, delete on public.document_version_summaries to service_role;
 
+-- 20261222_05_litt_firm_key_job_release: a job that fails before any model is called gives its place in the member's month back
+create table if not exists public.firm_key_job_releases (
+  -- No foreign key: reservations are never deleted.
+  reservation_id uuid primary key,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists firm_key_job_reservations_job_ref_idx
+  on public.firm_key_job_reservations (job_ref);
+
+-- Only the two functions below write it.
+alter table public.firm_key_job_releases enable row level security;
+revoke all on public.firm_key_job_releases from public, anon, authenticated, service_role;
+grant select on public.firm_key_job_releases to service_role;
+
+create or replace function public.release_firm_key_job(p_user_id uuid, p_job_ref uuid)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  insert into public.firm_key_job_releases (reservation_id)
+  select r.id
+    from public.firm_key_job_reservations r
+   where r.job_ref = p_job_ref
+     and r.user_id = p_user_id
+  on conflict (reservation_id) do nothing;
+$$;
+revoke all on function public.release_firm_key_job(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.release_firm_key_job(uuid, uuid) to service_role;
+
+create or replace function public.reserve_firm_key_job(
+  p_org_id uuid,
+  p_user_id uuid,
+  p_kind text,
+  p_job_ref uuid,
+  p_month_start timestamptz,
+  p_month_end timestamptz
+)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_found boolean;
+  v_limit integer;
+  v_id uuid;
+  v_released boolean;
+begin
+  -- The count must see what earlier jobs committed while this one waited for
+  -- the lock. That holds at READ COMMITTED (how the backend's client runs a
+  -- function), not under a snapshot taken before the wait.
+  if pg_catalog.current_setting('transaction_isolation') <> 'read committed' then
+    raise exception 'reserve_firm_key_job must run at read committed';
+  end if;
+  -- The window is a month the function can count.
+  if p_month_end <= p_month_start then
+    raise exception 'reserve_firm_key_job needs a window that ends after it starts';
+  end if;
+  -- One person of one firm at a time: the count and the insert cannot
+  -- interleave with another job of the same member. Released at transaction end.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      'firm_key_job_reservation:' || p_org_id::text || ':' || p_user_id::text, 0)
+  );
+  -- A job already reserved (a retry, a continuation) is never refused or
+  -- counted twice. One whose place was given back takes it again below.
+  select r.id,
+         exists (select 1 from public.firm_key_job_releases x where x.reservation_id = r.id)
+    into v_id, v_released
+    from public.firm_key_job_reservations r
+   where r.org_id = p_org_id
+     and r.user_id = p_user_id
+     and r.kind = p_kind
+     and r.job_ref = p_job_ref;
+  if v_id is not null and not v_released then
+    return 'ok';
+  end if;
+  select true, m.firm_key_monthly_limit
+    into v_found, v_limit
+    from public.org_members m
+   where m.org_id = p_org_id
+     and m.user_id = p_user_id;
+  if v_found is not true then
+    raise exception 'not a member of this firm' using errcode = '42501';
+  end if;
+  if v_limit is not null
+     and (select pg_catalog.count(*)
+            from public.firm_key_job_reservations r
+           where r.org_id = p_org_id
+             and r.user_id = p_user_id
+             and r.created_at >= p_month_start
+             and r.created_at < p_month_end
+             and not exists (select 1 from public.firm_key_job_releases x where x.reservation_id = r.id)) >= v_limit then
+    return 'limit';
+  end if;
+  if v_id is null then
+    insert into public.firm_key_job_reservations (org_id, user_id, kind, job_ref)
+    values (p_org_id, p_user_id, p_kind, p_job_ref);
+  else
+    delete from public.firm_key_job_releases where reservation_id = v_id;
+  end if;
+  return 'ok';
+end;
+$$;
+revoke all on function public.reserve_firm_key_job(uuid, uuid, text, uuid, timestamptz, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.reserve_firm_key_job(uuid, uuid, text, uuid, timestamptz, timestamptz)
+  to service_role;
+
+create or replace function public.firm_key_job_counts(
+  p_org_id uuid,
+  p_month_start timestamptz,
+  p_month_end timestamptz
+)
+returns table (user_id uuid, jobs bigint)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select r.user_id, pg_catalog.count(*)
+    from public.firm_key_job_reservations r
+   where r.org_id = p_org_id
+     and r.created_at >= p_month_start
+     and r.created_at < p_month_end
+     and not exists (select 1 from public.firm_key_job_releases x where x.reservation_id = r.id)
+   group by r.user_id;
+$$;
+revoke all on function public.firm_key_job_counts(uuid, timestamptz, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.firm_key_job_counts(uuid, timestamptz, timestamptz)
+  to service_role;
+
+-- 20261222_06_litt_api_key_usage_credits: credit-billed services (LandingAI) in the same daily totals
+alter table public.api_key_usage_daily
+  add column if not exists credits numeric not null default 0 check (credits >= 0);
+
+create or replace function public.record_api_key_usage(p_batch_id uuid, p_rows jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_batch_id is null then
+    raise exception 'record_api_key_usage expects a batch id'
+      using errcode = '22023';
+  end if;
+  if p_rows is null or jsonb_typeof(p_rows) <> 'array' then
+    raise exception 'record_api_key_usage expects a JSON array'
+      using errcode = '22023';
+  end if;
+
+  -- A batch sent again after a write that had committed finds its id here
+  -- and adds nothing. One sent again while its first write is still running
+  -- waits on this insert until that write commits or rolls back.
+  insert into public.api_key_usage_batches (batch_id)
+  values (p_batch_id)
+  on conflict (batch_id) do nothing;
+  if not found then
+    return;
+  end if;
+
+  -- Ids are needed only while their batch may be sent again, which is
+  -- seconds. Old ones are cleared a few at a time, leaving any that another
+  -- writer is clearing.
+  delete from public.api_key_usage_batches
+  where batch_id in (
+    select b.batch_id
+    from public.api_key_usage_batches b
+    where b.recorded_at < now() - interval '1 day'
+    order by b.recorded_at
+    limit 200
+    for update skip locked
+  );
+
+  insert into public.api_key_usage_daily as u (
+    user_id, org_id, day, model, provider, key_source, surface, requests,
+    input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, credits
+  )
+  select
+    r.user_id,
+    case when o.kind = 'team' then o.id end,
+    r.day, r.model, r.provider, r.key_source, r.surface,
+    sum(greatest(coalesce(r.requests, 0), 0)),
+    sum(greatest(coalesce(r.input_tokens, 0), 0)),
+    sum(greatest(coalesce(r.output_tokens, 0), 0)),
+    sum(greatest(coalesce(r.cache_read_tokens, 0), 0)),
+    sum(greatest(coalesce(r.cache_write_tokens, 0), 0)),
+    sum(greatest(coalesce(r.credits, 0), 0))
+  from jsonb_to_recordset(p_rows) as r(
+    user_id uuid,
+    org_id uuid,
+    day date,
+    model text,
+    provider text,
+    key_source text,
+    surface text,
+    requests bigint,
+    input_tokens bigint,
+    output_tokens bigint,
+    cache_read_tokens bigint,
+    cache_write_tokens bigint,
+    credits numeric
+  )
+  join auth.users a on a.id = r.user_id
+  left join public.organizations o on o.id = r.org_id
+  -- A named organization that no longer exists drops its rows rather than
+  -- filing them under Personal.
+  where (r.org_id is null or o.id is not null)
+    and r.day is not null
+  group by
+    r.user_id, case when o.kind = 'team' then o.id end,
+    r.day, r.model, r.provider, r.key_source, r.surface
+  -- One order for every writer, so concurrent batches cannot deadlock.
+  order by 1, 2, 3, 4, 5, 6, 7
+  on conflict (
+    user_id,
+    (coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid)),
+    day, model, provider, key_source, surface
+  )
+  do update set
+    requests = u.requests + excluded.requests,
+    input_tokens = u.input_tokens + excluded.input_tokens,
+    output_tokens = u.output_tokens + excluded.output_tokens,
+    cache_read_tokens = u.cache_read_tokens + excluded.cache_read_tokens,
+    cache_write_tokens = u.cache_write_tokens + excluded.cache_write_tokens,
+    credits = u.credits + excluded.credits,
+    updated_at = now();
+end;
+$$;
+
+revoke all on function public.record_api_key_usage(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.record_api_key_usage(uuid, jsonb) to service_role;
+
 -- Migration date: 2026-12-22
 --
 -- A scan reading is never claimed a second time while it can still be running.
@@ -29922,5 +30159,7 @@ insert into public.schema_migrations (filename) values
   ('20261221_02_litt_api_key_usage.sql'),
   ('20261222_01_litt_document_summaries.sql'),
   ('20261222_02_litt_document_summary_firm_limit.sql'),
-  ('20261222_03_litt_ocr_stale_floor.sql')
+  ('20261222_03_litt_ocr_stale_floor.sql'),
+  ('20261222_05_litt_firm_key_job_release.sql'),
+  ('20261222_06_litt_api_key_usage_credits.sql')
 on conflict (filename) do nothing;

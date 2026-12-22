@@ -58,6 +58,8 @@ const FEATURE_KEYS = [
   "training",
   "radar",
   "client_work",
+  "scan_reading",
+  "deed_extract",
 ] as const;
 
 /**
@@ -125,6 +127,7 @@ export function ApiKeyUsageSection({
       <SettingsNoticeLine icon="receipt">
         {t("settings.apiKeyUsage.estimateNotice")}
         {usage?.totals.costPartial ? ` ${t("settings.apiKeyUsage.partialNotice")}` : ""}
+        {` ${t("settings.apiKeyUsage.creditsNotice")}`}
       </SettingsNoticeLine>
       {current?.error ? (
         <GlassCardUI>
@@ -210,11 +213,19 @@ function useUsageText() {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
+  const credits = (value: number) =>
+    t("settings.apiKeyUsage.credits", { credits: format.number(value, { maximumFractionDigits: 1 }) });
+  /** «4.8 mil tokens», «3.5 créditos de LandingAI», or both. */
+  const amounts = (row: ApiKeyUsageRow) => {
+    const counted = t("settings.apiKeyUsage.rowTokens", { tokens: tokens(totalTokens(row)) });
+    if (!row.credits) return counted;
+    return totalTokens(row) ? `${counted}, ${credits(row.credits)}` : credits(row.credits);
+  };
   /** «12 solicitudes, 4.8 mil tokens». */
   const activity = (row: ApiKeyUsageRow) =>
     t("settings.apiKeyUsage.activity", {
       requests: row.requests,
-      tokens: tokens(totalTokens(row)),
+      amounts: amounts(row),
     });
   /**
    * «unos USD 2.50 a precio de lista», or null for usage with no known price.
@@ -240,7 +251,7 @@ function useUsageText() {
     if (Number.isNaN(date.getTime())) return key;
     return format.dateTime(date, { day: "numeric", month: "short", timeZone: "UTC" });
   };
-  return { t, tokens, activity, listPrice, day };
+  return { t, amounts, activity, listPrice, day };
 }
 
 export function ApiKeyUsageCards({
@@ -259,6 +270,7 @@ export function ApiKeyUsageCards({
       field.provider === "custom" ? t("settings.modelProviders.customEndpoint") : field.name,
     ]),
   );
+  providerNames.set("landingai", "LandingAI");
   const keySourceName = (key: string) =>
     key === "user"
       ? t("settings.apiKeyUsage.keySource.user")
@@ -339,7 +351,8 @@ function DailyUsage({ usage, now = new Date() }: { usage: ApiKeyUsage; now?: Dat
           <>
             <ol aria-label={t("settings.apiKeyUsage.chartLabel")} className={`flex h-24 items-end ${dense ? "gap-px" : "gap-1"}`}>
               {days.map((entry) => {
-                const height = percentOf(totalTokens(entry), peak);
+                // A day of LandingAI alone has no tokens to size by: it still shows.
+                const height = percentOf(totalTokens(entry), peak) || (entry.credits > 0 ? 4 : 0);
                 const ahead = entry.key.slice(0, 10) > today;
                 const amount = listPrice(entry);
                 const label = ahead
@@ -385,7 +398,7 @@ function BreakdownList({
   title: string;
   rows: (ApiKeyUsageRow & { label: string })[];
 }) {
-  const { t, tokens, listPrice } = useUsageText();
+  const { amounts, listPrice } = useUsageText();
   if (rows.length === 0) return null;
   const peak = Math.max(0, ...rows.map(totalTokens));
   return (
@@ -402,7 +415,7 @@ function BreakdownList({
                     {row.label}
                   </span>
                   <span className="text-sm tabular-nums text-gray-500">
-                    {t("settings.apiKeyUsage.rowTokens", { tokens: tokens(totalTokens(row)) })}
+                    {amounts(row)}
                     {amount ? `, ${amount}` : ""}
                   </span>
                 </div>

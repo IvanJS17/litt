@@ -72,7 +72,7 @@ Ajustes del despacho · <nombre>
 | Privacidad y datos | firm | `/organizations/:orgId/settings/privacy-data` | owners |
 | Almacenamiento | firm | `/organizations/:orgId/settings/storage` | owners and administrators (how much of the firm's shared storage space is in use; a member who opens the address is told the settings are not available) |
 
-«Límite mensual por miembro» is part of the firm's «Llaves del despacho» tab (owners and administrators, once the firm has a key): each member's jobs this month on the firm's key and a limit in jobs that the owner or an administrator can set, change or remove (the owner's own limit only the owner). Zero stops the member's five kinds of job on the firm's key; other work on that key is neither counted nor refused. No new tab.
+«Límite mensual por miembro» is part of the firm's «Llaves del despacho» tab (owners and administrators, once the firm has a key): each member's jobs this month on the firm's key and a limit in jobs that the owner or an administrator can set, change or remove (the owner's own limit only the owner). Zero stops the member's five kinds of job on the firm's key (generating one cell of a review again is a tabular run and counts); other work on that key is neither counted nor refused, and a job that fails before any model is called is not counted. Removing the firm's last key keeps the limits: they apply again when a key is saved. No new tab.
 
 ## Icons
 

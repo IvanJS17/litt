@@ -87,6 +87,7 @@ describe("an answer with gaps", () => {
             outputTokens: 0,
             cacheReadTokens: 0,
             cacheWriteTokens: 0,
+            credits: 0,
             costMicros: null,
             costPartial: false,
         });

@@ -1,3 +1,4 @@
+import { releaseFirmKeyJob } from "../../lib/firmKeyJobs";
 import { createCitationSupportTurn } from "../../lib/citationSupport";
 import { BACKEND_REPORTING_OWNER } from "../../lib/reportedUpstreamCodes";
 import { sendInternalError } from "../../lib/httpError";
@@ -719,6 +720,10 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
   const editApplyMode = parsedEditApplyMode.value;
   const db = createServerSupabase();
 
+  // The turn's own reference for the member's monthly limit on the firm's key.
+  // A turn that does not start gives its place back.
+  const jobRef = randomUUID();
+  const giveBackPlace = () => releaseFirmKeyJob(db, { userId, jobRef });
   const prep = await prepareWordChatStream(db, {
     userId,
     userEmail,
@@ -731,8 +736,7 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
     clientToolsEnabled,
     requestedModel: parsedModel.value,
     requestedCredentialRef: parsedCredentialRef.value,
-    // The turn's own reference for the member's monthly limit on the firm's key.
-    jobRef: randomUUID(),
+    jobRef,
     requestedReasoning: parsedReasoning.value,
     requestedTimeZone: req.body?.time_zone,
     attempt: readTrainingBody(body).attempt,
@@ -740,8 +744,12 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
     trainingMode: readTrainingBody(body).mode,
     messageKind: readTrainingBody(body).messageKind,
     requestedOrgId: body.org_id,
+  }).catch(async (error: unknown) => {
+    await giveBackPlace();
+    throw error;
   });
   if (!prep.ok) {
+    await giveBackPlace();
     if (prep.status === 500 && "error" in prep)
       return void sendInternalError(res, prep.error);
     return void res.status(prep.status).json({
@@ -793,10 +801,12 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
       persistChat,
     });
   } catch (error) {
+    await giveBackPlace();
     if (!(error instanceof StreamRunLimitError)) throw error;
     return void res.status(error.status).json({ code: error.code, detail: error.message });
   }
   if (!run) {
+    await giveBackPlace();
     return void res.status(409).json({
       code: "turn_in_progress",
       detail: "A response is already being generated for this chat.",
@@ -820,6 +830,7 @@ wordChatRouter.post("/", requireAuth, asyncRoute(async (req, res) => {
         component: "word-chat",
       });
       run.finish();
+      await giveBackPlace();
       return void res
         .status(500)
         .json({ detail: "Failed to start Word assistant response" });

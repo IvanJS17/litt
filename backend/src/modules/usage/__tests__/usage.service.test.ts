@@ -145,6 +145,29 @@ describe("getApiKeyUsage", () => {
     expect(usage.by_member.some((m) => m.user_id === "user-3")).toBe(false);
   });
 
+  it("adds LandingAI's credits, at USD 0.01 each, to the person's own totals and the firm's", async () => {
+    getOrgRole.mockResolvedValue("admin");
+    const landing = (id: number, over: Record<string, unknown>) =>
+      row({
+        id, provider: "landingai", model: "dpt-3-pro-20261111", surface: "scan_reading",
+        requests: 1, input_tokens: 0, output_tokens: 0, credits: "3.5", ...over,
+      });
+    const rows = [landing(1, {}), landing(2, { user_id: "user-2", surface: "deed_extract", credits: "1.2" })];
+
+    const own = await getApiKeyUsage(fakeDb(rows).db, { userId: "user-1", query: { from: query.from, to: query.to } });
+    const firm = await getApiKeyUsage(fakeDb(rows).db, { userId: "user-1", query });
+
+    expect(own.ok && own.data.totals).toMatchObject({ credits: 3.5, cost_micros: 35_000, cost_partial: false });
+    expect(firm.ok && firm.data.totals).toMatchObject({ credits: 4.7, cost_micros: 47_000, cost_partial: false });
+    expect(firm.ok && firm.data.by_feature.map((f) => [f.key, f.credits])).toEqual([
+      ["scan_reading", 3.5],
+      ["deed_extract", 1.2],
+    ]);
+    // A member asking for the others' use is refused, LandingAI's as any other.
+    getOrgRole.mockResolvedValue("member");
+    expect(await getApiKeyUsage(fakeDb(rows).db, { userId: "user-2", query })).toMatchObject({ ok: false, kind: "forbidden" });
+  });
+
   it("estimates the cost at list price, marking an amount that leaves unpriced models out", async () => {
     const { db } = fakeDb([
       row({ id: 1, user_id: "user-1", key_source: "user", org_id: null }),

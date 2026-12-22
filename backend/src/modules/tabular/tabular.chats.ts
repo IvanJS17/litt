@@ -5,6 +5,7 @@
 // variant lives in chat/engine/citeSources.ts). The streaming loop itself
 // stays in tabular.routes.ts.
 
+import { releaseFirmKeyJob } from "../../lib/firmKeyJobs";
 import {
     beginTrainingTurn,
     recordTrainingNote,
@@ -627,6 +628,33 @@ export type PreparedTabularChat = {
     trainingEgress: () => Promise<void>;
 };
 
+export type PrepareTabularChatArgs = {
+    reviewId: string;
+    userId: string;
+    userEmail: string | undefined;
+    messages: ChatMessage[];
+    lastUserContent: string;
+    /** Continue this thread when it is the caller's and this review's. */
+    chatId: string | undefined;
+    requestedModel: string | undefined;
+    /** The credential chosen for a NEW chat; refused on a pinned one. */
+    requestedCredentialRef?: string | null;
+    requestedReasoning: string | undefined;
+    /** The browser's IANA time zone; unvalidated request input. */
+    requestedTimeZone?: unknown;
+    /** LiTT training: the author's own approach; required of a pasante. */
+    attempt?: unknown;
+    /** LiTT training: how sure the author is of their approach (1 to 4). */
+    confidence?: unknown;
+    /** LiTT training: a hint or a counterpart turn the author asks for (the server decides the step). */
+    trainingMode?: unknown;
+    attemptLater?: unknown;
+    /** LiTT training: the pasante's own choice of "criterion" or "verification" for this message (the server decides what is allowed). */
+    messageKind?: unknown;
+    /** The connected app this turn comes from: its message is stored with the app's mark. */
+    origin?: ChatOrigin;
+};
+
 /**
  * Everything POST /:reviewId/chat does before its first SSE byte: load the
  * review and its grid, resolve or create the chat row, settle the model and
@@ -637,35 +665,28 @@ export type PreparedTabularChat = {
  * chat row records it — and because a failure anywhere in it is still an
  * ordinary JSON error response; once the route starts streaming, it can only
  * report failures as SSE frames.
+ * A turn that is not prepared gives back its place on the firm key's monthly limit.
  */
 export async function prepareTabularChat(
     db: Db,
-    args: {
-        reviewId: string;
-        userId: string;
-        userEmail: string | undefined;
-        messages: ChatMessage[];
-        lastUserContent: string;
-        /** Continue this thread when it is the caller's and this review's. */
-        chatId: string | undefined;
-        requestedModel: string | undefined;
-        /** The credential chosen for a NEW chat; refused on a pinned one. */
-        requestedCredentialRef?: string | null;
-        requestedReasoning: string | undefined;
-        /** The browser's IANA time zone; unvalidated request input. */
-        requestedTimeZone?: unknown;
-        /** LiTT training: the author's own approach; required of a pasante. */
-        attempt?: unknown;
-        /** LiTT training: how sure the author is of their approach (1 to 4). */
-        confidence?: unknown;
-        /** LiTT training: a hint or a counterpart turn the author asks for (the server decides the step). */
-        trainingMode?: unknown;
-        attemptLater?: unknown;
-        /** LiTT training: the pasante's own choice of "criterion" or "verification" for this message (the server decides what is allowed). */
-        messageKind?: unknown;
-        /** The connected app this turn comes from: its message is stored with the app's mark. */
-        origin?: ChatOrigin;
-    },
+    args: PrepareTabularChatArgs,
+): Promise<TabularResult<PreparedTabularChat>> {
+    // The id the user's message is stored under is also the answer's own
+    // reference for the member's monthly limit on the firm's key.
+    const inputMessageId = randomUUID();
+    const giveBackPlace = () => releaseFirmKeyJob(db, { userId: args.userId, jobRef: inputMessageId });
+    const prepared = await prepareTurn(db, args, inputMessageId).catch(async (error: unknown) => {
+        await giveBackPlace();
+        throw error;
+    });
+    if (!prepared.ok) await giveBackPlace();
+    return prepared;
+}
+
+async function prepareTurn(
+    db: Db,
+    args: PrepareTabularChatArgs,
+    inputMessageId: string,
 ): Promise<TabularResult<PreparedTabularChat>> {
     const {
         reviewId,
@@ -918,10 +939,6 @@ export async function prepareTabularChat(
             detail: selection.detail,
         });
     const { modelSettings, selectedReasoningLevel } = selection;
-
-    // The id the user's message is stored under is also the answer's own
-    // reference for the member's monthly limit on the firm's key.
-    const inputMessageId = randomUUID();
 
     // Governed BYOK: the review chat's provider + model + credential are fixed
     // when it is created; later turns use exactly that route.

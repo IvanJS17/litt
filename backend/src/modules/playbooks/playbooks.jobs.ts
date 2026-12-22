@@ -8,6 +8,7 @@
 // with a guard on the row still running (see runPlaybookReview and
 // compilePlaybookImport), so two claims of one job cannot both record one.
 
+import { releaseFirmKeyJob } from "../../lib/firmKeyJobs";
 import { deleteFile, downloadFile } from "../../lib/storage";
 import { currentConfirmedEmail } from "../../lib/confirmedEmail";
 import { safeError } from "../../lib/safeError";
@@ -562,14 +563,20 @@ export async function queuePlaybookReview(args: PlaybookReviewRequest) {
     expectedVersion: work.expectedVersion,
     authorization: work.authorization ?? null,
   };
-  await dispatch(
-    db,
-    PLAYBOOK_REVIEW_JOB,
-    playbookReviewJobKey(work.runId),
-    input,
-    handlePlaybookReview,
-    markPlaybookReviewJobFailed,
-  );
+  try {
+    await dispatch(
+      db,
+      PLAYBOOK_REVIEW_JOB,
+      playbookReviewJobKey(work.runId),
+      input,
+      handlePlaybookReview,
+      markPlaybookReviewJobFailed,
+    );
+  } catch (error) {
+    // Never queued: the run takes no place in the member's month.
+    await releaseFirmKeyJob(db, { userId: work.userId, jobRef: work.runId });
+    throw error;
+  }
   return run;
 }
 

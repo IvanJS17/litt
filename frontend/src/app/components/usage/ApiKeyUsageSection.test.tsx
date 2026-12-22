@@ -107,6 +107,18 @@ describe("ApiKeyUsageSection", () => {
         expect(chart.querySelector("span[aria-hidden]")?.className).toContain("w-full");
     });
 
+    it("shows LandingAI's use in credits, named by its feature", async () => {
+        api.getApiKeyUsage.mockResolvedValue(
+            usage({
+                by_feature: [row("scan_reading", { input_tokens: 0, output_tokens: 0, credits: 3.5, cost_micros: 35_000 })],
+            }),
+        );
+        render(<ApiKeyUsageSection orgId="org-1" now={now} />);
+
+        expect(await screen.findByText("Scan reading (LandingAI)")).toBeTruthy();
+        expect(screen.getByText((text) => nbsp(text) === "3.5 LandingAI credits, USD 0.04 at list price")).toBeTruthy();
+    });
+
     it("shows a person their own use by key, with no member card", async () => {
         api.getApiKeyUsage.mockResolvedValue(
             usage({

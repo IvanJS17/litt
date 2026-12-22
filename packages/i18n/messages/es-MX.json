@@ -4840,7 +4840,7 @@
       "change": "Cambiar",
       "editLimit": "Cambiar el límite de {name}",
       "heading": "Límite mensual por miembro",
-      "intro": "Cuenta las respuestas del asistente, las ejecuciones de skills, las revisiones de playbooks, las revisiones tabulares y los resúmenes de documentos que un miembro inicia con la llave del despacho. Al llegar al límite, no puede iniciar otra con esa llave hasta el día 1 del mes siguiente o hasta que subas el límite. Su propia llave, donde el despacho la permite, no se ve afectada.",
+      "intro": "Cuenta las respuestas del asistente, las ejecuciones de skills, las revisiones de playbooks, las revisiones tabulares (volver a generar una sola celda también cuenta) y los resúmenes de documentos que un miembro inicia con la llave del despacho. Lo que falla antes de llegar al modelo no cuenta. Al llegar al límite, no puede iniciar otra con esa llave hasta el día 1 del mes siguiente o hasta que subas el límite. Su propia llave, donde el despacho la permite, no se ve afectada.",
       "jobsThisMonth": "{count, plural, one {# trabajo este mes} other {# trabajos este mes}}",
       "limitHelp": "Un número entero de 0 a 1,000,000. Con 0, el miembro no puede iniciar ninguno de estos trabajos con la llave del despacho.",
       "limitInvalid": "Escribe un número entero de 0 a 1,000,000, o quita el límite.",
@@ -7472,7 +7472,9 @@
       "daily": "Uso por día",
       "chartLabel": "Uso de las llaves de IA por día",
       "none": "Todavía no hay uso en este periodo.",
-      "activity": "{requests, plural, one {# solicitud} other {# solicitudes}}, {tokens} tokens",
+      "activity": "{requests, plural, one {# solicitud} other {# solicitudes}}, {amounts}",
+        "credits": "{credits} créditos de LandingAI",
+        "creditsNotice": "LandingAI cobra en créditos; se estiman a USD 0.01 cada uno. Se cuentan desde que LiTT empezó a registrarlos: las lecturas anteriores no aparecen.",
       "total": "{activity} en total.",
       "totalWithCost": "{activity} en total, {cost}.",
       "cost": "{amount} a precio de lista",
@@ -7511,7 +7513,9 @@
         "chat_title": "Títulos de chats",
         "training": "Formación",
         "radar": "Radar de vencimientos",
-        "client_work": "Trabajo de clientes"
+        "client_work": "Trabajo de clientes",
+          "scan_reading": "Lectura de escaneados (LandingAI)",
+          "deed_extract": "Datos clave con LandingAI Extract"
       }
     },
     "appearance": {

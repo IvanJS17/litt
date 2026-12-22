@@ -84,7 +84,7 @@ import {
   providerForModel,
 } from "../../lib/llm/models";
 import type { Provider } from "../../lib/llm/types";
-import { reserveIfFirmKey } from "../../lib/firmKeyJobs";
+import { releaseFirmKeyJob, reserveIfFirmKey } from "../../lib/firmKeyJobs";
 import { hasApiKeyForModel, resolveEffectiveChatModel } from "../../lib/modelSelection";
 import { getUserApiKeys, getEffectiveApiKeys, loadOrgKeyScope } from "../../lib/providerCredentials/index";
 import {
@@ -2772,7 +2772,10 @@ export async function beginPlaybookReview(args: PlaybookReviewRequest) {
     updated_at: startedAt,
   };
   const inserted = await db.from("playbook_runs").insert(row);
-  if (inserted.error) throw inserted.error;
+  if (inserted.error) {
+    await releaseFirmKeyJob(db, { userId: args.userId, jobRef: runId });
+    throw inserted.error;
+  }
   const input: PlaybookReviewInput = {
     runId,
     userId: args.userId,
