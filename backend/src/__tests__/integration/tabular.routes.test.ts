@@ -432,6 +432,21 @@ describe("tabular.routes", () => {
             expect(res.body).toEqual([{ id: "r1", title: "Alpha" }]);
         });
 
+        it("does not return the raw document_ids of a shared review to a viewer", async () => {
+            supabaseState.rpc = {
+                data: [{
+                    id: "r1", user_id: "other", access_role: "viewer",
+                    document_ids: ["d-secret"], document_count: 1,
+                }],
+                error: null,
+            };
+            const res = await request(app).get("/tabular-review").set(...AUTH);
+
+            expect(res.status).toBe(200);
+            expect(JSON.stringify(res.body)).not.toContain("d-secret");
+            expect(res.body[0].document_count).toBe(1);
+        });
+
         it("labels a project's reviews with each creator's name and photo", async () => {
             supabaseState.rpc = {
                 data: [{ id: "r1", user_id: "u2" }, { id: "r2", user_id: null }],
@@ -1177,6 +1192,28 @@ describe("tabular.routes", () => {
 
             expect(res.status).toBe(404);
             expect(res.body.detail).toBe("Review not found");
+        });
+
+        it("returns 403 when a viewer patches with an empty body and writes nothing", async () => {
+            supabaseState.tables.tabular_reviews = {
+                data: { id: "r1", user_id: "other", project_id: "p1", document_ids: ["d-secret"] },
+                error: null,
+            };
+            ensureReviewAccess.mockResolvedValue({
+                ok: true,
+                isCreator: false,
+                orgRole: null,
+                projectRole: "viewer",
+            });
+
+            const res = await request(app)
+                .patch("/tabular-review/r1")
+                .set(...AUTH)
+                .send({});
+
+            expect(res.status).toBe(403);
+            expect(JSON.stringify(res.body)).not.toContain("d-secret");
+            expect(supabaseState.updates).toEqual([]);
         });
 
         it("returns 403 when a viewer edits columns_config", async () => {

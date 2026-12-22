@@ -361,6 +361,29 @@ describe("project side chat deleted from the sidebar", () => {
         await waitFor(() => expect(window.location.search).toBe(""));
         expect(screen.getAllByRole("button", { name: "Send question" })).toHaveLength(1);
     });
+
+    it("keeps the side panel when a different chat is the one removed", async () => {
+        window.history.replaceState(
+            null,
+            "",
+            "/projects/p1/assistant/chat?side=new",
+        );
+        state.removedChatId = "c9";
+        const params = Promise.resolve({ id: "p1" });
+        await act(async () => {
+            render(
+                <Suspense fallback="Loading">
+                    <ProjectAssistantChatPage params={params} />
+                </Suspense>,
+            );
+        });
+        await waitFor(() =>
+            expect(screen.getAllByRole("button", { name: "Send question" })).toHaveLength(2),
+        );
+        await act(async () => {});
+        expect(window.location.search).toBe("?side=new");
+        expect(screen.getAllByRole("button", { name: "Send question" })).toHaveLength(2);
+    });
 });
 
 describe("project document deletion", () => {
