@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authenticatedFetch } from "@/app/lib/authEvents";
@@ -29,17 +29,29 @@ vi.mock("./EigenpalDocxRenderer", () => ({
 function MockRenderer({ mode, toolbarVisible = true, readOnly, onChange, onRevisionsResolved, onReady, onRefused }: DocxRendererProps) {
     const scroll = useRef<HTMLDivElement>(null);
     const content = useRef<HTMLDivElement>(null);
+    const [registered, setRegistered] = useState(false);
     useEffect(() => {
-        if (scroll.current && content.current) onReady({ scroll: scroll.current, content: content.current, exportDocx: async () => new Uint8Array([2]).buffer });
+        if (scroll.current && content.current) {
+            onReady({ scroll: scroll.current, content: content.current, exportDocx: async () => new Uint8Array([2]).buffer });
+            // Marker for tests: the view now holds the surface, so a decision can be stored.
+            setRegistered(true);
+        }
     }, [onReady]);
     return (
-        <div ref={scroll} data-testid="renderer" data-mode={mode} data-toolbar={String(toolbarVisible)} data-readonly={String(!!readOnly)}>
+        <div ref={scroll} data-testid="renderer" data-mode={mode} data-toolbar={String(toolbarVisible)} data-readonly={String(!!readOnly)} data-registered={String(registered)}>
             <div ref={content}>Agreement</div>
             <button type="button" onClick={onChange}>type</button>
             <button type="button" onClick={onRefused}>refuse</button>
             <button type="button" onClick={() => onRevisionsResolved?.(["1002", "1001"], "accept")}>decide</button>
         </div>
     );
+}
+
+// The renderer registers its surface in a passive effect; deciding before that
+// would reach the view with nothing to export and no save would happen.
+async function decide() {
+    await waitFor(() => expect(screen.getByTestId("renderer").dataset.registered).toBe("true"));
+    fireEvent.click(screen.getByRole("button", { name: "decide" }));
 }
 
 beforeEach(() => {
@@ -128,7 +140,7 @@ it("a change decided in the document is stored first and only then told to the c
     });
     try {
         render(<DocxView documentId="doc-1" versionId="v1" canEdit defaultMode="edit" />);
-        fireEvent.click(await screen.findByRole("button", { name: "decide" }));
+        await decide();
         await waitFor(() => expect(heard).toHaveLength(1));
         expect(saveVersion).toHaveBeenCalledOnce();
         // The card hears of it after the file without the change is stored.
@@ -145,7 +157,7 @@ it("tells the chat nothing when the decision could not be stored; the failed sav
     try {
         saveVersion.mockRejectedValue(new Error("offline"));
         render(<DocxView documentId="doc-1" versionId="v1" canEdit defaultMode="edit" />);
-        fireEvent.click(await screen.findByRole("button", { name: "decide" }));
+        await decide();
         await waitFor(() => expect(saveVersion).toHaveBeenCalledOnce());
         await act(async () => { await Promise.resolve(); });
         expect(heard).toEqual([]);
