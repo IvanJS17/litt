@@ -91,6 +91,20 @@ describe("ApiKeyUsageSection", () => {
         expect(screen.getByText("Assistant")).toBeTruthy();
         expect(screen.getByText("Anthropic (Claude)")).toBeTruthy();
         expect(screen.getByText("Ada Lovelace-Byron with an unusually long display name")).toBeTruthy();
+        // A month keeps the spaced bars.
+        expect(chart.className).toContain("gap-1");
+    });
+
+    it("packs a 90-day chart so its bars still show on a phone", async () => {
+        api.getApiKeyUsage.mockResolvedValue(
+            usage({ from: "2026-09-11T00:00:00.000Z", to: "2026-12-10T00:00:00.000Z" }),
+        );
+        render(<ApiKeyUsageSection orgId="org-1" now={now} />);
+
+        const chart = await screen.findByRole("list", { name: "Use of AI keys by day" });
+        expect(within(chart).getAllByRole("listitem")).toHaveLength(90);
+        expect(chart.className).toContain("gap-px");
+        expect(chart.querySelector("span[aria-hidden]")?.className).toContain("w-full");
     });
 
     it("shows a person their own use by key, with no member card", async () => {

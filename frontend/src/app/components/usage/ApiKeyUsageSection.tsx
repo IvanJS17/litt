@@ -321,6 +321,8 @@ function DailyUsage({ usage, now = new Date() }: { usage: ApiKeyUsage; now?: Dat
   const last = days[days.length - 1];
   const today = now.toISOString().slice(0, 10);
   const cost = listPrice(total, true);
+  // Past a month the bars must fit a phone (90 at 390 px), so they drop the gap and fill their slot.
+  const dense = days.length > 31;
   return (
     <GlassCardUI>
       <SettingsRow layout="stacked">
@@ -334,7 +336,7 @@ function DailyUsage({ usage, now = new Date() }: { usage: ApiKeyUsage; now?: Dat
         </SettingsDescription>
         {first && last ? (
           <>
-            <ol aria-label={t("settings.apiKeyUsage.chartLabel")} className="flex h-24 items-end gap-1">
+            <ol aria-label={t("settings.apiKeyUsage.chartLabel")} className={`flex h-24 items-end ${dense ? "gap-px" : "gap-1"}`}>
               {days.map((entry) => {
                 const height = percentOf(totalTokens(entry), peak);
                 const ahead = entry.key.slice(0, 10) > today;
@@ -354,7 +356,7 @@ function DailyUsage({ usage, now = new Date() }: { usage: ApiKeyUsage; now?: Dat
                     <span
                       aria-hidden="true"
                       data-ahead={ahead || undefined}
-                      className={`block w-3/5 max-w-3 rounded-full ${
+                      className={`block ${dense ? "w-full" : "w-3/5"} max-w-3 rounded-full ${
                         height > 0 ? BAR_CLASS : ahead ? "bg-gray-100" : "bg-gray-200"
                       }`}
                       style={{ height: height > 0 ? `${Math.max(height, 4)}%` : "2px" }}
