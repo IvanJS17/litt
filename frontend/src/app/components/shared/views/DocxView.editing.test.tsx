@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authenticatedFetch } from "@/app/lib/authEvents";
@@ -29,16 +29,15 @@ vi.mock("./EigenpalDocxRenderer", () => ({
 function MockRenderer({ mode, toolbarVisible = true, readOnly, onChange, onRevisionsResolved, onReady, onRefused }: DocxRendererProps) {
     const scroll = useRef<HTMLDivElement>(null);
     const content = useRef<HTMLDivElement>(null);
-    const [registered, setRegistered] = useState(false);
     useEffect(() => {
         if (scroll.current && content.current) {
             onReady({ scroll: scroll.current, content: content.current, exportDocx: async () => new Uint8Array([2]).buffer });
             // Marker for tests: the view now holds the surface, so a decision can be stored.
-            setRegistered(true);
+            scroll.current.dataset.registered = "true";
         }
     }, [onReady]);
     return (
-        <div ref={scroll} data-testid="renderer" data-mode={mode} data-toolbar={String(toolbarVisible)} data-readonly={String(!!readOnly)} data-registered={String(registered)}>
+        <div ref={scroll} data-testid="renderer" data-mode={mode} data-toolbar={String(toolbarVisible)} data-readonly={String(!!readOnly)}>
             <div ref={content}>Agreement</div>
             <button type="button" onClick={onChange}>type</button>
             <button type="button" onClick={onRefused}>refuse</button>
