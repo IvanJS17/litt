@@ -1,0 +1,32 @@
+/* The library's sheet sets `touch-action: none` on the slide surface, so a finger
+   cannot move a slide that is zoomed past the panel. A module rule beats it (a
+   Tailwind utility sits in a lower layer than that unlayered sheet). */
+.host :global(.pptx-surface) {
+    touch-action: pan-x pan-y;
+}
+
+/* The find bar is 320 px wide in the library's sheet: in es-MX the "Replace with" field
+   shrinks to 67 px at 1366 and to a sliver at 390, so the placeholder is cut. The bar takes
+   up to 420 px (never wider than the panel), the replace field gets its own line and the
+   options wrap instead of leaving the bar. */
+.host :global(.pptx-find) {
+    width: min(420px, calc(100% - 24px));
+    right: 12px;
+}
+
+/* With the slide rail open, the canvas column is too narrow on a phone (168 px at 390), so the
+   find bar would squeeze to 144 px and push Close off screen. Then the bar keeps at least 320 px
+   and grows over the rail, never wider than the viewer (100cqw is the pptx-views container). */
+.host :global(.pptx-rail[data-open="true"] + .pptx-default__main .pptx-find) {
+    width: max(min(420px, 100% - 24px), min(320px, 100cqw - 24px));
+}
+.host :global(.pptx-find__row--replace) {
+    flex-wrap: wrap;
+}
+.host :global(.pptx-find__row--replace .pptx-find__input) {
+    flex: 1 0 100%;
+}
+.host :global(.pptx-find__options) {
+    flex-wrap: wrap;
+    row-gap: 4px;
+}

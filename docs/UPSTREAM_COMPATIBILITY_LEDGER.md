@@ -1937,6 +1937,7 @@ A resolver reads both.
 | A shared review says how many of its documents are not shared with the reader (2026-12-21, upstream `0e08e9f17`): `review.hidden_document_count` on `GET /tabular-review/:id`, a count only | `modules/tabular/tabular.reviews.ts` (`getTabularReviewDetail`) | The count comes from row sources minus `readableDocumentIds`; never a name or id of a document the reader cannot open. | `tabular.routes.test.ts` (\"withholds rows and cells built from documents the caller cannot read\", \"does not count a deleted document\") |
 | A just-uploaded document names its uploader (2026-12-21, upstream `b915861b8`): `owner_display_name` / `owner_email: null` on the upload session's document and on `GET /projects/:id/documents` | `modules/uploads/uploads.processing.ts`, `modules/projects/projects.documents.ts` | Same label as the project detail (`loadCreatorProfiles`); the e-mail stays null. | `uploads.processing.test.ts` (\"names the uploader on the created document\"), `projects.routes.test.ts` (\"names each document's uploader\") |
 | The sidebar's recent projects reload after a project is created, renamed or deleted (2026-12-21, upstream `417481e1e`): `projectChanges.ts`, `notifyProjectsChanged()` after the four project writes in `mikeApi.ts` (`deleteProject` after its step-up) | `frontend/src/app/lib/mikeApi.ts`, `lib/projectChanges.ts`, `components/shared/AppSidebar.tsx` | The notice fires only after the write succeeded; the sidebar keeps its cache key (`user:workspace`) and drops the other workspaces' lists. | `mikeApi.test.ts` (\"refreshes project lists after successful project writes\"), `AppSidebar.test.tsx` (\"shows a project created after the list loaded\") |
+| A deck is opened by its title as well as its type, and a panel document built on the client carries the wire type (2026-12-21) | `frontend/src/app/components/assistant/ChatView.tsx` (`resolvePanelDocumentType` where `resolveDocumentViewType` was), `frontend/src/app/lib/documentViewType.ts` | The wire document type has no presentation kind and calls a `.pptx` "pdf"; every `PanelDocument` built on the client uses `resolvePanelDocumentType`, and only the viewer chooser uses `resolveDocumentViewType` (which returns `presentation` for a `.pptx`). | `frontend/src/app/lib/documentViewType.test.ts` ("sends a deck over the wire as a pdf, which its title tells apart again") |
 | The three Dockerfiles run on Debian 13 and refuse an unpatched LibreOffice; the image is scanned every day; Node 22.24.0 is the floor (2026-12-21, §47) | **Shared with upstream:** `backend/Dockerfile` (runtime stage: `PACKAGES_AS_OF`, the `libreoffice-core-nogui` guard, the two-package install, LiTT's users), `frontend/Dockerfile`, `word-addin/Dockerfile` (base digest, `PACKAGES_AS_OF`), the four `package.json` `engines`, `backend/src/__tests__/nodeEngines.test.ts`, `backend/scripts/check-node-version.cjs` | Keep one `node:22-trixie-slim` digest in the three files; keep the guard on `libreoffice-core-nogui`; do not bring the launcher, `mike-parser` or `libreoffice-core`; keep the floor identical in every `package.json` | `backend/src/__tests__/nodeEngines.test.ts`; the guard fails the image build itself; `.github/workflows/image-scan.yml` |
 
 ## 31. Cycle 2026-11-12 (cycle 11)
@@ -2556,6 +2557,35 @@ and the next cycle shows them without net change. Each defect was checked on `or
 
 - A later upstream change to `SidebarChatItem.tsx`, `DocumentSidePanel.tsx` or `AppSidebar.tsx` is applied on top of `leaveRemovedChat`, the `"doc"` branch of `fileTypeForVersion` and the project-changes subscription.
 - `project.created` does not use upstream's `startsWith("project.")` subject rule: `project.donna_switch.changed` keeps its present presentation.
+
+## 49. Topic 9 of the 2026-12-21 intake, step 1: Word and PowerPoint read in the browser (2026-12-21)
+
+Owner approval 2026-12-20 (topic 9). Upstream `44068a52c` (#1073, with its two follow-ups inside the same
+squash) is ported by hand in two steps; this is step 1. LiTT's frontend files for it differ from upstream's
+(its own `markdown`, `image` and `audio` viewers, its translated strings), so nothing is merged.
+
+What upstream did, read from its message: it stopped converting `.docx` and `.pptx` with LibreOffice on
+upload, copy, replication, skill add-on import and generation (only `.doc` and `.ppt` still are); the display
+route serves a `.docx` or `.pptx` as its own bytes; tabular review and skill add-on previews open Word in
+`DocxView`; a new read-only `PptxView` on `@pptx-editor.dev` 0.9.1 opens decks everywhere, with citation
+search, notes, a folded rail in narrow panels and a download when the viewer refuses a deck; the renderer
+stays out of the server bundle.
+
+| Upstream piece | Disposition | What is in this change |
+|---|---|---|
+| `PptxView`, `EigenpalPptxRenderer`, `pptxQuoteSearch` and the wiring in the document panels, tabular review and playbook runs | **adapt** | Same viewer and quote search. Words from the catalog: the library's whole message set except the namespaces of controls the viewer never shows: the toolbar and ribbon (not mounted), and the canvas, slide-rail and section menus (turned off with `contextMenu={false}` and `popups={{ railContextMenu: false, sectionContextMenu: false }}`; a right click on a thumbnail opens nothing, checked against the real editor by `EigenpalPptxRailMenu.test.tsx`) with the dialogs that only open from them (`documents.viewers.pptx.library.*`, 381 keys, es-MX and en-US), because the library falls back to English for any key it is not given. `EigenpalPptxLocale.test.tsx` reads the pinned library `en.json` and fails on a missing key or an unexplained es-MX value equal to the English one. The find bar stays (Ctrl+F), translated, and wider with its replace field on its own line so no placeholder is cut at 1366 or 390, and with the slide rail open on a phone the bar keeps at least 320 px and grows over the rail (`EigenpalPptxRenderer.module.css`). A finger pans a zoomed slide (`EigenpalPptxRenderer.module.css` overrides the library's `touch-action: none`). One click on a slide's hyperlink opens a read-only panel with the address; the viewer navigates only when the reader clicks the link in that panel (the same as LiTT's `.docx-hyperlink-popup`). A deck that is too large (> 50 MiB), refused or failed shows the PDF rendition the server still makes, in place of upstream's download notice. The bytes come from the document's `/file` route only (`useFetchDocxBytes`), no `displayUrl`. The 50 MiB cap is enforced before the body is buffered: `Content-Length`, or the stream past the cap when none is declared (`maxBytes`, opt-in in the shared hook; `DocxView` unchanged). A catalog document read through its display URL, and skill add-on previews, keep the PDF. |
+| `DocumentViewType` gains `presentation`; `resolvePanelDocumentType` | **adopt** | Same names. LiTT keeps its `markdown`, `image` and `audio` viewers, `legacyDocViewType` and `preferPdfForWord` (add-on previews). |
+| `@pptx-editor.dev/core` and `/react` 0.9.1 | **adopt, pinned** | Apache-2.0 (compatible with AGPL-3.0-only), `CREDITS.md` row, `docxEditorNetwork.test.ts` covers the packages. The lockfile gains only the three `@pptx-editor.dev` entries; every other dependency was already resolved. |
+| Word in tabular review from its own bytes (`TRSidePanel`) | **later** | LiTT's panel still prefers the PDF rendition of a Word file; it moves with step 2 because DocxView has no PDF fallback yet. |
+| No LibreOffice for OOXML on the server (`shouldConvertToPdf`, display route, queue, add-on import) | **step 2** | Not taken here. The server keeps converting `.docx` and `.pptx`: citations, assistant text, the Word add-in and the fallback above still read the PDF. |
+| Desktop app size check | **not applicable** | LiTT has no desktop app. |
+
+### 49.1 Watch
+
+- A later upstream change to `documentViewType.ts`, `DocumentContent.tsx`, `DocumentSidePanel.tsx` or
+  `TRSidePanel.tsx` is applied on top of the `presentation` branches; `PptxView.test.tsx` and the deck test in
+  `DocumentContent.test.tsx` fail if a deck goes back to the PDF viewer.
+- The viewer is for reading. Nothing here lets a deck be changed or saved.
 
 ## 50. Privacidad y datos: export and delete by function, and «Descargar todo» (2026-12-21)
 
