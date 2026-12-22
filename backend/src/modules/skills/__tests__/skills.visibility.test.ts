@@ -185,6 +185,25 @@ describe("updateSkill visibility", () => {
         owner.done();
     });
 
+    it("does not take a skill from its creator when a firm owner saves only the unchanged title", async () => {
+        const fake = scriptedDb([
+            { table: "skills", data: skillRow },
+            { table: "skills", data: skillRow },
+            { table: "org_members", data: { role: "owner" } },
+        ]);
+        await expect(
+            updateSkill(fake.db, {
+                skillId: "w1",
+                userId: "principal",
+                userEmail: "principal@firm.example",
+                body: { metadata: { title: "Disclosure" } },
+            }),
+        ).resolves.toMatchObject({ ok: true });
+        // Nothing changed, so nothing is written and creator_authored stays.
+        expect(fake.calls.some((c) => c.op === "update")).toBe(false);
+        fake.done();
+    });
+
     it("hides a private skill from a member it was not shared with", async () => {
         const fake = scriptedDb([
             { table: "skills", data: { ...skillRow, visibility: "private" } },

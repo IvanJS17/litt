@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PDF_VIEWER_ASSET_URLS, highlightQuote } from "./highlightQuote";
+import { PDF_VIEWER_ASSET_URLS, clearHighlights, highlightQuote } from "./highlightQuote";
 
 const HIGHLIGHT = ".pdf-text-highlight";
 
@@ -30,6 +30,23 @@ function highlighted(container: HTMLElement): string[] {
 }
 
 describe("highlightQuote", () => {
+    it("puts a scan word's zero-size space span back when the highlight is cleared", async () => {
+        const word = document.createElement("span");
+        word.textContent = "Alice";
+        const space = document.createElement("span");
+        space.textContent = " ";
+        space.style.fontSize = "0";
+        word.appendChild(space);
+
+        const textDivs = [word];
+        expect(await highlightQuote(textDivs, "Alice")).toBe(true);
+        clearHighlights(textDivs);
+
+        expect(word.childNodes).toHaveLength(2);
+        expect(word.lastElementChild).toBe(space);
+        expect((word.lastElementChild as HTMLElement).style.fontSize).toBe("0px");
+    });
+
     it("finds a quote that reads across a column-drawn table row", async () => {
         const { container, textDivs, readingOrder } = columnDrawnTable();
 

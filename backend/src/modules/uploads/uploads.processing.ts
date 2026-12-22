@@ -26,6 +26,7 @@ import { pipeline } from "node:stream/promises";
 import { accountErasureRequested, resolveContentOrgId } from "../../lib/access";
 import { AppError } from "../../lib/appError";
 import { recordAudit } from "../../lib/audit";
+import { loadCreatorProfiles } from "../../lib/userLookup";
 import { enqueueStorageCleanup } from "../../lib/dbq/enqueue";
 import { currentConfirmedEmail } from "../../lib/confirmedEmail";
 import { runIsolated } from "../../lib/dbq/jobScope";
@@ -810,8 +811,13 @@ async function processCreatedDocument(
     documentId,
   });
 
+  // The same uploader label document listings carry, so the new row names
+  // its uploader before the list is next reloaded.
+  const uploader = (await loadCreatorProfiles(db, [document])).get(session.user_id);
   return {
     ...document,
+    owner_email: null,
+    owner_display_name: uploader?.display_name ?? null,
     filename: file.filename,
     storage_path: sourcePath,
     pdf_storage_path: pdfPath,

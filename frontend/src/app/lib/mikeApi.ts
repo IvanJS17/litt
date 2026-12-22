@@ -42,6 +42,7 @@ import { isPanelDocument } from "@/app/components/shared/types";
 import { authenticatedFetch } from "@/app/lib/authEvents";
 import { noticeStorageAlmostFull } from "@/app/lib/storageSpaceNotice";
 import { notifyTabularReviewsChanged } from "@/app/lib/tabularReviewChanges";
+import { notifyProjectsChanged } from "@/app/lib/projectChanges";
 import type { RouterProfileLists } from "@mike/client";
 import { reportedUpstreamMessage } from "@mike/client";
 import {
@@ -715,7 +716,7 @@ export async function createProject(
     visibility?: ContentVisibility,
     donna_enabled?: boolean,
 ): Promise<Project> {
-    return apiRequest<Project>("projects.manage", "/projects", {
+    const project = await apiRequest<Project>("projects.manage", "/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -728,6 +729,8 @@ export async function createProject(
             donna_enabled,
         }),
     });
+    notifyProjectsChanged();
+    return project;
 }
 
 /**
@@ -784,8 +787,12 @@ async function bulkDelete(
     return { kept: typeof body?.kept === "number" ? body.kept : 0 };
 }
 
-export function deleteAllProjects(workspace?: string): Promise<BulkDeleteResult> {
-    return bulkDelete("projects.manage", "/user/projects", workspace);
+export async function deleteAllProjects(
+    workspace?: string,
+): Promise<BulkDeleteResult> {
+    const result = await bulkDelete("projects.manage", "/user/projects", workspace);
+    notifyProjectsChanged();
+    return result;
 }
 
 export function deleteAllLibrary(workspace?: string): Promise<BulkDeleteResult> {
@@ -1939,11 +1946,13 @@ export async function updateProject(
         donna_enabled?: boolean;
     },
 ): Promise<Project> {
-    return apiRequest<Project>("projects.manage", `/projects/${projectId}`, {
+    const project = await apiRequest<Project>("projects.manage", `/projects/${projectId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
     });
+    notifyProjectsChanged();
+    return project;
 }
 
 /** Someone an asunto can be handed to, or who carries it now. */
@@ -1991,6 +2000,7 @@ export async function changeProjectCarrier(
 
 export async function deleteProject(projectId: string): Promise<void> {
     await withStepUp(() => apiRequest("projects.manage", `/projects/${projectId}`, { method: "DELETE" }));
+    notifyProjectsChanged();
 }
 
 /**

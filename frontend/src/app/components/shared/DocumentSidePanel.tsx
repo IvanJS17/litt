@@ -1387,7 +1387,9 @@ function versionFilenameFor(
 function fileTypeForVersion(version: DocumentVersion, fallback: string | null) {
     const name = version.filename?.trim().toLowerCase() ?? "";
     if (name.endsWith(".pdf")) return "pdf";
-    if (name.endsWith(".doc") || name.endsWith(".docx")) return "docx";
+    if (name.endsWith(".docx")) return "docx";
+    // Not "docx": a legacy .doc is shown as its PDF rendition.
+    if (name.endsWith(".doc")) return "doc";
     if (name.endsWith(".md") || name.endsWith(".markdown")) return "md";
     return fallback;
 }
