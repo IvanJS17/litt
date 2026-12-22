@@ -183,7 +183,9 @@ function Notice({ state, proposing, scanReading }: { state: DocumentSplitState; 
                             ? "documents.split.needsScanReadingNoKey"
                             : scanReading === "processing"
                               ? "documents.split.needsScanReading"
-                              : "documents.split.needsScanReadingRetry",
+                              : scanReading === "none"
+                                ? "documents.split.needsScanReadingNotStarted"
+                                : "documents.split.needsScanReadingRetry",
                         { count: state.unread_pages },
                     )}
                 </p>

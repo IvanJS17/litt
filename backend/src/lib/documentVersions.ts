@@ -163,6 +163,7 @@ export async function attachActiveVersionPaths<T extends VersionPathRow>(
     if (versionIds.length === 0) {
         for (const d of docs) {
             if (includeTextRevision) d.text_revision = null;
+            d.scan_reading = null;
             d.filename = "Untitled document";
             d.storage_path = null;
             d.pdf_storage_path = null;

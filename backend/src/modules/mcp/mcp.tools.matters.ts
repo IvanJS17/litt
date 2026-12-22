@@ -234,6 +234,8 @@ export const createMatter = defineMcpTool({
         // and who may open the matter to the whole firm.
         const created = await createProject(call.db, {
             userId: call.principal.userId,
+            // Its strict audit rows record the creation, by ids only.
+            auditCreation: false,
             name: args.name,
             cm_number: args.matter_number,
             practice: args.practice,

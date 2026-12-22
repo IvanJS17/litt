@@ -460,6 +460,18 @@ describe("upload processing", () => {
     });
   });
 
+  it("names the uploader on the created document, as document listings do", async () => {
+    const document = { id: baseFile.resource_id, user_id: baseSession.user_id };
+    const db = fakeDb(
+      { documents: [{ data: null, error: null }, { data: document, error: null }] },
+      { user_profiles: [{ user_id: baseSession.user_id, display_name: "Alice Example", email: "alice@example.com" }] },
+    );
+
+    const result = await processUploadFile(db as never, baseSession, baseFile);
+
+    expect(result).toMatchObject({ owner_display_name: "Alice Example", owner_email: null });
+  });
+
   it.each([
     ["nothing", pdfBytes],
     ["whitespace", Buffer.concat([Buffer.from(" \t\r\n\f"), pdfBytes])],

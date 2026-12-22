@@ -149,3 +149,30 @@ describe("ChatHistoryProvider failures", () => {
         );
     });
 });
+
+describe("ChatHistoryProvider delete", () => {
+    function SideProbe() {
+        const { sideChatId, setSideChatId, deleteChat, removedChatId } = useChatHistoryContext();
+        return (
+            <div>
+                <span data-testid="removed">{removedChatId ?? "none"}</span>
+                <button onClick={() => setSideChatId("chat-1")}>side</button>
+                <button onClick={() => void deleteChat("chat-1")}>delete</button>
+                <span data-testid="side">{sideChatId ?? "none"}</span>
+            </div>
+        );
+    }
+
+    it("stops showing a deleted chat beside the current one", async () => {
+        render(<ChatHistoryProvider><SideProbe /></ChatHistoryProvider>);
+        await waitFor(() => expect(listChats).toHaveBeenCalled());
+
+        fireEvent.click(screen.getByRole("button", { name: "side" }));
+        expect(screen.getByTestId("side")).toHaveTextContent("chat-1");
+        fireEvent.click(screen.getByRole("button", { name: "delete" }));
+
+        await waitFor(() => expect(screen.getByTestId("side")).toHaveTextContent("none"));
+        // The page showing it beside the current chat is told, to close its panel.
+        await waitFor(() => expect(screen.getByTestId("removed")).toHaveTextContent("chat-1"));
+    });
+});
