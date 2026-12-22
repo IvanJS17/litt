@@ -5,6 +5,7 @@
 import { currentConfirmedEmail } from "../../lib/confirmedEmail";
 import { assertAuthorizationStamp, readAuthorizationStamp } from "../../lib/authorizationEpoch";
 import { enqueueDbJob } from "../../lib/dbq/enqueue";
+import { continueSummaryAfterScan } from "../../lib/documentSummaryQueue";
 import { NonRetryableJobError } from "../../lib/dbq/runner";
 import { DbJobDeferredError, type DbJob } from "../../lib/dbq/types";
 import { loadActiveVersion, type ActiveVersion } from "../../lib/documentVersions";
@@ -461,6 +462,8 @@ export async function handleDocumentOcr(db: Db, job: DbJob): Promise<void> {
   } finally {
     if (large) largeReadingActive = false;
   }
+  // A summary the person asked for by opening this scan was waiting for its text (docs/document-summary.md).
+  await continueSummaryAfterScan(db, versionId);
 }
 
 /** Saves the service's progress estimate as a whole percent, when it moved by five points: a few writes per reading, none of them touching the text. */

@@ -32,6 +32,7 @@ const ALL_FLAG_NAMES = [
     "can_decide",
     "can_delete",
     "can_edit",
+    "can_generate",
     "can_leave",
     "can_manage",
     "can_manage_retainer",

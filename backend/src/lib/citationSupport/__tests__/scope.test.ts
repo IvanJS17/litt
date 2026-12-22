@@ -40,6 +40,8 @@ describe("where the citation check can be reached from", () => {
             "modules/tabular/tabular.extraction.ts",
             "modules/tabular/tabular.generateStream.ts",
             "modules/tabular/tabular.reviews.ts",
+            // Re-exports createTextQuoteCheck (quote matching only: it checks nothing and sends nothing) for the document summary.
+            "modules/tabular/tabular.service.ts",
             "modules/user/user.citationCheck.ts",
             "modules/word-chat/wordChat.routes.ts",
             "modules/word-chat/wordChat.service.ts",
