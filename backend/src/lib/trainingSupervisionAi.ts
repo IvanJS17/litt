@@ -14,7 +14,7 @@
 import type { TrainingDefenseQuestion, TrainingReviewItem, TrainingWorkSignals } from "@mike/contracts";
 import { legalReferences } from "./legalReferences";
 import { unwrapFencedJsonBlock } from "./modelJsonFence";
-import { completeText, type UserApiKeys } from "./llm";
+import { completeText, type UsageContext, type UserApiKeys } from "./llm";
 import { fenced } from "./promptFence";
 
 /** A generation still pending after this long is shown as failed. */
@@ -235,6 +235,8 @@ export async function completeSupervision(args: {
     systemPrompt: string;
     user: string;
     maxTokens: number;
+    /** The mentor, whose use of their key the call is filed under. */
+    usage: UsageContext;
 }): Promise<string> {
     const controller = new AbortController();
     const timer = setTimeout(
@@ -249,6 +251,7 @@ export async function completeSupervision(args: {
             user: args.user,
             maxTokens: args.maxTokens,
             apiKeys: args.apiKeys,
+            usage: args.usage,
             abortSignal: controller.signal,
         });
     } finally {

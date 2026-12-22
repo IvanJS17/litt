@@ -355,7 +355,8 @@ export async function proposeRules(
     let answer: string;
     try {
       answer = await meteredCompletion(db, {
-        surface: PROPOSE_SURFACE, userId: actor.userId, orgId: access.data.orgId,
+        surface: PROPOSE_SURFACE,
+        usageSurface: "radar", userId: actor.userId, orgId: access.data.orgId,
         projectId: access.data.projectId, provider: resolved.route.provider, model: resolved.route.model,
       }, dependencies.completeText ?? completeText)({
         model: resolved.route.model,

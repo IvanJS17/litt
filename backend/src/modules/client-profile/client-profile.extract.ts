@@ -246,7 +246,8 @@ export async function extractProfileFacts(
     let raw: string;
     try {
       raw = await meteredCompletion(db, {
-        surface: EXTRACTION_SURFACE, userId: actor.userId, orgId: access.data.organizationId, matterId: access.data.matterId,
+        surface: EXTRACTION_SURFACE,
+        usageSurface: "client_work", userId: actor.userId, orgId: access.data.organizationId, matterId: access.data.matterId,
         projectId: access.data.projectId, provider: resolved.route.provider, model: resolved.route.model,
       }, dependencies.completeText ?? completeText)({
         model: resolved.route.model,

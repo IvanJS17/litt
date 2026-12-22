@@ -10,7 +10,7 @@
  * is allowlisted (tests).
  */
 import { providerForModel } from "../../lib/llm/models";
-import type { StreamChatParams, StreamChatResult } from "../../lib/llm/types";
+import type { StreamChatParams, StreamChatResult, UsageContext } from "../../lib/llm/types";
 import { resolveEgressTarget } from "../../lib/recovery/sharedContracts";
 
 /** Typed, secret-free signal for a governance block on curator egress. */
@@ -43,8 +43,8 @@ export function curatorEgressAllowed(model: string | null | undefined): boolean 
  * request is built; the sender only runs for an allowlisted host.
  */
 export function createGovernedCuratorStream(
-  sender: (params: StreamChatParams) => Promise<StreamChatResult>,
-): (params: StreamChatParams) => Promise<StreamChatResult> {
+  sender: (params: StreamChatParams & { usage: UsageContext | null }) => Promise<StreamChatResult>,
+): (params: StreamChatParams & { usage: UsageContext | null }) => Promise<StreamChatResult> {
   return async (params) => {
     if (!curatorEgressAllowed(params.model)) {
       throw new MemoryCuratorEgressBlockedError(hostForModel(params.model));

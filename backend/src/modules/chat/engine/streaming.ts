@@ -15,6 +15,7 @@ import {
   type NormalizedToolResult,
   type OpenAIToolSchema,
   type TokenUsage,
+  type UsageSurface,
 } from "../../../lib/llm";
 import { resolveRequestedModel } from "../../../lib/routerModels";
 import {
@@ -364,6 +365,13 @@ export async function runLLMStream(params: {
   docStore: DocStore;
   docIndex: DocIndex;
   userId: string;
+  /**
+   * Where the turn runs, for the person's use of their keys: the surface the
+   * turn's tokens are filed under (lib/llm/usageRecorder). Every surface that
+   * starts a turn passes it (modules/usage/__tests__/usageSurfaces.test.ts
+   * fails when one does not). A subagent's run files under "subagent".
+   */
+  usageSurface?: UsageSurface;
   /**
    * The caller's authenticated email. Direct (email-keyed) grants are part of
    * the per-document role check edit_document runs before it writes, so a
@@ -873,6 +881,7 @@ export async function runLLMStream(params: {
     write,
     spawn: (spawn) =>
       runLLMStream({
+        usageSurface: "subagent",
         // A subagent's question ends its run the way ask_inputs ends a turn.
         clientTools: {
           schemas: [ASK_PARENT_TOOL],
@@ -1076,6 +1085,9 @@ export async function runLLMStream(params: {
     const providerSearches =
       webSearch === "provider" ? providerWebSearch.reserve() : 0;
     await streamChatWithTools({
+      usage: params.usageSurface
+        ? { userId, orgId: orgId ?? null, surface: params.usageSurface }
+        : null,
       model: selectedModel,
       systemPrompt,
       messages: chatMessages,

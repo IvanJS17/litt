@@ -608,6 +608,7 @@ export async function generateWorkReview(
             systemPrompt: WORK_REVIEW_SYSTEM_PROMPT,
             user: buildWorkReviewPrompt(input, computed.data.signals, promptNonce()),
             maxTokens: REVIEW_MAX_TOKENS,
+            usage: { userId: target.actorId, orgId, surface: "training" },
         });
         generated = parseWorkReview(text, input.map((note) => note.id));
         if (!generated) throw new Error("review without the required format");

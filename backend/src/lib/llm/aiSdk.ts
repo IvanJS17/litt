@@ -14,6 +14,7 @@ import type {
   ProviderWebSearchEvent,
   StreamChatParams,
   StreamChatResult,
+  TokenUsage,
 } from "./types";
 import type { WebSource } from "@mike/contracts";
 import { providerDeadlines } from "./providerDeadlines";
@@ -53,6 +54,48 @@ function quotaRefusalRetries(): LanguageModelMiddleware {
   return {
     wrapGenerate: ({ doGenerate }) => attempt(doGenerate),
     wrapStream: ({ doStream }) => attempt(doStream),
+  };
+}
+
+/**
+ * Hands over a model call's usage as soon as the provider reports it, at the
+ * end of the call's own stream. streamText passes usage on only in the
+ * step's `finish-step`, after the step's tools have answered, and that part
+ * never comes when a tool failure, a pause or a stop ends the turn first.
+ */
+function usageAtModelCallEnd(
+  onUsage: (usage: TokenUsage | null) => unknown,
+): LanguageModelMiddleware {
+  return {
+    wrapStream: async ({ doStream }) => {
+      const result = await doStream();
+      type Part = typeof result.stream extends ReadableStream<infer P> ? P : never;
+      return {
+        ...result,
+        stream: result.stream.pipeThrough(
+          new TransformStream<Part, Part>({
+            transform(part, sink) {
+              if (part.type === "finish") {
+                // Read leniently: noting the usage must never fail the call
+                // it describes.
+                const usage: Partial<typeof part.usage> | undefined = part.usage;
+                onUsage(
+                  tokenUsageOf({
+                    inputTokens: usage?.inputTokens?.total,
+                    outputTokens: usage?.outputTokens?.total,
+                    inputTokenDetails: {
+                      cacheReadTokens: usage?.inputTokens?.cacheRead,
+                      cacheWriteTokens: usage?.inputTokens?.cacheWrite,
+                    },
+                  }),
+                );
+              }
+              sink.enqueue(part);
+            },
+          }),
+        ),
+      };
+    },
   };
 }
 
@@ -561,6 +604,15 @@ export function withPrefixCacheHints(
  */
 export const FOLLOW_UP_FINISH_REASON = "follow-up";
 
+/**
+ * The finish reason onUsage reports for a step the model finished but whose
+ * turn ended before the step did: its tools failed, paused for the user or
+ * were stopped. The provider bills those tokens all the same, so they are
+ * still reported, once; no step follows, so a step budget must not read it
+ * as a step about to run more tools.
+ */
+export const INTERRUPTED_FINISH_REASON = "interrupted";
+
 export async function streamAiSdk(
   params: StreamChatParams,
   config: AiSdkAdapterConfig,
@@ -654,6 +706,19 @@ export async function streamAiSdk(
   const maxIterations = params.maxIterations ?? DEFAULT_MAX_ITERATIONS;
   let lastFinishReason: string | undefined;
   let lastRawFinishReason: string | undefined;
+  // The usage of each model call whose step has not reported it yet, oldest
+  // first: the SDK may be a call ahead of the parts this loop has read.
+  const unreportedUsage: Array<TokenUsage | null> = [];
+  /**
+   * Reports a step the model finished but the turn did not: its tools
+   * failed, paused or were stopped before its `finish-step`. Nothing is left
+   * of a step that reported for itself, so each step counts once.
+   */
+  const forwardUnfinishedStepUsage = (finishReason: string) => {
+    for (const usage of unreportedUsage.splice(0)) {
+      if (usage) params.callbacks?.onUsage?.(usage, finishReason);
+    }
+  };
 
   try {
     // Everything but the conversation and its step limits, shared by the
@@ -661,7 +726,11 @@ export async function streamAiSdk(
     const callOptions = {
       model: sdk.wrapLanguageModel({
         model: config.model,
-        middleware: [providerDeadlines(params.callbacks?.onActivity), quotaRefusalRetries()],
+        middleware: [
+          usageAtModelCallEnd((usage) => unreportedUsage.push(usage)),
+          providerDeadlines(params.callbacks?.onActivity),
+          quotaRefusalRetries(),
+        ],
       }),
       system: params.systemPrompt,
       ...(Object.keys(providerOptions).length
@@ -725,23 +794,10 @@ export async function streamAiSdk(
       part: Extract<AiSdk.TextStreamPart<ToolSet>, { type: "finish-step" }>,
       finishReason: string = part.finishReason,
     ) => {
-      if (
-        part.usage.inputTokens === undefined &&
-        part.usage.outputTokens === undefined
-      ) {
-        return;
-      }
-      params.callbacks?.onUsage?.(
-        {
-          inputTokens: part.usage.inputTokens ?? 0,
-          outputTokens: part.usage.outputTokens ?? 0,
-          ...(part.usage.inputTokenDetails?.cacheReadTokens !== undefined &&
-            { cacheReadTokens: part.usage.inputTokenDetails.cacheReadTokens }),
-          ...(part.usage.inputTokenDetails?.cacheWriteTokens !== undefined &&
-            { cacheWriteTokens: part.usage.inputTokenDetails.cacheWriteTokens }),
-        },
-        finishReason,
-      );
+      // The step reports for itself; nothing of it is left to report.
+      unreportedUsage.shift();
+      const usage = tokenUsageOf(part.usage);
+      if (usage) params.callbacks?.onUsage?.(usage, finishReason);
     };
 
     for await (const part of result.stream) {
@@ -1003,6 +1059,8 @@ export async function streamAiSdk(
           }
         }
       } catch (error) {
+        // The follow-up's model call was made, whatever became of its tool.
+        forwardUnfinishedStepUsage(FOLLOW_UP_FINISH_REASON);
         // A stop the user asked for still ends the turn. Any other failure
         // leaves the finished answer as it is.
         if (params.abortSignal?.aborted) throw error;
@@ -1017,6 +1075,7 @@ export async function streamAiSdk(
     return { fullText };
   } catch (error) {
     internalAbort.abort();
+    forwardUnfinishedStepUsage(INTERRUPTED_FINISH_REASON);
     // Only model-provider failures are eligible for API-key/quota guidance.
     // Tool failures (including pauses) retain their original identity.
     const fatal = runToolsFailure.first
@@ -1029,6 +1088,32 @@ export async function streamAiSdk(
   } finally {
     params.abortSignal?.removeEventListener("abort", forwardAbort);
   }
+}
+
+/** The AI SDK's usage as LiTT reports it, or null when it reports none. */
+function tokenUsageOf(
+  usage:
+    | {
+        inputTokens: number | undefined;
+        outputTokens: number | undefined;
+        inputTokenDetails?: {
+          cacheReadTokens: number | undefined;
+          cacheWriteTokens: number | undefined;
+        };
+      }
+    | undefined,
+): TokenUsage | null {
+  if (!usage || (usage.inputTokens === undefined && usage.outputTokens === undefined)) {
+    return null;
+  }
+  return {
+    inputTokens: usage.inputTokens ?? 0,
+    outputTokens: usage.outputTokens ?? 0,
+    ...(usage.inputTokenDetails?.cacheReadTokens !== undefined &&
+      { cacheReadTokens: usage.inputTokenDetails.cacheReadTokens }),
+    ...(usage.inputTokenDetails?.cacheWriteTokens !== undefined &&
+      { cacheWriteTokens: usage.inputTokenDetails.cacheWriteTokens }),
+  };
 }
 
 /**
@@ -1108,9 +1193,14 @@ export async function completeAiSdkText(
     // Recording usage never changes the answer: a callback that throws is ignored.
     const usage = result.totalUsage ?? result.usage;
     try {
+      const cacheRead = usage?.inputTokenDetails?.cacheReadTokens;
+      const cacheWrite = usage?.inputTokenDetails?.cacheWriteTokens;
       params.onUsage({
         inputTokens: usage?.inputTokens ?? null,
         outputTokens: usage?.outputTokens ?? null,
+        // Only a cache the provider actually used is reported.
+        ...(cacheRead ? { cacheReadTokens: cacheRead } : {}),
+        ...(cacheWrite ? { cacheWriteTokens: cacheWrite } : {}),
       });
     } catch {
       /* usage is a record, not part of the answer */

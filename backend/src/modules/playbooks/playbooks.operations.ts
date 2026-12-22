@@ -75,6 +75,7 @@ import {
   streamChatWithTools,
   type NormalizedToolCall,
   type OpenAIToolSchema,
+  type UsageContext,
   type UserApiKeys,
 } from "../../lib/llm";
 import {
@@ -1902,6 +1903,7 @@ export async function compilePlaybookImport(
         user: await compilationPrompt(structure, name, nonce),
         maxTokens: 16_000,
         apiKeys,
+        usage: { userId, orgId: work.orgId, surface: "playbook_import" },
       }),
       compilationTimeoutMs,
     );
@@ -1922,6 +1924,7 @@ export async function compilePlaybookImport(
             user: await compilationRetryPrompt(structure, name, validationError, nonce),
             maxTokens: 16_000,
             apiKeys,
+            usage: { userId, orgId: work.orgId, surface: "playbook_import" },
           }),
           compilationTimeoutMs,
         );
@@ -2902,6 +2905,7 @@ export async function runPlaybookReview(
           prompt,
           sources,
           signal,
+          usage: { userId: work.userId, orgId: contentOrg, surface: "playbook_review" },
         })
       : await completeText({
           model: work.model,
@@ -2910,6 +2914,7 @@ export async function runPlaybookReview(
           maxTokens: REVIEW_MAX_OUTPUT_TOKENS,
           apiKeys: keys,
           abortSignal: signal,
+          usage: { userId: work.userId, orgId: contentOrg, surface: "playbook_review" },
         });
     const parsed = reviewSchema.parse(parseModelJson(raw, newPlaybookRepairBudget()));
     const normalized = normalizeFindings(
@@ -3044,9 +3049,11 @@ async function completeReviewWithSources(args: {
   prompt: string;
   sources: PlaybookSourceRow[];
   signal?: AbortSignal;
+  usage: UsageContext;
 }): Promise<string> {
   const known = new Set(args.sources.map((source) => source.id));
   const result = await streamChatWithTools({
+    usage: args.usage,
     model: args.model,
     systemPrompt: REVIEW_SYSTEM_PROMPT,
     messages: [{ role: "user", content: args.prompt }],

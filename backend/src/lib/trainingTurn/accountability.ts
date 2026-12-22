@@ -371,6 +371,7 @@ export async function runBackingCheck(outcome: Outcome): Promise<"skipped" | "re
             maxTokens: BACKING_MAX_TOKENS,
             apiKeys: outcome.apiKeys,
             conversationId: outcome.chatId,
+            usage: { userId: outcome.userId, orgId: outcome.orgId, surface: "training" },
             abortSignal: controller.signal,
         });
         const conclusions = parseBackingConclusions(raw, outcome.answer, citations);

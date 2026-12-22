@@ -11,7 +11,7 @@
 // in-flight call only leaves a note that reads as failed (see
 // effectiveContrastStatus), never a failed turn.
 
-import { completeText, type UserApiKeys } from "./llm";
+import { completeText, type UsageContext, type UserApiKeys } from "./llm";
 import { fenced, promptNonce } from "./promptFence";
 import type { Db } from "./supabase";
 import { KNOWN_TOPICS_LIMIT, rankKnownTopics } from "./trainingMap";
@@ -243,6 +243,8 @@ export type GenerateContrastArgs = {
     knownTopics?: readonly string[];
     /** The chat the turn belongs to; its id is the OpenCode Go session. */
     chatId?: string | null;
+    /** Whose use of their keys the call is filed under; null when the turn was not saved. */
+    usage?: UsageContext | null;
 };
 
 async function settle(
@@ -297,6 +299,7 @@ export async function generateTurnContrast(
             maxTokens: CONTRAST_MAX_TOKENS,
             apiKeys: args.apiKeys,
             conversationId: args.chatId,
+            usage: args.usage ?? null,
             abortSignal: controller.signal,
         });
         // The model's trailer is untrusted input: parsed and checked here, and

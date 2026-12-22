@@ -88,6 +88,46 @@ export type StreamCallbacks = {
     onUsage?: (usage: TokenUsage, finishReason: string) => void;
 };
 
+/** Where in the app a model call was made; recorded with its usage. */
+export const USAGE_SURFACES = [
+    "chat",
+    "project_chat",
+    "word_chat",
+    "tabular_chat",
+    "subagent",
+    "tabular_extract",
+    "tabular_prompt",
+    "playbook_review",
+    "playbook_import",
+    "memory",
+    "chat_title",
+    // LiTT's own work that runs on a model.
+    "training",
+    "playbook_draft",
+    "radar",
+    "client_work",
+] as const;
+
+export type UsageSurface = (typeof USAGE_SURFACES)[number];
+
+/**
+ * Who a model call's tokens are recorded against (lib/llm/usageRecorder).
+ * The public entry points (streamChatWithTools, completeText) require the
+ * field, so a new call site cannot go unrecorded: it names the person, or says
+ * `null` when no person is behind the call (Donna's triage of an email runs on
+ * the firm's key and is counted in `ai_call_usage`, docs/ai-call-usage.md).
+ */
+export type UsageContext = {
+    /** Whoever caused the call; for a job, the person who started it. */
+    userId: string;
+    /**
+     * The workspace the work belongs to: an organization's id, or null (or
+     * the person's personal organization) for their Personal workspace.
+     */
+    orgId: string | null;
+    surface: UsageSurface;
+};
+
 export type TokenUsage = {
     inputTokens: number;
     outputTokens: number;
@@ -96,7 +136,13 @@ export type TokenUsage = {
 };
 
 /** What a one-shot completion reports: null is a count the provider did not give. */
-export type CompletionUsage = { inputTokens: number | null; outputTokens: number | null };
+export type CompletionUsage = {
+    inputTokens: number | null;
+    outputTokens: number | null;
+    /** Part of inputTokens the provider read from, or wrote to, its cache. */
+    cacheReadTokens?: number;
+    cacheWriteTokens?: number;
+};
 
 export type ProviderWebSearchEvent =
     | { kind: "search_started"; id: string; query?: string }
@@ -212,6 +258,8 @@ export type StreamChatParams = {
      * one-shot calls such as the memory curator.
      */
     conversationId?: string | null;
+    /** Records the call's tokens against this person and workspace (lib/llm/usageRecorder). */
+    usage?: UsageContext | null;
     /** Length of the reusable source prefix in a single extraction message. */
     sourcePrefixLength?: number;
     /**

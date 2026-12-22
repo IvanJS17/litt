@@ -446,6 +446,7 @@ export async function runProjectChatTurn(
                       message: titleMessage,
                       apiKeys,
                       conversationId: chatId,
+                      usage: { userId, orgId: orgId ?? null, surface: "chat_title" },
                   })
                       .then(async (title) => {
                           if (sink.signal.aborted) return;
@@ -479,6 +480,7 @@ export async function runProjectChatTurn(
                 legalVersion: LEGAL_VERSION,
             });
             const { fullText, events, citations } = await runLLMStream({
+                usageSurface: "project_chat",
                 onCitationSupportInputs: citationSupport?.collect,
                 onActivity: sink.touch,
                 apiMessages,

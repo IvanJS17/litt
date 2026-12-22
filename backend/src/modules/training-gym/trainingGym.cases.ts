@@ -256,6 +256,7 @@ export async function draftCase(db: Db, actor: Mentor & { body: unknown }): Prom
             systemPrompt: GYM_DRAFT_SYSTEM_PROMPT,
             user: buildGymDraftPrompt({ practice: practice.data, topic, count }, promptNonce()),
             maxTokens: GYM_DRAFT_MAX_TOKENS,
+            usage: { userId: actor.actorId, orgId: gate.data, surface: "training" },
         });
         draft = parseGymDraft(text, { practice: practice.data, count });
         if (!draft) throw new Error("draft without the required format");
