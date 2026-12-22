@@ -203,7 +203,7 @@ speaker notes are shown and cannot be typed into.
   side panel, comments and selection pane that only open from those):
   `documents.viewers.pptx.library.*`, es-MX and en-US, 381 keys. What the
   viewer does show of the editor's chrome is the slide rail, the view switch and
-  zoom pill over the slide, the read-only badge and notice, the notes, the find
+  zoom pill over the slide, the read-only notice, the notes, the find
   bar and the link panel; `EigenpalPptxRailMenu.test.tsx` right-clicks a thumbnail
   of the real editor and fails if a menu opens. `EigenpalPptxLocale.test.tsx` reads the pinned library's `en.json` and
   fails if one of those keys is missing from the locale LiTT passes, or if an

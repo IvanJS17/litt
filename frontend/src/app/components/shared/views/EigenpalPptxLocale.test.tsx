@@ -52,10 +52,9 @@ function flatten(tree: Tree, prefix = ""): Map<string, string> {
  * leaves the rail's menu working); the rest are the dialogs, panels and formatting controls that
  * only open from those, or from the side panel, which the viewer does not mount. `toolbar` is
  * left out except the view switch (`presentationView` and `views.*`), which the editor's default
- * workspace floats over the slide next to the zoom pill and the read-only badge. The status bar
- * is not mounted (the sugar `PptxEditor` mounts the slide rail, the workspace, the find bar,
- * the edit notice, the loading and font notices, the notes pane and the slideshow), so its
- * `statusBar.*` keys are required only because they are cheap to keep. Everything else, errors and
+ * workspace's status strip shows next to the zoom pill (the strip's read-only badge appears only
+ * after an edit, which viewing mode refuses). The separate `PptxEditor.StatusBar` part is not
+ * mounted, so the `statusBar.*` keys are required only because they are cheap to keep. Everything else, errors and
  * `disabled` notices included, is required, so a key a future editor version starts showing in
  * viewing mode is caught here.
  */
