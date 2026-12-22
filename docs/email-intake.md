@@ -138,8 +138,8 @@ Gmail clients, the webhooks, the reply path.
 
 ## Library
 
-`imapflow` 2.12.2 (MIT, published 2026-11-20) for the IMAP client and
-`mailparser` 3.15.0 (MIT, published 2026-11-20) for the MIME parse. Both are
+`imapflow` 2.15.0 (MIT, published 2026-12-14) for the IMAP client and
+`mailparser` 3.15.5 (MIT, published 2026-12-13) for the MIME parse. Both are
 pinned exactly; each version and all new transitive packages were published more
 than seven days before they were added. `imapflow` is created with
 `logger: false`, so nothing of the session is logged.
