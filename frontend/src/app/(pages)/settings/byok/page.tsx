@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { FirmKeysManaged, useKeyScope } from "@/app/components/settings/KeyScope";
 import { PersonalProviderKeys } from "@/app/components/settings/PersonalProviderKeys";
+import { ApiKeyUsageSection } from "@/app/components/usage/ApiKeyUsageSection";
 import { SettingsHeading } from "@/app/components/settings/SettingsHeading";
 import { GlassCardUI } from "@mike/ui";
 
@@ -20,12 +21,15 @@ export default function ByokPage() {
                 <GlassCardUI>
                     <FirmKeysManaged />
                 </GlassCardUI>
+                {/* A person who works on the firm's keys still sees how much they used. */}
+                <ApiKeyUsageSection orgId={null} />
             </div>
         );
     return (
         <div className="space-y-4">
             <SettingsHeading>{t("settings.keyScope.personalHeading")}</SettingsHeading>
             <PersonalProviderKeys />
+            <ApiKeyUsageSection orgId={null} />
         </div>
     );
 }

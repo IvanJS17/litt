@@ -90,6 +90,7 @@ Each tab has a Lucide `icon` in the map (`SettingsTabIconName`, drawn through
 | Thing | Lives in | The other home |
 | --- | --- | --- |
 | AI keys | Personal: Mis llaves de IA. Firm: Llaves del despacho | When the firm blocks a member's own keys, «Mis llaves de IA» says so and links to «Ajustes del despacho → Llaves del despacho» (or says whom to ask). It never repeats the firm's form. |
+| Use of AI keys | Personal: a section of Mis llaves de IA (your own use, any key; anchor `#api-key-usage`). Firm: a section of Llaves del despacho (the firm's keys by member, owners and administrators) | A person never sees another's use; a member never sees the firm's. No new tab. |
 | Web search keys and choice | Personal: Búsqueda web. Firm: the search keys inside Llaves del despacho | Same link. |
 | LandingAI key | Personal: Lectura de escaneados. Firm: Llaves del despacho | — |
 | The three «llaves propias» switches (AI, web search, scans) | Firm: Llaves del despacho | — |

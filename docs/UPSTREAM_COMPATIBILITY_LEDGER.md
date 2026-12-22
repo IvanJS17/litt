@@ -1939,6 +1939,7 @@ A resolver reads both.
 | The sidebar's recent projects reload after a project is created, renamed or deleted (2026-12-21, upstream `417481e1e`): `projectChanges.ts`, `notifyProjectsChanged()` after the four project writes in `mikeApi.ts` (`deleteProject` after its step-up) | `frontend/src/app/lib/mikeApi.ts`, `lib/projectChanges.ts`, `components/shared/AppSidebar.tsx` | The notice fires only after the write succeeded; the sidebar keeps its cache key (`user:workspace`) and drops the other workspaces' lists. | `mikeApi.test.ts` (\"refreshes project lists after successful project writes\"), `AppSidebar.test.tsx` (\"shows a project created after the list loaded\") |
 | A deck is opened by its title as well as its type, and a panel document built on the client carries the wire type (2026-12-21) | `frontend/src/app/components/assistant/ChatView.tsx` (`resolvePanelDocumentType` where `resolveDocumentViewType` was), `frontend/src/app/lib/documentViewType.ts` | The wire document type has no presentation kind and calls a `.pptx` "pdf"; every `PanelDocument` built on the client uses `resolvePanelDocumentType`, and only the viewer chooser uses `resolveDocumentViewType` (which returns `presentation` for a `.pptx`). | `frontend/src/app/lib/documentViewType.test.ts` ("sends a deck over the wire as a pdf, which its title tells apart again") |
 | The three Dockerfiles run on Debian 13 and refuse an unpatched LibreOffice; the image is scanned every day; Node 22.24.0 is the floor (2026-12-21, §47) | **Shared with upstream:** `backend/Dockerfile` (runtime stage: `PACKAGES_AS_OF`, the `libreoffice-core-nogui` guard, the two-package install, LiTT's users), `frontend/Dockerfile`, `word-addin/Dockerfile` (base digest, `PACKAGES_AS_OF`), the four `package.json` `engines`, `backend/src/__tests__/nodeEngines.test.ts`, `backend/scripts/check-node-version.cjs` | Keep one `node:22-trixie-slim` digest in the three files; keep the guard on `libreoffice-core-nogui`; do not bring the launcher, `mike-parser` or `libreoffice-core`; keep the floor identical in every `package.json` | `backend/src/__tests__/nodeEngines.test.ts`; the guard fails the image build itself; `.github/workflows/image-scan.yml` |
+| The use of AI keys: daily totals per person, firm, model, provider, key source and feature, shown to its owner and to a firm's managers for the firm's keys (2026-12-21, §51, upstream `77c493546`, `505f4fa66`, `f87f85a3e`, `192c5a041`, `be54e5f99`, `46de680ce`, `d52476abc`, `8e7cabd13`) | **Shared with upstream:** `backend/src/lib/llm/usageRecorder.ts`, `modelPrices.ts`, `backend/src/modules/usage/*`, `lib/llm/aiSdk.ts` (`usageAtModelCallEnd`, `INTERRUPTED_FINISH_REASON`, `tokenUsageOf`), `types.ts` (`UsageContext`), `frontend/src/app/lib/apiKeyUsage.ts`, `components/usage/ApiKeyUsageSection.tsx` | Hook stays in `providers.ts` (`streamWithProvider`, `completeWithProvider`), never per call site; `usage` is required at `lib/llm/index.ts`; the firm view reads `key_source = 'org'` only; no foreign key on the person; `meteredCompletion` also files the person's use | `providers.usage.test.ts`, `usage.service.test.ts`, `usageSurfaces.test.ts`, `aiSdk.completionUsage.test.ts`, `ApiKeyUsageSection.test.tsx` |
 
 ## 31. Cycle 2026-11-12 (cycle 11)
 
@@ -2614,3 +2615,27 @@ deleted) and TD-008 hold: nothing here deletes a firm, its library, its matters'
 - A later upstream change to `buildJsonExport.ts` is applied on top of `sliceFunctionExport`; `buildJsonExport.functions.test.ts` fails if a function export carries a row the account export would hold back.
 - `dataCleanup.ts`: `deleteAllUserLibrary`, `deleteAllUserSkills`, `deleteAllUserPlaybooks` and `deleteUserProjects` keep the evidence check and the firm-published rule (`dataCleanup.test.ts`, «deletes by function»).
 - No route may delete a firm's library, skills or playbooks in bulk; `orgs.routes` «unsupported organization endpoints» keeps 405.
+
+## 51. Use of AI keys (2026-12-21)
+
+Owner approval 2026-12-20 (last item of the 2026-12-21 intake order). Upstream commits `77c493546`, `505f4fa66`, `f87f85a3e`,
+`192c5a041`, `be54e5f99`, `46de680ce`, `d52476abc`, `8e7cabd13` (the page and its seven fixes of 8 to 10 December). The hook is
+rewritten at LiTT's single door; the rest is ported with LiTT's roles. Nothing is merged from `9b07fdd4d` (deleting idle keys):
+rejected by TD-008 and governed BYOK.
+
+| Upstream piece | Disposition | What is in this change |
+|---|---|---|
+| Daily totals `api_key_usage_daily`, `record_api_key_usage(batch, rows)`, batches table | **adapt** | One migration `20261221_02_litt_api_key_usage.sql` (both upstream migrations folded), no foreign key on the person (the evidence stays when an account is erased, like `ai_call_usage`), RLS on, service role only. |
+| Recorder (buffer, 5 s flush, idempotent batches) and flush at shutdown | **port** | `usageRecorder.ts`; `flushModelUsage()` in `index.ts`, `worker.ts`, `workerThread.ts`. Log line is static: no key, text or name. |
+| Hook at each call site | **rewritten** | `streamWithProvider` and `completeWithProvider` record each request (retries too). `usage` is required on `streamChatWithTools`/`completeText`; `null` means no person (Donna triage, counted in `ai_call_usage`). Pinned route, no silent fallback, is unchanged. |
+| Tokens of a step whose tools fail, pause or are stopped (`192c5a041`) | **port** | `usageAtModelCallEnd`, `INTERRUPTED_FINISH_REASON`. |
+| Price table, cost at list price | **port** | `modelPrices.ts`; `claude-fable-5-2` is listed as unpriced instead of invented. The page says «estimado a precio de lista». |
+| `GET /usage` | **adapt** | A person reads their own usage (all workspaces, any key). Owners and administrators read a firm's usage on the firm's keys only (`key_source = 'org'`), by member; a plain member is refused; a non-member or a personal org gets 404. A member's own key use is not the firm's. |
+| Page `/usage` and sidebar entry | **left out** | No new tab (`docs/settings-map.md`): a section in «Mis llaves de IA» and one in «Llaves del despacho». |
+| Onboarding invitations step (in `77c493546`) | **left out** | Not part of this topic. |
+| Account data | **adapt** | The person's own totals are in the account export (`api_key_usage`); no cascade deletes them. |
+
+### 51.1 Watch
+
+- A new call to `streamChatWithTools`/`completeText` fails to compile without `usage`; a new chat surface fails `usageSurfaces.test.ts`.
+- `usage.service.test.ts` keeps «a person cannot read another's usage» and «a member cannot read the firm's».

@@ -7450,6 +7450,66 @@
       "theLabelFieldIsEmpty": "El campo de {label} está vacío, así que no hay nada que reintentar. Escribe la llave otra vez y presiona Guardar.",
       "yourLabelHasChanged": "Tu {label} cambió desde ese intento. Presiona Guardar para guardar ahora la llave que está en el campo."
     },
+    "apiKeyUsage": {
+      "ownHeading": "Uso de mis llaves de IA",
+      "firmHeading": "Uso de las llaves del despacho",
+      "ownHelp": "Mira cuánta IA has usado, con tus llaves y con las del despacho. Solo tú lo ves.",
+      "firmHelp": "Mira cuánto usa cada miembro las llaves del despacho. Lo que gastan con sus propias llaves no se muestra.",
+      "estimateNotice": "Los montos son estimados a precio de lista. Lo que cobra tu proveedor es el monto real.",
+      "partialNotice": "Algunos modelos no tienen precio de lista, así que los montos cuentan solo los modelos con precio.",
+      "loadError": "No se pudo cargar el uso de las llaves de IA.",
+      "retry": "Reintentar",
+      "periodLabel": "Periodo: {period}",
+      "period": {
+        "month": "Este mes",
+        "7": "Últimos 7 días",
+        "30": "Últimos 30 días",
+        "90": "Últimos 90 días"
+      },
+      "daily": "Uso por día",
+      "chartLabel": "Uso de las llaves de IA por día",
+      "none": "Todavía no hay uso en este periodo.",
+      "activity": "{requests, plural, one {# solicitud} other {# solicitudes}}, {tokens} tokens",
+      "total": "{activity} en total.",
+      "totalWithCost": "{activity} en total, {cost}.",
+      "cost": "{amount} a precio de lista",
+      "costAbout": "unos {amount} a precio de lista",
+      "costAtLeast": "al menos {amount} a precio de lista",
+      "costPricedOnly": "{amount} a precio de lista, solo modelos con precio",
+      "underCent": "menos de {amount}",
+      "dayAhead": "{day}: aún no llega",
+      "dayActivity": "{day}: {activity}",
+      "dayWithCost": "{day}: {activity}, {cost}",
+      "rowTokens": "{tokens} tokens",
+      "byModel": "Por modelo",
+      "byProvider": "Por proveedor",
+      "byKey": "Por llave",
+      "byFeature": "Por función",
+      "byMember": "Por miembro",
+      "formerMember": "Ex miembro",
+      "keySource": {
+        "user": "Mi llave",
+        "org": "Llave del despacho",
+        "env": "Llave de la plataforma"
+      },
+      "feature": {
+        "chat": "Asistente",
+        "project_chat": "Chats de asuntos",
+        "word_chat": "Complemento de Word",
+        "tabular_chat": "Chats de revisiones tabulares",
+        "subagent": "Subagentes",
+        "tabular_extract": "Revisión tabular",
+        "tabular_prompt": "Instrucciones de columnas",
+        "playbook_review": "Revisiones con playbooks",
+        "playbook_import": "Importación de playbooks",
+        "playbook_draft": "Borradores de playbooks",
+        "memory": "Memoria",
+        "chat_title": "Títulos de chats",
+        "training": "Formación",
+        "radar": "Radar de vencimientos",
+        "client_work": "Trabajo de clientes"
+      }
+    },
     "appearance": {
       "appearance": "Apariencia",
       "couldNotUpdateTheAppearanceSetting": "No se pudo actualizar el ajuste de apariencia.",
@@ -8064,6 +8124,11 @@
         "description": "Guarda tus llaves de API de proveedores de IA, como Anthropic, OpenAI, Google y Azure.",
         "keywords": "byok|mis llaves|llave api|llaves api|llave|llaves|token|secreto|credenciales|proveedor|proveedores|proveedor de modelos|anthropic|claude|openai|chatgpt|gpt|gemini|google|mistral|xai|grok|bedrock|aws|azure|vertex|openrouter|vercel|ai gateway|endpoint personalizado|url base|modelo propio|conectar modelo|llm|clave api|agregar llave|agregar proveedor|activar proveedor|desactivar proveedor|sin modelos|falta llave",
         "title": "Mis llaves de IA"
+      },
+      "byokUsage": {
+        "title": "Uso de mis llaves de IA",
+        "description": "Mira los tokens y el costo estimado de la IA que usaste, por día, modelo y función.",
+        "keywords": "uso|usar|consumo|tokens|costo|gasto|cuánto|precio|estimado|facturación|uso de ia|uso de llaves"
       },
       "connectorsDiscover": {
         "description": "Conecta Google Drive, Gmail, Calendar o un servidor MCP personalizado.",

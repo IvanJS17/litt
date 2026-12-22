@@ -7450,6 +7450,66 @@
       "theLabelFieldIsEmpty": "The {label} field is empty, so there is nothing to retry. Enter the key again and press Save.",
       "yourLabelHasChanged": "Your {label} has changed since that attempt. Press Save to store the key now in the field."
     },
+    "apiKeyUsage": {
+      "ownHeading": "Use of my AI keys",
+      "firmHeading": "Use of the firm’s keys",
+      "ownHelp": "See how much AI you have used, on your keys and on the firm’s. Only you see this.",
+      "firmHelp": "See how much each member uses the firm’s keys. What members spend on their own keys is not shown.",
+      "estimateNotice": "Amounts are estimates at list price. Your provider’s invoice is the real amount.",
+      "partialNotice": "Some models have no list price, so amounts count the priced models only.",
+      "loadError": "Could not load the use of AI keys.",
+      "retry": "Try again",
+      "periodLabel": "Period: {period}",
+      "period": {
+        "month": "This month",
+        "7": "Last 7 days",
+        "30": "Last 30 days",
+        "90": "Last 90 days"
+      },
+      "daily": "Use by day",
+      "chartLabel": "Use of AI keys by day",
+      "none": "No use in this period yet.",
+      "activity": "{requests, plural, one {# request} other {# requests}}, {tokens} tokens",
+      "total": "{activity} in total.",
+      "totalWithCost": "{activity} in total, {cost}.",
+      "cost": "{amount} at list price",
+      "costAbout": "about {amount} at list price",
+      "costAtLeast": "at least {amount} at list price",
+      "costPricedOnly": "{amount} at list price, priced models only",
+      "underCent": "less than {amount}",
+      "dayAhead": "{day}: still to come",
+      "dayActivity": "{day}: {activity}",
+      "dayWithCost": "{day}: {activity}, {cost}",
+      "rowTokens": "{tokens} tokens",
+      "byModel": "By model",
+      "byProvider": "By provider",
+      "byKey": "By key",
+      "byFeature": "By feature",
+      "byMember": "By member",
+      "formerMember": "Former member",
+      "keySource": {
+        "user": "My key",
+        "org": "The firm’s key",
+        "env": "The platform’s key"
+      },
+      "feature": {
+        "chat": "Assistant",
+        "project_chat": "Matter chats",
+        "word_chat": "Word add-in",
+        "tabular_chat": "Tabular review chats",
+        "subagent": "Subagents",
+        "tabular_extract": "Tabular review",
+        "tabular_prompt": "Column prompts",
+        "playbook_review": "Playbook reviews",
+        "playbook_import": "Playbook imports",
+        "playbook_draft": "Playbook drafts",
+        "memory": "Memory",
+        "chat_title": "Chat titles",
+        "training": "Training",
+        "radar": "Deadline radar",
+        "client_work": "Client work"
+      }
+    },
     "appearance": {
       "appearance": "Appearance",
       "couldNotUpdateTheAppearanceSetting": "Could not update the appearance setting.",
@@ -8064,6 +8124,11 @@
         "description": "Save your own API keys for AI providers such as Anthropic, OpenAI, Google and Azure.",
         "keywords": "byok|api key|api keys|key|keys|token|secret|credentials|provider|providers|model provider|anthropic|claude|openai|chatgpt|gpt|gemini|google|mistral|xai|grok|bedrock|aws|azure|vertex|openrouter|vercel|ai gateway|custom endpoint|base url|own model|connect model|llm|llave|clave api|conectar modelo|add key|add provider|enable provider|disable provider|no models|missing key",
         "title": "My AI keys"
+      },
+      "byokUsage": {
+        "title": "Use of my AI keys",
+        "description": "See the tokens and the estimated cost of the AI you used, by day, model and feature.",
+        "keywords": "usage|use|tokens|cost|spend|spending|how much|consumption|price|estimate|billing|ai usage|key usage"
       },
       "connectorsDiscover": {
         "description": "Connect Google Drive, Gmail, Calendar, or a custom MCP server.",
