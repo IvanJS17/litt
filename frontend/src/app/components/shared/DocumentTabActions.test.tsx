@@ -59,7 +59,7 @@ function Harness({
     };
     return surface === "project" ? (
         <ProjectDocumentTabs
-            documentPermissions={() => ({ canEdit: true, canDelete: true })}
+            documentPermissions={() => ({ canEdit: true, canDelete: true, canEditContent: true })}
             tabs={files.map((file) => ({
                 documentId: file.id,
                 filename: file.filename,

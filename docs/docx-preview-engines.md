@@ -7,8 +7,10 @@ The title-row **Edit** button controls editing and toolbar visibility in both
 surfaces, with darker text while active. When off, EigenPal enforces read-only
 mode: typing, pasting, formatting, and native review mutations are locked.
 The assistant starts locked; the IDE starts with Edit active for users who may
-replace that document version. The document detail API supplies `can_edit` and
-`can_delete` using the same rules as the write endpoints. Viewers fail closed
+edit the matter's content. The document detail API supplies `can_edit_content`
+(saving edits and resolving tracked changes, `content.edit`), and `can_edit` /
+`can_delete` (replace, rename, delete) using the same rules as the write
+endpoints. Viewers fail closed
 while permissions load, and shared-chat readers cannot enable editing. Resolved
 rights stay cached per document while tabs change; disabling access clears them.
 Project tabs and viewers share the same permission lookup. Toggling keeps
