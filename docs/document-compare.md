@@ -88,8 +88,13 @@ of 2026-12-05, 15.1.0 against 17.1.0 (par3 unchanged):
 Accept-all and reject-all give the negotiated and the original text with
 either version. 17.1.0 was published on 2026-11-30, and a version is taken
 only when it is more than seven days old. LiTT moved to 17.1.0 in the pull
-request that replaces Dependabot #525 (17.2.0, published 2026-12-12, waits its
-seven days). The counts in `docxCompare.test.ts` are the 17.1.0 column.
+request that replaces Dependabot #525.
+
+Comparison of 2026-12-23, 17.1.0 against 17.2.0 (Dependabot #628): the redlines
+of the three fixture pairs and of the eleven sample documents of the editor
+(`frontend/.../__fixtures__/docxEdit`, each against `clean.docx`) are identical,
+part by part, once dates and paragraph identifiers are set aside. The counts in
+`docxCompare.test.ts` stay.
 
 - **Bounds:** each source is capped at 50 MB (as a conversion); the two travel
   to the parser as one buffer (≤ 100 MB, under the parser's 200 MB input cap);

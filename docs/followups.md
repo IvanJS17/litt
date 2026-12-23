@@ -803,20 +803,14 @@ Also: the plural guard covers only «times», «veces» and «marked turns» (#1
 
 ## Held-back dependencies (2026-12-10)
 
-- tailwind-merge is pinned at 3.7.2 in `frontend`: 3.7.3 stopped `truncate` from being overridden by later `overflow-*`/`text-clip`/`whitespace-*` classes, which breaks the `TableCell` overrides in `BetaStatsSection`. Lift the pin after those cells stop relying on the override.
-- `docxodus` is at 17.1.0 (2026-12-12, #576; `document-compare.md`, «Moving the engine»). 17.2.0 was published
-  2026-12-12 and waits for the 7-day rule: it can be taken from 2026-12-19 (afternoon UTC), after a person
-  compares the tracked-change counts again.
-
-- `jsdom` stays at 31.0.1 in `frontend` (2026-12-22): with 31.3.0 ten tests of the toast column fail
-  (`packages/ui/src/ToastUI.test.tsx`, `components/ui/toast.test.tsx`, `contexts/AuthContext.outage.test.tsx`: a
-  dismissed toast stays in the document). Lift it when those files pass on a newer `jsdom`.
-- `@docx-editor.dev/core`, `fonts` and `react` stay at 2.43.0 in `frontend` (2026-12-22): with 2.45.1
-  `src/__tests__/docxEditorNetwork.test.ts` finds `@docx-editor.dev/fonts` code that can fetch from a font service.
-  Lift it in a change of its own that reads those chunks and keeps the editor without network requests.
-- `baileys` stays at 7.1.0 in `backend` (2026-12-22): 7.2 changes the WhatsApp library (calls, message secrets) and
-  only a linked phone proves it. 7.1.0 is outside GHSA-gr39-hf76-ppfv (7.1.1 to 7.2.1), so a version taken later
-  must be 7.2.2 or newer.
+- `docxodus` is at 17.2.0 (2026-12-23; same redlines as 17.1.0, `document-compare.md`, «Moving the engine»).
+  17.3.0 (2026-12-20) is not seven days old yet.
+- `baileys` stays at 7.1.0 in `backend` (2026-12-23): 7.2 changes what the saved session holds. It writes a
+  `message-secret` record to the key store for every message it sees (chat, sender and message id), and removes them
+  only through `listIds`, which our one-JSON session (`whatsapp.baileys.ts`) does not have, so the session would grow
+  with every message of every group. Taking it means deciding what to keep and for how long, then trying it on a
+  linked phone. Its release notes ask for no new link. 7.1.0 is outside GHSA-gr39-hf76-ppfv (7.1.1 to 7.2.1), so a
+  version taken later must be 7.2.2 or newer.
 
 ## Dependency alerts (2026-12-12)
 
