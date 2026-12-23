@@ -128,6 +128,16 @@
     }
 }
 
+/* A finger on the sheet (ModalUI useSheetDrag): the keyframes let go, so the
+   sheet is wherever the finger and its release put it, and a sheet pulled
+   away leaves from there instead of jumping back to replay its exit. */
+@media (max-width: 767px) {
+    .modal-sheet-backdrop[data-gesture],
+    .modal-sheet-backdrop[data-gesture] > .modal-sheet {
+        animation: none;
+    }
+}
+
 @keyframes modal-sheet-rise {
     from {
         transform: translateY(100%);

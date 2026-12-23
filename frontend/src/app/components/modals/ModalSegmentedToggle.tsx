@@ -53,6 +53,8 @@ export function ModalSegmentedToggle<T extends string>({
                     ? LIQUID_GLASS_FLAT_CLASS
                     : LIQUID_GLASS_SUBTLE_CLASS,
                 size === "sm" ? "h-8" : "h-9",
+                // A thumb's 44 px on a phone.
+                "max-md:h-11",
                 className,
             )}
             style={{
@@ -88,7 +90,7 @@ export function ModalSegmentedToggle<T extends string>({
                         disabled={disabled}
                         aria-pressed={active}
                         className={cn(
-                            "relative flex h-full items-center justify-center rounded-full text-xs transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-60",
+                            "relative flex h-full items-center justify-center rounded-full text-xs transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-60 max-md:text-sm",
                             size === "sm" ? "gap-1 px-3" : "gap-1.5 px-3",
                             active
                                 ? "text-gray-900"

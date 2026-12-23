@@ -744,20 +744,18 @@ test.describe("títulos de grupo: claro, oscuro y teléfono", () => {
     });
 });
 
-test.describe("menú lateral a 390 px", () => {
+test.describe("pestaña «Más» a 390 px", () => {
     test.use({ ...iPhone14, deviceScaleFactor: 2, viewport: { width: 390, height: 844 } });
 
-    test("la barra lateral abre el menú de la cuenta con «Ajustes del despacho»", async ({ page }) => {
+    // On a phone the tab bar replaces the sidebar; «Más» holds the account.
+    test("la pestaña «Más» ofrece «Ajustes del despacho»", async ({ page }) => {
         await signedIn(page, { role: "owner" });
         await page.goto("/assistant");
-        await page.getByRole("button", { name: "Abrir barra lateral" }).first().click();
-        const dialog = page.getByRole("dialog", { name: "Navegación principal" });
-        await expect(dialog).toBeVisible();
-        await page.waitForTimeout(400);
-        await dialog.getByRole("button", { name: /Lucía Herrera|Cuenta|Menú de la cuenta/i }).first().click();
-        await expect(page.getByRole("menuitem", { name: "Ajustes del despacho" })).toBeVisible();
+        await page.getByRole("navigation", { name: "Navegación principal" }).last().getByRole("link", { name: "Más" }).tap();
+        await expect(page).toHaveURL(/\/more$/);
+        await expect(page.getByRole("link", { name: "Ajustes del despacho" })).toBeVisible();
         await expectNoHorizontalOverflow(page);
-        await shot(page, "07-menu-lateral-ajustes-del-despacho-propietario-telefono-390");
+        await shot(page, "07-mas-ajustes-del-despacho-propietario-telefono-390");
     });
 });
 

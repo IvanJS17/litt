@@ -673,6 +673,363 @@ body {
     overscroll-behavior: none;
 }
 
+/* Teléfono · barra de pestañas (MobileTabBar). Papel at 84 % with the blur
+   of the platform's bars, a hairline of tinta on top. It slides down out of
+   the way in a conversation and while the on-screen keyboard is up. */
+@media (max-width: 767px) {
+    .mobile-tab-bar {
+        background: color-mix(in srgb, var(--surface-desk) 84%, transparent);
+        -webkit-backdrop-filter: blur(20px) saturate(1.6);
+        backdrop-filter: blur(20px) saturate(1.6);
+        box-shadow: 0 -1px 0 rgb(21 26 38 / 10%);
+        transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    .dark .mobile-tab-bar {
+        box-shadow: 0 -1px 0 rgb(236 236 230 / 10%);
+    }
+    .mobile-tab-bar[data-hidden] {
+        transform: translateY(100%);
+    }
+    /* Notices and confirmations sit above the bar, never over it. */
+    body:has(.mobile-tab-bar:not([data-hidden])) .notice-stack {
+        bottom: calc(3.125rem + env(safe-area-inset-bottom) + 0.75rem);
+    }
+    body:has(.mobile-tab-bar:not([data-hidden])) .confirm-popup-frame {
+        bottom: calc(3.125rem + env(safe-area-inset-bottom) + 0.75rem);
+    }
+}
+
+/* Teléfono · listas.
+   Under 768 px a table that is a list (TableScrollArea marks it
+   `data-phone-list`; the tabular review's grid is not one) reads as the rows
+   of a phone app: no column header, the name over up to two lines beside its
+   icon, the first two details under it, and the row's «···» at the right
+   edge with a 44 px target. Opening the row shows everything else. The
+   selection checkboxes and the column sorts are desktop tools: a phone opens
+   the item and acts on it from its «···». */
+@media (max-width: 767px) {
+    [data-phone-list] .table-sticky-header {
+        display: none;
+    }
+    [data-phone-list] [data-slot="table-row"] {
+        position: relative;
+        flex-wrap: wrap;
+        align-content: center;
+        width: 100%;
+        min-width: 0;
+        height: auto;
+        min-height: 3.75rem;
+        padding-block: 0.5rem;
+        padding-right: 0;
+        row-gap: 0.125rem;
+    }
+    [data-phone-list] [data-slot="table-row"] > .table-sticky-cell {
+        position: relative;
+        left: auto;
+        order: 0;
+        flex: 1 1 calc(100% - 2.75rem);
+        width: auto;
+        max-width: calc(100% - 2.75rem);
+        padding-block: 0;
+        background: transparent;
+    }
+    [data-phone-list] [data-slot="table-row"] > .table-sticky-cell input[type="checkbox"] {
+        display: none;
+    }
+    /* The icon is 20 px with 12 px before the name, so the name and the
+       details under it start 44 px in on every list. */
+    [data-phone-list] [data-slot="table-row"] > .table-sticky-cell img {
+        width: 1.25rem;
+        height: 1.25rem;
+        margin-right: 0.75rem;
+    }
+    [data-phone-list] [data-slot="table-row"] > .table-sticky-cell span:has(> img) {
+        margin-right: 0.75rem;
+    }
+    [data-phone-list] [data-slot="table-row"] > .table-sticky-cell span > img {
+        margin-right: 0;
+    }
+    [data-phone-list] [data-slot="table-row"] > .table-sticky-cell .truncate {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: 1rem;
+        line-height: 1.3;
+    }
+    /* The row's actions: right of the name, a full 44 px target. */
+    [data-phone-list] [data-slot="table-row"] > :last-child:has(button) {
+        order: 1;
+        display: flex;
+        width: 2.75rem;
+        justify-content: center;
+    }
+    [data-phone-list] [data-slot="table-row"] > :last-child:has(button) button {
+        width: 2.75rem;
+        height: 2.75rem;
+    }
+    /* Details: the first two columns, on the line under the name. */
+    [data-phone-list] [data-slot="table-row"] > :not(.table-sticky-cell):not(:last-child) {
+        order: 2;
+        flex: 0 0 auto;
+        width: auto;
+        max-width: 60%;
+        margin: 0;
+        font-size: 0.8125rem;
+        line-height: 1.35;
+    }
+    [data-phone-list] [data-slot="table-row"] > .table-sticky-cell + :not(:last-child) {
+        padding-left: 2.75rem;
+    }
+    [data-phone-list] [data-slot="table-row"] > .table-sticky-cell + :not(:last-child) + :not(:last-child)::before {
+        content: "·";
+        margin-inline: 0.375rem;
+    }
+    [data-phone-list] [data-slot="table-row"] > :nth-child(n + 4):not(:last-child) {
+        display: none;
+    }
+}
+
+/* Teléfono · pestañas de sección (TableToolbar). Two or three are a
+   segmented control across the width; more run in a strip that scrolls
+   sideways, never wrapping a label. Each keeps a 44 px target. */
+@media (max-width: 767px) {
+    [data-slot="content-area"] .table-toolbar-pills {
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    [data-slot="content-area"] .table-toolbar-pills::-webkit-scrollbar {
+        display: none;
+    }
+    [data-slot="content-area"] .table-toolbar-pills [data-slot="tab-pill-button"] {
+        position: relative;
+        flex: none;
+        height: 2.25rem;
+        padding-inline: 0.875rem;
+        font-size: 0.875rem;
+        white-space: nowrap;
+    }
+    /* More sections than fit: the last one fades at the edge, so the strip
+       reads as one that scrolls rather than a label cut off. */
+    [data-slot="content-area"] .table-toolbar-pills:not([data-count="2"], [data-count="3"]) {
+        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+        mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+        padding-right: 2rem;
+    }
+    [data-slot="content-area"] .table-toolbar-pills [data-slot="tab-pill-button"]::after {
+        content: "";
+        position: absolute;
+        inset: -0.25rem 0;
+    }
+    [data-slot="content-area"] .table-toolbar-pills:is([data-count="2"], [data-count="3"]) {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
+        gap: 0;
+        margin-block: 0;
+        padding: 2px;
+        border-radius: 11px;
+        background: var(--litt-interactive-soft-strong);
+    }
+    [data-slot="content-area"] .table-toolbar-pills:is([data-count="2"], [data-count="3"]) [data-slot="tab-pill-button"] {
+        height: 2.375rem;
+        border-radius: 9px;
+        background: transparent;
+        transition: background-color 200ms ease-out, box-shadow 200ms ease-out, color 200ms ease-out;
+    }
+    [data-slot="content-area"] .table-toolbar-pills:is([data-count="2"], [data-count="3"]) [data-slot="tab-pill-button"][aria-pressed="true"] {
+        background: var(--surface-sheet);
+        box-shadow: 0 0 0 0.5px rgb(21 26 38 / 6%), 0 3px 8px rgb(21 26 38 / 12%);
+    }
+    .dark [data-slot="content-area"] .table-toolbar-pills:is([data-count="2"], [data-count="3"]) [data-slot="tab-pill-button"][aria-pressed="true"] {
+        background: color-mix(in srgb, var(--litt-papel) 16%, var(--surface-desk));
+        box-shadow: none;
+    }
+}
+
+/* Teléfono · historial de chats (ChatHistoryList). The sidebar's chat rows,
+   grouped as a phone list: a full line of text, 52 px tall, a hairline
+   between rows and the «···» always there (a phone has no hover). */
+[data-slot="chat-history-list"] [data-slot="sidebar-chat-row"] {
+    height: auto;
+    min-height: 3.25rem;
+    border-radius: 0;
+    padding-inline: 0.5rem 0.25rem;
+    font-size: 0.9375rem;
+}
+[data-slot="chat-history-list"] [data-slot="sidebar-chat-row"] + [data-slot="sidebar-chat-row"] {
+    border-top: 1px solid color-mix(in srgb, var(--litt-tinta) 8%, transparent);
+}
+/* The row's button fills it and its title wraps to two lines, where the
+   sidebar slides one line sideways on hover. */
+[data-slot="chat-history-list"] [data-slot="sidebar-chat-row"] > button[data-focus-fill] {
+    align-self: stretch;
+    height: auto;
+    padding-block: 0.625rem;
+    font-size: inherit;
+    line-height: 1.35;
+    white-space: normal;
+}
+[data-slot="chat-history-list"] [data-slot="sidebar-chat-row"] > button[data-focus-fill] > span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    transform: none !important;
+}
+
+/* Teléfono · hojas (Modal sheet). The sheet glides up with the keyboard
+   (ModalUI sets --sheet-keyboard), and its buttons and switches are a
+   thumb's 44 px. */
+@media (max-width: 767px) {
+    .modal-sheet-backdrop {
+        transition: padding-bottom 250ms cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    .modal-sheet > footer :is(button, a) {
+        min-height: 2.75rem;
+        padding-inline: 1.125rem;
+        font-size: 0.9375rem;
+    }
+    .modal-sheet [role="switch"] {
+        min-height: 2.75rem;
+    }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+    .modal-sheet-backdrop {
+        transition: none;
+    }
+}
+
+/* Teléfono · jalar para actualizar (MobilePageGestures). */
+@media (max-width: 767px) {
+    .pull-to-refresh[data-refreshing] > span {
+        animation: pull-to-refresh-spin 800ms linear infinite;
+    }
+}
+@keyframes pull-to-refresh-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Teléfono · cambio de pantalla (MobilePageTransition). iOS's push and pop
+   on its sheet curve: deeper, the new page comes in from the right over the
+   old one, which drifts a third to the left and dims (460 ms); back, the page
+   leaves to the right over the one it came from (380 ms). Another tab is a
+   160 ms crossfade, nothing slides: it happens all day. The header and the
+   tab bar (the root) do not move. "Reduce motion": no slide. */
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation: none;
+    }
+    ::view-transition-old(.nav-forward),
+    ::view-transition-new(.nav-forward),
+    ::view-transition-old(.nav-back),
+    ::view-transition-new(.nav-back) {
+        mix-blend-mode: normal;
+    }
+    ::view-transition-old(.nav-forward) {
+        animation: 460ms cubic-bezier(0.32, 0.72, 0, 1) both page-push-under;
+    }
+    ::view-transition-new(.nav-forward) {
+        animation: 460ms cubic-bezier(0.32, 0.72, 0, 1) both page-push-over;
+        box-shadow: -12px 0 24px rgb(21 26 38 / 10%);
+    }
+    ::view-transition-old(.nav-back) {
+        z-index: 1;
+        animation: 380ms cubic-bezier(0.32, 0.72, 0, 1) both page-pop-over;
+        box-shadow: -12px 0 24px rgb(21 26 38 / 10%);
+    }
+    ::view-transition-new(.nav-back) {
+        animation: 380ms cubic-bezier(0.32, 0.72, 0, 1) both page-pop-under;
+    }
+    ::view-transition-old(.nav-tab) {
+        animation: 120ms ease-out both page-fade-out;
+    }
+    ::view-transition-new(.nav-tab) {
+        animation: 160ms ease-out both page-fade-in;
+    }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none;
+    }
+}
+@keyframes page-push-over {
+    from {
+        transform: translateX(100%);
+    }
+}
+@keyframes page-push-under {
+    to {
+        transform: translateX(-30%);
+        filter: brightness(0.94);
+    }
+}
+@keyframes page-pop-over {
+    to {
+        transform: translateX(100%);
+    }
+}
+@keyframes page-pop-under {
+    from {
+        transform: translateX(-30%);
+        filter: brightness(0.94);
+    }
+}
+@keyframes page-fade-out {
+    to {
+        opacity: 0;
+    }
+}
+@keyframes page-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+/* Teléfono · llegada de mensajes (ChatView). A message sent, or an answer
+   starting to arrive, rises 8 px into place in 260 ms. `backwards` only: once
+   it lands nothing holds a transform on the message. */
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+    .chat-thread > [data-fresh] {
+        animation: chat-message-in 260ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
+    }
+}
+@keyframes chat-message-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+
+/* Teléfono · título grande (PageHeader). A long name wraps to a second line
+   instead of being cut, as a phone's large title does. */
+@media (max-width: 767px) {
+    [data-slot="page-header-title"] :is(button, span).truncate {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+}
+
+/* Teléfono · pantallas vacías. The one thing to do on an empty page is a
+   full-size button for a thumb, not a 28 px pill. */
+@media (max-width: 767px) {
+    [data-slot="empty-state-action"] :is(button, a) {
+        min-height: 2.75rem;
+        padding-inline: 1.25rem;
+        font-size: 0.9375rem;
+    }
+}
+
 /* Respect "Reduce motion" (iOS, Android, desktop) everywhere. Near-zero
    rather than none, so `animationend` / `transitionend` handlers still run.
    Loaders keep their text; the spinner holds still. */

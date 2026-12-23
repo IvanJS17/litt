@@ -21,6 +21,13 @@ describe("root viewport", () => {
         expect(viewport.viewportFit).toBe("cover");
     });
 
+    // Android lays the keyboard over the page by default, covering the chat
+    // box at the bottom of a phone; resizing keeps it in view.
+    it("resizes the page for the on-screen keyboard", async () => {
+        const { viewport } = await import("./layout");
+        expect(viewport.interactiveWidget).toBe("resizes-content");
+    });
+
     // Pinch-zoom must stay available (accessibility).
     it("does not lock zoom", async () => {
         const { viewport } = await import("./layout");

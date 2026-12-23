@@ -10,6 +10,7 @@ import {
     DropdownContent,
     DropdownTrigger,
     LIQUID_GLASS_HOVER_CLASS,
+    TOUCH_TARGET_CLASS,
 } from "@mike/ui";
 import { useTranslations } from "next-intl";
 
@@ -78,7 +79,13 @@ export function TableToolbar<T extends string>({
                 )}
             >
                 {(leading || hasItems) && (
-                    <div className="-my-2 flex min-w-0 flex-1 items-center gap-1.5 py-2">
+                    <div
+                        // On a phone: a segmented control for two or three
+                        // pills, a strip that scrolls sideways for more
+                        // (globals.css, "Teléfono · pestañas de sección").
+                        data-count={leading ? undefined : items.length}
+                        className="table-toolbar-pills -my-2 flex min-w-0 flex-1 items-center gap-1.5 py-2"
+                    >
                         {leading}
                         {items.map((item) => (
                             <TabPillButtonUI
@@ -103,7 +110,7 @@ export function TableToolbar<T extends string>({
                                 type="button"
                                 title={t("shared.tableToolbar.toolbarActions")}
                                 aria-label={t("shared.tableToolbar.toolbarActions")}
-                                className={`ml-auto inline-flex h-7 w-7 items-center justify-center rounded-full text-gray-700 ${LIQUID_GLASS_HOVER_CLASS} transition-colors hover:text-gray-900 active:scale-[0.98]`}
+                                className={`${TOUCH_TARGET_CLASS} ml-auto inline-flex h-7 w-7 items-center justify-center rounded-full text-gray-700 ${LIQUID_GLASS_HOVER_CLASS} transition-colors hover:text-gray-900 active:scale-[0.98]`}
                             >
                                 <Settings2 className="h-3.5 w-3.5" />
                             </button>

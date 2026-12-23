@@ -444,6 +444,7 @@ function PageHeaderBreadcrumbs({ items }: { items: PageHeaderBreadcrumb[] }) {
     return (
         <div
             ref={containerRef}
+            data-slot="page-header-title"
             className={cn(
                 "relative flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden",
                 PAGE_HEADER_TITLE_CLASS,
@@ -451,8 +452,11 @@ function PageHeaderBreadcrumbs({ items }: { items: PageHeaderBreadcrumb[] }) {
         >
             {parent?.onClick && (
                 <button
+                    type="button"
                     onClick={parent.onClick}
-                    className="shrink-0 text-gray-400 transition-colors hover:text-gray-600 sm:hidden"
+                    // A whole 44 px square for a thumb (the row clips
+                    // anything drawn outside it, so the button is the target).
+                    className="-ml-3 grid size-11 shrink-0 place-items-center rounded-full text-gray-500 transition-colors hover:text-gray-700 active:bg-interactive-soft-strong sm:hidden"
                     title={parent.title ?? t("shared.pageHeader.back")}
                     aria-label={parent.title ?? t("shared.pageHeader.back")}
                 >
@@ -717,6 +721,9 @@ function BreadcrumbItem({
                     className={cn(
                         className,
                         current && "block w-full truncate text-left",
+                        // The large title of a phone is also the button that
+                        // renames: 44 px tall for a thumb.
+                        current && "max-md:py-1.5",
                     )}
                     title={tooltip}
                     onPointerEnter={measureLabelCut}

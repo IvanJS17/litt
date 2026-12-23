@@ -112,42 +112,38 @@ test.describe("on a phone (iPhone 14, touch)", () => {
         await expect(page.getByRole("link", { name: "Settings" }).first()).toHaveAttribute("href", "/settings/menu");
     });
 
-    test("the sidebar slides in as a window, and Escape closes it", async ({ page }, testInfo) => {
+    test("the tab bar is the navigation, and «More» holds the rest", async ({ page }, testInfo) => {
         await signedIn(page);
         await page.goto("/assistant");
-        const trigger = page.getByRole("button", { name: "Open sidebar" }).first();
-        await expect(trigger).toHaveAttribute("aria-expanded", "false");
-        const sidebar = page.locator("#app-sidebar");
-        await expect(sidebar).toHaveAttribute("inert", "");
-        await expect(sidebar).toBeHidden();
+        // No sidebar button on a phone: five places at the bottom instead.
+        await expect(page.getByRole("button", { name: "Open sidebar" })).toHaveCount(0);
+        const tabs = page.getByRole("navigation", { name: "Main navigation" }).last();
+        await expect(tabs).toBeVisible();
+        await expect(tabs.getByRole("link")).toHaveText(["Assistant", "Projects", "Tabular Review", "Library", "More"]);
+        await expect(tabs.getByRole("link", { name: "Assistant" })).toHaveAttribute("aria-current", "page");
+        // Clear of the home indicator, 50 px plus the inset, at the bottom edge.
+        const box = (await tabs.boundingBox())!;
+        expect(Math.round(box.y + box.height)).toBe(page.viewportSize()!.height);
+        expect(box.height).toBeGreaterThanOrEqual(50);
+        await page.screenshot({ path: testInfo.outputPath("tab-bar-phone.png") });
 
-        await trigger.click();
-        const dialog = page.getByRole("dialog", { name: "Main navigation" });
-        await expect(dialog).toBeVisible();
-        await expect(dialog).toHaveAttribute("aria-modal", "true");
-        await expect(trigger).toHaveAttribute("aria-expanded", "true");
-        // The rest of the page is inert while it is open.
-        await expect(page.locator("main").locator("xpath=..")).toHaveAttribute("inert", "");
-        // It moves with transform, not the width, in 250 ms.
-        const motion = await sidebar.evaluate((el) => {
-            const css = getComputedStyle(el);
-            return { property: css.transitionProperty, duration: css.transitionDuration, width: css.width };
-        });
-        expect(motion.property).toContain("transform");
-        expect(motion.property).not.toContain("width");
-        expect(motion.duration).toContain("0.25s");
-        await page.waitForTimeout(400);
-        expect((await sidebar.boundingBox())!.width).toBeCloseTo(248, 0);
-        // The veil is ink at 25 %.
-        const veil = await page.locator("div.fixed.inset-0[aria-hidden='true']").first().evaluate((el) => getComputedStyle(el).backgroundColor);
-        expect(veil).toMatch(/^color\(srgb 0\.0823\d* 0\.101\d* 0\.149\d* \/ 0\.25\)$|^rgba\(21, 26, 38, 0\.25\)$/);
-        await page.screenshot({ path: testInfo.outputPath("sidebar-open-phone.png") });
+        await tabs.getByRole("link", { name: "More" }).tap();
+        await expect(page).toHaveURL(/\/more$/);
+        for (const name of ["Skills", "Playbooks", "IDE", "Settings", "Help"]) {
+            await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+        }
+        await expect(tabs.getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");
+        await page.screenshot({ path: testInfo.outputPath("more-phone.png") });
+    });
 
-        await page.keyboard.press("Escape");
-        await expect(dialog).toHaveCount(0);
-        await expect(trigger).toHaveAttribute("aria-expanded", "false");
-        await expect(trigger).toBeFocused();
-        await expect(sidebar).toHaveAttribute("inert", "");
+    test("the tab bar steps aside while the keyboard is up", async ({ page }) => {
+        await signedIn(page);
+        await page.goto("/assistant");
+        const tabs = page.locator('[data-slot="mobile-tab-bar"]');
+        await expect(tabs).not.toHaveAttribute("data-hidden");
+        await page.getByPlaceholder("How can I help?").tap();
+        await expect(tabs).toHaveAttribute("data-hidden", "");
+        await expect(tabs).toHaveAttribute("inert", "");
     });
 
     test("Enter breaks the line, the arrow sends, and the keyboard closes", async ({ page }) => {
