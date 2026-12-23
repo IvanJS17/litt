@@ -5300,6 +5300,7 @@ export function DocTable({
                 onUploadNewVersion={submitNewVersion}
                 onReplaceVersion={replaceVersionFile}
                 canDelete={canDeleteDocument(sidePanelDoc)}
+                canEditContent={allowed("content.edit")}
                 onOwnerOnlyAction={setOwnerOnlyAction}
                 onDelete={async (doc) => {
                     await handleRemoveDoc(doc.id);

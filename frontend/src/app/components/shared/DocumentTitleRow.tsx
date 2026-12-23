@@ -2,8 +2,9 @@
 
 import { LegalSourceIcon } from "./LegalSourceIcon";
 import { legalSourceIconKind } from "./documentCapabilities";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Download, ExternalLink, SquarePen } from "lucide-react";
+import { cn } from "@/app/lib/utils";
 import { downloadDocumentFile } from "@/app/lib/downloadDocument";
 import { userFacingApiError } from "@/app/lib/userFacingError";
 import { PillButtonUI, TextButtonUI, textButtonUIClassName } from "@mike/ui";
@@ -43,6 +44,7 @@ export function DocumentTitleRow({
     toolbarVisible,
     onToggleToolbar,
     onTrainingReleaseChange,
+    viewSwitch,
 }: {
     document: PanelDocument;
     isReloading: boolean;
@@ -59,6 +61,8 @@ export function DocumentTitleRow({
     onToggleToolbar?: () => void;
     /** Tells a host with its own download (a tab menu) whether to offer it. */
     onTrainingReleaseChange?: (release: TrainingRelease) => void;
+    /** «Documento | Resumen»: first among the actions; on its own line where the name would be cut. */
+    viewSwitch?: ReactNode;
 }) {
     const t = useTranslations();
     const format = useFormatter();
@@ -86,10 +90,10 @@ export function DocumentTitleRow({
         : t("shared.documentTitleRow.openLink");
 
     return (
-        <div className="shrink-0 px-3 py-2" data-cramped={cramped || undefined}>
+        <div className="@container shrink-0 px-3 py-2" data-cramped={cramped || undefined}>
             {/* Centred against the actions: they are taller than the title,
                 so top-aligning left the title floating above them. */}
-            <div className="flex items-center gap-3">
+            <div className={cn("flex items-center gap-3", viewSwitch && "flex-wrap gap-y-1.5")}>
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                     <span className="shrink-0">
                         {legalSourceIconKind(document.type) ? (
@@ -127,6 +131,12 @@ export function DocumentTitleRow({
                         )}
                     </div>
                 </div>
+                {viewSwitch && (
+                    // 536px of row content is a 560px viewer.
+                    <div className="-mr-1 shrink-0 @max-[536px]:order-last @max-[536px]:mr-0 @max-[536px]:basis-full">
+                        {viewSwitch}
+                    </div>
+                )}
                 <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2">
                     {document.type === "docx" && saveState?.ready && (
                         <DocxSaveStatus state={saveState} cramped={cramped} />

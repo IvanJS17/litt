@@ -23,7 +23,15 @@ import type { DocumentVersion } from "@/app/lib/mikeApi";
 import { DocumentTitleRow } from "./DocumentTitleRow";
 import type { TrainingRelease } from "@/app/hooks/useTrainingVersionStatus";
 import { DocumentAnnotationLayer } from "./DocumentAnnotationLayer";
-import { resolveDocumentViewType } from "@/app/lib/documentViewType";
+import { resolveDocumentViewType, supportsDocumentSummary } from "@/app/lib/documentViewType";
+import { useTranslations } from "next-intl";
+import { cn } from "@/app/lib/utils";
+import {
+    DocumentSummaryPane,
+    DocumentViewSwitch,
+    useViewerSummary,
+    type DocumentView,
+} from "./DocumentSummaryPane";
 
 /**
  * Discriminated-union describing which header annotation the viewer is showing.
@@ -97,10 +105,24 @@ export interface DocumentContentProps {
     onDownloadReady?: (download: (() => Promise<void>) | null) => void;
     /** LiTT training: whether the shown version may leave LiTT (docs/training.md). */
     onTrainingReleaseChange?: (release: TrainingRelease) => void;
+    /** A host that passes `onViewChange` offers «Resumen» in place of the page (the IDE). */
+    view?: DocumentView;
+    onViewChange?: (view: DocumentView) => void;
+    /** The shown version is the document's current one: picking «Resumen» may generate it. */
+    isCurrentVersion?: boolean;
+    /** The host picks the view itself (the workspace switcher, one panel at a time). */
+    hideViewSwitch?: boolean;
+    /** Opens with the editing toolbar already on («Editar en el IDE»). */
+    initialEditing?: boolean;
+    /** The host's panel holding the viewer is on the screen (not folded, not another view of a phone). */
+    onScreen?: boolean;
 }
 
 /** Under this width the header's save status is a dot (the viewer's useful minimum is DOCUMENT_USEFUL_MIN). */
 const HEADER_CRAMPED_WIDTH = 420;
+
+/** Under this width the save status is a dot once the row also holds «Documento | Resumen». */
+const HEADER_SWITCH_CRAMPED_WIDTH = 720;
 
 /** Shared viewer content; hosts own tab state, sizing and annotation lifecycle. */
 export function DocumentContent({
@@ -122,10 +144,18 @@ export function DocumentContent({
     refetchKey,
     cacheBytes = true,
     onVersionChange,
+    view = "document",
+    onViewChange,
+    isCurrentVersion = true,
+    hideViewSwitch = false,
+    initialEditing = false,
+    onScreen = true,
 }: DocumentContentProps) {
+    const t = useTranslations();
     const contentRef = useRef<HTMLDivElement>(null);
     const [narrow, setNarrow] = useState(false);
     const [cramped, setCramped] = useState(false);
+    const [tight, setTight] = useState(false);
     const [toolbarVisible, setToolbarVisible] = useState(!showToolbarToggle);
     useEffect(() => {
         const element = contentRef.current;
@@ -134,12 +164,20 @@ export function DocumentContent({
             if (entry.contentRect.width > 0) {
                 setNarrow(entry.contentRect.width < 600);
                 setCramped(entry.contentRect.width < HEADER_CRAMPED_WIDTH);
+                setTight(entry.contentRect.width < HEADER_SWITCH_CRAMPED_WIDTH);
             }
         });
         observer.observe(element);
         return () => observer.disconnect();
     }, []);
     const [saveState, setSaveState] = useState<DocxSaveState | null>(null);
+    // «Editar en el IDE» turns editing on once, when the editor is ready: a mode that changes while it is still
+    // loading the file is lost, and it would open read-only.
+    const [startEditing, setStartEditing] = useState(initialEditing);
+    if (startEditing && canEdit && saveState?.ready) {
+        setStartEditing(false);
+        setToolbarVisible(true);
+    }
     const onSaveStateChange = useCallback(
         (_documentId: string, state: DocxSaveState | null) =>
             setSaveState(state),
@@ -168,6 +206,27 @@ export function DocumentContent({
         fileType: resolvedDocument.type,
     });
     const citation = mode.kind === "citation" ? mode.citation : null;
+    const summaryAvailable = !!onViewChange && !isCase && supportsDocumentSummary(viewType);
+    const showSummary = summaryAvailable && view === "summary";
+    const summary = useViewerSummary({
+        documentId,
+        versionId,
+        isCurrent: isCurrentVersion,
+        // A tab left on «Resumen» and then hidden asks for nothing: no one is there to choose to spend the key.
+        shown: showSummary && active && onScreen,
+    });
+    const summaryQuote =
+        summary.activeCitation === null ? null : (summary.index?.list[summary.activeCitation] ?? null);
+    const { selectCitation } = summary;
+    // A citation from the chat (or a tracked change) takes the place of the summary's one.
+    const editId = mode.kind === "edit" ? mode.edit.edit_id : null;
+    const annotationKey = citation ?? editId;
+    const [seenAnnotation, setSeenAnnotation] = useState(annotationKey);
+    if (seenAnnotation !== annotationKey) {
+        setSeenAnnotation(annotationKey);
+        // Only a newly arrived one: choosing a citation of the summary also dismisses the chat's.
+        if (annotationKey) selectCitation(null);
+    }
     const firstSelectableQuoteIndex =
         mode.kind === "citation"
             ? resolvedDocument.quotes.findIndex(
@@ -237,6 +296,23 @@ export function DocumentContent({
         [activeCitationQuoteId],
     );
 
+    // Choosing it in the summary makes the focused pill inert: focus follows to the card, once it is drawn.
+    const citationCardRef = useRef<HTMLDivElement>(null);
+    const focusCitationCard = useRef(false);
+    useEffect(() => {
+        if (!focusCitationCard.current || showSummary || !citationCardRef.current) return;
+        focusCitationCard.current = false;
+        citationCardRef.current.focus();
+    }, [showSummary, summaryQuote]);
+    // A citation of the summary shows its page: back to «Documento», marked, with its card above the page.
+    function showSummaryCitation(position: number) {
+        selectCitation(position);
+        setQuoteFocusKey((current) => current + 1);
+        onCloseAnnotation?.();
+        onViewChange?.("document");
+    }
+    const viewerQuotes = active ? (summary.quotes ?? activeViewerQuotes) : undefined;
+
     const highlightEdit = useMemo(() => {
         if (mode.kind !== "edit") return null;
         return {
@@ -258,7 +334,7 @@ export function DocumentContent({
                         isReloading={isReloading}
                         active={active}
                         compactActions={compactActions ?? narrow}
-                        cramped={cramped}
+                        cramped={cramped || (tight && summaryAvailable && !hideViewSwitch)}
                         saveState={saveState}
                         onVersionChange={onVersionChange}
                         onDownload={() => localDownload.current?.()}
@@ -266,14 +342,54 @@ export function DocumentContent({
                         toolbarVisible={toolbarVisible}
                         onToggleToolbar={
                             viewType === "docx" && canEdit
-                                ? () => setToolbarVisible((visible) => !visible)
+                                ? () => {
+                                      // Editing happens on the page: from «Resumen», go to it with the toolbar on.
+                                      if (showSummary) onViewChange?.("document");
+                                      setToolbarVisible((visible) => showSummary || !visible);
+                                  }
                                 : undefined
+                        }
+                        viewSwitch={
+                            summaryAvailable && !hideViewSwitch ? (
+                                <DocumentViewSwitch view={view} onChange={onViewChange!} />
+                            ) : undefined
                         }
                     />
                 }
                 annotation={
-                    mode.kind === "citation" ||
-                    (mode.kind === "edit" && !isCase) ? (
+                    showSummary ? undefined : summaryQuote && summary.index ? (
+                        <div
+                            ref={citationCardRef}
+                            role="group"
+                            aria-label={t("assistant.citationQuotesSection.citation")}
+                            tabIndex={-1}
+                            className="outline-none [&:focus-visible>div>div]:outline-2 [&:focus-visible>div>div]:outline-solid [&:focus-visible>div>div]:outline-offset-2 [&:focus-visible>div>div]:outline-focus"
+                        >
+                            <CitationQuotesSection
+                                quotes={summary.index.list.map((item, position) => ({
+                                    id: `summary:${position}`,
+                                    quote: item.quote,
+                                    quoteLabel: item.page
+                                        ? t("assistant.citationQuotesSection.pageNumber", { page: item.page })
+                                        : null,
+                                }))}
+                                currentIndex={summary.activeCitation ?? 0}
+                                activeQuoteId={`summary:${summary.activeCitation}`}
+                                citationRef={(summary.activeCitation ?? 0) + 1}
+                                onStep={(delta) =>
+                                    showSummaryCitation(
+                                        Math.min(
+                                            summary.index!.list.length - 1,
+                                            Math.max(0, (summary.activeCitation ?? 0) + delta),
+                                        ),
+                                    )
+                                }
+                                onSelect={(_, position) => showSummaryCitation(position)}
+                                onClose={() => selectCitation(null)}
+                            />
+                        </div>
+                    ) : mode.kind === "citation" ||
+                      (mode.kind === "edit" && !isCase) ? (
                         <>
                             {mode.kind === "citation" && (
                                 <CitationQuotesSection
@@ -320,94 +436,117 @@ export function DocumentContent({
                     ) : undefined
                 }
             >
-                {isCase ? (
-                    <CaseView
-                        document={resolvedDocument}
-                        activeQuote={active ? activeDocumentQuote : undefined}
-                        quoteFocusKey={quoteFocusKey}
-                        isLoading={isDocumentLoading}
-                        error={documentError}
-                        onRetry={retryDocument}
-                        onClearQuote={() => setActiveCitationQuoteId(null)}
-                    />
-                ) : viewType === "docx" ? (
-                    <DocxView
-                        onVersionChange={onVersionChange}
-                        onDownloadReady={handleDownloadReady}
-                        onSaveStateChange={onSaveStateChange}
-                        cacheBytes={cacheBytes}
-                        refetchKey={refetchKey}
-                        onCloseGuardReady={onCloseGuardReady}
-                        defaultMode="edit"
-                        canEdit={canEdit}
-                        // Read-only while hidden; a permission that resolves
-                        // after mount can still enable editing.
-                        toolbarVisible={canEdit && toolbarVisible}
-                        filename={resolvedDocument.title}
-                        documentId={documentId}
-                        versionId={versionId ?? undefined}
-                        rounded={false}
-                        quotes={active ? activeViewerQuotes : undefined}
-                        quoteFocusKey={quoteFocusKey}
-                        highlightEdit={active ? highlightEdit : null}
-                        warning={warning ?? null}
-                        onWarningDismiss={onWarningDismiss}
-                        initialScrollTop={initialScrollTop ?? null}
-                        onScrollChange={onScrollChange}
-                    />
-                ) : viewType === "image" || viewType === "audio" ? (
-                    <MediaView
-                        documentId={documentId}
-                        versionId={versionId}
-                        filename={resolvedDocument.title}
-                        kind={viewType}
-                        rounded={false}
-                        refetchKey={refetchKey}
-                    />
-                ) : viewType === "markdown" ? (
-                    <MarkdownView
-                        documentId={documentId}
-                        versionId={versionId}
-                        canEdit={canEdit}
-                        rounded={false}
-                        refetchKey={refetchKey}
-                        onCloseGuardReady={onCloseGuardReady}
-                        onSaved={(saved) => onVersionChange?.(saved)}
-                    />
-                ) : viewType === "presentation" ? (
-                    <PptxView
-                        onDownloadReady={handleDownloadReady}
-                        cacheBytes={cacheBytes}
-                        refetchKey={refetchKey}
-                        filename={resolvedDocument.title}
-                        documentId={documentId}
-                        versionId={versionId}
-                        rounded={false}
-                        quotes={active ? activeViewerQuotes : undefined}
-                        quoteFocusKey={quoteFocusKey}
-                    />
-                ) : viewType === "spreadsheet" ? (
-                    <SpreadsheetView
-                        active={active}
-                        documentId={documentId}
-                        versionId={versionId}
-                        rounded={false}
-                        refetchKey={refetchKey}
-                        highlightCells={
-                            active ? activeHighlightCells : undefined
-                        }
-                    />
-                ) : (
-                    <PdfView
-                        refetchKey={refetchKey}
-                        doc={{
-                            document_id: documentId,
-                            version_id: versionId,
-                        }}
-                        rounded={false}
-                        quotes={active ? activeViewerQuotes : undefined}
-                        quoteFocusKey={quoteFocusKey}
-                    />
+                {/* Hidden by visibility, never unmounted: the editor, its unsaved text and the scroll stay. */}
+                <div
+                    data-document-page
+                    className={cn("flex min-h-0 flex-1 flex-col", showSummary && "invisible pointer-events-none")}
+                    inert={showSummary}
+                >
+                    {isCase ? (
+                        <CaseView
+                            document={resolvedDocument}
+                            activeQuote={active ? activeDocumentQuote : undefined}
+                            quoteFocusKey={quoteFocusKey}
+                            isLoading={isDocumentLoading}
+                            error={documentError}
+                            onRetry={retryDocument}
+                            onClearQuote={() => setActiveCitationQuoteId(null)}
+                        />
+                    ) : viewType === "docx" ? (
+                        <DocxView
+                            onVersionChange={onVersionChange}
+                            onDownloadReady={handleDownloadReady}
+                            onSaveStateChange={onSaveStateChange}
+                            cacheBytes={cacheBytes}
+                            refetchKey={refetchKey}
+                            onCloseGuardReady={onCloseGuardReady}
+                            defaultMode="edit"
+                            canEdit={canEdit}
+                            // Read-only while hidden; a permission that resolves
+                            // after mount can still enable editing.
+                            toolbarVisible={canEdit && toolbarVisible}
+                            filename={resolvedDocument.title}
+                            documentId={documentId}
+                            versionId={versionId ?? undefined}
+                            rounded={false}
+                            quotes={viewerQuotes}
+                            quoteFocusKey={quoteFocusKey}
+                            highlightEdit={active ? highlightEdit : null}
+                            warning={warning ?? null}
+                            onWarningDismiss={onWarningDismiss}
+                            initialScrollTop={initialScrollTop ?? null}
+                            onScrollChange={onScrollChange}
+                        />
+                    ) : viewType === "image" || viewType === "audio" ? (
+                        <MediaView
+                            documentId={documentId}
+                            versionId={versionId}
+                            filename={resolvedDocument.title}
+                            kind={viewType}
+                            rounded={false}
+                            refetchKey={refetchKey}
+                        />
+                    ) : viewType === "markdown" ? (
+                        <MarkdownView
+                            documentId={documentId}
+                            versionId={versionId}
+                            canEdit={canEdit}
+                            rounded={false}
+                            refetchKey={refetchKey}
+                            onCloseGuardReady={onCloseGuardReady}
+                            onSaved={(saved) => onVersionChange?.(saved)}
+                        />
+                    ) : viewType === "presentation" ? (
+                        <PptxView
+                            onDownloadReady={handleDownloadReady}
+                            cacheBytes={cacheBytes}
+                            refetchKey={refetchKey}
+                            filename={resolvedDocument.title}
+                            documentId={documentId}
+                            versionId={versionId}
+                            rounded={false}
+                            quotes={viewerQuotes}
+                            quoteFocusKey={quoteFocusKey}
+                        />
+                    ) : viewType === "spreadsheet" ? (
+                        <SpreadsheetView
+                            active={active}
+                            documentId={documentId}
+                            versionId={versionId}
+                            rounded={false}
+                            refetchKey={refetchKey}
+                            highlightCells={
+                                active ? activeHighlightCells : undefined
+                            }
+                        />
+                    ) : (
+                        <PdfView
+                            refetchKey={refetchKey}
+                            doc={{
+                                document_id: documentId,
+                                version_id: versionId,
+                            }}
+                            rounded={false}
+                            quotes={viewerQuotes}
+                            quoteFocusKey={quoteFocusKey}
+                        />
+                    )}
+                </div>
+                {summaryAvailable && summary.opened && (
+                    <div
+                        data-document-summary
+                        className={cn("absolute inset-0 flex flex-col", !showSummary && "invisible pointer-events-none")}
+                        inert={!showSummary}
+                    >
+                        <DocumentSummaryPane
+                            documentId={documentId}
+                            summary={summary}
+                            onSelectCitation={(position) => {
+                                focusCitationCard.current = true;
+                                showSummaryCitation(position);
+                            }}
+                        />
+                    </div>
                 )}
             </DocumentAnnotationLayer>
         </div>
