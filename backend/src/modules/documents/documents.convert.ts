@@ -25,6 +25,8 @@ import type {
 } from "@mike/contracts";
 import { AppError } from "../../lib/appError";
 import { ConversionError, docxToPdf } from "../../lib/convert";
+import { CONVERSION_WAIT_MS } from "../../lib/conversionLimits";
+import { withClaimBeforeRead } from "../../lib/extraction/largeFile";
 import { CONVERSION_MAX_SOURCE_BYTES, CONVERSION_SOURCE_TOO_LARGE_CODE } from "../../lib/conversionLimits";
 import { wholeArrayBuffer } from "../../lib/extraction/largeFile";
 import type { LocalFile } from "../../lib/localFile";
@@ -417,9 +419,6 @@ export async function convertDocument(
             CONVERT_PDF_WITHOUT_TEXT_CODE,
         );
 
-    const bytes = await readSource(version, sourceType);
-    if (!bytes.ok) return bytes;
-
     let locale: MethodologyLocale;
     let filename: string;
     try {
@@ -429,13 +428,23 @@ export async function convertDocument(
         return internalFailure(error);
     }
 
-    let converted: ServiceResult<Converted>;
-    try {
+    const readAndProduce = async (): Promise<ServiceResult<Converted>> => {
+        const bytes = await readSource(version, sourceType);
+        if (!bytes.ok) return bytes;
         const ocr =
             sourceType === "pdf" && version.text_revision
                 ? await loadReadScan(db, version.id, version.text_revision)
                 : null;
-        converted = await produce(source, bytes.data, locale, ocr);
+        return produce(source, bytes.data, locale, ocr);
+    };
+    // A PDF made here takes LibreOffice: its turn is taken before the source is read, so nothing is held while waiting.
+    const takesLibreOffice = pair === "md>pdf" || (pair === "docx>pdf" && !version.pdf_storage_path);
+
+    let converted: ServiceResult<Converted>;
+    try {
+        converted = takesLibreOffice
+            ? await withClaimBeforeRead(version.size_bytes, CONVERSION_WAIT_MS, readAndProduce)
+            : await readAndProduce();
     } catch (error) {
         logError("document-convert", safeError(error));
         return conversionFailure(error);

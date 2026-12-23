@@ -79,6 +79,21 @@ export async function withLargeFileOrBusy<T>(size: number | string | null | unde
   return withLargeClaim(release, work);
 }
 
+/**
+ * For a source still to be read: runs `work` (download it, then use it) as the claim's holder, so nothing is held in
+ * memory while waiting. A large source is refused at once while the claim is taken; a smaller one waits `waitMs`.
+ */
+export async function withClaimBeforeRead<T>(
+  size: number | string | null | undefined,
+  waitMs: number,
+  work: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (holdsLargeClaim()) return work();
+  if (isLargeFile(size)) return withLargeFileOrBusy(size, work);
+  return withLargeClaim(await claimLargeFile(waitMs, signal), work);
+}
+
 /** A thread that died holding the claim gives it back (index.ts). */
 export function releaseLargeClaimOfThread(id: number): void {
   Atomics.compareExchange(holder, 0, id + 1, 0);

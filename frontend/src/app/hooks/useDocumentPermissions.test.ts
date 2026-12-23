@@ -11,7 +11,7 @@ it("fails closed while loading and uses document rights independently", async ()
     const { result, rerender } = renderHook(({ enabled }) => useDocumentPermissions(["editable", "reader"], enabled), { initialProps: { enabled: true } });
     expect(result.current("editable").canEdit).toBe(false);
     await waitFor(() => expect(result.current("editable").canEdit).toBe(true));
-    expect(result.current("reader")).toEqual({ canEdit: false, canDelete: false });
+    expect(result.current("reader")).toEqual({ canEdit: false, canDelete: false, canEditContent: false });
     expect(result.current("editable").canDelete).toBe(false);
     rerender({ enabled: false });
     expect(result.current("editable").canEdit).toBe(false);
@@ -41,7 +41,7 @@ it("retains resolved rights and pending requests as tabs open and close", async 
     rerender({ ids: ["second", "first", "first"] });
     await act(async () => finishSecond({ can_edit: true, can_delete: false } as Document));
     expect(result.current("first").canEdit).toBe(true);
-    expect(result.current("second")).toEqual({ canEdit: true, canDelete: false });
+    expect(result.current("second")).toEqual({ canEdit: true, canDelete: false, canEditContent: false });
     expect(getDocument).toHaveBeenCalledTimes(2);
 });
 
@@ -62,7 +62,7 @@ it("clears rights on disable and ignores responses from the previous access sess
     expect(result.current("first").canEdit).toBe(false);
     await waitFor(() => expect(getDocument).toHaveBeenCalledTimes(4));
     await act(async () => finishStale({ can_edit: true, can_delete: true } as Document));
-    expect(result.current("second")).toEqual({ canEdit: false, canDelete: false });
+    expect(result.current("second")).toEqual({ canEdit: false, canDelete: false, canEditContent: false });
 });
 
 it("resolves permissions after StrictMode remounts its effects", async () => {

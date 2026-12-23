@@ -59,11 +59,12 @@ const DOC = "11111111-1111-4111-8111-111111111111";
 
 /** A store holding `objects`; every read is recorded. */
 function fakeStore(objects: Record<string, { bytes: Buffer; etag: string | null; headSize?: number }>) {
-    const reads = { opened: [] as string[], whole: [] as string[] };
+    const reads = { heads: [] as string[], opened: [] as string[], whole: [] as string[] };
     setStorageAdapter({
         enabled: true,
         configurationHint: "test",
         headFile: async (key: string) => {
+            reads.heads.push(key);
             const object = objects[key];
             return object ? { size: object.headSize ?? object.bytes.length, etag: object.etag, contentType: null } : null;
         },
@@ -124,16 +125,21 @@ async function rawGet(path: string, extraHeaders: string[] = [], waitMs = 1_500)
 
 const PDF = Buffer.from("%PDF-1.7 stored rendition bytes");
 
-/** Ten displays converting at once are all served: every place is free. */
-async function expectEveryPlaceFree() {
+/**
+ * Ten displays at once are all served: every place is free. One converts (the large-file claim) while the other nine
+ * wait in their places, having read nothing.
+ */
+async function expectEveryPlaceFree(reads: { heads: string[] }) {
     const converting: ((pdf: Buffer) => void)[] = [];
     docxToPdf.mockReset();
     docxToPdf.mockImplementation(() => new Promise<Buffer>((resolve) => converting.push(resolve)));
+    const measured = () => reads.heads.filter((key) => key === "u/Contract.docx").length;
+    const before = measured();
     const displays = Array.from({ length: 10 }, () =>
         request(app).get(`/single-documents/${DOC}/display`).set(...AUTH).then((res) => res.status),
     );
     try {
-        await vi.waitFor(() => expect(converting).toHaveLength(10), { timeout: 5_000 });
+        await vi.waitFor(() => expect([measured() - before, converting.length]).toEqual([10, 1]), { timeout: 5_000 });
     } finally {
         // Whatever started is let finish, so a failure here does not hang the run.
         docxToPdf.mockResolvedValue(PDF);
@@ -283,7 +289,7 @@ describe("GET /single-documents/:documentId/display", () => {
     }, 20_000);
 
     it("does nothing for a display that waited behind another on its connection when the client left: every place is free", async () => {
-        fakeStore({ "u/Contract.docx": { bytes: Buffer.from("docx bytes"), etag: null } });
+        const reads = fakeStore({ "u/Contract.docx": { bytes: Buffer.from("docx bytes"), etag: null } });
         active.current = { ...active.current, pdf_storage_path: null };
         // Conversions wait until the clients have left.
         const converting: ((pdf: Buffer) => void)[] = [];
@@ -301,14 +307,17 @@ describe("GET /single-documents/:documentId/display", () => {
                 socket.on("error", () => {});
                 return socket;
             });
-            // The first of each is converting; the second waits its turn.
-            await vi.waitFor(() => expect(converting).toHaveLength(5), { timeout: 5_000 });
+            // The first of each has a place (one converting, four waiting for their turn); the second waits for the first's answer.
+            await vi.waitFor(() => expect([reads.heads.length, converting.length]).toEqual([5, 1]), { timeout: 5_000 });
             for (const socket of clients) socket.destroy();
             await vi.waitFor(() => expect(gone).toBe(5), { timeout: 5_000 });
             for (const finish of converting) finish(PDF);
-            await new Promise((resolve) => setTimeout(resolve, 200));
-            expect(docxToPdf).toHaveBeenCalledTimes(5);
-            await expectEveryPlaceFree();
+            // Long enough for a waiting display to notice its client left (it looks every 250 ms).
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            // Nothing was read or converted for the four that were still waiting.
+            expect(docxToPdf).toHaveBeenCalledTimes(1);
+            expect(reads.whole).toHaveLength(1);
+            await expectEveryPlaceFree(reads);
         } finally {
             // Whatever is still converting is let finish, so a failure here does not reach the next test.
             for (const finish of converting) finish(PDF);
@@ -341,7 +350,7 @@ describe("GET /single-documents/:documentId/display", () => {
             socket.write(one.repeat(10));
             await new Promise((resolve) => setTimeout(resolve, 300));
             expect(docxToPdf).not.toHaveBeenCalled();
-            await expectEveryPlaceFree();
+            await expectEveryPlaceFree(reads);
         } finally {
             socket.destroy();
             server.closeAllConnections();

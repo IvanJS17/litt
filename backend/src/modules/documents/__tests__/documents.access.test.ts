@@ -6,18 +6,19 @@ vi.mock("../../../lib/access", async (load) => ({ ...(await load<object>()), ens
 vi.mock("../../../lib/documentVersions", () => ({ attachActiveVersionPaths: vi.fn(), attachLatestVersionNumbers: vi.fn() }));
 describe("document detail permissions", () => {
   it.each([
-    ["viewer", false, "owner-id", null, false, false],
-    ["editor", false, "owner-id", null, false, false],
-    ["owner", true, "user", null, true, true],
-    ["owner", false, null, null, true, true],
-    ["editor", false, "owner-id", "skill", true, true],
+    ["viewer", false, "owner-id", null, false, false, false],
+    // An editor who did not upload it may save edits, not replace or delete it.
+    ["editor", false, "owner-id", null, false, false, true],
+    ["owner", true, "user", null, true, true, true],
+    ["owner", false, null, null, true, true, true],
+    ["editor", false, "owner-id", "skill", true, true, true],
     // A creator downgraded to Viewer keeps provenance, not the right to
     // replace or destroy content in the project.
-    ["viewer", true, "user", null, false, false],
-  ] as const)("matches upload replacement and deletion rights (%s, creator %s)", async (projectRole, isCreator, creatorId, skillId, canEdit, canDelete) => {
+    ["viewer", true, "user", null, false, false, false],
+  ] as const)("matches upload replacement, deletion and content rights (%s, creator %s)", async (projectRole, isCreator, creatorId, skillId, canEdit, canDelete, canEditContent) => {
     vi.mocked(ensureDocAccess).mockResolvedValue({ ok: true, projectRole, isCreator, orgRole: null });
     const fake = scriptedDb([{ table: "documents", data: { id: "doc", user_id: creatorId, project_id: "project", skill_id: skillId } }]);
-    expect(await getDocument("doc", "user", undefined, fake.db)).toMatchObject({ ok: true, doc: { can_edit: canEdit, can_delete: canDelete } });
+    expect(await getDocument("doc", "user", undefined, fake.db)).toMatchObject({ ok: true, doc: { can_edit: canEdit, can_delete: canDelete, can_edit_content: canEditContent } });
     fake.done();
   });
 });

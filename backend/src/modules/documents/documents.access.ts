@@ -126,6 +126,8 @@ export async function getDocument(
         ...docs[0],
         can_edit: canReplace,
         can_delete: canReplace,
+        // Saving edits (Word, Markdown, tracked changes) is content.edit, wider than replace/delete.
+        can_edit_content: can(access.projectRole, "content.edit"),
     } };
 
 }

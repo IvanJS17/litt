@@ -195,8 +195,8 @@ What is held while the claim is taken:
   tabular row, and the assistant's read of a `.doc`/`.ppt` of 25 MiB or less, wait for their turn (up to
   `EXTRACTION_TIMEOUT_MS`, 180 s).
 - The file stays on disk: an upload is queued again without charging an attempt (its validation waits up to a minute first).
-- The file stays in memory: see [document-conversion.md](document-conversion.md) for a conversion of 25 MiB or less that
-  starts from bytes already read; and a playbook review, a Markdown conversion or a Word edit of a source over 25 MiB and up
+- The file stays in memory: see [document-conversion.md](document-conversion.md) for a conversion of bytes the caller has
+  anyway (the assistant's copies and generated files); and a playbook review, a Markdown conversion or a Word edit of a source over 25 MiB and up
   to 50 MiB downloads it before it waits for the claim.
 
 Other small files run in parallel. A large file goes to the parser in pieces and the parser ends after it, so its memory

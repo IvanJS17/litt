@@ -3,9 +3,9 @@ import { LARGE_FILE_BYTES } from "../extraction/largeFile";
 import { RTF } from "./officeFixtures";
 
 // Ten displays at once with a converter that never finishes: the display reads
-// nothing and starts nothing for a source over the bound; a large source (over
-// LARGE_FILE_BYTES) is read one at a time; and up to that size the converter's own
-// admission (one running, the rest wait or are refused) is what limits the work.
+// nothing and starts nothing for a source over the bound; and a source is read
+// only once the large-file claim is its own (a large one is refused at once
+// while it is taken, a smaller one waits for it holding nothing).
 const converter = vi.hoisted(() => ({ started: 0, finishes: false }));
 // The converter is a LibreOffice process: this one starts and, unless `finishes`, never ends.
 vi.mock("node:child_process", async (importOriginal) => {
@@ -86,37 +86,53 @@ describe("concurrent displays of a Word file with no stored rendition", () => {
     expect((await Promise.all(calls.slice(1))).every((name) => name === "ExtractionBusyError")).toBe(true);
   });
 
-  it("starts only one conversion when the sources are as large as can be read side by side", async () => {
+  it("downloads nothing while another holds the large-file claim: the display waits for its turn first", async () => {
+    storage.size = LARGE_FILE_BYTES;
+    converter.finishes = true;
+    const { tryClaimLargeFile } = await import("../extraction/largeFile.js");
+    const release = tryClaimLargeFile()!;
+    const display = loadDocumentDisplay(word);
+    await tick();
+    expect(storage.downloads).toBe(0);
+    release();
+    expect((await display)?.contentType).toBe("application/pdf");
+    expect(storage.downloads).toBe(1);
+  });
+
+  it("reads and converts only one source at a time, whatever their size: the others hold nothing", async () => {
     storage.size = LARGE_FILE_BYTES;
     const controller = new AbortController();
     const calls = Array.from({ length: 10 }, () =>
       loadDocumentDisplay({ ...word, signal: controller.signal }).then(() => "done", () => "stopped"),
     );
     await tick();
-    expect(storage.downloads).toBe(10);
+    expect(storage.downloads).toBe(1);
     expect(converter.started).toBe(1);
     controller.abort();
-    await Promise.all(calls.slice(2));
+    await Promise.all(calls.slice(1));
   });
 
-  it("holds at most as many sources as the converter has places: the rest are told to retry and read nothing", async () => {
+  it("takes at most as many displays as the converter has places: the rest are told to retry and read nothing", async () => {
     storage.size = LARGE_FILE_BYTES;
     const controller = new AbortController();
     const calls = Array.from({ length: 30 }, () =>
       loadDocumentDisplay({ ...word, signal: controller.signal }).then(() => "done", (e: unknown) => (e as Error).name),
     );
     await tick();
-    expect(storage.downloads).toBe(10);
+    expect(storage.downloads).toBe(1);
     expect(converter.started).toBe(1);
     const refused = await Promise.all(calls.slice(10));
     expect(refused).toEqual(Array.from({ length: 20 }, () => "ExtractionBusyError"));
 
     // The places come back when the displays end.
     controller.abort();
-    await Promise.all(calls.slice(2, 10));
-    void loadDocumentDisplay(word).catch(() => undefined);
-    await tick();
-    expect(storage.downloads).toBe(11);
+    await Promise.all(calls.slice(1, 10));
+    // The first conversion never ends here and keeps the claim: the new display takes a place and waits.
+    const next = new AbortController();
+    const waiting = loadDocumentDisplay({ ...word, signal: next.signal }).then(() => "done", (e: unknown) => (e as Error).name);
+    expect(await Promise.race([waiting, tick().then(() => "waiting")])).toBe("waiting");
+    next.abort();
+    await waiting;
   });
 
   it("keeps the place of a converted display until its response ends", async () => {
