@@ -5,7 +5,7 @@ import { RTF } from "./officeFixtures";
 // Ten displays at once with a converter that never finishes: the display reads
 // nothing and starts nothing for a source over the bound; a large source (over
 // LARGE_FILE_BYTES) is read one at a time; and up to that size the converter's own
-// admission (two running, the rest wait or are refused) is what limits the work.
+// admission (one running, the rest wait or are refused) is what limits the work.
 const converter = vi.hoisted(() => ({ started: 0, finishes: false }));
 // The converter is a LibreOffice process: this one starts and, unless `finishes`, never ends.
 vi.mock("node:child_process", async (importOriginal) => {
@@ -86,7 +86,7 @@ describe("concurrent displays of a Word file with no stored rendition", () => {
     expect((await Promise.all(calls.slice(1))).every((name) => name === "ExtractionBusyError")).toBe(true);
   });
 
-  it("starts at most two conversions when the sources are as large as can be read side by side", async () => {
+  it("starts only one conversion when the sources are as large as can be read side by side", async () => {
     storage.size = LARGE_FILE_BYTES;
     const controller = new AbortController();
     const calls = Array.from({ length: 10 }, () =>
@@ -94,7 +94,7 @@ describe("concurrent displays of a Word file with no stored rendition", () => {
     );
     await tick();
     expect(storage.downloads).toBe(10);
-    expect(converter.started).toBe(2);
+    expect(converter.started).toBe(1);
     controller.abort();
     await Promise.all(calls.slice(2));
   });
@@ -107,7 +107,7 @@ describe("concurrent displays of a Word file with no stored rendition", () => {
     );
     await tick();
     expect(storage.downloads).toBe(10);
-    expect(converter.started).toBe(2);
+    expect(converter.started).toBe(1);
     const refused = await Promise.all(calls.slice(10));
     expect(refused).toEqual(Array.from({ length: 20 }, () => "ExtractionBusyError"));
 

@@ -1,7 +1,7 @@
 import type { QuoteVerification } from "./types";
 import { sourceProviderFor } from "../../source-documents/sourceDocuments.service";
 import { quoteOccursVerbatim } from "./tools/externalSources";
-import { normalizeWithMap, type NormalizeOptions } from "./tools/documentOps";
+import { holdsNoSourceText, normalizeWithMap, type NormalizeOptions } from "./tools/documentOps";
 
 // Mirrors the frontend: cross-page quotes join two page segments with this
 // sentinel (see expandDocumentQuoteEntry in
@@ -17,15 +17,6 @@ const MAX_PAGE_BREAK_SPAN_CHARS = 5_000;
 // Repeated phrases require trying later occurrences when an early match cannot
 // form a valid chain. Bound that search and fail closed on pathological input.
 const MAX_LOCATE_ATTEMPTS = 64;
-
-// Source-text sentinels returned by readDocumentContent when a document can't
-// be read. Treat these as "no source" so every quote falls back to unverified
-// rather than false-negative matching against the literal error string.
-const UNREADABLE_SOURCES = new Set([
-  "Document could not be read.",
-  "Document not found.",
-  "Document processing is busy. Try again shortly.",
-]);
 
 type QuoteLocation = { start: number; end: number; excerpt: string };
 type QuoteVerificationResult = QuoteVerification & {
@@ -219,8 +210,8 @@ export function verifyQuoteAgainstSource(
   quote: string,
   prepared = prepareSource(source),
 ): QuoteVerificationResult {
-  if (!source || UNREADABLE_SOURCES.has(source)) {
-    return { verified: false, needs_correction: false };
+  if (holdsNoSourceText(source)) {
+    return { verified: false, not_checked: true, needs_correction: false };
   }
 
   if (quote.includes(PAGE_BREAK_SENTINEL)) {
@@ -376,7 +367,7 @@ export async function verifyDocumentCitationAnnotation(
     sourceProviderFor(String(record(a.document)?.document_id ?? ""))
       ?.quoteVerification === "exact";
   const verifiedQuotes = entries.map((entry) => {
-    const result = exact
+    const result = exact && !holdsNoSourceText(source)
       ? { verified: quoteOccursVerbatim(source, entry.quote), needs_correction: false }
       : verifierFor(source)(entry.quote);
     const { needs_correction, ...verification } = result;

@@ -947,6 +947,20 @@ export const DOCUMENT_UNREADABLE = "Document could not be read.";
 export const SCAN_STILL_BEING_READ =
   "This scanned document is still being read: its text is not ready yet. Tell the user plainly that LiTT is reading the scan and to ask again in a moment. Do not say the document has no text.";
 export const NOT_ALLOWED_TO_ADD = "You do not have permission to add documents here.";
+const DOCUMENT_NOT_FOUND = "Document not found.";
+const DOCUMENT_BUSY = "Document processing is busy. Try again shortly.";
+const DOCUMENT_TOO_LARGE = "Document is too large to read.";
+const ANSWERS_WITHOUT_TEXT = new Set([DOCUMENT_UNREADABLE, DOCUMENT_NOT_FOUND, DOCUMENT_BUSY, DOCUMENT_TOO_LARGE, SCAN_STILL_BEING_READ]);
+/** A PDF none of whose pages has text reads as this notice alone. */
+const ONLY_NO_TEXT_LAYER_NOTICE = /^\[(?:This PDF has no text layer|\d+ page\(s\) have no text layer)[^\]]*\]\s*$/;
+
+/**
+ * Whether what readDocumentContent answered holds none of the document's text (it could not be had): a quote is
+ * then not checked, which is not the same as not found. Every new such answer belongs here.
+ */
+export function holdsNoSourceText(read: string): boolean {
+  return !read.trim() || ANSWERS_WITHOUT_TEXT.has(read) || ONLY_NO_TEXT_LAYER_NOTICE.test(read);
+}
 
 /** The person a running turn reads and writes for. */
 export type TurnActor = { userId: string; userEmail: string | null };
@@ -1386,7 +1400,7 @@ export async function readDocumentContent(
       `[read_document] MISS — docLabel "${docLabel}" not in docStore. Known labels:`,
       Array.from(docStore.keys()),
     );
-    return "Document not found.";
+    return DOCUMENT_NOT_FOUND;
   }
   // Whether this person may open the document is asked NOW, before the current
   // version is resolved and before any held text, stored text or file is
@@ -1469,7 +1483,7 @@ export async function readDocumentContent(
     if (docInfo.search_source) {
       if (!db || !documentId || !versionId) {
         emitDocRead();
-        return "Document could not be read.";
+        return DOCUMENT_UNREADABLE;
       }
       const actor = {
         userId: docInfo.search_source.userId, userEmail: docInfo.search_source.userEmail,
@@ -1483,12 +1497,12 @@ export async function readDocumentContent(
           ...actor, revision: docInfo.search_source.revision,
         });
         emitDocRead();
-        return current ? cached.text : "Document could not be read.";
+        return current ? cached.text : DOCUMENT_UNREADABLE;
       }
       const stored = await readStoredDocumentText(db, actor);
       if (!stored || stored.revision !== docInfo.search_source.revision || stored.status !== "ready") {
         emitDocRead();
-        return "Document could not be read.";
+        return DOCUMENT_UNREADABLE;
       }
       emitDocRead();
       const notice = stored.textless_page_count
@@ -1544,7 +1558,7 @@ export async function readDocumentContent(
           `[read_document] FAILED to download any bytes for docLabel="${docLabel}" (tried path="${sourcePath}")`,
         );
         emitDocRead();
-        return "Document could not be read.";
+        return DOCUMENT_UNREADABLE;
       }
       // Log the first 8 bytes so we can identify real file format regardless
       // of the declared file_type. Valid .docx starts with "PK\x03\x04"
@@ -1674,10 +1688,10 @@ export async function readDocumentContent(
           version_number: versionNumber,
         })}\n\n`,
       );
-    if (err instanceof ExtractionBusyError) return "Document processing is busy. Try again shortly.";
+    if (err instanceof ExtractionBusyError) return DOCUMENT_BUSY;
     return err instanceof ExtractionLimitError
-      ? "Document is too large to read."
-      : "Document could not be read.";
+      ? DOCUMENT_TOO_LARGE
+      : DOCUMENT_UNREADABLE;
   }
 }
 

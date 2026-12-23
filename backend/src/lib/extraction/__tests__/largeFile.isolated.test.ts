@@ -27,6 +27,19 @@ describe("a large file", () => {
     (await claimLargeFile(0))();
   });
 
+  it("makes a small parse that runs LibreOffice wait too", async () => {
+    const release = tryClaimLargeFile()!;
+    let settled = false;
+    // Not an Office file: once it is its turn, the parse fails without converting anything.
+    const parse = runIsolatedExtraction("legacyOfficeText", async () => new ArrayBuffer(8))
+      .then(() => {}, () => {})
+      .finally(() => { settled = true; });
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    expect(settled).toBe(false);
+    release();
+    await parse;
+  }, 60_000);
+
   it("is held by the call that took it, not by whatever else runs on the thread", async () => {
     let finish!: () => void;
     let inside: boolean | undefined;

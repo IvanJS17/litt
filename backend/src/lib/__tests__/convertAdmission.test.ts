@@ -70,7 +70,7 @@ afterEach(() => {
 const tick = () => new Promise((resolve) => setTimeout(resolve, 80));
 
 describe("conversion admission", () => {
-  it("runs a few conversions at once, queues some, and refuses the rest instead of starting more", async () => {
+  it("runs one conversion at a time, queues some, and refuses the rest instead of starting more", async () => {
     const calls = Array.from({ length: 40 }, () =>
       docxToPdf(Buffer.from(RTF)).then(
         () => "done",
@@ -122,6 +122,19 @@ describe("conversion admission", () => {
     expect(converter.started).toBe(0);
   }, 20_000);
 
+  it("starts a small conversion only once the large file being read lets go of the claim", async () => {
+    const { tryClaimLargeFile } = await import("../extraction/largeFile.js");
+    const release = tryClaimLargeFile()!;
+    onTestFinished(release);
+    const call = docxToPdf(Buffer.from(RTF));
+    await tick();
+    expect(converter.started).toBe(0);
+    release();
+    await vi.waitFor(() => expect(converter.started).toBe(1), { timeout: 5_000 });
+    converter.finish[0]!();
+    await call;
+  });
+
   it("refuses with its own busy error, not the generic conversion failure", async () => {
     const calls = Array.from({ length: 40 }, () => docxToPdf(Buffer.from(RTF)).catch((error: unknown) => error));
     await tick();
@@ -133,8 +146,8 @@ describe("conversion admission", () => {
   });
 
   it("refuses a queued conversion that has waited its fixed time without a place", async () => {
-    const running = [docxToPdf(Buffer.from(RTF)), docxToPdf(Buffer.from(RTF))];
-    await vi.waitFor(() => expect(converter.started).toBe(2));
+    const running = [docxToPdf(Buffer.from(RTF))];
+    await vi.waitFor(() => expect(converter.started).toBe(1));
     vi.useFakeTimers();
     const waiting = docxToPdf(Buffer.from(RTF)).then(
       () => "done",
@@ -147,7 +160,7 @@ describe("conversion admission", () => {
   });
 
   it("takes a queued conversion out of the queue when its request is aborted", async () => {
-    const running = [docxToPdf(Buffer.from(RTF)), docxToPdf(Buffer.from(RTF))];
+    const running = [docxToPdf(Buffer.from(RTF))];
     await tick();
     const request = new AbortController();
     const aborted = docxToPdf(Buffer.from(RTF), { signal: request.signal }).then(
@@ -162,10 +175,10 @@ describe("conversion admission", () => {
     converter.finish[0]!();
     await tick();
     // The place went to the next in line; the aborted one never started.
-    expect(converter.started).toBe(3);
+    expect(converter.started).toBe(2);
     for (const finish of converter.finish) finish();
     await Promise.all([...running, next]);
-    expect(converter.started).toBe(3);
+    expect(converter.started).toBe(2);
   });
 
   it("limits the file-based conversion the upload worker uses to the same few at once", async () => {
@@ -186,6 +199,6 @@ describe("conversion admission", () => {
       if (closed >= processes.close.length && (await Promise.race([Promise.all(calls), tick().then(() => null)]))) break;
     }
     await Promise.all(calls);
-    expect(processes.peak).toBeLessThanOrEqual(2);
+    expect(processes.peak).toBe(1);
   });
 });

@@ -302,7 +302,9 @@
       "id": "Id."
     },
     "citationVerification": {
-      "citationRef": "Citation {ref}{unverified, select, true {. Could not verify quote} other {}}",
+      "citationRef": "Citation {ref}{unverified, select, true {. Could not verify quote} unchecked {. Could not check the quote right now} other {}}",
+      "couldNotCheckQuote": "Could not check the quote right now",
+      "sourceTextWasNotAvailable": "The document's text was not available, so the quote was not compared with it. This does not mean it is wrong: compare it with the document before relying on it.",
       "couldNotVerifyQuote": "Could not verify quote",
       "quoteCouldNotBeMatched": "Quote could not be matched to the source text.",
       "quoteNotFoundInDocument": "Quote not found in document",

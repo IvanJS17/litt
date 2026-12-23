@@ -175,25 +175,28 @@ limit, and LiTT only uses async jobs, which take up to **1 GiB and 6,000 pages p
 (https://docs.landing.ai/dpt3/rate-limits). `LANDINGAI_ASYNC_MAX_BYTES` (1 GiB) is the one guard; a stored
 PDF never reaches it because an upload is at most 200 MiB (`MAX_DOCUMENT_UPLOAD_BYTES`).
 
-**One large file at a time.** A file over 25 MiB (`LARGE_FILE_BYTES`, `lib/extraction/largeFile.ts`) holds its bytes in
+**One large file or LibreOffice conversion at a time.** A file over 25 MiB (`LARGE_FILE_BYTES`, `lib/extraction/largeFile.ts`) holds its bytes in
 the API, and often in a parser child too, while it is read. One claim, shared by the API's threads, covers: the reading of a
 scan (taken before the download, given back only when the reading has ended, since the bytes stay referenced while it
 polls), the text extraction job, the `.doc`/`.ppt` text precompute, the delivery of a large email, the upload's validation
 and page count of a PDF or Word file, the upload's Office → PDF rendition, a comparison of two Word files, the preview of a
 Word or presentation file with no stored PDF, the assistant's and the summary's read of a file with no stored text, Split,
-every LibreOffice conversion of a large source, and every other parse of a large file. A `.md` upload is validated in pieces
+every LibreOffice conversion whatever its size, and every other parse of a large file. A `.md` upload is validated in pieces
 and needs no claim. Who finds the claim taken does not keep the file while it waits: a job (scan, extraction, precompute,
 email) is deferred before downloading (`DbJobDeferredError`: no attempt used), an upload is queued again without charging an
 attempt, and a comparison, a preview, the assistant's read or Split answers «busy, try again» before downloading (the
-validation of an upload, whose file is on disk, waits for up to a minute first, and a tabular row waits before it downloads). Smaller files run in parallel. A large file goes to the parser in pieces and the
+validation of an upload, whose file is on disk, waits for up to a minute first, and a tabular row waits before it downloads). Other small files run in parallel; a small conversion waits its turn up to
+30 s ([document-conversion.md](document-conversion.md)). A large file goes to the parser in pieces and the
 parser ends after it, so its memory goes back.
 
 Measured with a synthetic 190 MiB PDF (parent and parser child together, above the process's own baseline): upload
 validation ~730 MiB, text extraction ~720 MiB, scan reading ~750 MiB. The production API sits at ~600 MB, so the backend's
-`mem_limit` is 1536m (`deploy/prod/compose.yaml`): about 200 MiB to spare before swap. The worst case is more than one large
-reading: beside it run the files of up to 25 MiB (each request holds its own; up to ten previews per thread), and the
-sources of up to 50 MiB that a playbook review or a Markdown conversion downloads before it waits for the claim. That can
-reach into swap (`memswap_limit` 2048m). LibreOffice's own memory is measured in
+`mem_limit` is 1536m (`deploy/prod/compose.yaml`): about 200 MiB to spare before swap. A LibreOffice
+conversion (up to ~773 MiB at 47 MiB of pictures) never runs beside a large reading or another conversion. What can still
+run beside a large reading or a >25 MiB conversion: the files of up to 25 MiB that need no LibreOffice (each request holds
+its own; up to ten previews per thread), and the sources of up to 50 MiB that a playbook review or a Markdown conversion
+downloads before it waits for the claim. That can reach into swap (`memswap_limit` 2048m). LibreOffice's own memory is
+measured in
 [`document-conversion.md`](document-conversion.md).
 **No re-billing:** once LandingAI has accepted the file, a
 timeout or a failure while polling ends the reading as `failed` (`OcrError.submitted`) instead of retrying, since the job id is not

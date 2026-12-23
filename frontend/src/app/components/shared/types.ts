@@ -448,6 +448,8 @@ export interface CitationQuote {
 
 export type QuoteVerification = {
   verified: boolean;
+  /** With `verified: false`: the source text was not available, so the quote was never compared with it. */
+  not_checked?: boolean;
   source_excerpt?: string;
   start_char?: number;
   end_char?: number;

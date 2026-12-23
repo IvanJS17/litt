@@ -109,6 +109,33 @@ describe("citation verification presentation", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "true");
   });
 
+  it("says a quote whose source was not available could not be checked, not that it is made up", async () => {
+    const verification = { verified: false, not_checked: true };
+    const citation = { ...documentCitation(false), quotes: [{ page: 2, quote: "Exact source text", verification }] };
+    expect(citationVerificationState(citation)).toBe("unchecked");
+    expect(citationVerificationAriaLabel(citation, t)).toBe("Citation 1. Could not check the quote right now");
+    expect(citationVerificationPillClassName(citation)).not.toContain("red");
+
+    render(
+      <CitationQuotesSection
+        document={{
+          document_id: "d",
+          title: "a.pdf",
+          type: "pdf",
+          metadata: [],
+          quotes: [{ quote: "Exact source text", target: { page: 2 }, verification }],
+        }}
+        activeQuoteId="d:quote:0"
+        citationRef={1}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "View" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Cite" })).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Could not check the quote right now" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("This does not mean it is wrong");
+    expect(screen.queryByText(/hallucinated|not found/i)).not.toBeInTheDocument();
+  });
+
   it("does not render a badge for verified quotes", () => {
     const { container } = render(
       <CitationVerificationBadge state="verified" />,

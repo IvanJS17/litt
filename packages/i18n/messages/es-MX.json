@@ -302,7 +302,9 @@
       "id": "Id."
     },
     "citationVerification": {
-      "citationRef": "Cita {ref}{unverified, select, true {. No se pudo verificar la cita textual} other {}}",
+      "citationRef": "Cita {ref}{unverified, select, true {. No se pudo verificar la cita textual} unchecked {. No se pudo comprobar la cita ahora} other {}}",
+      "couldNotCheckQuote": "No se pudo comprobar la cita ahora",
+      "sourceTextWasNotAvailable": "El texto del documento no estaba disponible, así que la cita no se comparó con él. Esto no indica que esté mal: compárala con el documento antes de usarla.",
       "couldNotVerifyQuote": "No se pudo verificar la cita textual",
       "quoteCouldNotBeMatched": "La cita textual no coincide con el texto fuente.",
       "quoteNotFoundInDocument": "No se encontró la cita textual en el documento",

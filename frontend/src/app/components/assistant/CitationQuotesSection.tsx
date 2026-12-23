@@ -267,6 +267,8 @@ function QuoteItem({
 }) {
     const t = useTranslations();
     const isUnverified = quote.verificationState === "unverified";
+    // A quote that was not checked can still be opened and compared, but is not offered to be cited.
+    const isUnchecked = quote.verificationState === "unchecked";
     const isSelected = isActive && !isUnverified;
 
     return (
@@ -302,8 +304,8 @@ function QuoteItem({
                 </div>
             </TextSlabUI>
             <div className="mt-2 flex items-center justify-between gap-2">
-                {isUnverified ? (
-                    <CitationVerificationBadge state="unverified" />
+                {isUnverified || isUnchecked ? (
+                    <CitationVerificationBadge state={isUnchecked ? "unchecked" : "unverified"} />
                 ) : (
                     <CiteQuoteButton
                         quoteText={quote.quote}

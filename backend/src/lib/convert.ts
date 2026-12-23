@@ -10,7 +10,7 @@ import { AppError } from "./appError";
 import { childProcessEnv } from "./childEnv";
 import { MAX_CONCURRENT_CONVERSIONS, MAX_QUEUED_CONVERSIONS } from "./conversionLimits";
 import { admission } from "./extraction/admission";
-import { withLargeFileOrBusy } from "./extraction/largeFile";
+import { claimLargeFile, holdsLargeClaim, isLargeFile, withLargeClaim, withLargeFileOrBusy } from "./extraction/largeFile";
 import { LIFELINE_ENV } from "./extraction/lifeline";
 import { activeReaderUser, createReaderScratch, launchChild, REAPER_WAIT_MS, reapGroup, removeReaderScratchLater, trackReaderGroup } from "./extraction/readerUser";
 import { uploadConversionTimeoutMs } from "./runtimeConfig";
@@ -220,19 +220,40 @@ export async function normalizeDocxZipPaths(buffer: Buffer): Promise<Buffer> {
 }
 
 // Each conversion is a LibreOffice process inside the container every user
-// shares: a few run at once, a few more wait their turn for a fixed time, and
-// the rest are refused with ExtractionBusyError (retry later, not a failed
-// conversion). Like the extraction slots, the counters belong to one thread:
-// the API, the jobs and the conversion worker each hold their own.
+// shares. One runs at a time in the whole process, and not beside a large
+// file (the claim of lib/extraction/largeFile.ts); a few more wait their turn
+// for a fixed time, and the rest are refused with ExtractionBusyError (retry
+// later, not a failed conversion). Like the extraction slots, the queue belongs
+// to one thread: the API, the jobs and the conversion worker each hold their own.
 const CONVERSION_WAIT_MS = 30_000;
 const conversionAdmission = admission(MAX_CONCURRENT_CONVERSIONS, MAX_QUEUED_CONVERSIONS);
 
 /**
+ * Runs one conversion as the holder of the claim. A caller that already holds it
+ * runs at once, outside the queue: the queued ones are waiting for its claim (so
+ * one holder must not run two conversions in parallel; none does). A
+ * large source is not kept while another holds the claim (busy at once); a
+ * smaller one waits for it, for a fixed time.
+ */
+async function inConversionTurn<T>(
+  signal: AbortSignal | undefined,
+  size: () => number | Promise<number>,
+  work: () => Promise<T>,
+): Promise<T> {
+  if (holdsLargeClaim()) return work();
+  return conversionAdmission({ waitMs: CONVERSION_WAIT_MS, signal }, async () => {
+    const bytes = await size();
+    if (isLargeFile(bytes)) return withLargeFileOrBusy(bytes, work);
+    return withLargeClaim(await claimLargeFile(CONVERSION_WAIT_MS, signal), work);
+  });
+}
+
+/**
  * Convert a DOCX/DOC buffer to PDF using LibreOffice.
  * Throws if LibreOffice is not installed or conversion fails. Throws
- * ExtractionBusyError when no place frees up in time, or `signal` aborts first,
- * and at once for a large source while another large file is being read
- * (LibreOffice's memory: docs/document-conversion.md).
+ * ExtractionBusyError when no turn comes in time, and at once for a large source
+ * while another large file is being read or converted (LibreOffice's memory:
+ * docs/document-conversion.md); `signal` aborting ends the wait.
  * The conversion runs as officeFileToPdf's does, so at its deadline every
  * process of LibreOffice's tree is killed before this settles, and the
  * temporary files are removed after that.
@@ -242,7 +263,7 @@ export async function docxToPdf(buffer: Buffer, options: { signal?: AbortSignal 
     throw converterUnavailable();
   }
   const normalized = await normalizeDocxZipPaths(buffer);
-  return conversionAdmission({ waitMs: CONVERSION_WAIT_MS, signal: options.signal }, () => withLargeFileOrBusy(normalized.length, async () => {
+  return inConversionTurn(options.signal, () => normalized.length, async () => {
     const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), "litt-docx-pdf-"));
     try {
       const inputPath = path.join(directory, "source.docx");
@@ -251,7 +272,7 @@ export async function docxToPdf(buffer: Buffer, options: { signal?: AbortSignal 
     } finally {
       await fs.promises.rm(directory, { recursive: true, force: true }).catch(() => {});
     }
-  }));
+  });
 }
 
 /**
@@ -264,11 +285,12 @@ export function officeFileToPdf(
   outputDirectory: string,
   options: { signal?: AbortSignal } = {},
 ): Promise<string> {
-  return conversionAdmission({ waitMs: CONVERSION_WAIT_MS, signal: options.signal }, async () => {
+  return inConversionTurn(
+    options.signal,
     // A file that cannot be measured is the converter's to refuse.
-    const size = await fs.promises.stat(inputPath).then((info) => info.size, () => 0);
-    return withLargeFileOrBusy(size, () => convertOfficeFile(inputPath, outputDirectory));
-  });
+    () => fs.promises.stat(inputPath).then((info) => info.size, () => 0),
+    () => convertOfficeFile(inputPath, outputDirectory),
+  );
 }
 
 /**
