@@ -124,3 +124,8 @@ export function resolvePanelDocumentType(
   const viewType = resolveDocumentViewType(options);
   return viewType === "presentation" ? "pdf" : viewType;
 }
+
+/** What a summary can be made of: the types the viewer reads as text (a sheet, a picture or a voice note has no prose). */
+export function supportsDocumentSummary(viewType: DocumentViewType): boolean {
+  return viewType === "pdf" || viewType === "docx" || viewType === "presentation" || viewType === "markdown";
+}

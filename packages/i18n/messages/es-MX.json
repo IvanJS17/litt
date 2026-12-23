@@ -5826,7 +5826,8 @@
         "chat": "Chat",
         "document": "Documento",
         "explorer": "Explorador",
-        "label": "Vista del espacio de trabajo"
+        "label": "Vista del espacio de trabajo",
+        "summary": "Resumen"
       }
     },
     "youDoNotHavePermission": "No tienes permiso para borrar este archivo.",
@@ -8934,6 +8935,12 @@
       "download": "Descargar",
       "downloadTitle": "Descargar {title}",
       "downloadVersion": "Descargar versión",
+      "editInIde": {
+        "action": "Editar en el IDE",
+        "opensCurrent": "Se abre la versión actual, V{version}",
+        "readOnly": "Solo lectura",
+        "readOnlyWhy": "Tu acceso a este asunto es de lectura, así que este Word se abre sin edición. Para editarlo, pide acceso de editor a quien lleva el asunto."
+      },
       "editName": "Editar nombre",
       "fileExtensionsCannotBeChanged": "Las extensiones de archivo no se pueden cambiar aquí.",
       "fileExtensionsCannotBeChangedKeep": "Las extensiones de archivo no se pueden cambiar aquí. Mantén {extension} al final del nombre.",
@@ -9131,7 +9138,8 @@
       "stopEditing": "Dejar de editar",
       "thisFileCouldNotBeDownloaded": "No se pudo descargar este archivo. Inténtalo de nuevo.",
       "unsaved": "Cambios sin guardar",
-      "openLink": "Abrir enlace"
+      "openLink": "Abrir enlace",
+      "viewGroup": "Vista del documento"
     },
     "documentUploadMenu": {
       "savedDocuments": "Documentos guardados",

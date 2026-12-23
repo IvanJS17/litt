@@ -36,7 +36,7 @@ import { reportFault,
     UserVisibleError,
     notifyError,
 } from "@/app/lib/userFacingError";
-import { resolveDocumentViewType } from "@/app/lib/documentViewType";
+import { resolveDocumentViewType, supportsDocumentSummary } from "@/app/lib/documentViewType";
 import { SUPPORTED_DOCUMENT_ACCEPT } from "@/app/lib/documentUploadValidation";
 import { textLayerWarning } from "@/app/lib/textLayerWarning";
 import { ScanReadingStatus } from "@/app/components/shared/ScanReadingStatus";
@@ -55,6 +55,7 @@ import { DocumentAuthorshipPanel } from "./DocumentAuthorshipPanel";
 import { formatBytes } from "@/app/components/projects/ProjectPageParts";
 import { CitationQuotesSection } from "@/app/components/assistant/CitationQuotesSection";
 import { DocumentSummaryPanel } from "./DocumentSummaryPanel";
+import { EditInIde } from "./EditInIde";
 import { DocumentSummaryMenu } from "./DocumentSummaryMenu";
 import { useDocumentSummary } from "@/app/hooks/useDocumentSummary";
 import { indexSummaryCitations } from "@/app/lib/documentSummaryCitations";
@@ -112,6 +113,8 @@ interface DocumentSidePanelProps {
     onScanRead?: (docId: string) => void;
     /** "Separar expediente" created new documents beside this one; reload the list that shows them. */
     onSplitCreated?: (result: DocumentSplitCreateResult) => void;
+    /** The matter role's «content.edit». A host that passes it offers «Editar en el IDE» on a matter's Word file. */
+    canEditContent?: boolean;
 }
 
 /** The tab the person used last (the summary or the details), kept in this browser. */
@@ -125,9 +128,6 @@ function readStoredTab(): PanelTab {
         return "summary";
     }
 }
-
-/** What a summary can be made of: the types the viewer reads as text (a sheet, a picture or a voice note has no prose). */
-const SUMMARY_VIEW_TYPES = ["pdf", "docx", "presentation", "markdown"];
 
 /**
  * No version picked means the document as it stands. A picked version is the
@@ -165,6 +165,7 @@ export function DocumentSidePanel({
     onTrainingApproved,
     onScanRead,
     onSplitCreated,
+    canEditContent,
 }: DocumentSidePanelProps) {
     const t = useTranslations();
     const format = useFormatter();
@@ -275,7 +276,7 @@ export function DocumentSidePanel({
           })
         : null;
     const summaryAvailable =
-        !!doc && !readOnly && !displayUrl && !!summaryViewType && SUMMARY_VIEW_TYPES.includes(summaryViewType);
+        !!doc && !readOnly && !displayUrl && !!summaryViewType && supportsDocumentSummary(summaryViewType);
     const summary = useDocumentSummary({
         documentId: doc?.id ?? "",
         versionId: summaryVersionId,
@@ -763,6 +764,21 @@ export function DocumentSidePanel({
                         filename={selectedFilename}
                         fileType={selectedFileType}
                         versionNumber={selectedVersionNumber}
+                        actions={
+                            // The IDE exists inside a matter only, and only a Word file is edited there.
+                            !readOnly && !displayUrl && doc.project_id && canEditContent !== undefined && selectedViewType === "docx" ? (
+                                <EditInIde
+                                    documentId={doc.id}
+                                    projectId={doc.project_id}
+                                    canEditContent={canEditContent}
+                                    currentVersionNumber={
+                                        isCurrentVersion(selectedVersionId, currentVersionId)
+                                            ? null
+                                            : (versions.find((version) => version.id === currentVersionId)?.version_number ?? null)
+                                    }
+                                />
+                            ) : undefined
+                        }
                     />
                     {/* At 390 the details are another tab: a draft's mark and who
                         approves it also go with the document itself. */}

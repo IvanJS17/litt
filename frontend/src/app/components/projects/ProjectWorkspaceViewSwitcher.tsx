@@ -6,6 +6,9 @@ import { TabPillButtonUI } from "@mike/ui";
 /** The one panel a phone shows of the project workspace. */
 export type ProjectWorkspaceView = "chat" | "explorer" | "document";
 
+/** «Resumen» is the document panel showing the active tab's summary. */
+export type ProjectWorkspaceChoice = ProjectWorkspaceView | "summary";
+
 const VIEWS: ProjectWorkspaceView[] = ["chat", "explorer", "document"];
 
 /**
@@ -16,16 +19,21 @@ const VIEWS: ProjectWorkspaceView[] = ["chat", "explorer", "document"];
 export function ProjectWorkspaceViewSwitcher({
     view,
     onChange,
+    summary = false,
 }: {
-    view: ProjectWorkspaceView;
-    onChange: (view: ProjectWorkspaceView) => void;
+    view: ProjectWorkspaceChoice;
+    onChange: (view: ProjectWorkspaceChoice) => void;
+    /** The active document has a summary: offer it as a fourth view. */
+    summary?: boolean;
 }) {
     const t = useTranslations();
-    const labels: Record<ProjectWorkspaceView, string> = {
+    const labels: Record<ProjectWorkspaceChoice, string> = {
         chat: t("projects.workspace.view.chat"),
         explorer: t("projects.workspace.view.explorer"),
         document: t("projects.workspace.view.document"),
+        summary: t("projects.workspace.view.summary"),
     };
+    const views: ProjectWorkspaceChoice[] = summary ? [...VIEWS, "summary"] : VIEWS;
 
     return (
         <div
@@ -34,7 +42,7 @@ export function ProjectWorkspaceViewSwitcher({
             data-slot="workspace-view-switcher"
             className="flex min-w-0 flex-wrap items-center justify-end gap-1.5"
         >
-            {VIEWS.map((option) => (
+            {views.map((option) => (
                 <TabPillButtonUI
                     key={option}
                     active={view === option}
