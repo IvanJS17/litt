@@ -29,7 +29,12 @@ function installedOnIos(): boolean {
     return standalone && ios;
 }
 
-const sheetOpen = () => document.querySelector('[role="dialog"][aria-modal="true"]:not([aria-hidden="true"])') !== null;
+/**
+ * A dialog of any kind is up (a sheet, a confirmation, the phone menu): the
+ * page under it takes no gesture, or a pull could reload it mid-decision.
+ */
+const dialogOpen = () =>
+    document.querySelector('[role="dialog"]:not([aria-hidden="true"]), [role="alertdialog"]:not([aria-hidden="true"])') !== null;
 
 /** Every scroll area between the touched element and the page is at its top. */
 function atTop(target: EventTarget | null, main: HTMLElement): boolean {
@@ -113,7 +118,7 @@ export function MobilePageGestures({ onRefresh }: { onRefresh: () => void }) {
         };
 
         const onStart = (event: TouchEvent) => {
-            if (refreshing || event.touches.length !== 1 || !isPhone() || sheetOpen()) return;
+            if (refreshing || event.touches.length !== 1 || !isPhone() || dialogOpen()) return;
             const touch = event.touches[0]!;
             const path = latest.current.pathname;
             const edge = touch.clientX <= EDGE_PX && mobileBackTarget(path) !== null && installedOnIos();

@@ -107,6 +107,8 @@ const HANDLE_IGNORE = "button, a, input, textarea, select, [role='button'], [con
 const SHEET_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 const SHEET_DISMISS_MS = 220;
 const SHEET_SNAP_MS = 300;
+/** How long after asking to close a sheet is taken as kept open. */
+const SHEET_VETO_CHECK_MS = 120;
 const reduced = () =>
     typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
@@ -130,6 +132,11 @@ function useSheetDrag(
         samples: Array<{ y: number; t: number }>;
     } | null>(null);
     const timer = useRef<number | undefined>(undefined);
+    // Whether the sheet is still open, read after asking it to close.
+    const enabledRef = useRef(enabled);
+    useEffect(() => {
+        enabledRef.current = enabled;
+    }, [enabled]);
 
     useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -223,7 +230,20 @@ function useSheetDrag(
         if (dismiss) {
             dialog.style.transform = "translateY(100%)";
             backdrop.style.opacity = "0";
-            timer.current = window.setTimeout(onClose, ms);
+            timer.current = window.setTimeout(() => {
+                onClose();
+                // The owner may keep it open (unsaved changes, a request
+                // under way, a confirmation first): then it comes back up
+                // rather than staying off screen over an inert page.
+                timer.current = window.setTimeout(() => {
+                    if (!enabledRef.current) return;
+                    const back = reduced() ? 0 : SHEET_SNAP_MS;
+                    dialog.style.transition = back ? `transform ${back}ms ${SHEET_EASE}` : "none";
+                    backdrop.style.transition = back ? `opacity ${back}ms ${SHEET_EASE}` : "none";
+                    dialog.style.transform = "translateY(0px)";
+                    backdrop.style.opacity = "1";
+                }, SHEET_VETO_CHECK_MS);
+            }, ms);
             return;
         }
         // Back in place. `data-gesture` stays until the sheet closes: taking

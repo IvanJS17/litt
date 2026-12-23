@@ -71,9 +71,21 @@ export function mobileParentHref(pathname: string): string | null {
 }
 
 /**
+ * The page a page sits under, where its own back button leads (the header's,
+ * Settings', a skill's or a playbook's). Checked in order; the first match
+ * wins. A page with none sits under its tab's first page.
+ */
+const PARENT_PAGES: ReadonlyArray<[RegExp, (match: RegExpMatchArray) => string]> = [
+    [/^\/settings\/menu$/, () => "/more"],
+    [/^\/settings(?:\/.*)?$/, () => "/settings/menu"],
+    [/^\/(skills|playbooks)\/.+$/, (match) => `/${match[1]}`],
+    [/^\/projects\/([^/]+)\/.+$/, (match) => `/projects/${match[1]}`],
+];
+
+/**
  * Where a swipe back from the screen's left edge leads, for a page that is not
- * the first page of its tab: the conversation's list, or else the tab's first
- * page. Null on a tab's first page, where there is nothing to go back to.
+ * the first page of its tab: the same place as the page's own back button.
+ * Null on a tab's first page, where there is nothing to go back to.
  */
 export function mobileBackTarget(pathname: string): string | null {
     const parent = mobileParentHref(pathname);
@@ -81,7 +93,11 @@ export function mobileBackTarget(pathname: string): string | null {
     const tab = MOBILE_TABS.find((entry) => entry.id === mobileTabFor(pathname));
     if (!tab) return null;
     const path = pathname.replace(/\/$/, "");
-    if (path === tab.href || (tab.id === "more" && path === "/settings/menu")) return null;
+    if (path === tab.href) return null;
+    for (const [pattern, parentOf] of PARENT_PAGES) {
+        const match = path.match(pattern);
+        if (match) return parentOf(match);
+    }
     return tab.href;
 }
 
@@ -130,11 +146,21 @@ export function mobilePageMotion(previous: string, next: string): MobilePageMoti
     if (isConversation(to) && (from === "/assistant" || (isConversation(from) && to.startsWith(`${from}/`)))) {
         return "none";
     }
-    // A conversation opened from the chat history sits one level under it.
-    const parentOf = (path: string) =>
-        isConversation(path) && path.startsWith("/assistant/") ? CHAT_HISTORY_HREF : mobileBackTarget(path);
-    if (to.startsWith(`${from}/`) || mobileBackTarget(to) === from || parentOf(to) === from) return "nav-forward";
-    if (from.startsWith(`${to}/`) || mobileBackTarget(from) === to || parentOf(from) === to) return "nav-back";
+    // Forward when the new page sits somewhere under the old one, back when
+    // the other way round. A conversation opened from the chat history sits
+    // under it.
+    const ancestors = (path: string) => {
+        const chain: string[] = [];
+        let parent = isConversation(path) && path.startsWith("/assistant/") ? CHAT_HISTORY_HREF : mobileBackTarget(path);
+        while (parent && chain.length < 6 && !chain.includes(parent)) {
+            chain.push(parent);
+            parent = mobileBackTarget(parent);
+        }
+        return chain;
+    };
+    if (to.startsWith(`${from}/`) || ancestors(to).includes(from)) return "nav-forward";
+    if (from.startsWith(`${to}/`) || ancestors(from).includes(to)) return "nav-back";
+    // Two pages side by side in one tab (Skills and Playbooks).
     return "nav-tab";
 }
 

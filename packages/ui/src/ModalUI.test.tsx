@@ -299,6 +299,21 @@ describe("ModalUI as a bottom sheet", () => {
             expect(onClose).toHaveBeenCalledOnce();
         });
 
+        it("comes back up when its owner keeps it open", () => {
+            vi.useFakeTimers();
+            // The owner refuses (unsaved changes): `open` stays true.
+            const { dialog, handle, onClose } = renderSheet();
+            fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientY: 100, timeStamp: 0 });
+            fireEvent.pointerMove(handle, { pointerId: 1, clientY: 300, timeStamp: 800 });
+            fireEvent.pointerUp(handle, { pointerId: 1, clientY: 300, timeStamp: 800 });
+            expect(dialog.style.transform).toBe("translateY(100%)");
+            act(() => vi.runAllTimers());
+            expect(onClose).toHaveBeenCalledOnce();
+            expect(dialog).toBeInTheDocument();
+            expect(dialog.style.transform).toBe("translateY(0px)");
+            expect(dialog.parentElement!.style.opacity).toBe("1");
+        });
+
         it("springs back from a short, slow pull", () => {
             vi.useFakeTimers();
             const { dialog, handle, onClose } = renderSheet();

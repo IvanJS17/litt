@@ -66,11 +66,20 @@ describe("mobileBackTarget", () => {
         expect(mobileBackTarget("/skills")).toBe("/more");
     });
 
+    it("goes where the page's own back button goes", () => {
+        expect(mobileBackTarget("/settings/menu")).toBe("/more");
+        expect(mobileBackTarget("/settings/appearance")).toBe("/settings/menu");
+        expect(mobileBackTarget("/settings")).toBe("/settings/menu");
+        expect(mobileBackTarget("/skills/assistant/1")).toBe("/skills");
+        expect(mobileBackTarget("/playbooks/p1")).toBe("/playbooks");
+        expect(mobileBackTarget("/projects/p1/tabular-reviews")).toBe("/projects/p1");
+        expect(mobileBackTarget("/tabular-reviews/r1")).toBe("/tabular-reviews");
+    });
+
     it("has nowhere to go from a tab's first page", () => {
         expect(mobileBackTarget("/assistant")).toBeNull();
         expect(mobileBackTarget("/projects")).toBeNull();
         expect(mobileBackTarget("/more")).toBeNull();
-        expect(mobileBackTarget("/settings/menu")).toBeNull();
         expect(mobileBackTarget("/onboarding")).toBeNull();
     });
 });
@@ -83,7 +92,7 @@ describe("mobilePullToRefresh", () => {
     });
 
     it("leaves composers, conversations, forms and menus alone", () => {
-        for (const path of ["/assistant", "/assistant/chat/c1", "/projects/p1/assistant/chat", "/settings/appearance", "/more"]) {
+        for (const path of ["/assistant", "/assistant/chat/c1", "/projects/p1/assistant/chat", "/projects/p1/assistant", "/settings/appearance", "/more"]) {
             expect(mobilePullToRefresh(path)).toBe(false);
         }
     });
@@ -99,8 +108,18 @@ describe("mobilePageMotion", () => {
         expect(mobilePageMotion("/skills", "/more")).toBe("nav-back");
     });
 
-    it("crossfades between tabs", () => {
+    it("pushes and pops through the pages under «Más»", () => {
+        expect(mobilePageMotion("/more", "/settings/menu")).toBe("nav-forward");
+        expect(mobilePageMotion("/settings/menu", "/settings/appearance")).toBe("nav-forward");
+        expect(mobilePageMotion("/more", "/settings/appearance")).toBe("nav-forward");
+        expect(mobilePageMotion("/settings/appearance", "/settings/menu")).toBe("nav-back");
+        expect(mobilePageMotion("/playbooks/p1", "/more")).toBe("nav-back");
+    });
+
+    it("crossfades between tabs and between pages side by side", () => {
         expect(mobilePageMotion("/projects/p1", "/library")).toBe("nav-tab");
+        expect(mobilePageMotion("/skills", "/playbooks")).toBe("nav-tab");
+        expect(mobilePageMotion("/projects/p1", "/projects/p2")).toBe("nav-tab");
     });
 
     it("keeps a new conversation still when it gets its address", () => {
