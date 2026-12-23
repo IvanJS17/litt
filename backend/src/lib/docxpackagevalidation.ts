@@ -1,9 +1,12 @@
 import JSZip from "jszip";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { isAllocationFailure } from "./extraction/limits";
+import { maxBytesForDocumentType } from "./documentTypes";
 
-// Same 100 MiB upload ceiling; parser-only code must not import uploads.
-const DOCX_MAX_BYTES = 100 * 1024 * 1024;
+// The declared size of word/document.xml, which is decompressed and parsed in memory: it stays at 100 MiB
+// although the compressed file is capped lower (XML compresses well).
+const DOCX_MAIN_XML_MAX_BYTES = 100 * 1024 * 1024;
+
 class InvalidDocxPackageError extends Error {}
 
 const DOCX_MAIN_DOCUMENT_CONTENT_TYPE =
@@ -189,7 +192,7 @@ function hasDocxMainDocumentOverride(contentTypes: string): boolean {
  * Off-mode callers deliberately retain in-process behavior without containment.
  */
 export async function validateDocxPackage(bytes: ArrayBuffer): Promise<boolean> {
-  if (bytes.byteLength > DOCX_MAX_BYTES) return false;
+  if (bytes.byteLength > maxBytesForDocumentType("docx")) return false;
   try {
     const zip = await JSZip.loadAsync(bytes);
     // Older Windows writers store "\" separators; accept them as "/" the way
@@ -217,9 +220,9 @@ export async function validateDocxPackage(bytes: ArrayBuffer): Promise<boolean> 
     if (!hasDocxMainRelationship(relationships)) {
       throw new InvalidDocxPackageError();
     }
-    // Main document XML can be much larger than package metadata. Reuse the
-    // upload ceiling instead of imposing the small metadata limit on it.
-    const document = await readZipEntryBounded(documentPart, DOCX_MAX_BYTES);
+    // Main document XML can be much larger than package metadata: it has its
+    // own ceiling instead of the small metadata limit.
+    const document = await readZipEntryBounded(documentPart, DOCX_MAIN_XML_MAX_BYTES);
     if (!hasDocxMainDocument(document)) {
       throw new InvalidDocxPackageError();
     }

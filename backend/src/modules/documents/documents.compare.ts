@@ -15,6 +15,7 @@
 import type { DocumentCompareResult } from "@mike/contracts";
 import { ConversionError } from "../../lib/convert";
 import { packComparePair } from "../../lib/docxCompare";
+import { isLargeFile, tryClaimLargeFile, withLargeClaim } from "../../lib/extraction/largeFile";
 import { loadActiveVersion, type ActiveVersion } from "../../lib/documentVersions";
 import { ExtractionBusyError, ExtractionLimitError, runIsolatedExtraction } from "../../lib/extraction/isolated";
 import { logError } from "../../lib/log";
@@ -105,8 +106,7 @@ async function readSide(version: ActiveVersion): Promise<ServiceResult<ArrayBuff
 function compareFailure(error: unknown): ServiceResult<never> {
     if (error instanceof ExtractionLimitError)
         return failure("validation", "A document is too large to compare.", COMPARE_SOURCE_TOO_LARGE_CODE);
-    if (error instanceof ExtractionBusyError)
-        return failure("unavailable", "Comparison is busy. Try again in a moment.", COMPARE_UNAVAILABLE_CODE);
+    if (error instanceof ExtractionBusyError) return busy();
     if (error instanceof ConversionError)
         return failure("unavailable", "Comparison is not available right now.", COMPARE_UNAVAILABLE_CODE);
     return failure("validation", "A document could not be read.", COMPARE_UNREADABLE_CODE);
@@ -140,19 +140,32 @@ export async function compareDocuments(
         return notSupported();
     if (!base.data.canEdit) return failure("forbidden", DOCUMENT_EDIT_FORBIDDEN);
 
-    const original = await readSide(base.data.version);
+    // One large file at a time (lib/extraction/largeFile.ts): a large pair asks before reading any byte, and is told
+    // to try again instead of holding both files while it waits.
+    const sizes = [base.data.version.size_bytes, other.data.version.size_bytes];
+    const packedSize = sizes.some((size) => size == null) ? null : 4 + sizes[0]! + sizes[1]!;
+    const release = isLargeFile(packedSize) ? tryClaimLargeFile() : undefined;
+    if (release === null) return busy();
+    return withLargeClaim(release, () => compareAndStore(db, args.userId, base.data, other.data));
+}
+
+const busy = () => failure("unavailable", "Comparison is busy. Try again in a moment.", COMPARE_UNAVAILABLE_CODE);
+
+async function compareAndStore(db: Db, userId: string, base: Side, other: Side): Promise<ServiceResult<DocumentCompareResult>> {
+    const { doc } = base;
+    const original = await readSide(base.version);
     if (!original.ok) return original;
-    const negotiated = await readSide(other.data.version);
+    const negotiated = await readSide(other.version);
     if (!negotiated.ok) return negotiated;
 
     let filename: string;
     try {
-        const locale = await readAnnexLocale(db, args.userId);
+        const locale = await readAnnexLocale(db, userId);
         filename = comparedFilename(
-            base.data.version.filename,
-            other.data.version.filename,
+            base.version.filename,
+            other.version.filename,
             locale,
-            await namesInContainer(db, doc, args.userId),
+            await namesInContainer(db, doc, userId),
         );
     } catch (error) {
         return internalFailure(error);
@@ -172,7 +185,7 @@ export async function compareDocuments(
 
     return storeDerivedDocument(db, {
         doc,
-        userId: args.userId,
+        userId,
         filename,
         bytes: Buffer.from(redline.buffer, redline.byteOffset, redline.byteLength),
         fileType: "docx",

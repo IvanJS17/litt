@@ -2,6 +2,7 @@ import type { Response } from "express";
 import { Readable } from "node:stream";
 import { docxToPdf } from "./convert";
 import { CONVERSION_MAX_SOURCE_BYTES, CONVERSION_PLACES, CONVERSION_SOURCE_TOO_LARGE_CODE } from "./conversionLimits";
+import { isLargeFile, tryClaimLargeFile, withLargeClaim } from "./extraction/largeFile";
 import { ExtractionBusyError } from "./extraction/limits";
 import {
   contentTypeForDocumentType,
@@ -126,6 +127,9 @@ export async function loadDocumentDisplay(
     // converter has places: the rest are told to retry, as a full converter
     // tells them.
     if (displaySourcesHeld >= CONVERSION_PLACES) throw new ExtractionBusyError();
+    // A large source is read only while nothing else large is (lib/extraction/largeFile.ts): busy says so at once.
+    const claim = isLargeFile(metadata.size) ? tryClaimLargeFile() : undefined;
+    if (claim === null) throw new ExtractionBusyError();
     displaySourcesHeld += 1;
     let released = false;
     const release = () => {
@@ -135,13 +139,15 @@ export async function loadDocumentDisplay(
     };
     let converted: DocumentDisplayPayload | null = null;
     try {
-      const sourceBytes = await downloadFile(source.storagePath);
-      if (!sourceBytes) return null;
-      converted = await prepareDocumentDisplay({
-        filename: source.filename,
-        fileType,
-        sourceBytes,
-        signal: source.signal,
+      converted = await withLargeClaim(claim, async () => {
+        const sourceBytes = await downloadFile(source.storagePath);
+        if (!sourceBytes) return null;
+        return prepareDocumentDisplay({
+          filename: source.filename,
+          fileType,
+          sourceBytes,
+          signal: source.signal,
+        });
       });
       return converted;
     } finally {

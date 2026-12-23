@@ -1,3 +1,4 @@
+import { maxUploadBytes, UPLOAD_CAPS_MB } from "./documentUploadTypes";
 import { settleWithConcurrency } from "./settleWithConcurrency";
 import { createSecureUuid } from "./secureUuid";
 import { clientTranslator } from "./locale";
@@ -73,10 +74,10 @@ const UPLOAD_PROCESSING_POLL_DELAYS_MS = [
     750, 1_000, 1_500, 2_500, 4_000, 5_000,
 ];
 const UPLOAD_PROCESSING_TIMEOUT_MS = 30 * 60 * 1000;
-/** A single storage PUT that stalls this long is retried, not waited on. */
+/** A single storage PUT that takes this long (or 4 s per MiB, for a large file) is retried, not waited on. */
 const PUT_TIMEOUT_MS = 120 * 1000;
+const PUT_TIMEOUT_MS_PER_MIB = 4 * 1000;
 const MAX_UPLOAD_SESSION_FILES = 50;
-const MAX_UPLOAD_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_UPLOAD_SESSION_BYTES = 2 * 1024 * 1024 * 1024;
 
 /**
@@ -91,9 +92,7 @@ export const UPLOAD_LIMIT_MESSAGES: Record<string, string> = {
         });
     },
     get upload_file_too_large() {
-        return clientTranslator()("documents.upload.fileTooLarge", {
-            size: Math.round(MAX_UPLOAD_FILE_BYTES / (1024 * 1024)),
-        });
+        return clientTranslator()("documents.upload.fileTooLarge", UPLOAD_CAPS_MB);
     },
     get upload_batch_too_large() {
         return clientTranslator()("documents.upload.batchTooLarge", {
@@ -405,9 +404,11 @@ function delay(ms: number, signal?: AbortSignal) {
  * AbortSignal.any/timeout exist in every browser and Office WebView this ships
  * to; the guard only covers older test/runtime hosts.
  */
-function storageAttemptSignal(signal?: AbortSignal): AbortSignal | undefined {
+function storageAttemptSignal(size: number, signal?: AbortSignal): AbortSignal | undefined {
     if (typeof AbortSignal?.timeout !== "function") return signal;
-    const timeout = AbortSignal.timeout(PUT_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(
+        Math.max(PUT_TIMEOUT_MS, Math.ceil(size / (1024 * 1024)) * PUT_TIMEOUT_MS_PER_MIB),
+    );
     if (!signal) return timeout;
     if (typeof AbortSignal.any !== "function") return signal;
     return AbortSignal.any([signal, timeout]);
@@ -485,7 +486,7 @@ export async function uploadFilesWithSessionCore<T>(args: {
     const outcomes = new Map<string, UploadOutcome<T>>();
     const eligible: ResolvedInput[] = [];
     for (const input of inputs) {
-        if (input.file.size > MAX_UPLOAD_FILE_BYTES) {
+        if (input.file.size > maxUploadBytes(input.file.name)) {
             const outcome: UploadOutcome<T> = {
                 clientId: input.clientId,
                 filename: input.file.name,
@@ -693,7 +694,7 @@ async function runUploadSession<T>(args: {
                             method: descriptor.upload.method,
                             headers: descriptor.upload.headers,
                             body: input.file,
-                            signal: storageAttemptSignal(args.signal),
+                            signal: storageAttemptSignal(input.file.size, args.signal),
                         });
                     } catch (error) {
                         // A caller abort ends the batch; the per-attempt

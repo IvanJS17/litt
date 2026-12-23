@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LARGE_FILE_BYTES } from "../extraction/largeFile";
 import { RTF } from "./officeFixtures";
 
 // Ten displays at once with a converter that never finishes: the display reads
-// nothing and starts nothing for a source over the bound, and for a source just
-// under it the converter's own admission (two running, the rest wait or are
-// refused) is what limits the work.
+// nothing and starts nothing for a source over the bound; a large source (over
+// LARGE_FILE_BYTES) is read one at a time; and up to that size the converter's own
+// admission (two running, the rest wait or are refused) is what limits the work.
 const converter = vi.hoisted(() => ({ started: 0, finishes: false }));
 // The converter is a LibreOffice process: this one starts and, unless `finishes`, never ends.
 vi.mock("node:child_process", async (importOriginal) => {
@@ -73,8 +74,20 @@ describe("concurrent displays of a Word file with no stored rendition", () => {
     expect(converter.started).toBe(0);
   });
 
-  it("starts at most two conversions when the source is just under the bound", async () => {
+  it("reads a large source only one at a time: the rest are told to retry and read nothing", async () => {
     storage.size = CONVERSION_MAX_SOURCE_BYTES;
+    const controller = new AbortController();
+    const calls = Array.from({ length: 10 }, () =>
+      loadDocumentDisplay({ ...word, signal: controller.signal }).then(() => "done", (e: unknown) => (e as Error).name),
+    );
+    await tick();
+    expect([storage.downloads, converter.started]).toEqual([1, 1]);
+    controller.abort();
+    expect((await Promise.all(calls.slice(1))).every((name) => name === "ExtractionBusyError")).toBe(true);
+  });
+
+  it("starts at most two conversions when the sources are as large as can be read side by side", async () => {
+    storage.size = LARGE_FILE_BYTES;
     const controller = new AbortController();
     const calls = Array.from({ length: 10 }, () =>
       loadDocumentDisplay({ ...word, signal: controller.signal }).then(() => "done", () => "stopped"),
@@ -87,7 +100,7 @@ describe("concurrent displays of a Word file with no stored rendition", () => {
   });
 
   it("holds at most as many sources as the converter has places: the rest are told to retry and read nothing", async () => {
-    storage.size = CONVERSION_MAX_SOURCE_BYTES;
+    storage.size = LARGE_FILE_BYTES;
     const controller = new AbortController();
     const calls = Array.from({ length: 30 }, () =>
       loadDocumentDisplay({ ...word, signal: controller.signal }).then(() => "done", (e: unknown) => (e as Error).name),
@@ -107,7 +120,7 @@ describe("concurrent displays of a Word file with no stored rendition", () => {
   });
 
   it("keeps the place of a converted display until its response ends", async () => {
-    storage.size = CONVERSION_MAX_SOURCE_BYTES;
+    storage.size = LARGE_FILE_BYTES;
     converter.finishes = true;
     // Ten displays are converted and wait for clients that have not read them yet.
     const responses = Array.from({ length: 10 }, () => new AbortController());
@@ -133,7 +146,7 @@ describe("concurrent displays of a Word file with no stored rendition", () => {
   });
 
   it("gives the place back at once when there is no response to wait for, or it has already ended", async () => {
-    storage.size = CONVERSION_MAX_SOURCE_BYTES;
+    storage.size = LARGE_FILE_BYTES;
     converter.finishes = true;
     const gone = new AbortController();
     gone.abort();
@@ -145,7 +158,7 @@ describe("concurrent displays of a Word file with no stored rendition", () => {
   });
 
   it("reads nothing and converts nothing for a response that has already ended", async () => {
-    storage.size = CONVERSION_MAX_SOURCE_BYTES;
+    storage.size = LARGE_FILE_BYTES;
     converter.finishes = true;
     const gone = new AbortController();
     gone.abort();
@@ -155,7 +168,7 @@ describe("concurrent displays of a Word file with no stored rendition", () => {
   });
 
   it("gives the place back when the response ends while its source is being read", async () => {
-    storage.size = CONVERSION_MAX_SOURCE_BYTES;
+    storage.size = LARGE_FILE_BYTES;
     converter.finishes = true;
     for (let display = 0; display < 12; display++) {
       const response = new AbortController();

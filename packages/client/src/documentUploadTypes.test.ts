@@ -8,6 +8,7 @@ import {
   SUPPORTED_DOCUMENT_EXTENSIONS,
   unsupportedDocumentWarningMessage,
   hasSupportedDocumentExtension,
+  maxUploadBytes,
 } from "./documentUploadTypes";
 
 describe("document upload types", () => {
@@ -45,5 +46,14 @@ describe("document upload types", () => {
     const source = readFileSync(resolve(__dirname, "../../../backend/src/lib/documentTypes.ts"), "utf8");
     const server = (name: string) => [...new RegExp(`${name} = new Set\\(\\[([^\\]]*)\\]`).exec(source)![1].matchAll(/"([a-z0-9]+)"/g)].map((m) => m[1]);
     expect([...MEDIA_DOCUMENT_EXTENSIONS].sort()).toEqual([...server("IMAGE_DOCUMENT_TYPES"), ...server("AUDIO_DOCUMENT_TYPES")].sort());
+  });
+
+  it("caps each type as the server does", () => {
+    const source = readFileSync(resolve(__dirname, "../../../backend/src/lib/documentTypes.ts"), "utf8");
+    const server = (name: string) => Number(new RegExp(`${name} = (\\d+) \\* 1024 \\* 1024;`).exec(source)![1]) * 1024 * 1024;
+    expect(maxUploadBytes("scan.PDF")).toBe(server("MAX_DOCUMENT_UPLOAD_BYTES"));
+    for (const name of ["a.docx", "a.doc", "a.xlsx", "a.pptx", "a.md"]) expect(maxUploadBytes(name)).toBe(server("MAX_OFFICE_TEXT_BYTES"));
+    expect(maxUploadBytes("a.jpg")).toBe(server("MAX_IMAGE_BYTES"));
+    expect(maxUploadBytes("a.ogg")).toBe(server("MAX_AUDIO_BYTES"));
   });
 });

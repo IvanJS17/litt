@@ -24,7 +24,7 @@ import {
 import { isStagedPlaybookSourceKey } from "./playbooks.staging";
 
 export const MAX_PLAYBOOK_SOURCES = 20;
-export const MAX_PLAYBOOK_SOURCE_FILE_BYTES = 25 * 1024 * 1024;
+export const MAX_PLAYBOOK_SOURCE_FILE_BYTES = 50 * 1024 * 1024;
 /** Enough for a long policy; anything beyond is not read by a review. */
 const MAX_STORED_TEXT_CHARS = 2_000_000;
 

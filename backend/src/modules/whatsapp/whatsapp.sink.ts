@@ -22,8 +22,9 @@ import { AppError } from "../../lib/appError";
 import { storeWhatsappFile } from "../documents/documents.service";
 import type { DonnaDoor } from "./whatsapp.door";
 import type { AssignedMessageSink } from "./whatsapp.ingest";
-import { fitsItsType, parseMessage, type ParsedMessage } from "./whatsapp.message";
-import { MAX_FILES_PER_GROUP_DAY, MAX_FILE_BYTES, type WaIncoming } from "./whatsapp.shared";
+import { fileFitsItsType, fitsItsType, parseMessage, type ParsedMessage } from "./whatsapp.message";
+import type { LocalFile } from "../../lib/localFile";
+import { MAX_FILES_PER_GROUP_DAY, type WaIncoming } from "./whatsapp.shared";
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -68,8 +69,26 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
 
   const convertHeic = deps.convertHeic ?? convertHeicToJpeg;
 
+  /** fileLine, and then the file a large download left on disk is removed, stored or not (lib/localFile.ts). */
+  async function keepFile(...[target, group, message, incoming]: Parameters<typeof fileLine>): ReturnType<typeof fileLine> {
+    let onDisk: LocalFile | undefined;
+    const download = incoming.download;
+    try {
+      return await fileLine(target, group, message, {
+        ...incoming,
+        download: download && (async (maxBytes) => {
+          const got = await download(maxBytes);
+          if (got && !Buffer.isBuffer(got)) onDisk = got;
+          return got;
+        }),
+      });
+    } finally {
+      await onDisk?.discard();
+    }
+  }
+
   /** The line of the conversation for a file, a picture or a voice note: stored, or the reason it was not. */
-  async function keepFile(
+  async function fileLine(
     target: { orgId: string; groupJid: string; projectId: string },
     group: GroupRow,
     message: ParsedMessage,
@@ -82,8 +101,8 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
     const heic = message.kind !== "voice" && isHeicExtension(extension);
     const media = isMediaDocumentType(extension) || heic;
     if (message.kind !== "file" ? !media : !ALLOWED_DOCUMENT_TYPES.has(extension) && !media) return missed(WHY.type);
-    // The same limit the person's own upload has (20 MB a picture, 25 MB a recording), and the file limit for the rest.
-    const limit = heic ? MAX_IMAGE_BYTES : media ? maxBytesForDocumentType(extension) : MAX_FILE_BYTES;
+    // The same limit by type the person's own upload has; a HEIC picture counts as a picture.
+    const limit = heic ? MAX_IMAGE_BYTES : maxBytesForDocumentType(extension);
     if (file.bytes !== null && file.bytes > limit) return missed(WHY.size);
     if (!incoming.download || !group.assigned_by) return missed(WHY.download);
 
@@ -99,24 +118,26 @@ export function createWhatsappSink(deps: SinkDeps): AssignedMessageSink {
       .limit(MAX_FILES_PER_GROUP_DAY);
     if (((today ?? []) as unknown[]).length >= MAX_FILES_PER_GROUP_DAY) return missed(WHY.daily);
 
-    let bytes: Buffer | null;
+    let bytes: Buffer | LocalFile | null;
     try {
       bytes = await incoming.download(limit);
     } catch {
       return missed(WHY.download);
     }
     if (!bytes) return missed(WHY.download);
-    if (bytes.byteLength > limit) return missed(WHY.size);
+    if ((Buffer.isBuffer(bytes) ? bytes.byteLength : bytes.size) > limit) return missed(WHY.size);
     let fits = false;
     try {
-      fits = media ? mediaFitsItsType(extension, bytes) : fitsItsType(extension, bytes);
+      if (!Buffer.isBuffer(bytes)) fits = !media && (await fileFitsItsType(extension, bytes.path));
+      else fits = media ? mediaFitsItsType(extension, bytes) : fitsItsType(extension, bytes);
     } catch {
       fits = false;
     }
     if (!fits) return missed(WHY.content);
 
     let filename = file.name;
-    if (heic) {
+    // A HEIC picture is at most MAX_IMAGE_BYTES, so it is always in memory.
+    if (heic && Buffer.isBuffer(bytes)) {
       // A phone's picture is decoded outside this process, within limits; if that cannot be done nothing is stored.
       try {
         bytes = await convertHeic(bytes);

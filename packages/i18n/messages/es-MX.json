@@ -1328,7 +1328,7 @@
     "upload": {
       "batchTooLarge": "Un lote de subida debe pesar {size} GB o menos.",
       "documentTooLarge": "{count, plural, one {{names} es demasiado grande o complejo para procesarse.} other {{names} son demasiado grandes o complejos para procesarse.}}",
-      "fileTooLarge": "Cada archivo debe pesar {size} MB o menos.",
+      "fileTooLarge": "Un archivo pesa demasiado. Máximo por archivo: PDF {pdf} MB; Word, Excel, PowerPoint y texto {office} MB; imágenes {image} MB; audio {audio} MB.",
       "filesFailed": "No se pudo subir {names}. Inténtalo de nuevo.",
       "invalidDocx": "{count, plural, one {{names} no es un archivo DOCX válido.} other {{names} no son archivos DOCX válidos.}}",
       "invalidMarkdown": "{count, plural, one {{names} no es un archivo de texto UTF-8 válido.} other {{names} no son archivos de texto UTF-8 válidos.}}",
@@ -3653,7 +3653,7 @@
           "heading": "Qué pasa al aceptar",
           "items": {
             "i1": "Se crea una solicitud nueva en el asunto, en estado Recibida, con el asunto del correo como título, tipo «Otra», complejidad Estándar y sin responsable.",
-            "i2": "El texto del correo y los adjuntos de tipos permitidos (hasta 10, de 15 MB cada uno) se guardan como documentos del asunto y quedan como la ronda 1 de la solicitud.",
+            "i2": "El texto del correo y los adjuntos de tipos permitidos (hasta 10; el correo completo, de hasta 50 MB) se guardan como documentos del asunto y quedan como la ronda 1 de la solicitud.",
             "i3": "Donna la lee como a cualquier solicitud nueva y propone tipo, complejidad, urgencia y quién podría llevarla. Tú decides.",
             "i4": "Si algo falla al pasarlo al asunto, el correo vuelve a la lista con el motivo."
           }

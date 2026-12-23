@@ -22,7 +22,7 @@ Reading is **automatic and always on when a key is available**: as easy as givin
 - **Key saved and on:** on upload (`document_create`, new version, replaced
   version), if `extractPdfTextForIndex` finds pages without text, LiTT reads the
   PDF in the background, **whatever its number of pages or size**: any PDF an
-  upload accepts (up to 100 MiB) is read. The upload is not blocked.
+  upload accepts (a PDF, up to 200 MiB) is read. The upload is not blocked.
 - **Already uploaded and never read:** the first time the document is opened
   (the viewer or the document panel) or read by the assistant (`read_document`
   and the tools that read through it), the reading starts by itself, once. A
@@ -171,13 +171,28 @@ multipart body (`multipartBody`, `lib/ocr/landingai.ts`) over the bytes already 
 memory); streaming adds about 15 MiB. The PDF is not capped at 50 MiB: that is the *synchronous* endpoint's
 limit, and LiTT only uses async jobs, which take up to **1 GiB and 6,000 pages per PDF** on the standard tier
 (https://docs.landing.ai/dpt3/rate-limits). `LANDINGAI_ASYNC_MAX_BYTES` (1 GiB) is the one guard; a stored
-PDF never reaches it because an upload is at most 100 MiB (`MAX_DOCUMENT_UPLOAD_BYTES`).
+PDF never reaches it because an upload is at most 200 MiB (`MAX_DOCUMENT_UPLOAD_BYTES`).
 
-**One large reading at a time.** A file over 25 MiB (`OCR_LARGE_READING_BYTES`) holds its bytes in the API and in the
-parser child while it is downloaded, scanned and sent (measured 884 MiB for one 100 MiB reading and 1051 MiB for two, against
-the backend's `mem_limit: 1024m`). The job takes a process-level claim before the download and gives it back only when the reading
-has ended (the bytes stay referenced while it polls); another large job meanwhile is deferred 15 s (`DbJobDeferredError`: no attempt used, the row stays `processing`,
-nothing counts against its total time). Smaller files run in parallel. **No re-billing:** once LandingAI has accepted the file, a
+**One large file at a time.** A file over 25 MiB (`LARGE_FILE_BYTES`, `lib/extraction/largeFile.ts`) holds its bytes in
+the API, and often in a parser child too, while it is read. One claim, shared by the API's threads, covers: the reading of a
+scan (taken before the download, given back only when the reading has ended, since the bytes stay referenced while it
+polls), the text extraction job, the `.doc`/`.ppt` text precompute, the delivery of a large email, the upload's validation
+and page count of a PDF or Word file, the upload's Office → PDF rendition, a comparison of two Word files, the preview of a
+Word or presentation file with no stored PDF, and every other parse of a large file. A `.md` upload is validated in pieces
+and needs no claim. Who finds the claim taken does not keep the file while it waits: a job (scan, extraction, precompute,
+email) is deferred before downloading (`DbJobDeferredError`: no attempt used), an upload is queued again without charging an
+attempt, and a comparison or a preview answers «busy, try again» before reading (the validation of an upload, whose file is on
+disk, waits for up to a minute first). Smaller files run in parallel. A large file goes to the parser in pieces and the
+parser ends after it, so its memory goes back.
+
+Measured with a synthetic 190 MiB PDF (parent and parser child together, above the process's own baseline): upload
+validation ~730 MiB, text extraction ~720 MiB, scan reading ~750 MiB. The production API sits at ~600 MB, so the backend's
+`mem_limit` is 1536m (`deploy/prod/compose.yaml`): about 200 MiB to spare before swap. The worst case is more than one large
+reading: beside it run the files of up to 25 MiB (each request holds its own; up to ten previews per thread), and an
+interactive parse of a large file that has no cached text (the assistant reading a PDF that is still being indexed, up to
+three requests per thread) downloads it and then waits for the claim holding it. That can reach into swap
+(`memswap_limit` 2048m). LibreOffice's own memory for a rendition is not in these figures.
+**No re-billing:** once LandingAI has accepted the file, a
 timeout or a failure while polling ends the reading as `failed` (`OcrError.submitted`) instead of retrying, since the job id is not
 stored and a retry would send and pay again; the person's "Volver a intentar" is the deliberate way to pay twice.
 
@@ -277,7 +292,7 @@ LandingAI reading of it (2.7 credits).
   owner accepted this cost on the person's or the firm's key: no page limit and no
   confirmation. The estimate (`textless_page_count * 0.01`) is still in the state and the
   connected-apps tools, whose explicit "read with confirmed cost" flow is unchanged.
-- Size: the upload limit (100 MiB); LandingAI's async jobs take up to 1 GiB and 6,000 pages per PDF. No LiTT cap below that.
+- Size: the upload limit (200 MiB); LandingAI's async jobs take up to 1 GiB and 6,000 pages per PDF. No LiTT cap below that.
 - The whole PDF file still goes to LandingAI in the United States (`options.pages` selects what is parsed and billed, not what is uploaded). Without LandingAI's zero
   data retention (Team and Enterprise plans only) it may keep documents and use
   them to improve and train its models. The user's account pays LandingAI

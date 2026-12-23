@@ -159,9 +159,9 @@ describe("upload session routes", () => {
     expect(mocks.getSignedUploadUrl).not.toHaveBeenCalled();
   });
 
-  it("returns an explicit 413 when a declared file exceeds 100 MB", async () => {
+  it("returns an explicit 413 when a declared file exceeds 200 MB", async () => {
     const requestBody = manifest();
-    requestBody.files[0].size_bytes = 100 * 1024 * 1024 + 1;
+    requestBody.files[0].size_bytes = 200 * 1024 * 1024 + 1;
 
     const response = await request(app)
       .post("/upload-sessions")

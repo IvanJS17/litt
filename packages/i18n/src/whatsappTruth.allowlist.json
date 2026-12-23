@@ -306,7 +306,7 @@
  },
  {
   "where": "docs/whatsapp.md",
-  "text": "It is **not** stored, and the conversation says so with the reason (`[archivo no guardado: x (tipo de archivo no permitido)]`), when: the type is not allowed, it is over **20 MB** (also asked of the library, so it is not even downloaded), its first bytes do not fit its type, it cannot be downloaded, the group already stored 40 files in 24 h, the storage is full, or the person cannot write in the matter.",
+  "text": "It is **not** stored, and the conversation says so with the reason (`[archivo no guardado: x (tipo de archivo no permitido)]`), when: the type is not allowed, it is over the limit of its type (a PDF **200 MB**; Word, Excel, PowerPoint and Markdown **50 MB**; a picture 20 MB; a recording 25 MB; also asked of the library, so it is not even downloaded), its first bytes do not fit its type, it cannot be downloaded, the group already stored 40 files in 24 h, the storage is full, or the person cannot write in the matter.",
   "reason": "about files that are not stored (type, size, quota, permission), not about sending"
  },
  {

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { AppError } from "../../../lib/appError";
@@ -24,6 +26,16 @@ function documentRequest(fileCount: number, sizeBytes = 1024) {
     })),
   };
 }
+
+describe("the file size the database takes", () => {
+  it("is the one the app takes: 200 MiB, in the schema and in the migration", () => {
+    expect(MAX_UPLOAD_SIZE_BYTES).toBe(200 * 1024 * 1024);
+    for (const file of ["schema.sql", "migrations/20261222_04_litt_upload_200mib.sql"]) {
+      const sql = readFileSync(path.resolve(__dirname, "../../../..", file), "utf8");
+      expect(sql).toContain(`between 1 and ${MAX_UPLOAD_SIZE_BYTES}`);
+    }
+  });
+});
 
 describe("parseUploadSessionRequest", () => {
   it("accepts an explicit PDF-generation opt-out for replacements and rejects non-booleans", () => {
@@ -75,7 +87,7 @@ describe("parseUploadSessionRequest", () => {
     ).toThrow(UploadSessionValidationError);
   });
 
-  it("rejects a file over the individual 100 MB limit", () => {
+  it("rejects a file over the individual 200 MB limit", () => {
     expect(() =>
       parseUploadSessionRequest(
         documentRequest(1, MAX_UPLOAD_SIZE_BYTES + 1),
@@ -83,6 +95,17 @@ describe("parseUploadSessionRequest", () => {
         SESSION_ID,
       ),
     ).toThrow(UploadSessionValidationError);
+  });
+
+  it("caps by type: a 150 MiB PDF is taken, a 60 MiB Word or Markdown file is not", () => {
+    const one = (filename: string, mib: number) => ({
+      ...documentRequest(1),
+      files: [{ client_id: "f", filename, size_bytes: mib * 1024 * 1024 }],
+    });
+    expect(parseUploadSessionRequest(one("escritura.pdf", 150), USER_ID, SESSION_ID).files).toHaveLength(1);
+    for (const filename of ["contrato.docx", "notas.md"]) {
+      expect(() => parseUploadSessionRequest(one(filename, 60), USER_ID, SESSION_ID)).toThrow(/larger than 50 MB/);
+    }
   });
 
   it("rejects a batch over the 2 GB aggregate limit", () => {

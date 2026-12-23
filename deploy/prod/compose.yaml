@@ -266,10 +266,12 @@ services:
     # (AGPL §13: /health y el enlace "Código fuente" lo reportan; README §1).
     image: litt-backend:${LITT_SOURCE_COMMIT:?required}
     restart: unless-stopped
-    # 1024m: the isolated parser runs inside this container; a Word comparison
-    # (Docxodus WASM) peaks at ~360-390 MB on top of the API's ~330 MB.
-    mem_limit: 1024m
-    memswap_limit: 1344m
+    # 1536m: the isolated parser runs inside this container. The API sits at ~600 MB in production; reading one
+    # 190 MiB PDF adds ~750 MiB at its peak (its bytes here and in the parser, which holds pdf.js too). Large files
+    # are read one at a time (backend/src/lib/extraction/largeFile.ts). A Word comparison (Docxodus WASM) peaks at
+    # ~360-390 MB.
+    mem_limit: 1536m
+    memswap_limit: 2048m
     # The API runs as an unprivileged user (litt-api) under an init that reaps
     # its children; the processes that open uploaded files run as another one
     # (litt-reader). The image starts as root only to drop to litt-api, and

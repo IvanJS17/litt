@@ -95,7 +95,7 @@ The rules of downloading, plus one:
   document (201). Types are in `@mike/contracts`
   (`DocumentConversionPreview`, `DocumentConversionResult`).
 
-Source size is capped (25 MB; 5 MB for Markdown, which is parsed in-process).
+Source size is capped (50 MB; 5 MB for Markdown, which is parsed in-process).
 Unzipping a Word package (the preview counts, op `docxInventory`) and the Word
 and PDF → Markdown conversions run in the isolated parser process, bounded by
 its size, time and memory limits. Markdown → Word is abandoned after

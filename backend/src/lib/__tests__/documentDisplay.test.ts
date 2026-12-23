@@ -130,6 +130,11 @@ describe("display source bound", () => {
     expect(mocks.docxToPdf).not.toHaveBeenCalled();
   });
 
+  it("converts a 40 MiB Word file for display", async () => {
+    mocks.headFile.mockResolvedValue({ size: 40 * 1024 * 1024, etag: null, contentType: null });
+    expect((await loadDocumentDisplay(word))?.contentType).toBe("application/pdf");
+  });
+
   it("converts a source exactly at the bound", async () => {
     mocks.headFile.mockResolvedValue({ size: CONVERSION_MAX_SOURCE_BYTES, etag: null, contentType: null });
     const result = await loadDocumentDisplay(word);
