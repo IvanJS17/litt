@@ -1,3 +1,4 @@
+import { releaseFirmKeyJob } from "../../lib/firmKeyJobs";
 import { BACKEND_REPORTING_OWNER } from "../../lib/reportedUpstreamCodes";
 // HTTP layer of the tabular-review module. Handlers parse and validate the
 // request, call the module's service files, and map their typed results onto
@@ -528,6 +529,7 @@ tabularRouter.post("/:reviewId/generate", requireAuth, asyncRoute(async (req, re
     // the response in its `finally`.
     let leaseHandedOff = false;
     let streamFinished = false;
+    let submitting = false;
     res.on("close", () => {
         if (!streamFinished) requestAbort.abort();
     });
@@ -579,6 +581,7 @@ tabularRouter.post("/:reviewId/generate", requireAuth, asyncRoute(async (req, re
             clearInterval(leaseHeartbeat);
             leaseHeartbeat = null;
         }
+        submitting = true;
         leaseHandedOff = await streamTabularGenerateAsync({
             res,
             db,
@@ -620,6 +623,9 @@ tabularRouter.post("/:reviewId/generate", requireAuth, asyncRoute(async (req, re
     } finally {
         streamFinished = true;
         if (leaseHeartbeat) clearInterval(leaseHeartbeat);
+        // A run that ends before its rows are submitted gives its place in the
+        // member's month back; the submission answers for itself after that.
+        if (!submitting) await releaseFirmKeyJob(db, { userId, jobRef: generationId });
         // On the async path the lease now belongs to the workers and the SSE
         // view is still tailing them, so neither is ours to close.
         if (!leaseHandedOff) {

@@ -39,6 +39,7 @@ vi.mock("../tabular.rows", async (importOriginal) => ({
 }));
 process.env.ANTHROPIC_API_KEY ??= "test-key";
 
+import { reserveFirmKeyJob } from "../../../lib/firmKeyJobs";
 import { prepareTabularChat } from "../tabular.chats";
 
 const REFUSAL = { ok: false, status: 409, code: "firm_key_monthly_limit", detail: "Alcanzaste el límite mensual." };
@@ -93,5 +94,31 @@ describe("prepareTabularChat and the firm's key", () => {
         expect(result.ok).toBe(true);
         const job = (govern.mock.calls[0]![1] as { job: { jobRef: string } }).job;
         expect(w.tables.tabular_review_chat_messages.find((m) => m.role === "user")).toMatchObject({ id: job.jobRef });
+    });
+
+    // Owner decision 2026-12-22: a retry after a server error is not counted twice.
+    it("gives the place back when a server error stops the turn before the model", async () => {
+        // As governChatRoute does: the place is taken before anything is written.
+        govern.mockImplementation(async (db, { userId, job }) => {
+            await reserveFirmKeyJob(db, { orgId: "o1", userId, ...job });
+            return {
+                ok: true,
+                pinNow: false,
+                route: { provider: "claude", model: "claude-sonnet-5", credentialRef: "org:o1:claude:v1" },
+                apiKeys: {},
+            };
+        });
+        const w = world();
+        const rpc = vi.fn(async () => ({ data: "ok", error: null }));
+        const failingDb = {
+            rpc,
+            from: (table: string) =>
+                table === "tabular_review_chat_messages"
+                    ? { insert: async () => ({ error: { message: "down" } }) }
+                    : w.db.from(table),
+        } as never;
+        expect((await prepareTabularChat(failingDb, args)).ok).toBe(false);
+        const job = (govern.mock.calls[0]![1] as { job: { jobRef: string } }).job;
+        expect(rpc).toHaveBeenCalledWith("release_firm_key_job", { p_user_id: "u1", p_job_ref: job.jobRef });
     });
 });

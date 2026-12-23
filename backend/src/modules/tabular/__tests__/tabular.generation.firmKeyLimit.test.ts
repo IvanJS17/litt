@@ -32,6 +32,7 @@ vi.mock("../../chat/chat.service", () => ({ ASSISTANT_ERROR_MESSAGE: "error" }))
 
 import { resetStreamRunsForTests } from "../../../lib/streamRuns";
 import { tableDb } from "../../../__tests__/helpers/tableDb";
+import { loadTabularGenerateWork } from "../tabular.generate";
 import { startTabularGeneration } from "../tabular.generation";
 
 const ORG = "00000000-0000-4000-8000-000000000001";
@@ -45,8 +46,12 @@ function world(answer: string) {
     };
     const { db } = tableDb(tables);
     const reserve = vi.fn(async () => ({ data: answer, error: null }));
-    const rpc = async (name: string) => (name === "reserve_firm_key_job" ? reserve() : { data: true, error: null });
-    return { db: { from: db.from, rpc } as never, reserve };
+    const names: string[] = [];
+    const rpc = async (name: string) => {
+        if (name.endsWith("_firm_key_job")) names.push(name);
+        return name === "reserve_firm_key_job" ? reserve() : { data: true, error: null };
+    };
+    return { db: { from: db.from, rpc } as never, reserve, names };
 }
 
 const start = (db: never, apiKeys: Record<string, unknown>) =>
@@ -84,6 +89,16 @@ describe("starting a tabular run and the member's monthly limit on the firm's ke
         const started = await start(w.db, firmKey);
         expect(started.ok).toBe(true);
         expect(w.reserve).toHaveBeenCalledTimes(1);
+    });
+
+    it("gives the place back for a run with nothing left to extract: no model is called", async () => {
+        vi.mocked(loadTabularGenerateWork).mockResolvedValueOnce({
+            ok: true,
+            data: { rows: [{ id: "row-1", source_document_ids: ["d1"] }], cellMap: new Map([["row-1:0", { status: "done", content: "x" }]]) },
+        } as never);
+        const w = world("ok");
+        expect((await start(w.db, firmKey)).ok).toBe(true);
+        expect(w.names).toEqual(["reserve_firm_key_job", "release_firm_key_job"]);
     });
 
     it("neither reserves nor refuses a run on a person's own key or the deployment's", async () => {

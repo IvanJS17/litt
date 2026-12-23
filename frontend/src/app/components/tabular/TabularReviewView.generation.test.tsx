@@ -517,6 +517,16 @@ describe("TabularReviewView single-cell regeneration", () => {
         await waitFor(() => expect(getTabularReview).toHaveBeenCalledTimes(2));
     });
 
+    it("keeps the cell and says why when the firm key's monthly limit refuses its regeneration", async () => {
+        const { MikeApiError } = await import("@/app/lib/mikeApi");
+        const sentence = "You have reached your monthly limit for work with the firm's key.";
+        vi.mocked(regenerateTabularCell).mockRejectedValue(new MikeApiError({ message: sentence, status: 409, code: "firm_key_monthly_limit" }));
+        const regenerate = await openCell();
+        fireEvent.click(regenerate);
+        await waitFor(() => expect(getSnapshot().map((toast) => toast.message).join()).toContain("limit"));
+        expect(table.store?.get("row-1", 0)).toMatchObject({ status: "done", content: CELL.content });
+    });
+
     it.each(["delay", "status request"])("stops reconciliation reads when unmounted during the polling %s", async (stage) => {
         const regenerate = await openCell();
         vi.mocked(regenerateTabularCell).mockResolvedValue({ summary: "New" } as never);

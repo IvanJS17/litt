@@ -5,13 +5,14 @@ import type { DbJob } from "../../../lib/dbq/types";
 // LandingAI is never called: its client is a mock. Nothing here touches a real key.
 const mocks = vi.hoisted(() => ({
   access: vi.fn(), active: vi.fn(), key: vi.fn(), released: vi.fn(), enqueue: vi.fn(),
-  stamp: vi.fn(), assertStamp: vi.fn(), download: vi.fn(), parse: vi.fn(), publish: vi.fn(), extract: vi.fn(), continueSummary: vi.fn(),
+  stamp: vi.fn(), assertStamp: vi.fn(), download: vi.fn(), parse: vi.fn(), publish: vi.fn(), extract: vi.fn(), continueSummary: vi.fn(), usage: vi.fn(),
 }));
 // The summary a person was waiting for starts after the reading is published (its own tests: summaries.generate.test.ts).
 vi.mock("../../../lib/documentSummaryQueue", () => ({ continueSummaryAfterScan: mocks.continueSummary }));
 vi.mock("../documents.access", () => ({ ensureDocumentAccess: mocks.access }));
 vi.mock("../../../lib/documentVersions", () => ({ loadActiveVersion: mocks.active }));
 vi.mock("../../../lib/ocr/key", () => ({ resolveScanKey: mocks.key }));
+vi.mock("../../../lib/ocr/usage", () => ({ recordLandingAiUsage: mocks.usage }));
 vi.mock("../../../lib/trainingRelease", () => ({ assertVersionReleasable: mocks.released }));
 vi.mock("../../../lib/dbq/enqueue", () => ({ enqueueDbJob: mocks.enqueue }));
 vi.mock("../../../lib/authorizationEpoch", () => ({ readAuthorizationStamp: mocks.stamp, assertAuthorizationStamp: mocks.assertStamp }));
@@ -318,6 +319,8 @@ describe("the job", () => {
     expect(fake.calls[3].payload).toMatchObject({ status: "ready", pages: [{ page: 1, text: "# Hola" }], credits: 1.5, page_count: 3, failed_pages: [2], model: "dpt-3-pro-20260710" });
     expect(fake.calls[4].payload).toEqual({ textless_page_count: 1 });
     expect(mocks.continueSummary).toHaveBeenCalledWith(fake.db, "v1");
+    // The credits are filed with the use of AI keys (docs/ai-key-usage.md).
+    expect(mocks.usage).toHaveBeenCalledExactlyOnceWith(fake.db, { userId: "u1", orgId: "o1", surface: "scan_reading", model: "dpt-3-pro-20260710", credits: 1.5 });
     fake.done();
   });
   it("stores the pages that fit whole and lists a page over the page bound as not read", async () => {

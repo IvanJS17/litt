@@ -2639,3 +2639,12 @@ rejected by TD-008 and governed BYOK.
 
 - A new call to `streamChatWithTools`/`completeText` fails to compile without `usage`; a new chat surface fails `usageSurfaces.test.ts`.
 - `usage.service.test.ts` keeps «a person cannot read another's usage» and «a member cannot read the firm's».
+
+## 52. LiTT only: firm key limit answers and LandingAI credits (2026-12-22)
+
+Nothing from upstream. The owner's decisions of 2026-12-22 on the monthly limit on the firm's key, and LandingAI in the use of AI keys (§51). Migrations `20261222_05_litt_firm_key_job_release.sql` (places given back, beside the insert-only reservations) and `20261222_06_litt_api_key_usage_credits.sql` (a `credits` column in `api_key_usage_daily`; `record_api_key_usage` adds it). `20261222_07_litt_firm_key_job_release_lock.sql`: a release takes the lock of the take and never gives back a place a second start of the job took.
+
+### 52.1 Watch
+
+- A port that touches `record_api_key_usage` must keep `credits`.
+- A new job that takes a place and can fail before its model call gives it back with `releaseFirmKeyJob`; never for a continuation, whose reference already ran. A queued job's worker takes the place again under the job's reference before its model call.

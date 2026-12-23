@@ -107,6 +107,41 @@ describe("ApiKeyUsageSection", () => {
         expect(chart.querySelector("span[aria-hidden]")?.className).toContain("w-full");
     });
 
+    it("shows LandingAI's use in credits, named by its feature", async () => {
+        api.getApiKeyUsage.mockResolvedValue(
+            usage({
+                by_feature: [row("scan_reading", { input_tokens: 0, output_tokens: 0, credits: 3.5, cost_micros: 35_000 })],
+            }),
+        );
+        render(<ApiKeyUsageSection orgId="org-1" now={now} />);
+
+        expect(await screen.findByText("Scan reading (LandingAI)")).toBeTruthy();
+        expect(screen.getByText((text) => nbsp(text) === "3.5 LandingAI credits, USD 0.04 at list price")).toBeTruthy();
+    });
+
+    it("compares days of credits alone by amount, with no token bar and the model's id as it is", async () => {
+        const credits = (key: string, amount: number) =>
+            row(key, { input_tokens: 0, output_tokens: 0, credits: amount, cost_micros: amount * 10_000 });
+        api.getApiKeyUsage.mockResolvedValue(
+            usage({
+                totals: credits("total", 27.8),
+                by_day: [credits("2026-12-02", 5), credits("2026-12-08", 27.8)],
+                by_model: [credits("dpt-3-pro-20261111", 27.8)],
+                by_provider: [credits("landingai", 27.8)],
+                by_key_source: [],
+                by_feature: [],
+                by_member: [],
+            }),
+        );
+        render(<ApiKeyUsageSection orgId="org-1" now={now} />);
+
+        const chart = await screen.findByRole("list", { name: "Use of AI keys by day" });
+        const bars = [...chart.querySelectorAll<HTMLElement>("span[aria-hidden]")].map((bar) => bar.style.height);
+        expect([bars[1], bars[7]]).toEqual(["18%", "100%"]);
+        const model = screen.getByText("dpt-3-pro-20261111").closest("li")!;
+        expect(model.querySelector("[aria-hidden]")).toBeNull();
+    });
+
     it("shows a person their own use by key, with no member card", async () => {
         api.getApiKeyUsage.mockResolvedValue(
             usage({

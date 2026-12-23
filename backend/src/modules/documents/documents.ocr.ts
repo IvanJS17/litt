@@ -12,6 +12,7 @@ import { loadActiveVersion, type ActiveVersion } from "../../lib/documentVersion
 import { ExtractionBusyError, withBackgroundExtraction } from "../../lib/extraction/isolated";
 import { isLargeFile, tryClaimLargeFile, withLargeClaim } from "../../lib/extraction/largeFile";
 import { resolveScanKey } from "../../lib/ocr/key";
+import { recordLandingAiUsage } from "../../lib/ocr/usage";
 import { OcrError, parsePdfWithLandingAi, LANDINGAI_MODEL, type OcrErrorCode } from "../../lib/ocr/landingai";
 import { boundOcrReading, boundOcrWords, estimateOcrCostUsd, type OcrPageWords } from "../../lib/ocr/pages";
 import { scanReadingStoreLimits } from "../../lib/runtimeConfig";
@@ -420,6 +421,8 @@ export async function handleDocumentOcr(db: Db, job: DbJob): Promise<void> {
           ...(scanned.pages.length < scanned.total ? { pages: scanned.pages } : {}),
           onProgress: progressWriter(db, versionId, revision),
         });
+        // Spent once LandingAI answers, whatever becomes of the reading here.
+        await recordLandingAiUsage(db, { userId, orgId, surface: "scan_reading", model: result.model, credits: result.credits });
         const stored = boundOcrReading(result, scanReadingStoreLimits());
         if (!stored) {
           // more pages than a reading may store: nothing of it is kept, and it is the same ending as a file too large to read

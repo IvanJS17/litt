@@ -17,6 +17,7 @@
 // sink is the turn's run with a response attached (`attachAssistantTurnSse`);
 // any other transport can read the run, or the persisted message, instead.
 
+import { releaseFirmKeyJob } from "../../lib/firmKeyJobs";
 import { randomUUID } from "node:crypto";
 import { createAnswerHold, finishTrainingTurn, readTrainingBody, trainingEnginePlan } from "../../lib/trainingTurn";
 import { StreamRunLimitError, stopOutcomeFrame } from "../../lib/streamRuns";
@@ -239,6 +240,7 @@ export async function startTabularChatTurn(
     } catch (error) {
         if (!(error instanceof StreamRunLimitError)) throw error;
         if (chatId) await releaseTabularChatMemory(db, chatId, memoryTurn);
+        await releaseFirmKeyJob(db, { userId, jobRef: prepared.inputMessageId });
         return statusFailure(error.status, { code: error.code, detail: error.message });
     }
     if (chatId && !run) {
@@ -246,6 +248,7 @@ export async function startTabularChatTurn(
         // rather than an error frame — but the user turn is already stored,
         // so the fence this request opened has to be handed back here.
         await releaseTabularChatMemory(db, chatId, memoryTurn);
+        await releaseFirmKeyJob(db, { userId, jobRef: prepared.inputMessageId });
         return { ok: false, kind: "turn_in_progress" };
     }
     return {

@@ -4803,6 +4803,8 @@ export type ApiKeyUsageRow = {
   output_tokens: number;
   cache_read_tokens: number;
   cache_write_tokens: number;
+  /** Credits of a service billed that way (LandingAI scan reading and Extract); 0 for a model. */
+  credits: number;
   /**
    * What the priced part of the usage costs at the providers' list prices,
    * in micro-dollars (millionths of a US dollar); null when none of it is

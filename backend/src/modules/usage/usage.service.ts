@@ -31,6 +31,7 @@ import { isPersonalOrg } from "../../lib/personalOrgs";
 import { selectAllByKey } from "../../lib/batchedQuery";
 import { loadCreatorProfiles } from "../../lib/userLookup";
 import { listPriceCostMicros } from "../../lib/llm/modelPrices";
+import { LANDINGAI_USD_MICROS_PER_CREDIT } from "../../lib/ocr/usage";
 import {
   failure,
   internalFailure,
@@ -112,6 +113,7 @@ type StoredRow = {
   output_tokens: number | string;
   cache_read_tokens: number | string;
   cache_write_tokens: number | string;
+  credits?: number | string | null;
 };
 
 type Totals = {
@@ -120,6 +122,8 @@ type Totals = {
   output_tokens: number;
   cache_read_tokens: number;
   cache_write_tokens: number;
+  /** LandingAI's credits; 0 for a model. */
+  credits: number;
   cost_micros: number | null;
   /** Some of it is on a model with no known price. */
   unpriced: boolean;
@@ -131,6 +135,7 @@ const emptyTotals = (): Totals => ({
   output_tokens: 0,
   cache_read_tokens: 0,
   cache_write_tokens: 0,
+  credits: 0,
   cost_micros: null,
   unpriced: false,
 });
@@ -142,6 +147,8 @@ const emptyTotals = (): Totals => ({
  */
 const reported = ({ unpriced, ...totals }: Totals) => ({
   ...totals,
+  // LandingAI counts in tenths; adding them must not leave binary dust.
+  credits: Math.round(totals.credits * 10) / 10,
   cost_partial: unpriced && totals.cost_micros !== null,
 });
 
@@ -157,7 +164,12 @@ function addInto(into: Totals, row: StoredRow): void {
   into.output_tokens += tokens.outputTokens;
   into.cache_read_tokens += tokens.cacheReadTokens;
   into.cache_write_tokens += tokens.cacheWriteTokens;
-  const cost = listPriceCostMicros(row.model, tokens);
+  const credits = Number(row.credits) || 0;
+  into.credits += credits;
+  const cost =
+    row.provider === "landingai"
+      ? Math.round(credits * LANDINGAI_USD_MICROS_PER_CREDIT)
+      : listPriceCostMicros(row.model, tokens);
   if (cost === null) into.unpriced = true;
   else into.cost_micros = (into.cost_micros ?? 0) + cost;
 }
@@ -237,7 +249,7 @@ export async function getApiKeyUsage(
       let query = db
         .from("api_key_usage_daily")
         .select(
-          "id, user_id, day, model, provider, key_source, surface, requests, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens",
+          "id, user_id, day, model, provider, key_source, surface, requests, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, credits",
         )
         .gte("day", firstDay)
         .lte("day", lastDay);

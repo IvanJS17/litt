@@ -15,6 +15,8 @@ export type ApiKeyUsageRow = {
     outputTokens: number;
     cacheReadTokens: number;
     cacheWriteTokens: number;
+    /** LandingAI's credits; 0 for a model. */
+    credits: number;
     /** Micro-dollars at list price; null when nothing in it has a price. */
     costMicros: number | null;
     /** The amount leaves out usage on models with no known price. */
@@ -54,6 +56,7 @@ function toRow(row: ApiKeyUsageRowWire): ApiKeyUsageRow {
         outputTokens: count(row.output_tokens),
         cacheReadTokens: count(row.cache_read_tokens),
         cacheWriteTokens: count(row.cache_write_tokens),
+        credits: count(row.credits),
         costMicros:
             row.cost_micros === null || row.cost_micros === undefined
                 ? null
@@ -149,6 +152,7 @@ export function everyDay(usage: ApiKeyUsage): ApiKeyUsageRow[] {
                 outputTokens: 0,
                 cacheReadTokens: 0,
                 cacheWriteTokens: 0,
+                credits: 0,
                 costMicros: null,
                 costPartial: false,
             }
