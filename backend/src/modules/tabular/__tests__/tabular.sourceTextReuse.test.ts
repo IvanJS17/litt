@@ -7,6 +7,7 @@ vi.mock("../tabular.extract", () => ({ extractDocumentMarkdown: mocks.extract })
 import { loadRowDocumentText, type ReviewRow } from "../tabular.rows";
 import { ExtractionParseError } from "../../../lib/extraction/failure";
 import { createTextExtractionCache } from "../../../lib/textExtractionCache";
+import { tryClaimLargeFile } from "../../../lib/extraction/largeFile";
 const row = { id: "row", document_id: "doc" } as ReviewRow;
 const fake = (text_revision?: string) => scriptedDb([{ table: "documents", data: [{ text_revision, id: "doc", filename: "contract", storage_path: "source", current_version_id: "v", file_type: "docx" }] }]);
 beforeEach(() => { vi.clearAllMocks(); mocks.extract.mockResolvedValue("Parsed"); });
@@ -42,4 +43,18 @@ it("cache regression: transfers ready text once per distinct source revision", a
     mocks.state.mockResolvedValue({ revision: "r2", text: "Two", textlessPageCount: 0 });
     expect(await loadRowDocumentText(fake("r2").db, row, cache)).toContain("Two");
     expect(mocks.state).toHaveBeenCalledTimes(2);
+});
+
+it("does not start loading a large cold source until the large-file claim is free", async () => {
+    mocks.state.mockResolvedValue({ revision: "r1", text: null, textlessPageCount: 0 });
+    const release = tryClaimLargeFile()!;
+    const pending = loadRowDocumentText(fake().db, row);
+    try {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        // The loader (and so the download) lives inside this call.
+        expect(mocks.extract).not.toHaveBeenCalled();
+    } finally {
+        release();
+    }
+    expect(await pending).toContain("Parsed");
 });

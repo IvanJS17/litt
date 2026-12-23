@@ -6,8 +6,9 @@ import type { DbJob } from "../../../lib/dbq/types";
 const mocks = vi.hoisted(() => ({
   access: vi.fn(), readable: vi.fn(), active: vi.fn(), released: vi.fn(), enqueue: vi.fn(), complete: vi.fn(),
   savedModel: vi.fn(), validate: vi.fn(), scanState: vi.fn(), scanStart: vi.fn(), textState: vi.fn(),
-  stamp: vi.fn(), assertStamp: vi.fn(), reserve: vi.fn(),
+  stamp: vi.fn(), assertStamp: vi.fn(), reserve: vi.fn(), download: vi.fn(),
 }));
+vi.mock("../../../lib/storage", () => ({ downloadFile: mocks.download }));
 vi.mock("../../../lib/firmKeyJobs", () => ({ reserveIfModelOnFirmKey: mocks.reserve }));
 vi.mock("../../../lib/access", () => ({ ensureDocAccess: mocks.access, keepReadableDerived: mocks.readable }));
 vi.mock("../../../lib/documentVersions", () => ({ loadActiveVersion: mocks.active }));
@@ -24,6 +25,7 @@ vi.mock("../../tabular/tabular.service", async () => ({
   createTextQuoteCheck: (await vi.importActual<typeof import("../../tabular/tabular.citationSupport")>("../../tabular/tabular.citationSupport")).createTextQuoteCheck,
 }));
 import { continueSummaryAfterScan } from "../../../lib/documentSummaryQueue";
+import { tryClaimLargeFile } from "../../../lib/extraction/largeFile";
 import { getDocumentSummary, handleDocumentSummary, requestDocumentSummary } from "../summaries.generate";
 
 const args = { documentId: "d1", userId: "u1", userEmail: "a@example.test" };
@@ -151,6 +153,19 @@ describe("the job", () => {
     expect(mocks.complete).not.toHaveBeenCalled();
     expect(tables.document_version_summaries[0]).toMatchObject({ status: "failed", error_kind: "summary_firm_limit" });
     expect(await getDocumentSummary(db, args)).toMatchObject({ ok: true, data: { status: "failed", blocked: "firm_limit", summary: null } });
+  });
+
+  it("defers, without downloading it, a large file with no text yet while another large one is being read", async () => {
+    const { db, tables } = world([{ ...version("v1", 1, "r1"), size_bytes: 100 * 1024 * 1024 }]);
+    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1" });
+    mocks.textState.mockResolvedValue({ revision: "r1", text: null, textlessPageCount: 0 });
+    const release = tryClaimLargeFile()!;
+    try {
+      await expect(handleDocumentSummary(db, job)).rejects.toMatchObject({ name: "DbJobDeferredError" });
+      expect(mocks.download).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
   });
 
   it("is refused, with no model call, when the person's model or key cannot run", async () => {

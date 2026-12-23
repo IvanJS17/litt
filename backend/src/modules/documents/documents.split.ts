@@ -17,11 +17,12 @@ import { recordAudit } from "../../lib/audit";
 import type { DocumentSplitCreateGroup, DocumentSplitCreateResult, DocumentSplitProposal, DocumentSplitState } from "@mike/contracts";
 import { loadActiveVersion, type ActiveVersion } from "../../lib/documentVersions";
 import { ExtractionBusyError, ExtractionLimitError, runIsolatedExtraction } from "../../lib/extraction/isolated";
+import { withLargeFileOrBusy } from "../../lib/extraction/largeFile";
 import { logError } from "../../lib/log";
 import { resolveScanKey } from "../../lib/ocr/key";
 import { OcrError, type OcrErrorCode } from "../../lib/ocr/landingai";
 import { splitWithLandingAi } from "../../lib/ocr/landingaiSplit";
-import { SPLIT_MAX_MARKDOWN_BYTES, SPLIT_MAX_PAGES, buildSplitMarkdown, estimateSplitCost, type OcrFill } from "../../lib/ocr/pages";
+import { SPLIT_MAX_MARKDOWN_BYTES, SPLIT_MAX_PAGES, buildSplitMarkdown, estimateSplitCost } from "../../lib/ocr/pages";
 import { resolveSplitClasses } from "../../lib/ocr/splitClassStore";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import { safeError } from "../../lib/safeError";
@@ -88,16 +89,28 @@ async function readSource(version: ActiveVersion): Promise<ServiceResult<ArrayBu
     return bytes.byteLength > CONVERT_MAX_SOURCE_BYTES ? tooLarge() : ok(bytes);
 }
 
-type Text = { bytes: ArrayBuffer; pages: string[]; unread: number[]; markdown: string; ocr: OcrFill | null };
+type Text = { pages: string[]; unread: number[]; markdown: string };
+
+/** A large PDF is claimed before it is downloaded: busy is answered at once, never waited for with it in memory. */
+async function claimingSource<T>(version: ActiveVersion, work: () => Promise<ServiceResult<T>>): Promise<ServiceResult<T>> {
+    try {
+        return await withLargeFileOrBusy(version.size_bytes, work);
+    } catch (error) {
+        if (error instanceof ExtractionBusyError) return extractionFailure(error);
+        throw error;
+    }
+}
 
 /** The text Split would read: pdf.js where a page has text, the scan reading where it has not. */
-async function readText(db: Db, version: ActiveVersion): Promise<ServiceResult<Text>> {
+const readText = (db: Db, version: ActiveVersion) => claimingSource(version, () => downloadText(db, version));
+
+async function downloadText(db: Db, version: ActiveVersion): Promise<ServiceResult<Text>> {
     const source = await readSource(version);
     if (!source.ok) return source;
     try {
         const ocr = version.text_revision ? await loadReadScan(db, version.id, version.text_revision) : null;
         const read = await runIsolatedExtraction("pdfPageTexts", async () => source.data, ocr ? { fileType: "pdf", ocr } : { fileType: "pdf" });
-        return ok({ bytes: source.data, pages: read.pages, unread: read.unread, markdown: buildSplitMarkdown(read.pages), ocr });
+        return ok({ pages: read.pages, unread: read.unread, markdown: buildSplitMarkdown(read.pages) });
     } catch (error) {
         return extractionFailure(error);
     }
@@ -266,71 +279,81 @@ export async function createSplitDocuments(
         if (typeof args.versionId !== "string" || args.versionId !== version.id)
             return failure("conflict", "The document changed after the proposal. Split it again.", VERSION_CONFLICT_CODE);
 
-        const source = await readSource(version);
-        if (!source.ok) return source;
-        let pageCount: number;
-        try {
-            pageCount = await pageCountOf(version, source.data);
-        } catch (error) {
-            return extractionFailure(error);
-        }
-        const { classes } = await resolveSplitClasses(db, args.userId, doc.org_id);
-        const checked = checkGroups(args.body, pageCount, new Set(classes.map((c) => c.name)));
-        if (!checked.ok) return checked;
-
-        let files: Uint8Array[];
-        try {
-            files = await runIsolatedExtraction("pdfCopyPages", async () => source.data, {
-                fileType: "pdf",
-                args: { groups: checked.data.map((g) => g.pages) },
-            });
-        } catch (error) {
-            return extractionFailure(error);
-        }
-
-        const taken = await namesInContainer(db, doc, args.userId);
-        const reading = version.text_revision ? await loadScanRow(db, version.id) : null;
-        const usable = reading && reading.source_revision === version.text_revision && reading.pages !== null ? reading : null;
-        const created: DocumentSplitCreateResult["documents"] = [];
-        // All or nothing: if one document cannot be made, the ones already made are removed.
-        const rollback = async () => {
-            for (const made of created) {
-                const removed = await deleteDocumentAndVersionFiles(db, made.document_id);
-                if (removed.error) logError("document-split", safeError(removed.error));
-            }
-        };
-        for (const [index, group] of checked.data.entries()) {
-            const stored = await storeDerivedDocument(db, {
-                doc,
-                userId: args.userId,
-                filename: uniquePdfName(group.name, taken),
-                bytes: Buffer.from(files[index]),
-                fileType: "pdf",
-                source: "split",
-                pageCount: group.pages.length,
-            });
-            if (!stored.ok) {
-                await rollback();
-                return stored;
-            }
-            created.push(stored.data);
-            if (usable) {
-                try {
-                    await copyReadingToSplitVersion(db, { from: usable, sourcePages: group.pages, versionId: stored.data.version_id, userId: args.userId });
-                } catch (error) {
-                    await rollback();
-                    return internalFailure(error);
-                }
-            }
-        }
-        // The text of each new document is read once more, now with its copied reading,
-        // which also leaves the right count of pages without text. The queued extraction
-        // does the same; this makes the result independent of which runs first.
-        for (const made of created) await publishNewVersion(db, made.version_id);
-        return ok({ documents: created });
+        // Held until the new documents are read too, so publishing them never waits for it in a background slot.
+        return await claimingSource(version, () => createFromSource(db, args, doc, version));
     } catch (error) {
         return internalFailure(error);
     }
+}
+
+async function createFromSource(
+    db: Db,
+    args: Args & { body: unknown },
+    doc: DocRow,
+    version: ActiveVersion,
+): Promise<ServiceResult<DocumentSplitCreateResult>> {
+    const source = await readSource(version);
+    if (!source.ok) return source;
+    let pageCount: number;
+    try {
+        pageCount = await pageCountOf(version, source.data);
+    } catch (error) {
+        return extractionFailure(error);
+    }
+    const { classes } = await resolveSplitClasses(db, args.userId, doc.org_id);
+    const checked = checkGroups(args.body, pageCount, new Set(classes.map((c) => c.name)));
+    if (!checked.ok) return checked;
+
+    let files: Uint8Array[];
+    try {
+        files = await runIsolatedExtraction("pdfCopyPages", async () => source.data, {
+            fileType: "pdf",
+            args: { groups: checked.data.map((g) => g.pages) },
+        });
+    } catch (error) {
+        return extractionFailure(error);
+    }
+
+    const taken = await namesInContainer(db, doc, args.userId);
+    const reading = version.text_revision ? await loadScanRow(db, version.id) : null;
+    const usable = reading && reading.source_revision === version.text_revision && reading.pages !== null ? reading : null;
+    const created: DocumentSplitCreateResult["documents"] = [];
+    // All or nothing: if one document cannot be made, the ones already made are removed.
+    const rollback = async () => {
+        for (const made of created) {
+            const removed = await deleteDocumentAndVersionFiles(db, made.document_id);
+            if (removed.error) logError("document-split", safeError(removed.error));
+        }
+    };
+    for (const [index, group] of checked.data.entries()) {
+        const stored = await storeDerivedDocument(db, {
+            doc,
+            userId: args.userId,
+            filename: uniquePdfName(group.name, taken),
+            bytes: Buffer.from(files[index]),
+            fileType: "pdf",
+            source: "split",
+            pageCount: group.pages.length,
+        });
+        if (!stored.ok) {
+            await rollback();
+            return stored;
+        }
+        created.push(stored.data);
+        if (usable) {
+            try {
+                await copyReadingToSplitVersion(db, { from: usable, sourcePages: group.pages, versionId: stored.data.version_id, userId: args.userId });
+            } catch (error) {
+                await rollback();
+                return internalFailure(error);
+            }
+        }
+    }
+    // The text of each new document is read once more, now with its copied reading,
+    // which also leaves the right count of pages without text. The queued extraction
+    // does the same; this makes the result independent of which runs first.
+    for (const made of created) await publishNewVersion(db, made.version_id);
+    return ok({ documents: created });
 }
 
 async function publishNewVersion(db: Db, versionId: string): Promise<void> {

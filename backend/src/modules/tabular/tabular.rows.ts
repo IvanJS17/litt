@@ -10,6 +10,8 @@ import { createTextExtractionCache, type TextExtractionCache } from "../../lib/t
 
 import { ExtractionParseError } from "../../lib/extraction/failure";
 import { ExtractionBusyError, ExtractionLimitError } from "../../lib/extraction/isolated";
+import { claimLargeFile, isLargeFile, withLargeClaim } from "../../lib/extraction/largeFile";
+import { extractionTimeoutMs } from "../../lib/extraction/limits";
 import { downloadFile } from "../../lib/storage";
 import { attachActiveVersionPaths } from "../../lib/documentVersions";
 import { selectAllByKey, selectInBatches } from "../../lib/batchedQuery";
@@ -34,6 +36,7 @@ export type SourceDocument = {
     file_type: string | null;
     storage_path?: string | null;
     text_revision?: string | null;
+    size_bytes?: number | null;
     current_version_id?: string | null;
     project_id?: string | null;
     folder_id?: string | null;
@@ -137,7 +140,10 @@ export async function loadRowDocumentText(
                     const stored = doc.current_version_id
                         ? await loadVersionTextState(db, doc.id, doc.current_version_id, storagePath) : null;
                     if (stored?.text != null) return cachedTextForModel(stored);
-                    const extract = () => extractDocumentMarkdown(() => downloadFile(storagePath), doc.file_type);
+                    // A large file waits for its claim before the download, so no file is held while it waits.
+                    const extract = async () => withLargeClaim(
+                        isLargeFile(doc.size_bytes) ? await claimLargeFile(extractionTimeoutMs()) : null,
+                        () => extractDocumentMarkdown(() => downloadFile(storagePath), doc.file_type));
                     // Older callers without batched revision metadata still coalesce cold parses.
                     return !doc.text_revision && stored
                         ? textCache(JSON.stringify([doc.id, doc.current_version_id, stored.revision, storagePath]), extract)

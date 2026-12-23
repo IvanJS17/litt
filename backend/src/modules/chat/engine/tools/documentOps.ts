@@ -53,7 +53,9 @@ import {
   ExtractionLimitError,
   ExtractionBusyError,
   withExtractionRequest,
+  type ExtractInSlot,
 } from "../../../../lib/extraction/isolated";
+import { withLargeFileOrBusy } from "../../../../lib/extraction/largeFile";
 
 
 /** What a result tells the model about recording the citation of a document it names. */
@@ -1507,7 +1509,7 @@ export async function readDocumentContent(
       }
     }
 
-    return await withExtractionRequest(async (extract) => {
+    const readStoredFile = async (extract: ExtractInSlot): Promise<string> => {
       // Prefer the current tracked-changes version (if any) so read_document
       // reflects accepted/pending edits rather than the original upload.
       let raw: ArrayBuffer | null = null;
@@ -1651,7 +1653,12 @@ export async function readDocumentContent(
       );
       emitDocRead();
       return remember(boundedReadText(text));
-    });
+    };
+    // A large file is claimed before it is downloaded: busy is answered at once, never waited for with it in memory.
+    const storedSize = documentId && db
+      ? (await loadActiveVersion(documentId, db, versionId))?.size_bytes
+      : undefined;
+    return await withExtractionRequest((extract) => withLargeFileOrBusy(storedSize, () => readStoredFile(extract)));
   } catch (err) {
     devLog(
       `[read_document] THREW for docLabel="${docLabel}" filename="${docInfo.filename}":`,

@@ -7,6 +7,7 @@ vi.mock("../../../../../lib/documentTextCache", async load => ({ ...await load<o
 vi.mock("../../../../documents/documents.service", async load => ({ ...await load<object>(), loadCurrentVersionBytes: mocks.bytes }));
 vi.mock("../../../../../lib/extraction/isolated", async load => ({ ...await load<object>(), withExtractionRequest: (work: (extract: typeof mocks.extract) => unknown) => work(mocks.extract) }));
 import { readDocumentContent } from "../documentOps";
+import { tryClaimLargeFile } from "../../../../../lib/extraction/largeFile";
 // A database that says the person may open the document, and an actor to ask it for.
 const OPEN = { rpc: async () => ({ data: true, error: null }) } as unknown as Db;
 const actor = { userId: "reader", userEmail: null };
@@ -74,4 +75,16 @@ it("returns a text at the reading limit whole, with no notice", async () => {
   mocks.text.mockResolvedValue({ revision: "r1", text: exact, textlessPageCount: 0 });
   expect(await readDocumentContent("D1", store(), () => {}, index, OPEN, { actor })).toBe(exact);
   vi.unstubAllEnvs();
+});
+
+it("does not download a large file while another large one is being read: it answers busy", async () => {
+  mocks.text.mockResolvedValue({ revision: "r1", text: null, textlessPageCount: 0 });
+  mocks.active.mockResolvedValue({ id: "version", storage_path: "source", text_revision: "r1", size_bytes: 100 * 1024 * 1024 });
+  const release = tryClaimLargeFile()!;
+  try {
+    expect(await readDocumentContent("D1", store(), () => {}, index, OPEN, { actor })).toBe("Document processing is busy. Try again shortly.");
+    expect(mocks.bytes).not.toHaveBeenCalled();
+  } finally {
+    release();
+  }
 });

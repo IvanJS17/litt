@@ -1079,7 +1079,8 @@ describe("tabular.routes", () => {
             expect(res.body.review.hidden_document_count).toBe(1);
             expect(JSON.stringify(res.body)).not.toContain("Agreement.pdf");
             // Nor its id, in document_ids or anywhere else.
-            expect(JSON.stringify(res.body)).not.toContain("d1");
+            // Quoted, so it is the value itself: a random id may contain "d1".
+            expect(JSON.stringify(res.body)).not.toContain('"d1"');
         });
 
         it("does not count a deleted document that document_ids still lists", async () => {
