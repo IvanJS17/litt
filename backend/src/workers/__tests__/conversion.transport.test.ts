@@ -13,8 +13,8 @@ vi.mock("bullmq", async (importOriginal) => ({
     },
 }));
 vi.mock("../../lib/queue/connection", () => ({ getRedisConnection: () => ({}), watchQueueErrors: vi.fn() }));
-vi.mock("../../modules/documents/documents.service", () => ({
-    DOCUMENT_IN_PAPELERA: "document_in_papelera",
+vi.mock("../../modules/documents/documents.service", async () => ({
+    isJobSetAside: (await vi.importActual<typeof import("../../modules/documents/documents.jobStanding")>("../../modules/documents/documents.jobStanding")).isJobSetAside,
     runConversionJob: mocks.run,
     setDocumentTerminalStatus: vi.fn(),
 }));

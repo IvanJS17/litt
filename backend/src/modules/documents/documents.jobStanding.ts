@@ -3,7 +3,12 @@
 // only whether the document is still there to be worked on.
 import { DbJobDeferredError, type Db } from "../../lib/dbq/types";
 
-export const DOCUMENT_IN_PAPELERA = "document_in_papelera";
+const DOCUMENT_IN_PAPELERA = "document_in_papelera";
+
+/** True for the deferral below: the job waits for its document; it did not fail. */
+export function isJobSetAside(error: unknown): error is DbJobDeferredError {
+    return error instanceof DbJobDeferredError && error.code === DOCUMENT_IN_PAPELERA;
+}
 
 /** How soon a job looks again at a document that is in the Papelera. */
 const PAPELERA_RECHECK_MS = 10 * 60_000;

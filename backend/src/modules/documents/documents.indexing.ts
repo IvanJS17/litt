@@ -8,7 +8,7 @@ import { NonRetryableJobError } from "../../lib/dbq/runner";
 import { AppError } from "../../lib/appError";
 import type { ExtractInSlot } from "../../lib/extraction/isolated";
 import { loadReadScan } from "./documents.ocr.state";
-import { DOCUMENT_IN_PAPELERA, documentStillWorkable } from "./documents.jobStanding";
+import { documentStillWorkable, isJobSetAside } from "./documents.jobStanding";
 import { markErrorHandled, reportError, setOperation } from "../../lib/observability/report";
 import { runIsolated } from "../../lib/dbq/jobScope";
 
@@ -201,7 +201,7 @@ async function processInlineJob(db: Db, job: DbJob): Promise<void> {
     if (doneError) throw doneError;
   } catch (err) {
     // A document in the Papelera is not a failed extraction: the job stays pending.
-    if (err instanceof DbJobDeferredError && err.code === DOCUMENT_IN_PAPELERA) {
+    if (isJobSetAside(err)) {
       const { error } = await db.from("db_jobs").update({ run_at: err.runAt }).eq("id", job.id).eq("status", "pending");
       if (error) throw error;
       return;
