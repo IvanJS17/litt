@@ -5120,6 +5120,7 @@ export type SummaryBlocked =
     | "scan_key_required"
     | "scan_not_started"
     | "scan_failed"
+    | "scan_too_large"
     | "firm_limit";
 export interface DocumentSummaryState {
     version_id: string;

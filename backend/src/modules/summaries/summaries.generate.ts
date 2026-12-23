@@ -150,12 +150,12 @@ function recordOf(row: Row, version: { id: string; version_number: number | null
 async function previousSummary(db: Db, documentId: string, versionId: string): Promise<SummaryRecord | null> {
     const { data: versions, error } = await db
         .from("document_versions")
-        .select("id, version_number")
+        .select("id, version_number, text_revision")
         .eq("document_id", documentId)
         .is("deleted_at", null)
         .neq("id", versionId);
     if (error) throw error;
-    const others = (versions ?? []) as { id: string; version_number: number | null }[];
+    const others = (versions ?? []) as { id: string; version_number: number | null; text_revision: string | null }[];
     if (!others.length) return null;
     const { data: rows, error: rowsError } = await db
         .from("document_version_summaries")
@@ -165,7 +165,8 @@ async function previousSummary(db: Db, documentId: string, versionId: string): P
     if (rowsError) throw rowsError;
     const ready = ((rows ?? []) as Row[])
         .map((row) => ({ row, version: others.find((v) => v.id === row.version_id) }))
-        .filter((entry): entry is { row: Row; version: { id: string; version_number: number | null } } => !!entry.version);
+        // Bytes replaced in place since it was written: it is no longer that version's summary.
+        .filter((entry): entry is { row: Row; version: (typeof others)[number] } => entry.version?.text_revision === entry.row.source_revision);
     ready.sort((a, b) => (b.version.version_number ?? -Infinity) - (a.version.version_number ?? -Infinity));
     return ready[0] ? recordOf(ready[0].row, ready[0].version) : null;
 }
@@ -291,7 +292,9 @@ async function scanStep(
     const scan = state.data;
     if (scan.status === "ready") return { ready: true, blocked: null, progress: null };
     if (scan.status === "processing") return { ready: false, blocked: null, progress: scan.progress };
-    if (scan.status === "failed") return { ready: false, blocked: "scan_failed", progress: null };
+    // A reading refused for its size says so: trying again from Detalles would only end the same way.
+    if (scan.status === "failed")
+        return { ready: false, blocked: scan.error_code === "ocr_too_large" ? "scan_too_large" : "scan_failed", progress: null };
     // Nothing is being read, and the start attempt (if it was made) did not leave a reading running: the summary never
     // waits for a reading that does not exist. The reason is the one the reading's own state gives.
     if (!scan.applicable) return { ready: false, blocked: "not_supported", progress: null };

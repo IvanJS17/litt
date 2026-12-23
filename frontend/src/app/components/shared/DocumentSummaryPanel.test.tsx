@@ -61,6 +61,13 @@ describe("the summary tab states", () => {
     expect(screen.queryByRole("button", { name: /^p\. / })).toBeNull();
   });
 
+  it("says a scan is too large to read, with nothing to retry", () => {
+    renderPanel(state({ status: "none", summary: null, blocked: "scan_too_large" }));
+    expect(screen.getByText("The scan is too large to read")).toBeInTheDocument();
+    expect(screen.getByText(/more pages than LandingAI can read/)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("explains a scan that did not start being read, and a limit that is reached, as cards with their action", () => {
     const props = renderPanel(state({ status: "none", summary: null, blocked: "scan_not_started" }));
     expect(screen.getByText("The scan could not start being read")).toBeInTheDocument();

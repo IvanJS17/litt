@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   access: vi.fn(),
   create: vi.fn(),
   files: new Map<string, ArrayBuffer>(),
+  downloads: [] as string[],
   uploadFile: vi.fn(),
   deleteFile: vi.fn(),
   docxToPdf: vi.fn(),
@@ -24,7 +25,8 @@ vi.mock("../documents.access", () => ({ ensureDocumentAccess: mocks.access }));
 vi.mock("../documents.lifecycle", () => ({ createDocumentVersion: mocks.create }));
 vi.mock("../../../lib/log", () => ({ logError: mocks.log }));
 vi.mock("../../../lib/storage", () => ({
-  downloadFile: async (key: string) => mocks.files.get(key) ?? null,
+  downloadFile: async (key: string) => (mocks.downloads.push(key), mocks.files.get(key) ?? null),
+  headFile: async (key: string) => (mocks.files.has(key) ? { size: mocks.files.get(key)!.byteLength } : null),
   uploadFile: mocks.uploadFile,
   deleteFile: mocks.deleteFile,
   versionStorageKey: (user: string, doc: string, slug: string, name: string) => `v/${user}/${doc}/${slug}/${name}`,
@@ -53,6 +55,7 @@ import {
 import { ConversionError } from "../../../lib/convert";
 import { EXTRACTION_OPS } from "../../../lib/extraction/ops";
 import { ExtractionBusyError, ExtractionLimitError } from "../../../lib/extraction/isolated";
+import { tryClaimLargeFile } from "../../../lib/extraction/largeFile";
 import {
   CONVERSION_LOSSES,
   CONVERT_MAX_MARKDOWN_BYTES,
@@ -309,6 +312,28 @@ describe("Word → PDF", () => {
     mocks.docxToPdf.mockResolvedValue(textPdf("again"));
     const { fake } = seed({ fileType: "docx", filename: "a.docx", bytes: await buildRichDocx(), extra: { pdf_storage_path: "missing.pdf" } });
     expect(await run(fake.db as never, "pdf")).toMatchObject({ ok: true });
+    expect(mocks.docxToPdf).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes its turn before reading anything when the stored PDF is gone, and only then", async () => {
+    mocks.docxToPdf.mockResolvedValue(textPdf("again"));
+    const docx = await buildRichDocx();
+    mocks.files.set("rendition.pdf", asArrayBuffer(textPdf("rendition")));
+    const present = seed({ fileType: "docx", filename: "a.docx", bytes: docx, extra: { pdf_storage_path: "rendition.pdf" } });
+    const release = tryClaimLargeFile()!;
+    let waiting: ReturnType<typeof run>;
+    try {
+      // With the stored PDF there, nothing to wait for.
+      expect(await run(present.fake.db as never, "pdf")).toMatchObject({ ok: true });
+      const gone = seed({ fileType: "docx", filename: "b.docx", bytes: docx, extra: { pdf_storage_path: "missing.pdf" } });
+      mocks.downloads.length = 0;
+      waiting = run(gone.fake.db as never, "pdf");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(mocks.downloads).toEqual([]);
+    } finally {
+      release();
+    }
+    expect(await waiting).toMatchObject({ ok: true });
     expect(mocks.docxToPdf).toHaveBeenCalledTimes(1);
   });
 });

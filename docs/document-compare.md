@@ -66,7 +66,7 @@ Diagnostic label: `documents.compare`.
 
 ## Where it runs, and what it costs
 
-The engine is **Docxodus 17.1.0** (npm `docxodus`, MIT; a .NET engine compiled
+The engine is **Docxodus 17.2.0** (npm `docxodus`, MIT; a .NET engine compiled
 to WebAssembly). It runs only in the **isolated parser process** as the
 `docxCompare` extraction op, loaded through `docxodus/core` (the bare package
 needs a bundler). It reads its `.wasm` from `node_modules`; it opens no network

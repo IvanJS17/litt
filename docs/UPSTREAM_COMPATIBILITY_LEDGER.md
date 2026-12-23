@@ -2649,7 +2649,7 @@ Nothing from upstream. The owner's decisions of 2026-12-22 on the monthly limit 
 - A port that touches `record_api_key_usage` must keep `credits`.
 - A new job that takes a place and can fail before its model call gives it back with `releaseFirmKeyJob`; never for a continuation, whose reference already ran. A queued job's worker takes the place again under the job's reference before its model call.
 
-## 50. Security and operations debts without an owner decision (2026-12-23, #660)
+## 53. Security and operations debts without an owner decision (2026-12-23, #660)
 
 | LiTT behaviour | Files | On conflict | Held by |
 | --- | --- | --- | --- |

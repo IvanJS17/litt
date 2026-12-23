@@ -116,6 +116,14 @@ describe("opening a document", () => {
   });
 });
 
+describe("an earlier version whose file was replaced in place", () => {
+  it("no longer lends its summary to the new version", async () => {
+    const { db, tables } = world([version("v1", 1, "r1-new"), version("v2", 2, "r2")], "v2");
+    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "ready", content: { about: [], key_data: [], points: [], truncated: null }, model: "m", key_source: "user", error_kind: null, requested_by: "u1", generated_at: null });
+    expect(await getDocumentSummary(db, args)).toMatchObject({ ok: true, data: { previous: null } });
+  });
+});
+
 describe("the job", () => {
   const job = { id: "j", kind: "document.summary", status: "running", attempts: 1, max_attempts: 1, payload: { documentId: "d1", versionId: "v1", revision: "r1", userId: "u1", authorization: { orgId: "o1", epoch: 1 } } } as unknown as DbJob;
 
@@ -192,6 +200,15 @@ describe("a scanned document", () => {
     expect(result).toMatchObject({ ok: true, data: { status: "none", blocked: "scan_not_started" } });
     expect(tables.document_version_summaries).toEqual([]);
     expect(mocks.enqueue).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["ocr_too_large", "scan_too_large"],
+    ["ocr_unavailable", "scan_failed"],
+  ])("says why a reading that ended in %s failed: %s", async (error_code, blocked) => {
+    const { db } = world([{ ...version("v1", 1, "r1"), textless_page_count: 3 }]);
+    mocks.scanState.mockResolvedValue({ ok: true, data: { status: "failed", error_code, applicable: true, key_available: true, can_edit: true, progress: null } });
+    expect(await requestDocumentSummary(db, { ...args, auto: true })).toMatchObject({ ok: true, data: { status: "none", blocked } });
   });
 
   it("waits for its reading and the reading's last step starts the summary, but a scan nobody opened starts nothing", async () => {
