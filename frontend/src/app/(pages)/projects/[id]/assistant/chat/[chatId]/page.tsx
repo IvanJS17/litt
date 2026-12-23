@@ -2209,7 +2209,6 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                 />
                 <ProjectDocumentPanels
                     canEdit={canEditContent}
-                    documentPermissions={documentPermissions}
                     onDownloadReady={documentViewers.registerDownload}
                     onCloseGuardReady={documentViewers.registerCloseGuard}
                     tabs={tabs}

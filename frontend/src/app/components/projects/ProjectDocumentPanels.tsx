@@ -1,6 +1,5 @@
 "use client";
 
-import type { DocumentPermissions } from "@/app/hooks/useDocumentPermissions";
 
 import type { DocxCloseGuard } from "../shared/views/DocxRenderer.types";
 import type { DocumentVersion } from "@/app/lib/mikeApi";
@@ -52,9 +51,8 @@ interface Props {
     onEditResolved?: EditMode["onResolved"];
     onEditError?: EditMode["onError"];
     onVersionChange?: (documentId: string, version: DocumentVersion) => void;
-    /** Whether the viewer may edit the project's documents. */
+    /** Whether the viewer may edit the project's documents (content.edit, not the uploader's right to replace or delete). */
     canEdit?: boolean;
-    documentPermissions?: (documentId: string) => DocumentPermissions;
     onCloseAnnotation?: (documentId: string) => void;
     onWarningDismiss: (documentId: string) => void;
     onViewChange?: (documentId: string, view: DocumentView) => void;
@@ -82,7 +80,6 @@ export const ProjectDocumentPanels = memo(function ProjectDocumentPanels({
     onCloseAnnotation,
     onVersionChange,
     canEdit = false,
-    documentPermissions,
     onWarningDismiss,
     onDownloadReady,
     onCloseGuardReady,
@@ -188,7 +185,7 @@ export const ProjectDocumentPanels = memo(function ProjectDocumentPanels({
                             showToolbarToggle
                             document={panelDocument}
                             mode={mode}
-                            canEdit={canEdit && documentPermissions?.(tab.documentId).canEdit === true}
+                            canEdit={canEdit}
                             onVersionChange={
                                 onVersionChange
                                     ? (version) =>

@@ -2392,13 +2392,20 @@ describe("workspace layout: chat in the center, viewer on the right or hidden", 
             expect(screen.queryByTestId("draft-viewer")).toBeNull();
         });
 
-        it("leaves the editor off for someone who may only read the document", async () => {
+        it("turns the editor on for an editor of the matter who did not upload the file", async () => {
+            vi.mocked(getProject).mockResolvedValueOnce({ id: "p1", name: "Matter", access_role: "editor", documents: [{ id: "doc1", filename: "Draft.docx" }], folders: [] } as unknown as Awaited<ReturnType<typeof getProject>>);
             state.getDocument.mockResolvedValue({ id: "doc1", can_edit: false });
             window.history.replaceState(null, "", "/projects/p1/assistant/chat?doc=doc1&editar=1");
             await renderWorkspace();
-            await screen.findByTestId("draft-viewer");
-            await waitFor(() => expect(state.getDocument).toHaveBeenCalled());
-            expect(screen.getByTestId("draft-viewer")).toHaveAttribute("data-toolbar", "false");
+            await waitFor(() => expect(screen.getByTestId("draft-viewer")).toHaveAttribute("data-toolbar", "true"));
+        });
+
+        it("leaves the editor off for someone who may only read the matter", async () => {
+            vi.mocked(getProject).mockResolvedValueOnce({ id: "p1", name: "Matter", access_role: "viewer", documents: [{ id: "doc1", filename: "Draft.docx" }], folders: [] } as unknown as Awaited<ReturnType<typeof getProject>>);
+            state.getDocument.mockResolvedValue({ id: "doc1", can_edit: false });
+            window.history.replaceState(null, "", "/projects/p1/assistant/chat?doc=doc1&editar=1");
+            await renderWorkspace(false);
+            expect(await screen.findByTestId("draft-viewer")).toHaveAttribute("data-toolbar", "false");
         });
     });
 
