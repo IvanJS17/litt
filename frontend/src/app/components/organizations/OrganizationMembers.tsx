@@ -903,7 +903,7 @@ function PeopleTable({
                 <TableCell className="ml-auto w-64">
                   {member.email || "—"}
                 </TableCell>
-                <TableCell className="w-32 overflow-visible">
+                <TableCell wrap className="w-32 overflow-visible">
                   <OrganizationRoleTab
                     role={member.role}
                     label={label}
@@ -915,7 +915,7 @@ function PeopleTable({
                 <TableCell className="w-36">
                   {formatDate(format, member.created_at)}
                 </TableCell>
-                <TableCell className="flex w-10 justify-end overflow-visible">
+                <TableCell wrap className="flex w-10 justify-end overflow-visible">
                   {canRemove ? (
                     <HeaderActionsMenu
                       title={t("organizations.organizationMembers.actionsForLabel", { label })}

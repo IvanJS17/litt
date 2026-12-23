@@ -803,7 +803,6 @@ Also: the plural guard covers only «times», «veces» and «marked turns» (#1
 
 ## Held-back dependencies (2026-12-10)
 
-- tailwind-merge is pinned at 3.7.2 in `frontend`: 3.7.3 stopped `truncate` from being overridden by later `overflow-*`/`text-clip`/`whitespace-*` classes, which breaks the `TableCell` overrides in `BetaStatsSection`. Lift the pin after those cells stop relying on the override.
 - `docxodus` is at 17.2.0 (2026-12-23; same redlines as 17.1.0, `document-compare.md`, «Moving the engine»).
   17.3.0 (2026-12-20) is not seven days old yet.
 

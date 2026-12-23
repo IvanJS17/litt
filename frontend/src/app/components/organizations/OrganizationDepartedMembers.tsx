@@ -672,7 +672,7 @@ export function OrganizationDepartedMembers({
                   >
                     {due.text}
                   </TableCell>
-                  <TableCell className="flex w-10 justify-end overflow-visible">
+                  <TableCell wrap className="flex w-10 justify-end overflow-visible">
                     {rowMenu(target, t("organizations.organizationDepartedMembers.actionsFor", { name }))}
                   </TableCell>
                 </TableRow>,
@@ -752,7 +752,7 @@ export function OrganizationDepartedMembers({
                           <TableCell className="w-56" />
                           <TableCell className="w-32" />
                           <TableCell className="w-48" />
-                          <TableCell className="flex w-10 justify-end overflow-visible">
+                          <TableCell wrap className="flex w-10 justify-end overflow-visible">
                             {rowMenu(groupTarget, t("organizations.organizationDepartedMembers.actionsFor", { name: groupName }))}
                           </TableCell>
                         </TableRow>,
@@ -804,7 +804,7 @@ export function OrganizationDepartedMembers({
                                   </TableCell>
                                   <TableCell className="w-32" />
                                   <TableCell className="w-48" />
-                                  <TableCell className="flex w-10 justify-end overflow-visible">
+                                  <TableCell wrap className="flex w-10 justify-end overflow-visible">
                                     {rowMenu(
                                       itemTarget,
                                       t("organizations.organizationDepartedMembers.actionsFor", { name: item.title }),

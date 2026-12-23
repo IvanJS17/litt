@@ -681,10 +681,12 @@ export function TableHeaderCell({ children, className, ...props }: DivProps) {
     );
 }
 
-export function TableCell({ children, className, ...props }: DivProps) {
+/** A cell cuts its text with an ellipsis; `wrap` shows it whole (or lets what is inside overflow). */
+export function TableCell({ children, className, wrap = false, ...props }: DivProps & { wrap?: boolean }) {
     return (
         <div
-            className={cn("shrink-0 truncate text-xs text-gray-500", className)}
+            // Left out rather than overridden: tailwind-merge does not drop `truncate` for a later `overflow-*` or `whitespace-*`.
+            className={cn("shrink-0 text-xs text-gray-500", !wrap && "truncate", className)}
             {...props}
         >
             {children}

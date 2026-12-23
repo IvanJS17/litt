@@ -37,7 +37,7 @@ const CELL = "min-w-0 overflow-visible text-clip whitespace-normal break-words t
 
 function Cell({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
-    <TableCell className={cn(CELL, className)}>
+    <TableCell wrap className={cn(CELL, className)}>
       <span className="text-gray-500 lg:hidden">{label}: </span>
       {children}
     </TableCell>
@@ -155,14 +155,14 @@ export function BetaStatsSection() {
                   data-testid="stats-overview-row"
                   className={cn("grid h-auto min-w-0 grid-cols-1 gap-x-4 gap-y-1 py-2 pl-3", OVERVIEW_COLS)}
                 >
-                  <TableCell className="min-w-0 overflow-visible text-clip whitespace-normal text-xs text-gray-700">
+                  <TableCell wrap className="min-w-0 overflow-visible text-clip whitespace-normal text-xs text-gray-700">
                     {feature(key)}
                   </TableCell>
-                  <TableCell className="min-w-0 overflow-visible text-clip whitespace-normal">
+                  <TableCell wrap className="min-w-0 overflow-visible text-clip whitespace-normal">
                     <span className="text-gray-500 lg:hidden">{t("access.stats.usage7")}: </span>
                     {stats.usage.last_7_days[key]}
                   </TableCell>
-                  <TableCell className="min-w-0 overflow-visible text-clip whitespace-normal">
+                  <TableCell wrap className="min-w-0 overflow-visible text-clip whitespace-normal">
                     <span className="text-gray-500 lg:hidden">{t("access.stats.usage30")}: </span>
                     {stats.usage.last_30_days[key]}
                   </TableCell>
@@ -191,7 +191,7 @@ export function BetaStatsSection() {
                         interactive={false}
                         className="h-auto min-w-0 justify-between gap-4 py-1.5 pl-3"
                       >
-                        <TableCell className="min-w-0 overflow-visible text-clip whitespace-normal break-words text-gray-700">
+                        <TableCell wrap className="min-w-0 overflow-visible text-clip whitespace-normal break-words text-gray-700">
                           {bucketLabel(kind, bucket.key)}
                         </TableCell>
                         <TableCell>{bucket.count}</TableCell>
@@ -290,7 +290,7 @@ export function BetaStatsSection() {
                       {person.deleted ? (
                         <Cell label={t("access.stats.person")}>{t("access.stats.deletedUser")}</Cell>
                       ) : (
-                        <TableCell className={CELL}>
+                        <TableCell wrap className={CELL}>
                           <span className="block font-medium text-gray-900">{person.name ?? t("access.stats.none")}</span>
                           <span className="block break-all lg:[word-break:normal] lg:break-words">{person.email}</span>
                         </TableCell>
