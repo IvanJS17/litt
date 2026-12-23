@@ -16,7 +16,7 @@ import {
 // req/res in sight.
 
 import { createHash, randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, open, readdir, readFile, rm, stat } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,7 +39,6 @@ import {
 import { createPollFailureGate } from "../../lib/observability/pollFailureGate";
 import { asReportableError, withResponseStatus } from "../../lib/httpError";
 import {
-  decodeMarkdownBytes,
   isMarkdownDocumentType,
   isMediaDocumentType,
   shouldConvertToPdf,
@@ -59,6 +58,7 @@ import {
 import { createServerSupabase, type Db } from "../../lib/supabase";
 import { ExtractionBusyError, ExtractionLimitError, withBackgroundExtraction } from "../../lib/extraction/isolated";
 import { isAllocationFailure } from "../../lib/extraction/limits";
+import { claimLargeFile, isLargeFile, tryClaimLargeFile, wholeArrayBuffer, withLargeClaim } from "../../lib/extraction/largeFile";
 import { PersonalWorkspaceDisabledError } from "../../lib/managedAccounts";
 import { sessionDestinationWritable } from "./uploads.access";
 import { MAX_UPLOAD_SIZE_BYTES, UPLOAD_VERIFICATION_LEASE_SECONDS } from "./uploads.manifest";
@@ -313,11 +313,14 @@ class InvalidMarkdownFileError extends Error {
 // A .md has no signature. Its only structural rule is that the bytes are
 // UTF-8: it is stored, indexed and served exactly as uploaded, so a file in
 // another encoding is refused rather than silently altered.
+// Read in pieces: the whole text is never in memory, so it needs no large-file claim.
 async function validateMarkdownFile(filePath: string): Promise<void> {
-  const bytes = await readFile(filePath);
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   try {
-    decodeMarkdownBytes(bytes, { fatal: true });
-  } catch {
+    for await (const chunk of createReadStream(filePath) as AsyncIterable<Buffer>) decoder.decode(chunk, { stream: true });
+    decoder.decode();
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error; // a read that failed is retried, not a refusal
     throw new InvalidMarkdownFileError();
   }
 }
@@ -342,6 +345,11 @@ async function validateMediaFile(filePath: string, fileType: string): Promise<vo
   }
 }
 
+/** A large file is loaded and parsed only while nothing else large is (lib/extraction/largeFile.ts). */
+async function withLargeFileClaim<T>(size: number, work: () => Promise<T>): Promise<T> {
+  return withLargeClaim(isLargeFile(size) ? await claimLargeFile(PARSER_SLOT_WAIT_MS) : null, work);
+}
+
 class DocxValidationError extends AppError {
   constructor(
     readonly code: "invalid_docx_package" | "document_too_large" | "processing_failed",
@@ -362,13 +370,11 @@ async function validateDocxFile(artifact: SealedFileArtifact): Promise<void> {
     // UPLOAD_PROCESSING_CONCURRENCY workers cannot fill it and turn away
     // interactive parses. Only that one upload holds its (size-bounded)
     // bytes while it waits; the rest wait outside the gate holding nothing.
-    await withBackgroundExtraction({ waitMs: PARSER_SLOT_WAIT_MS }, async (extract) => {
+    await withLargeFileClaim(artifact.size, () => withBackgroundExtraction({ waitMs: PARSER_SLOT_WAIT_MS }, async (extract) => {
       const bytes = await readFile(artifact.filePath);
-      const result = await extract("validateDocxPackage", bytes.buffer.slice(
-        bytes.byteOffset, bytes.byteOffset + bytes.byteLength,
-      ) as ArrayBuffer);
+      const result = await extract("validateDocxPackage", wholeArrayBuffer(bytes));
       if (!result.valid) throw new DocxValidationError("invalid_docx_package");
-    });
+    }));
   } catch (error) {
     // Still busy after the wait: processUploadJob requeues without charging
     // an attempt, so it must arrive unwrapped.
@@ -444,13 +450,12 @@ type PdfCounts = { pageCount: number; textlessPageCount: number };
 
 async function readPdfCounts(filePath: string): Promise<PdfCounts | null> {
   try {
-    return await withBackgroundExtraction({ waitMs: PARSER_SLOT_WAIT_MS }, async (extract) => {
+    const { size } = await stat(filePath);
+    return await withLargeFileClaim(size, () => withBackgroundExtraction({ waitMs: PARSER_SLOT_WAIT_MS }, async (extract) => {
       const bytes = await readFile(filePath);
-      const { pages, total } = await extract("pdfTextlessPages", bytes.buffer.slice(
-        bytes.byteOffset, bytes.byteOffset + bytes.byteLength,
-      ) as ArrayBuffer);
+      const { pages, total } = await extract("pdfTextlessPages", wholeArrayBuffer(bytes));
       return { pageCount: total, textlessPageCount: pages.length };
-    });
+    }));
   } catch (error) {
     if (error instanceof ExtractionBusyError) throw error;
     return null;
@@ -470,9 +475,12 @@ async function buildPdfRendition(args: {
   if (!shouldConvertToPdf(args.fileType)) return null;
   try {
     markStage("conversion");
-    const pdfPath = await officeFileToPdf(
-      args.sourceFilePath,
-      args.workingDirectory,
+    // LibreOffice holds a large source outside this process: not beside another large reading. Busy requeues the upload.
+    const { size } = await stat(args.sourceFilePath);
+    const release = isLargeFile(size) ? tryClaimLargeFile() : undefined;
+    if (release === null) throw new ExtractionBusyError();
+    const pdfPath = await withLargeClaim(release, () =>
+      officeFileToPdf(args.sourceFilePath, args.workingDirectory),
     );
     const key = convertedPdfKey(
       args.userId,

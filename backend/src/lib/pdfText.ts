@@ -287,8 +287,9 @@ async function readPdfPages(buf: ArrayBuffer): Promise<PdfReadResult> {
     ).getDocument({
       // A copy: pdf.js takes the bytes it is given for its worker, which
       // detaches the buffer. Callers keep using theirs, for example to store
-      // the file once its text has been read.
-      data: new Uint8Array(buf).slice(),
+      // the file once its text has been read. In the parser process
+      // (process.ts) nothing reads them again, and a large file is not doubled.
+      data: process.env.LITT_PARSER_PROCESS === "1" ? new Uint8Array(buf) : new Uint8Array(buf).slice(),
       standardFontDataUrl: STANDARD_FONT_DATA_URL,
     });
     const pdf = await loadingTask.promise;

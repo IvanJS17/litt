@@ -4,6 +4,7 @@
  */
 
 import type { WhatsappClosedReason, WhatsappSessionStatus } from "@mike/contracts";
+import type { LocalFile } from "../../lib/localFile";
 
 /**
  * The WhatsApp link is off unless the operator turns it on. With it off the
@@ -76,8 +77,6 @@ export const MAX_SENDER_CHARS = 60;
 export const MAX_OPEN_REQUESTS_SHOWN = 15;
 /** The text of one batch that goes to the classifier (the end of it, where the latest words are). */
 export const MAX_CLASSIFY_CHARS = 6_000;
-/** A file of a group is stored only up to this size (the library is asked for no more). */
-export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 /** Most files one group may store per day. */
 export const MAX_FILES_PER_GROUP_DAY = 40;
 
@@ -119,7 +118,7 @@ export type WaIncoming = {
    * Downloads the file of a document message, only when asked and never more than `maxBytes` (null when it
    * cannot be had or is larger). Only the library's transport sets it.
    */
-  download?: (maxBytes: number) => Promise<Buffer | null>;
+  download?: (maxBytes: number) => Promise<Buffer | LocalFile | null>;
 };
 
 export type WaDoorTools = {

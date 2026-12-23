@@ -6,6 +6,7 @@ import "./logRedaction";
 import "./instrument";
 import type { Server } from "node:http";
 import { Worker as ThreadWorker } from "node:worker_threads";
+import { largeFileClaimBuffer, releaseLargeClaimOfThread } from "./lib/extraction/largeFile";
 import path from "node:path";
 import { app } from "./app";
 import { removeStaleExportDirectories } from "./application/exports/exportTempFiles";
@@ -106,8 +107,10 @@ function spawnWorkerThread(role: WorkerRole): void {
   // Explicit process.execArgv would reject V8 flags such as --max-old-space-size.
   const workerThread = new ThreadWorker(entry, {
     ...(isTs ? { execArgv: ["--require", "tsx/cjs"] } : {}),
-    workerData: { role },
+    // The threads share one claim: one large file at a time in the whole process.
+    workerData: { role, largeFileClaim: largeFileClaimBuffer },
   });
+  const threadId = workerThread.threadId;
   workerThreads.set(role, workerThread);
   workerThread.on("error", (err) => {
     // An uncaught throw inside the thread. The thread reports it with the real
@@ -121,6 +124,7 @@ function spawnWorkerThread(role: WorkerRole): void {
     console.error(`[worker-thread:${role}] error`, err);
   });
   workerThread.on("exit", (code) => {
+    releaseLargeClaimOfThread(threadId);
     if (workerThreads.get(role) === workerThread) workerThreads.delete(role);
     if (shuttingDown || code === 0) return;
     // A crashed worker thread must not silently kill all background

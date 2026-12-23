@@ -541,7 +541,8 @@ queue path keeps its handler); `getPlaybookRun`, `preparePlaybookClientReview` a
 (default true, the web's behaviour) lets a caller review without tracked changes.
 
 **Uploads.** An MCP call cannot carry file bytes. `request_document_upload` runs the
-web's own manifest validation (types, 100 MB, destination authorization) and returns
+web's own manifest validation (types, size by type: PDF 200 MB, Word, Excel, PowerPoint and Markdown 50 MB, pictures
+20 MB, recordings 25 MB; destination authorization) and returns
 the signed storage URL; the client sends the file with `PUT` (from its code
 sandbox, or the person's browser), then `complete_document_upload`; the upload
 worker creates the document through the documents module. Claude needs «code

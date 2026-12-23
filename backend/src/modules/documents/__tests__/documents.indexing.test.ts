@@ -22,6 +22,8 @@ vi.mock("../../../lib/observability/report", async (importOriginal) => {
   reports.reportError.mockImplementation(actual.reportError);
   return { ...actual, reportError: reports.reportError, setOperation: reports.setOperation };
 });
+import { tryClaimLargeFile } from "../../../lib/extraction/largeFile";
+import { DbJobDeferredError } from "../../../lib/dbq/types";
 import { diagnosticErrorTags } from "../../../lib/observability/diagnostics";
 import { extractDocumentText, handleDocumentExtractText, markDocumentTextFailed, backfillDocumentText, processDocumentTextInline } from "../documents.indexing";
 const job = { id: "job", kind: "document.extract_text", payload: { versionId: "v1", revision: "r1" }, status: "pending", attempts: 0, max_attempts: 3, run_at: "", claimed_at: null, finished_at: null, last_error: null, dedupe_key: null, result: null, created_at: "" } satisfies DbJob;
@@ -48,6 +50,14 @@ describe("version text extraction", () => {
       ]));
       fake.done();
     } finally { release(); await held; }
+  });
+  it("defers a large file while another large one is read, without downloading it", async () => {
+    const release = tryClaimLargeFile()!;
+    const fake = scriptedDb([{ table: "document_versions", data: { ...version, size_bytes: 150 * 1024 * 1024 } }]);
+    try {
+      await expect(handleDocumentExtractText(fake.db, job)).rejects.toBeInstanceOf(DbJobDeferredError);
+      expect(mocks.download).not.toHaveBeenCalled();
+    } finally { release(); }
   });
   it("waits for busy inline work and publishes it without a later sweep", async () => {
     vi.stubEnv("DB_JOBS_ENABLED", "false");
@@ -210,7 +220,7 @@ describe("version text extraction", () => {
     expect(fake.calls[0].payload).toMatchObject({ status: "failed", error_code: "extraction_failed" }); fake.done();
   });
   it("fails a file over the download backstop terminally without downloading it", async () => {
-    const fake = scriptedDb([{ table: "document_versions", data: { ...version, file_type: "xlsx", size_bytes: 200 * 1024 * 1024 } }, { table: "document_version_texts", op: "update" }]);
+    const fake = scriptedDb([{ table: "document_versions", data: { ...version, file_type: "xlsx", size_bytes: 201 * 1024 * 1024 } }, { table: "document_version_texts", op: "update" }]);
     await handleDocumentExtractText(fake.db, job);
     expect(mocks.download).not.toHaveBeenCalled(); expect(mocks.sheet).not.toHaveBeenCalled();
     expect(fake.calls[1].payload).toMatchObject({ status: "failed", error_code: "too_large" }); fake.done();

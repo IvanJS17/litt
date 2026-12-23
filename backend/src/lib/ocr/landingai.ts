@@ -23,7 +23,7 @@ export const LANDINGAI_MODEL = "dpt-3-pro-20261111";
 export const LANDINGAI_SERVICE_TIER = "standard";
 /**
  * What an async Parse Job takes: 1 GiB per PDF (https://docs.landing.ai/dpt3/rate-limits),
- * far over the 100 MiB an upload accepts, so any stored PDF is readable. The 50 MiB
+ * far over the 200 MiB an upload accepts, so any stored PDF is readable. The 50 MiB
  * limit in those docs is the synchronous endpoint's; this client only uses jobs.
  */
 export const LANDINGAI_ASYNC_MAX_BYTES = 1024 * 1024 * 1024;
@@ -116,7 +116,7 @@ function failedJobError(code: unknown): OcrError {
 
 /**
  * A multipart/form-data body that streams the PDF in 1 MiB views of the bytes the
- * caller already holds. `FormData` + `Blob` would copy a 100 MiB file twice or more
+ * caller already holds. `FormData` + `Blob` would copy a large file twice or more
  * (measured: about 375 MiB of extra RSS for 90 MiB; streaming adds about 15 MiB).
  * Field values are fixed ASCII strings and the file name is ours.
  */

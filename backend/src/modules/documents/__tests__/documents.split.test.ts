@@ -479,7 +479,7 @@ describe("creating the documents (POST /split/create)", () => {
   });
 
   it("refuses a source that is too large to copy", async () => {
-    const { fake } = await seed({ pages: ["a"], extra: { size_bytes: 26 * 1024 * 1024 } });
+    const { fake } = await seed({ pages: ["a"], extra: { size_bytes: 51 * 1024 * 1024 } });
     expect(await create(fake.db, [{ pages: [1], name: "A", type: null }])).toMatchObject({ ok: false, code: "split_too_large" });
     expect(await getSplitState(fake.db, args)).toMatchObject({ ok: false, code: "split_too_large" });
   });
