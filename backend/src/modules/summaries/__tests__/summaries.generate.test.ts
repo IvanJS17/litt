@@ -155,8 +155,11 @@ describe("the job", () => {
     expect(await getDocumentSummary(db, args)).toMatchObject({ ok: true, data: { status: "failed", blocked: "firm_limit", summary: null } });
   });
 
-  it("defers, without downloading it, a large file with no text yet while another large one is being read", async () => {
-    const { db, tables } = world([{ ...version("v1", 1, "r1"), size_bytes: 100 * 1024 * 1024 }]);
+  it.each([
+    ["large file", { size_bytes: 100 * 1024 * 1024 }],
+    ["small .doc (LibreOffice reads it)", { file_type: "doc" }],
+  ])("defers, without downloading it, a %s with no text yet while another large one is being read", async (_label, file) => {
+    const { db, tables } = world([{ ...version("v1", 1, "r1"), ...file }]);
     tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1" });
     mocks.textState.mockResolvedValue({ revision: "r1", text: null, textlessPageCount: 0 });
     const release = tryClaimLargeFile()!;

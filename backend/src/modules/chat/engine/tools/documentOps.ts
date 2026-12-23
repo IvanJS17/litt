@@ -55,7 +55,8 @@ import {
   withExtractionRequest,
   type ExtractInSlot,
 } from "../../../../lib/extraction/isolated";
-import { withLargeFileOrBusy } from "../../../../lib/extraction/largeFile";
+import { claimLargeFile, isLargeFile, withLargeClaim, withLargeFileOrBusy } from "../../../../lib/extraction/largeFile";
+import { extractionTimeoutMs } from "../../../../lib/extraction/limits";
 
 
 /** What a result tells the model about recording the citation of a document it names. */
@@ -1523,6 +1524,17 @@ export async function readDocumentContent(
       }
     }
 
+    // Only .doc/.ppt are read through LibreOffice. Their text may already be stored (the document.precompute_text job,
+    // keyed on the immutable version id): then neither the file nor a turn is needed.
+    const libreOffice = requiresLibreOfficeTextExtraction(docInfo.file_type);
+    const cacheKey = libreOffice && versionId ? extractedTextKey(versionId) : null;
+    const precomputed = cacheKey ? await downloadFileIfAvailable(cacheKey) : null;
+    if (precomputed) {
+      devLog(`[read_document] legacy Office text served from cache key="${cacheKey}" for filename="${docInfo.filename}"`);
+      emitDocRead();
+      return remember(boundedReadText(Buffer.from(precomputed).toString("utf8")));
+    }
+
     const readStoredFile = async (extract: ExtractInSlot): Promise<string> => {
       // Prefer the current tracked-changes version (if any) so read_document
       // reflects accepted/pending edits rather than the original upload.
@@ -1618,40 +1630,26 @@ export async function readDocumentContent(
         isWordDocumentType(fileType)
       ) {
         // This branch is the only one that shells out to LibreOffice — every
-        // other type has an in-process reader above — so it is the only one
-        // worth caching. The cached object is written by the
-        // document.precompute_text job, keyed on the immutable version id.
-        const cacheKey =
-          versionId && requiresLibreOfficeTextExtraction(fileType)
-            ? extractedTextKey(versionId)
-            : null;
-        const cached = cacheKey ? await downloadFileIfAvailable(cacheKey) : null;
-        if (cached) {
-          text = Buffer.from(cached).toString("utf8");
-          devLog(
-            `[read_document] legacy Office text served from cache key="${cacheKey}" length=${text.length} for filename="${docInfo.filename}"`,
+        // other type has an in-process reader above.
+        devLog(
+          `[read_document] legacy Office file_type="${fileType}" for filename="${docInfo.filename}", converting to pdf for text extraction`,
+        );
+        text = await readIsolated("legacyOfficeText");
+        devLog(
+          `[read_document] legacy Office PDF extraction length=${text.length} for filename="${docInfo.filename}"`,
+        );
+        // Warm the cache for the next read of this version. Fire-and-forget
+        // and deduped: several tool calls in one turn queue one job, and a
+        // failure here must never affect the text we just produced.
+        if (cacheKey && db) {
+          void enqueueDbJob(db, {
+            kind: "document.precompute_text",
+            payload: { versionId, storagePath: sourcePath, fileType },
+            dedupeKey: `precompute:${versionId}`,
+            maxAttempts: 3,
+          }).catch((err) =>
+            devLog(`[read_document] precompute enqueue failed`, err),
           );
-        } else {
-          devLog(
-            `[read_document] legacy Office file_type="${fileType}" for filename="${docInfo.filename}", converting to pdf for text extraction`,
-          );
-          text = await readIsolated("legacyOfficeText");
-          devLog(
-            `[read_document] legacy Office PDF extraction length=${text.length} for filename="${docInfo.filename}"`,
-          );
-          // Warm the cache for the next read of this version. Fire-and-forget
-          // and deduped: several tool calls in one turn queue one job, and a
-          // failure here must never affect the text we just produced.
-          if (cacheKey && db) {
-            void enqueueDbJob(db, {
-              kind: "document.precompute_text",
-              payload: { versionId, storagePath: sourcePath, fileType },
-              dedupeKey: `precompute:${versionId}`,
-              maxAttempts: 3,
-            }).catch((err) =>
-              devLog(`[read_document] precompute enqueue failed`, err),
-            );
-          }
         }
       } else {
         devLog(
@@ -1668,11 +1666,15 @@ export async function readDocumentContent(
       emitDocRead();
       return remember(boundedReadText(text));
     };
-    // A large file is claimed before it is downloaded: busy is answered at once, never waited for with it in memory.
+    // The large-file claim comes before the admission slot and the download (lib/extraction/largeFile.ts), so nothing
+    // is held while waiting: a large file answers busy at once, a small one LibreOffice reads waits for its turn.
     const storedSize = documentId && db
       ? (await loadActiveVersion(documentId, db, versionId))?.size_bytes
       : undefined;
-    return await withExtractionRequest((extract) => withLargeFileOrBusy(storedSize, () => readStoredFile(extract)));
+    const read = () => withExtractionRequest(readStoredFile);
+    if (libreOffice && !isLargeFile(storedSize))
+      return await withLargeClaim(await claimLargeFile(extractionTimeoutMs()), read);
+    return await withLargeFileOrBusy(storedSize, read);
   } catch (err) {
     devLog(
       `[read_document] THREW for docLabel="${docLabel}" filename="${docInfo.filename}":`,

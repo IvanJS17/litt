@@ -109,8 +109,8 @@ it("does not retry or publish a precomputation that exceeds parser limits", asyn
   fake.done();
 });
 
-it("defers a large file without downloading it while another large one is being read", async () => {
-  const fake = scriptedDb([{ table: "document_versions", data: { id: "v", size_bytes: 40 * 1024 * 1024 } }]);
+it.each([40 * 1024 * 1024, 1024])("defers a .doc of %i bytes without downloading it while the claim is busy", async (size_bytes) => {
+  const fake = scriptedDb([{ table: "document_versions", data: { id: "v", size_bytes } }]);
   const release = tryClaimLargeFile()!;
   try {
     await expect(handleDocumentPrecomputeText(fake.db, job)).rejects.toBeInstanceOf(DbJobDeferredError);

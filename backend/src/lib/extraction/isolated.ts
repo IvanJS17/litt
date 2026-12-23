@@ -224,8 +224,9 @@ function runsLibreOffice(op: ExtractionOp, fileType: string): boolean {
 }
 
 /**
- * Takes the large-file claim for a large file, or a parse that runs LibreOffice, unless the caller holds it. The queued callers take it BEFORE the parser
- * slot: whoever holds the claim may be waiting for that slot.
+ * Takes the large-file claim for a large file, or a parse that runs LibreOffice, unless the caller holds it. It comes
+ * BEFORE the parser slot, and its holder skips the request queue (withExtractionRequest): a holder never waits for a
+ * slot kept by someone who waits for its claim.
  */
 async function inLargeClaim<T>(op: ExtractionOp, bytes: ArrayBuffer, options: ExtractOptions | undefined, work: () => Promise<T>): Promise<T> {
   if (holdsLargeClaim() || (!isLargeFile(bytes.byteLength) && !runsLibreOffice(op, options?.fileType ?? ""))) return work();
@@ -375,8 +376,11 @@ export function withBackgroundExtraction<T>(
 }
 
 /** Three interactive sources may download/parse concurrently, matching tabular
- * row concurrency. Only the actual parser call takes the single parser slot. */
+ * row concurrency. Only the actual parser call takes the single parser slot.
+ * The holder of the large-file claim (one in the process) does not queue: the
+ * ones holding these slots may be waiting for its claim. */
 export function withExtractionRequest<T>(work: (extract: ExtractInSlot) => Promise<T>): Promise<T> {
+  if (holdsLargeClaim()) return work(queuedExtraction);
   return requestAdmission({}, () => work(queuedExtraction));
 }
 

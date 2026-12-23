@@ -12,6 +12,7 @@ import { ExtractionParseError } from "../../lib/extraction/failure";
 import { ExtractionBusyError, ExtractionLimitError } from "../../lib/extraction/isolated";
 import { claimLargeFile, isLargeFile, withLargeClaim } from "../../lib/extraction/largeFile";
 import { extractionTimeoutMs } from "../../lib/extraction/limits";
+import { requiresLibreOfficeTextExtraction } from "../../lib/documentTypes";
 import { downloadFile } from "../../lib/storage";
 import { attachActiveVersionPaths } from "../../lib/documentVersions";
 import { selectAllByKey, selectInBatches } from "../../lib/batchedQuery";
@@ -140,9 +141,10 @@ export async function loadRowDocumentText(
                     const stored = doc.current_version_id
                         ? await loadVersionTextState(db, doc.id, doc.current_version_id, storagePath) : null;
                     if (stored?.text != null) return cachedTextForModel(stored);
-                    // A large file waits for its claim before the download, so no file is held while it waits.
+                    // A large file, or one LibreOffice reads (.doc/.ppt), waits for its claim before the download and the
+                    // admission slot, so no file is held while it waits.
                     const extract = async () => withLargeClaim(
-                        isLargeFile(doc.size_bytes) ? await claimLargeFile(extractionTimeoutMs()) : null,
+                        isLargeFile(doc.size_bytes) || requiresLibreOfficeTextExtraction(doc.file_type) ? await claimLargeFile(extractionTimeoutMs()) : null,
                         () => extractDocumentMarkdown(() => downloadFile(storagePath), doc.file_type));
                     // Older callers without batched revision metadata still coalesce cold parses.
                     return !doc.text_revision && stored
