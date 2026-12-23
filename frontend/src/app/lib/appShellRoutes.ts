@@ -9,6 +9,7 @@ export const APP_SHELL_SEGMENTS = [
     "history",
     "ide",
     "library",
+    "more",
     "organizations",
     "playbooks",
     "projects",

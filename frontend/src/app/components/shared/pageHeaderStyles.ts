@@ -8,7 +8,10 @@
  * empty states: a page title sits beside the header's controls, and at their
  * size it crowded them.
  */
-export const PAGE_HEADER_TITLE_CLASS = "font-serif text-xl font-medium";
+export const PAGE_HEADER_TITLE_CLASS =
+    // A phone (no sidebar, no controls beside it to crowd) gets the large
+    // title of its platform; the row's buttons sit above it there.
+    "font-serif text-xl font-medium max-md:text-[1.75rem] max-md:leading-[1.15]";
 
 /**
  * The height and padding of the row a page's title sits in, which is what

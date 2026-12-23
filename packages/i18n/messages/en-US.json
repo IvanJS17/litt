@@ -1077,7 +1077,9 @@
       "skills": "Skills",
       "connectAuthorize": "Connect an app",
       "clientConnectAuthorize": "Connect your app",
-      "help": "Help"
+      "help": "Help",
+      "more": "More",
+      "chatHistory": "Chat history"
     },
     "pageDescription": {
       "privacy": "How LiTT collects, uses, shares, protects and lets you delete your personal data and your law firm's data, under Mexico's federal data protection law.",
@@ -8273,6 +8275,14 @@
       "untitledReview": "Untitled review",
       "workspace": "Workspace",
       "navHelp": "Help"
+    },
+    "mobileTabBar": {
+      "more": "More",
+      "project": "Project",
+      "tools": "Tools",
+      "account": "Account",
+      "firmSettings": "Firm settings",
+      "chatHistory": "Chat history"
     },
     "chatPanelHeader": {
       "chatTitle": "Chat title",

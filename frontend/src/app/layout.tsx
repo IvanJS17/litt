@@ -24,6 +24,10 @@ import { SITE_URL } from "@/app/lib/siteUrl";
 // zoom stays available (no maximum-scale).
 export const viewport: Viewport = {
     viewportFit: "cover",
+    // Android shrinks the page when the on-screen keyboard opens instead of
+    // laying the keyboard over it, so the chat box stays above it (iOS
+    // ignores it and scrolls the focused field into view).
+    interactiveWidget: "resizes-content",
 };
 
 export async function generateMetadata(): Promise<Metadata> {

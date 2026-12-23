@@ -60,7 +60,11 @@ export function EmptyState({
                 </p>
             ) : null}
             {help ? <div data-slot="empty-state-help" className="mt-1">{help}</div> : null}
-            {action ? <div className="mt-4">{action}</div> : null}
+            {action ? (
+                <div data-slot="empty-state-action" className="mt-4">
+                    {action}
+                </div>
+            ) : null}
         </div>
     );
 }

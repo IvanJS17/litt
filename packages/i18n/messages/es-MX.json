@@ -1077,7 +1077,9 @@
       "skills": "Skills",
       "connectAuthorize": "Conectar una app",
       "clientConnectAuthorize": "Conectar tu app",
-      "help": "Ayuda"
+      "help": "Ayuda",
+      "more": "Más",
+      "chatHistory": "Historial de chats"
     },
     "pageDescription": {
       "privacy": "Cómo LiTT recaba, usa y protege tus datos personales y los de tu despacho: aviso de privacidad conforme a la Ley Federal mexicana de Protección de Datos.",
@@ -8273,6 +8275,14 @@
       "untitledReview": "Revisión sin título",
       "workspace": "Espacio de trabajo",
       "navHelp": "Ayuda"
+    },
+    "mobileTabBar": {
+      "more": "Más",
+      "project": "Proyecto",
+      "tools": "Herramientas",
+      "account": "Cuenta",
+      "firmSettings": "Ajustes del despacho",
+      "chatHistory": "Historial de chats"
     },
     "chatPanelHeader": {
       "chatTitle": "Título del chat",

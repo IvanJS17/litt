@@ -258,6 +258,105 @@ describe("ModalUI keeps the notification region usable", () => {
 });
 
 describe("ModalUI as a bottom sheet", () => {
+    // A sheet follows the finger down from its grabber and closes when pulled
+    // far enough; a short pull springs back.
+    describe("pulled down by its grabber", () => {
+        const phone = (query: string) => ({
+            matches: query === "(max-width: 767px)",
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        });
+
+        function renderSheet(onClose = vi.fn()) {
+            vi.stubGlobal("matchMedia", phone);
+            render(
+                <ModalUI open sheet onClose={onClose} ariaLabel="Sheet" breadcrumbs={["Sheet"]}>
+                    <p>Body</p>
+                </ModalUI>,
+            );
+            const dialog = screen.getByRole("dialog");
+            Object.defineProperty(dialog, "offsetHeight", { configurable: true, value: 400 });
+            const handle = dialog.querySelector("[data-sheet-handle]")!;
+            return { dialog, handle, onClose };
+        }
+
+        afterEach(() => {
+            vi.useRealTimers();
+            vi.unstubAllGlobals();
+        });
+
+        it("tracks the finger and closes past a quarter of its height", () => {
+            vi.useFakeTimers();
+            const { dialog, handle, onClose } = renderSheet();
+            fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientY: 100, timeStamp: 0 });
+            fireEvent.pointerMove(handle, { pointerId: 1, clientY: 160, timeStamp: 400 });
+            expect(dialog.style.transform).toBe("translateY(60px)");
+            fireEvent.pointerMove(handle, { pointerId: 1, clientY: 230, timeStamp: 800 });
+            fireEvent.pointerUp(handle, { pointerId: 1, clientY: 230, timeStamp: 800 });
+            expect(dialog.style.transform).toBe("translateY(100%)");
+            act(() => vi.runAllTimers());
+            expect(onClose).toHaveBeenCalledOnce();
+        });
+
+        it("springs back from a short, slow pull", () => {
+            vi.useFakeTimers();
+            const { dialog, handle, onClose } = renderSheet();
+            fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientY: 100, timeStamp: 0 });
+            fireEvent.pointerMove(handle, { pointerId: 1, clientY: 140, timeStamp: 600 });
+            fireEvent.pointerUp(handle, { pointerId: 1, clientY: 140, timeStamp: 600 });
+            expect(dialog.style.transform).toBe("translateY(0px)");
+            act(() => vi.runAllTimers());
+            expect(onClose).not.toHaveBeenCalled();
+            // It stays in place; its keyframes stay off so the rise does not replay.
+            expect(dialog.style.transform).toBe("translateY(0px)");
+            expect(dialog.parentElement).toHaveAttribute("data-gesture");
+        });
+
+        it("leaves the header's buttons to their own press", () => {
+            const { dialog, onClose } = renderSheet();
+            const close = screen.getByRole("button", { name: "Close" });
+            fireEvent.pointerDown(close, { pointerId: 1, button: 0, clientY: 100 });
+            fireEvent.pointerMove(close, { pointerId: 1, clientY: 300 });
+            expect(dialog.style.transform).toBe("");
+            expect(onClose).not.toHaveBeenCalled();
+        });
+    });
+
+    // iOS covers the page with the keyboard instead of resizing it: the sheet
+    // is lifted by what the keyboard covers, so its actions stay in view.
+    it("lifts the sheet by the height the on-screen keyboard covers", () => {
+        const listeners: Record<string, () => void> = {};
+        const viewport = {
+            height: 844,
+            offsetTop: 0,
+            scale: 1,
+            addEventListener: (type: string, listener: () => void) => {
+                listeners[type] = listener;
+            },
+            removeEventListener: () => {},
+        };
+        vi.stubGlobal("visualViewport", viewport);
+        Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 });
+        render(
+            <ModalUI open sheet onClose={() => {}} ariaLabel="Sheet">
+                <input aria-label="Name" />
+            </ModalUI>,
+        );
+        const backdrop = screen.getByRole("dialog").parentElement!;
+        expect(backdrop.style.getPropertyValue("--sheet-keyboard")).toBe("0px");
+
+        viewport.height = 508;
+        act(() => listeners.resize?.());
+        expect(backdrop.style.getPropertyValue("--sheet-keyboard")).toBe("336px");
+
+        // A pinch-zoom shrinks the visual viewport too; it is not a keyboard.
+        viewport.scale = 2;
+        act(() => listeners.resize?.());
+        expect(backdrop.style.getPropertyValue("--sheet-keyboard")).toBe("0px");
+        vi.unstubAllGlobals();
+    });
+
     const stubPhone = (reduceMotion = false) =>
         vi.stubGlobal("matchMedia", (query: string) => ({
             matches:

@@ -142,7 +142,7 @@ export function ConfirmPopup({
   return createPortal(
     // Centred on the page beside the sidebar, not the window.
     <div
-      className={`pointer-events-none fixed bottom-5 z-[230] flex justify-center px-4 ${CONTENT_AREA_INSET_X_CLASS}`}
+      className={`confirm-popup-frame pointer-events-none fixed bottom-5 z-[230] flex justify-center px-4 ${CONTENT_AREA_INSET_X_CLASS}`}
     >
       <div
         ref={dialogRef}
