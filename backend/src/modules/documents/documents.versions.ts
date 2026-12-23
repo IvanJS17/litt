@@ -25,6 +25,8 @@ import {
     versionStorageKey,
 } from "../../lib/storage";
 import { convertedPdfKey, docxToPdf } from "../../lib/convert";
+import { CONVERSION_WAIT_MS } from "../../lib/conversionLimits";
+import { withClaimBeforeRead } from "../../lib/extraction/largeFile";
 import { ExtractionBusyError } from "../../lib/extraction/limits";
 import { enqueueConversion } from "../../lib/queue/conversionQueue";
 import { loadActiveVersion } from "../../lib/documentVersions";
@@ -318,10 +320,12 @@ export async function createVersionFromDocument(
             deferConversion = true;
         } else {
             try {
-                // Only here are the bytes read into memory: converting needs them.
-                const bytes = await downloadFile(active.storage_path);
-                if (!bytes) throw new Error("copy_source_unavailable");
-                const pdfBuf = await docxToPdf(Buffer.from(bytes));
+                // Only here are the bytes read into memory, and only once it is this conversion's turn.
+                const pdfBuf = await withClaimBeforeRead(storedBytes, CONVERSION_WAIT_MS, async () => {
+                    const bytes = await downloadFile(active.storage_path);
+                    if (!bytes) throw new Error("copy_source_unavailable");
+                    return docxToPdf(Buffer.from(bytes));
+                });
                 const pdfKey = convertedPdfKey(userId, documentId, versionSlug);
                 await uploadFile(
                     pdfKey,

@@ -3,6 +3,8 @@ import { enqueueDbJob } from "../../lib/dbq/enqueue";
 import { type ConversionJobData } from "../../lib/queue/conversionQueue";
 import { downloadFile, uploadFile } from "../../lib/storage";
 import { docxToPdf, convertedPdfKey } from "../../lib/convert";
+import { CONVERSION_WAIT_MS } from "../../lib/conversionLimits";
+import { claimLargeFile, withLargeClaim } from "../../lib/extraction/largeFile";
 import { DbJobDeferredError } from "../../lib/dbq/types";
 import { ExtractionBusyError } from "../../lib/extraction/limits";
 import { markStage, reportError, setOperation } from "../../lib/observability/report";
@@ -34,36 +36,43 @@ export async function runConversionJob(
     const { documentId, versionId, userId, storagePath } = data;
     const finalize = data.finalizeDocumentStatus !== false;
 
-    const original = await downloadFile(storagePath);
-    if (!original) {
-        // Transient (eventual-consistency) or a real miss — let BullMQ retry.
-        throw new Error(
-            `[conversion-worker] original not found at ${storagePath}`,
-        );
-    }
+    const deferred = () =>
+        new DbJobDeferredError(new Date(Date.now() + 30_000).toISOString(), "document_conversion_busy");
+    // The claim before the download: a job waiting for its turn holds no bytes.
+    const claim = await claimLargeFile(CONVERSION_WAIT_MS).catch((err: unknown) => {
+        throw err instanceof ExtractionBusyError ? deferred() : err;
+    });
+    const pdfBuf = await withLargeClaim(claim, async (): Promise<Buffer | null> => {
+        const original = await downloadFile(storagePath);
+        if (!original) {
+            // Transient (eventual-consistency) or a real miss — let BullMQ retry.
+            throw new Error(
+                `[conversion-worker] original not found at ${storagePath}`,
+            );
+        }
 
-    let pdfBuf: Buffer | null = null;
-    try {
-        markStage("docx-to-pdf");
-        pdfBuf = await docxToPdf(Buffer.from(original));
-    } catch (err) {
-        // A busy converter is not a failed conversion: try again later.
-        if (err instanceof ExtractionBusyError)
-            throw new DbJobDeferredError(new Date(Date.now() + 30_000).toISOString(), "document_conversion_busy");
-        // Conversion failure is non-fatal (mirrors the sync path): the version
-        // stays usable without a PDF rendition. Retrying LibreOffice on the
-        // same bytes just fails the same way.
-        reportError(err, {
-            level: "warning",
-            tags: { component: "conversion-worker", stage: "docx-to-pdf" },
-            extra: { document_id: documentId, version_id: versionId },
-            fingerprint: ["conversion-worker-docx-to-pdf"],
-        });
-        console.error(
-            "[conversion-worker] DOCX→PDF failed; finalizing without a PDF rendition",
-            { err, documentId, versionId },
-        );
-    }
+        try {
+            markStage("docx-to-pdf");
+            return await docxToPdf(Buffer.from(original));
+        } catch (err) {
+            // A busy converter is not a failed conversion: try again later.
+            if (err instanceof ExtractionBusyError) throw deferred();
+            // Conversion failure is non-fatal (mirrors the sync path): the version
+            // stays usable without a PDF rendition. Retrying LibreOffice on the
+            // same bytes just fails the same way.
+            reportError(err, {
+                level: "warning",
+                tags: { component: "conversion-worker", stage: "docx-to-pdf" },
+                extra: { document_id: documentId, version_id: versionId },
+                fingerprint: ["conversion-worker-docx-to-pdf"],
+            });
+            console.error(
+                "[conversion-worker] DOCX→PDF failed; finalizing without a PDF rendition",
+                { err, documentId, versionId },
+            );
+            return null;
+        }
+    });
 
     if (pdfBuf) {
         const pdfKey = data.pdfKey ?? convertedPdfKey(userId, documentId);

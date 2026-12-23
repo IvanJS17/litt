@@ -1,8 +1,8 @@
 import type { Response } from "express";
 import { Readable } from "node:stream";
 import { docxToPdf } from "./convert";
-import { CONVERSION_MAX_SOURCE_BYTES, CONVERSION_PLACES, CONVERSION_SOURCE_TOO_LARGE_CODE } from "./conversionLimits";
-import { isLargeFile, tryClaimLargeFile, withLargeClaim } from "./extraction/largeFile";
+import { CONVERSION_MAX_SOURCE_BYTES, CONVERSION_PLACES, CONVERSION_SOURCE_TOO_LARGE_CODE, CONVERSION_WAIT_MS } from "./conversionLimits";
+import { withClaimBeforeRead } from "./extraction/largeFile";
 import { ExtractionBusyError } from "./extraction/limits";
 import {
   contentTypeForDocumentType,
@@ -122,14 +122,11 @@ export async function loadDocumentDisplay(
     const metadata = await headFile(source.storagePath);
     if (!metadata) return null;
     if (metadata.size > CONVERSION_MAX_SOURCE_BYTES) throw new DisplaySourceTooLargeError();
-    // A display holds its source from the download, and then the converted
-    // file until its response ends, so no more displays hold one than the
-    // converter has places: the rest are told to retry, as a full converter
-    // tells them.
+    // A display waits for its turn, holds its source, and then the converted
+    // file until its response ends, so there are no more displays in that than
+    // the converter has places: the rest are told to retry, as a full
+    // converter tells them.
     if (displaySourcesHeld >= CONVERSION_PLACES) throw new ExtractionBusyError();
-    // A large source is read only while nothing else large is (lib/extraction/largeFile.ts): busy says so at once.
-    const claim = isLargeFile(metadata.size) ? tryClaimLargeFile() : undefined;
-    if (claim === null) throw new ExtractionBusyError();
     displaySourcesHeld += 1;
     let released = false;
     const release = () => {
@@ -139,7 +136,8 @@ export async function loadDocumentDisplay(
     };
     let converted: DocumentDisplayPayload | null = null;
     try {
-      converted = await withLargeClaim(claim, async () => {
+      // The claim before the download (lib/extraction/largeFile.ts): nothing is held while waiting for it.
+      converted = await withClaimBeforeRead(metadata.size, CONVERSION_WAIT_MS, async () => {
         const sourceBytes = await downloadFile(source.storagePath);
         if (!sourceBytes) return null;
         return prepareDocumentDisplay({
@@ -148,7 +146,7 @@ export async function loadDocumentDisplay(
           sourceBytes,
           signal: source.signal,
         });
-      });
+      }, source.signal);
       return converted;
     } finally {
       // With a converted file and a response still open, the place goes back
