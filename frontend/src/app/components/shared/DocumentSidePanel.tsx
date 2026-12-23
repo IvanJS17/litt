@@ -902,6 +902,7 @@ export function DocumentSidePanel({
                             {showSummary && (
                                 <div className="ml-auto">
                                     <DocumentSummaryMenu
+                                        documentId={doc.id}
                                         record={summaryRecord}
                                         canGenerate={summary.state?.can_generate === true}
                                         busy={summary.busy}

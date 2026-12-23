@@ -412,12 +412,23 @@ async function apiBlobRequest(operation: Operation, path: string, post?: { body:
         throw await toApiError(response, path, post ? "POST" : "GET", operation);
     }
 
-    const disposition = response.headers.get("content-disposition") ?? "";
-    const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
     return {
         blob: await response.blob(),
-        filename: filenameMatch?.[1] ?? null,
+        filename: dispositionFilename(response.headers.get("content-disposition") ?? ""),
     };
+}
+
+/** `filename*` (RFC 5987) keeps the accents; `filename` is its ASCII fallback. */
+function dispositionFilename(disposition: string): string | null {
+    const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+    if (encoded) {
+        try {
+            return decodeURIComponent(encoded.trim());
+        } catch {
+            // Not valid percent-encoding: the plain name below.
+        }
+    }
+    return disposition.match(/filename="?([^";]+)"?/i)?.[1] ?? null;
 }
 
 async function toApiError(
@@ -5073,7 +5084,10 @@ export interface SummaryCitation {
     page: number | null;
     quote: string;
 }
-export type SummaryKeyField = "instrument" | "date" | "notary" | "party" | "object" | "amount";
+export type SummaryKeyField =
+    | "instrument" | "date" | "notary" | "party" | "object" | "amount"
+    // Read only by LandingAI Extract, in deeds.
+    | "volume" | "state" | "act" | "company" | "capital" | "address" | "folio";
 export interface SummaryKeyDatum {
     field: SummaryKeyField;
     label: string | null;
@@ -5082,6 +5096,8 @@ export interface SummaryKeyDatum {
     citation: SummaryCitation | null;
 }
 export interface SummaryContent {
+    /** LandingAI Extract on a deed: its values are `key_data` (done), or they are the model's (failed). */
+    extract?: { status: "done" | "failed" };
     about: { text: string; citations: SummaryCitation[] }[];
     key_data: SummaryKeyDatum[];
     points: { section: string | null; title: string; text: string; citations: SummaryCitation[] }[];
@@ -5174,6 +5190,16 @@ export async function startDocumentSummary(
             },
         ),
     );
+}
+
+/** The ready summary of a version as its own PDF, in the interface's language. */
+export async function downloadDocumentSummaryPdf(
+    documentId: string,
+    versionId: string,
+    locale: string,
+): Promise<{ blob: Blob; filename: string | null }> {
+    const qs = new URLSearchParams({ version_id: versionId, locale }).toString();
+    return apiBlobRequest("documents.summary_state", `/single-documents/${encodeURIComponent(documentId)}/summary/pdf?${qs}`);
 }
 
 /** One word of a scanned page: [xmin, ymin, xmax, ymax, text], boxes as fractions of the page (0 to 1). */

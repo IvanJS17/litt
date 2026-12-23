@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getDocumentSummary, startDocumentSummary } from "./mikeApi";
+import { downloadDocumentSummaryPdf, getDocumentSummary, startDocumentSummary } from "./mikeApi";
 
 // The summary tab's client calls: route, method, body and the malformed answer of each.
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
@@ -27,6 +27,21 @@ describe("document summary API", () => {
         expect(init.method ?? "GET").toBe(method);
         if (body) expect(JSON.parse(init.body as string)).toEqual(body);
         else expect(init.body).toBeUndefined();
+    });
+
+    it("downloads the summary of a version as a PDF, in the interface's language", async () => {
+        fetchMock.mockImplementation(async () => new Response("%PDF", { status: 200, headers: { "content-disposition": 'attachment; filename="Resumen - a.pdf"' } }));
+        await expect(downloadDocumentSummaryPdf("d/1", "v1", "es-MX")).resolves.toMatchObject({ filename: "Resumen - a.pdf" });
+        expect(fetchMock.mock.calls[0][0]).toBe("/api/single-documents/d%2F1/summary/pdf?version_id=v1&locale=es-MX");
+    });
+
+    it("keeps the accents of the file name, and falls back to the plain one when the encoded one is broken", async () => {
+        const named = (encoded: string) =>
+            fetchMock.mockImplementation(async () => new Response("%PDF", { status: 200, headers: { "content-disposition": `attachment; filename="Resumen - cop_a.pdf"; filename*=UTF-8''${encoded}` } }));
+        named("Resumen%20-%20copia%20de%20escritura%20n%C3%BAm.%204.pdf");
+        await expect(downloadDocumentSummaryPdf("d1", "v1", "es-MX")).resolves.toMatchObject({ filename: "Resumen - copia de escritura núm. 4.pdf" });
+        named("%E9.pdf");
+        await expect(downloadDocumentSummaryPdf("d1", "v1", "es-MX")).resolves.toMatchObject({ filename: "Resumen - cop_a.pdf" });
     });
 
     it("refuses a malformed answer, and a ready state without its summary", async () => {

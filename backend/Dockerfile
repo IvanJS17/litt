@@ -52,6 +52,10 @@ RUN groupadd --system --gid 10001 litt-api \
 WORKDIR /app
 COPY --from=build /app ./
 COPY --from=build /packages/i18n/messages /packages/i18n/messages
+# The design system's fonts, for the summary PDF (modules/summaries/summaries.pdf.ts): without them LibreOffice
+# substitutes its own. Made from the web app's woff2 files by backend/fonts/build.py (SIL OFL 1.1).
+COPY backend/fonts/*.ttf backend/fonts/*-OFL.txt /usr/share/fonts/litt/
+RUN fc-cache -f
 # Starts as root only to drop to litt-api; see the script for the two capabilities it keeps.
 COPY backend/docker-entrypoint.sh /usr/local/bin/litt-entrypoint
 RUN chmod 0755 /usr/local/bin/litt-entrypoint

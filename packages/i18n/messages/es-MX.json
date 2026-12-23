@@ -2554,6 +2554,7 @@
       "refreshGoogleConnector": "actualizar el conector de Google",
       "loadYourPupils": "cargar a tus aprendices",
       "downloadThisVersion": "descargar esta versión",
+      "downloadTheSummaryPdf": "descargar el resumen en PDF",
       "loadTheComparison": "cargar la comparación",
       "checkYourSession": "comprobar tu sesión",
       "loadYourProfile": "cargar tu perfil",
@@ -8957,7 +8958,9 @@
           "copy": "Copiar resumen",
           "copied": "Resumen copiado",
           "regenerate": "Volver a generar",
-          "regenerateNote": "Usa tu llave otra vez y reemplaza el resumen para todos los que abran esta versión."
+          "regenerateNote": "Usa tu llave otra vez y reemplaza el resumen para todos los que abran esta versión.",
+          "downloadPdf": "Descargar resumen en PDF",
+          "downloadingPdf": "Preparando el PDF…"
         },
         "loading": "Cargando el resumen…",
         "generating": "Generando el resumen…",
@@ -9027,7 +9030,14 @@
           "notary": "Notario",
           "party": "Parte",
           "object": "Objeto o inmueble",
-          "amount": "Precio o monto"
+          "amount": "Precio o monto",
+          "volume": "Volumen o libro",
+          "state": "Entidad",
+          "act": "Acto",
+          "company": "Denominación social",
+          "capital": "Capital social",
+          "address": "Domicilio social",
+          "folio": "Folio"
         },
         "absent": "No aparece en el documento",
         "unconfirmed": "No se pudo confirmar en el documento",
@@ -9055,6 +9065,21 @@
         },
         "firmLimit": {
           "title": "Llegaste al límite mensual"
+        },
+        "extract": {
+          "source": "Datos clave: LandingAI Extract.",
+          "failed": "No se pudo usar LandingAI Extract: estos datos clave son del modelo. «Volver a generar» lo intenta otra vez y puede cobrar de nuevo."
+        },
+        "pdf": {
+          "title": "Resumen de documento",
+          "document": "Documento: {name}",
+          "version": "Versión {version} · resumen generado el {date}",
+          "model": "Redactado con {model}.",
+          "about": "De qué trata",
+          "verify": "Verifica cada dato en la página citada",
+          "disclaimer": "Este resumen lo redactó un modelo de IA en LiTT. No forma parte del documento ni lo sustituye.",
+          "pageOf": "Página {page} de {total}",
+          "filename": "Resumen - {name}"
         }
       },
       "theNewVersionCouldNotBe": "No se pudo subir la nueva versión. Inténtalo de nuevo.",

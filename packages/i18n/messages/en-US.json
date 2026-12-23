@@ -2554,6 +2554,7 @@
       "refreshGoogleConnector": "refresh the Google connector",
       "loadYourPupils": "load your pupils",
       "downloadThisVersion": "download this version",
+      "downloadTheSummaryPdf": "download the summary as a PDF",
       "loadTheComparison": "load the comparison",
       "checkYourSession": "check your session",
       "loadYourProfile": "load your profile",
@@ -8957,7 +8958,9 @@
           "copy": "Copy summary",
           "copied": "Summary copied",
           "regenerate": "Generate again",
-          "regenerateNote": "Uses your key again and replaces the summary for everyone who opens this version."
+          "regenerateNote": "Uses your key again and replaces the summary for everyone who opens this version.",
+          "downloadPdf": "Download summary as PDF",
+          "downloadingPdf": "Preparing the PDF…"
         },
         "loading": "Loading the summary…",
         "generating": "Generating the summary…",
@@ -9027,7 +9030,14 @@
           "notary": "Notary",
           "party": "Party",
           "object": "Subject matter",
-          "amount": "Price or amount"
+          "amount": "Price or amount",
+          "volume": "Volume or book",
+          "state": "State",
+          "act": "Act",
+          "company": "Company name",
+          "capital": "Share capital",
+          "address": "Registered address",
+          "folio": "Registry number"
         },
         "absent": "Not in the document",
         "unconfirmed": "Could not be confirmed in the document",
@@ -9055,6 +9065,21 @@
         },
         "firmLimit": {
           "title": "Monthly limit reached"
+        },
+        "extract": {
+          "source": "Key data: LandingAI Extract.",
+          "failed": "LandingAI Extract could not be used: this key data comes from the model. “Generate again” tries once more and may charge again."
+        },
+        "pdf": {
+          "title": "Document summary",
+          "document": "Document: {name}",
+          "version": "Version {version} · summary generated on {date}",
+          "model": "Written with {model}.",
+          "about": "What it is about",
+          "verify": "Check every fact on the cited page",
+          "disclaimer": "An AI model in LiTT wrote this summary. It is not part of the document and does not replace it.",
+          "pageOf": "Page {page} of {total}",
+          "filename": "Summary - {name}"
         }
       },
       "theNewVersionCouldNotBe": "The new version could not be uploaded. Try again.",

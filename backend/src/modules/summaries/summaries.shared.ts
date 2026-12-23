@@ -6,8 +6,10 @@ export type { Db };
 /** A quote of the document and the page it is on (null when the text has no page marks, as a Word file). */
 export type SummaryCitation = { page: number | null; quote: string };
 
+/** The fields the person's model is asked for. */
 export const KEY_DATA_FIELDS = ["instrument", "date", "notary", "party", "object", "amount"] as const;
-export type KeyDataField = (typeof KEY_DATA_FIELDS)[number];
+/** Those, plus what only LandingAI Extract reads of a deed (summaries.deed.ts). */
+export type KeyDataField = (typeof KEY_DATA_FIELDS)[number] | "volume" | "state" | "act" | "company" | "capital" | "address" | "folio";
 
 /**
  * One line of «Datos clave». `found` has its value and the quote that proves it. `absent`: the model looked and the
@@ -26,7 +28,18 @@ export type KeyDatum = {
 export type SummarySentence = { text: string; citations: SummaryCitation[] };
 export type SummaryPoint = { section: string | null; title: string; text: string; citations: SummaryCitation[] };
 
+/**
+ * What LandingAI Extract did for a deed. `done`: «Datos clave» are its values, and regenerating reuses them
+ * without calling again. `failed`: they are the model's; `error` is a short code. Absent: not called.
+ */
+export type SummaryExtract =
+    | { status: "done"; model: string; credits: number; format: string }
+    | { status: "failed"; error: string; credits?: number };
+
 export type SummaryContent = {
+    /** A Mexican deed or notarial instrument, as the model that read it says. */
+    document_kind?: "escritura" | "otro";
+    extract?: SummaryExtract;
     /** One or two sentences about what the document is. */
     about: SummarySentence[];
     key_data: KeyDatum[];
