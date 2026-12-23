@@ -170,3 +170,19 @@ describe("a second event while the process winds down", () => {
     expect(effects.exit).toHaveBeenCalledWith(1);
   });
 });
+
+describe("a rejection that is not an Error", () => {
+  it("is logged by category and code, never with its fields", () => {
+    const target = new EventEmitter();
+    const effects = fakeEffects();
+    installUnexpectedErrorHandlers({ stop: async () => {}, effects, target });
+    const value = { code: "23505", details: "Key (email)=(ana@cliente.mx) already exists.", access_token: "private-token" };
+
+    target.emit("unhandledRejection", value, Promise.resolve());
+    target.emit("unhandledRejection", { ...value }, Promise.resolve());
+
+    expect(effects.logError).toHaveBeenCalledTimes(2);
+    expect(effects.logError).toHaveBeenCalledWith("[process] unexpected error", expect.objectContaining({ code: "23505" }));
+    expect(JSON.stringify(effects.logError.mock.calls)).not.toMatch(/ana@cliente|private-token/);
+  });
+});

@@ -7,8 +7,9 @@
 // Sentry project (SENTRY_DSN, see ./sentry.ts), one event in that project.
 // Both sinks take the same fields, built from the allowlist in
 // ./diagnostics.ts: only allowlisted labels and technical codes, never error
-// messages, request data, `extra` payloads or stack text in the log line. The
-// call site keeps its own console line for the full local detail.
+// messages, request data, `extra` payloads or stack text in the report line. The
+// local console line a call site adds beside it carries the error in the
+// redacted form of lib/safeError.ts (redactedError).
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
@@ -19,6 +20,7 @@ import {
   type Operation,
   type Stage,
 } from "./diagnostics";
+import { redactedError } from "../safeError";
 import { isReported, markErrorHandled } from "./reported";
 import { captureReport, flushSentry } from "./sentry";
 
@@ -179,8 +181,9 @@ export async function flushReports(timeoutMs = 2_000): Promise<void> {
  * Run work whose failure must not fail the caller — a rollback, a cleanup,
  * a cache refresh — but must not vanish either. `promise.catch(() => {})`
  * is how a storage leak or a half-finished rollback stays invisible for
- * months; this reports it as a warning, grouped per `what`, logs the local
- * detail, and resolves to undefined so the caller's control flow is unchanged.
+ * months; this reports it as a warning, grouped per `what`, logs a local line
+ * with the allowlisted labels and ids and the redacted error, and resolves to
+ * undefined so the caller's control flow is unchanged.
  */
 export function bestEffort<T>(
   work: Promise<T>,
@@ -198,9 +201,9 @@ export function bestEffort<T>(
       extra: context.extra,
     });
     console.warn(`[best-effort] ${context.what} failed`, {
-      ...(context.tags ?? {}),
-      ...(context.extra ?? {}),
-      error,
+      ...diagnosticTags(context.tags),
+      ...diagnosticTags(context.extra),
+      error: redactedError(error),
     });
     return undefined;
   });

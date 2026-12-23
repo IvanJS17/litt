@@ -7,6 +7,7 @@ import { NonRetryableJobError } from "../../lib/dbq/runner";
 import { DbJobDeferredError, type Db, type DbJob } from "../../lib/dbq/types";
 import { enqueueDbJob } from "../../lib/dbq/enqueue";
 import { setOperation } from "../../lib/observability/report";
+import { documentStillWorkable } from "./documents.jobStanding";
 
 /**
  * Precompute a legacy Office version's plain text into the read_document
@@ -44,13 +45,13 @@ export async function handleDocumentPrecomputeText(
       const loadCurrent = async () => {
         const { data, error } = await db
           .from("document_versions")
-          .select("id, size_bytes")
+          .select("id, size_bytes, document_id")
           .eq("id", versionId)
           .eq("storage_path", storagePath)
           .is("deleted_at", null)
           .maybeSingle();
         if (error) throw error;
-        return data as { size_bytes?: number | null } | null;
+        return data as { document_id: string; size_bytes?: number | null } | null;
       };
       const retireCache = () =>
         enqueueDbJob(db, {
@@ -58,7 +59,7 @@ export async function handleDocumentPrecomputeText(
           payload: { versionId, keys: [extractedTextKey(versionId)] },
         });
       const version = await loadCurrent();
-      if (!version) {
+      if (!version || !(await documentStillWorkable(db, version.document_id))) {
         await retireCache();
         return;
       }

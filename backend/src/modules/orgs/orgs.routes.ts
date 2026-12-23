@@ -99,6 +99,8 @@ const requireOrgMutation = [requireAuth, refusePersonalOrg, requireMfaIfEnrolled
 // have no standing on private work, so these routes answer 405 and reach no
 // RPC. can_access_org_private_content is also false in SQL (20261023_10).
 function notSupported(_req: Request, res: Response) {
+    // A 405 lists the methods its path allows (RFC 9110): none, on every path that answers it.
+    res.set("Allow", "");
     res.status(405).json({ detail: "Not supported" });
 }
 orgsRouter.get("/:orgId/private-content", requireOrgAuth, notSupported);

@@ -113,18 +113,28 @@ not re-checked.
   it, as `POST /tabular-review/prompt` does.
 
 
+**Closed on 2026-12-23** (#660: security debts that needed no owner decision; TD-034 and TD-037, and part of TD-039,
+in [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md)):
+
+- The `[http/internal-error]` line and the local line of a rejection that is not an `Error` carry the redacted form
+  (`redactedError`, `backend/src/lib/safeError.ts`).
+- A connection that sends no headers is closed soon after the header timeout: both HTTP hosts check their
+  connections at a quarter of it, at most every 5 s, instead of every 30 s (`connectionsCheckingIntervalMs`,
+  `backend/src/lib/processLifecycle.ts`; `word-addin/server.mjs`).
+- The two copies of #428 refuse a source whose size the store does not state (`sizeStated`,
+  `backend/src/lib/storage/s3.ts`).
+
 **Storage and documents**
 
+- A document restored from the Papelera has its pending text or rendition job picked up within 10 minutes
+  (`PAPELERA_RECHECK_MS`, `documents.jobStanding.ts`), not at once. With `DB_JOBS_ENABLED=false` there is no
+  runner: the job stays pending until the text backfill runs.
 - The storage limit is asked with the margin for work already in the product by `requireStorageRoom`
   (`storageQuota.ts:110`); the copy helper asks on its own (`requireRoom` in
   `backend/src/modules/documents/documents.copyFiles.ts`) with the same steps, and a copy that creates a new
   document asks without the margin (`margin` is null unless the purpose is `document_version_create`), as an
   upload does. Exit: the copy helper asks through `requireStorageRoom`, and the decision whether a copy into a
   new document gets the margin is written in `docs/deployment.md`, with a test at the limit.
-- The two copies of #428 that ask the store for a source's size first (`replicate_document` and the import of a
-  workflow add-on) take the size from the store's answer; a store that omits `Content-Length` there answers
-  size 0, and the copy would then read the whole source. With S3 this is theoretical. Exit: a size the store
-  does not state is refused, with a test.
 - The stored-bytes guard test reads text. A scan of text cannot see: SQL written in another
   case or without the schema prefix, a typed `.rpc<T>(` call, an aliased or namespace import of the version
   functions, a new writer added inside a file that is already exempt, and a database function that grows a
@@ -150,14 +160,6 @@ not re-checked.
 
 **Backend process**
 
-- The local `[http/internal-error]` line writes the error object whole (`backend/src/lib/httpError.ts`), and a
-  database error's detail text can quote a row. Exit: the line carries the redacted form, with a test.
-- A connection that sends nothing counts toward `HTTP_MAX_CONNECTIONS` until it is closed, and when the cap is
-  reached a new connection is closed without an answer. Exit: a connection that never sends its headers is
-  closed after the header timeout, with a test.
-- After an unexpected error the handler writes the error to the local log. The log redaction covers model
-  provider errors; a rejection whose value is a plain object is written with all its fields. Exit: a value that
-  is not an `Error` is written in a bounded form, with a test.
 - The line for a further error during the wind-down is written once per process, and the same error arriving
   as both an exception and a rejection uses it. Exit: the same error is not counted twice.
 - Tests of the process handler: the worker's own rule that an unexpected error decides the exit code when a

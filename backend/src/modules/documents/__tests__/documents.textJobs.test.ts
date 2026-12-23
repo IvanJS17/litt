@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { scriptedDb } from "../../../__tests__/helpers/scriptedDb";
+import { scriptedDb as scripted } from "../../../__tests__/helpers/scriptedDb";
+import { withLiveDocument } from "../../../__tests__/helpers/liveDocument";
 import type { DbJob } from "../../../lib/dbq/types";
 import { DbJobDeferredError } from "../../../lib/dbq/types";
 import { NonRetryableJobError } from "../../../lib/dbq/runner";
 import { ExtractionLimitError, withBackgroundExtraction } from "../../../lib/extraction/isolated";
+const scriptedDb = (...args: Parameters<typeof scripted>) => withLiveDocument(scripted(...args));
 const mocks = vi.hoisted(() => ({
   downloadFile: vi.fn(),
   uploadFile: vi.fn(),

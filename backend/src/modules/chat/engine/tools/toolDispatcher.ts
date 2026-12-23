@@ -1750,10 +1750,11 @@ export async function runToolCalls(
           const sourcePath = active?.storage_path ?? sourceInfo.storage_path;
           const sourcePdfPath = active?.pdf_storage_path ?? null;
           // The store's own size is asked first: a source larger than the
-          // upload maximum is not read.
+          // upload maximum, or one whose size the store does not state, is
+          // not read.
           const sourceHead = await headFile(sourcePath);
           const raw =
-            sourceHead && sourceHead.size <= MAX_DOCUMENT_UPLOAD_BYTES
+            sourceHead && sourceHead.sizeStated !== false && sourceHead.size <= MAX_DOCUMENT_UPLOAD_BYTES
               ? await downloadFile(sourcePath)
               : null;
           let pdfBytes = raw && sourcePdfPath

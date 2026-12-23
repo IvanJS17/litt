@@ -15,6 +15,8 @@
 
 export type StoredObjectMetadata = {
   size: number;
+  /** False when the store answered without a length; `size` is then 0 and says nothing. */
+  sizeStated?: false;
   etag: string | null;
   contentType: string | null;
 };

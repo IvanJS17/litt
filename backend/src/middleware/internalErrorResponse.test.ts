@@ -35,12 +35,8 @@ describe("protectInternalErrorResponses", () => {
     await request(testApp(500, { detail: "callback failed" }))
       .get("/test?code=private-oauth-code&state=private-oauth-state");
     expect(consoleError).toHaveBeenCalledOnce();
-    const logged = consoleError.mock.calls[0]?.[1] as {
-      path: string;
-      error: unknown;
-    };
+    const logged = consoleError.mock.calls[0]?.[1] as { path: string };
     expect(logged.path).toBe("/test");
-    expect(logged.error).toBe("callback failed");
     expect(JSON.stringify(consoleError.mock.calls)).not.toContain("private-oauth");
   });
 
@@ -64,14 +60,25 @@ describe("protectInternalErrorResponses", () => {
 
     expect(consoleError).toHaveBeenCalledTimes(2);
     const [first, second] = consoleError.mock.calls as unknown as [
-      [string, { path: string; error: unknown }],
-      [string, { path: string; error: unknown }],
+      [string, { path: string; status: number }],
+      [string, { path: string; status: number }],
     ];
     expect(first[0]).toBe("[http/sanitized-internal-error]");
     expect(first[1].path).toBe("/projects/p-1");
-    expect(first[1].error).toBe("projects broke");
+    expect(first[1].status).toBe(500);
     expect(second[1].path).toBe("/documents/d-1");
-    expect(second[1].error).toBe("documents broke");
+    expect(second[1].status).toBe(500);
+  });
+
+  it("keeps a fixed code of a hand-written 5xx and none of the body's text or fields", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    await request(testApp(500, {
+      code: "export_failed",
+      detail: "row (ana@cliente.mx, Contrato confidencial) violates a constraint",
+      access_token: "private-token",
+    })).get("/test");
+    expect(consoleError.mock.calls[0]?.[1]).toMatchObject({ code: "export_failed", status: 500 });
+    expect(JSON.stringify(consoleError.mock.calls)).not.toMatch(/ana@cliente|confidencial|private-token/);
   });
 
   it.each([500, 502, 503])(

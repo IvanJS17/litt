@@ -313,3 +313,12 @@ describe("optional reads", () => {
     warn.mockRestore();
   });
 });
+
+describe("HEAD without a length", () => {
+  it("says the store did not state the size, and nothing of the kind when it states zero", async () => {
+    mocks.send.mockResolvedValue({ ETag: '"e"' });
+    await expect(headFile("documents/u1/d1/source.pdf")).resolves.toMatchObject({ size: 0, sizeStated: false });
+    mocks.send.mockResolvedValue({ ContentLength: 0 });
+    await expect(headFile("documents/u1/d1/empty.txt")).resolves.not.toHaveProperty("sizeStated");
+  });
+});

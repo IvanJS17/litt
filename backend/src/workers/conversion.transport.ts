@@ -1,11 +1,11 @@
 // conversion transport — implementation behind the module facade.
-import { Worker, type Job } from "bullmq";
+import { DelayedError, Worker, type Job } from "bullmq";
 import { runIsolated } from "../lib/dbq/jobScope";
 import { getRedisConnection, watchQueueErrors } from "../lib/queue/connection";
 import { CONVERSION_QUEUE, type ConversionJobData } from "../lib/queue/conversionQueue";
 import { createServerSupabase } from "../lib/supabase";
 import { reportError } from "../lib/observability/report";
-import { runConversionJob, setDocumentTerminalStatus } from "../modules/documents/documents.service";
+import { isJobSetAside, runConversionJob, setDocumentTerminalStatus } from "../modules/documents/documents.service";
 
 /** True once a job has exhausted its retries (BullMQ 'failed', no attempts left). */
 export function isPermanentFailure(job: Job<ConversionJobData>): boolean {
@@ -19,10 +19,17 @@ export function createConversionWorker(): Worker<ConversionJobData> {
     if (worker) return worker;
     worker = new Worker<ConversionJobData>(
         CONVERSION_QUEUE,
-        async (job: Job<ConversionJobData>) => {
+        async (job: Job<ConversionJobData>, token?: string) => {
             // Own isolation scope per job: runConversionJob names the
             // operation, and concurrency is 2.
-            await runIsolated(() => runConversionJob(job.data));
+            try {
+                await runIsolated(() => runConversionJob(job.data));
+            } catch (error) {
+                // A job set aside until its document is back spends no attempt.
+                if (!isJobSetAside(error)) throw error;
+                await job.moveToDelayed(Date.parse(error.runAt), token);
+                throw new DelayedError();
+            }
         },
         {
             connection: getRedisConnection(),

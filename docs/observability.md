@@ -80,8 +80,11 @@ the Sentry account, not of the code.
 - `reportError` / `reportMessage` (`backend/src/lib/observability/report.ts`)
   write the `[report]` line and, when Sentry is on, send one event with the same
   fields. They never throw. An error already reported is not reported again by
-  an automatic capture. The call site keeps its own `console.error` for the
-  local detail.
+  an automatic capture. The call site keeps its own `console.error` line,
+  where the error goes in the redacted form of `backend/src/lib/safeError.ts`
+  (`redactedError`: category, class, allowlisted codes and stack locations, no
+  message or field) on the HTTP boundary, in `bestEffort` and for a rejection
+  that is not an `Error`.
 - The SDK's own crash handlers are left out: `lib/processLifecycle.ts` already
   reports an uncaught exception or unhandled rejection as fatal and decides the
   exit, and flushes queued events before the process ends.

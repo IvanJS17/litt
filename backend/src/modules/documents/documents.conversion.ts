@@ -9,6 +9,7 @@ import { DbJobDeferredError } from "../../lib/dbq/types";
 import { ExtractionBusyError } from "../../lib/extraction/limits";
 import { markStage, reportError, setOperation } from "../../lib/observability/report";
 import { createServerSupabase, type Db } from "../../lib/supabase";
+import { documentStillWorkable } from "./documents.jobStanding";
 
 /**
  * Convert one uploaded DOCX/DOC to PDF and finalize the document.
@@ -35,6 +36,9 @@ export async function runConversionJob(
     setOperation("documents.convert");
     const { documentId, versionId, userId, storagePath } = data;
     const finalize = data.finalizeDocumentStatus !== false;
+
+    // Deleted for good since it was queued: nothing to convert or finalize.
+    if (!(await documentStillWorkable(db, documentId))) return;
 
     const deferred = () =>
         new DbJobDeferredError(new Date(Date.now() + 30_000).toISOString(), "document_conversion_busy");

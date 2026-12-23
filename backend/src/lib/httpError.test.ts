@@ -88,7 +88,8 @@ describe("sendInternalError", () => {
       error: unknown;
     };
     expect(logged.requestId).toBe("req-abc");
-    expect(logged.error).toBe(failure);
+    expect(logged.error).toMatchObject({ category: "operation_failed", name: "Error" });
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain("private_table");
   });
 
   it("wraps a raw PostgREST object: stack from the caller, code kept, text dropped", async () => {
@@ -105,14 +106,13 @@ describe("sendInternalError", () => {
     const res = await request(appThatFails(pg)).get("/projects/p-1");
 
     expect(res.status).toBe(500);
-    const logged = (consoleError.mock.calls[0]?.[1] as { error: Error }).error;
-    expect(logged).toBeInstanceOf(Error);
-    expect(logged.cause).toBe(pg);
-    expect(logged.message).toBe("Dependency failure (22P02)");
+    const logged = (consoleError.mock.calls[0]?.[1] as { error: { at: string[] } }).error;
+    expect(logged).toMatchObject({ code: "22P02", failure_code: "22P02" });
     // The helper frames are dropped: the top frame is the route handler.
-    expect(logged.stack!.split("\n")[1]).toContain("httpError.test");
-    // The dependency's own text is reachable through the cause only.
+    expect(logged.at[0]).toContain("httpError.test");
+    // The dependency's own text is in neither the answer nor the log.
     expect(JSON.stringify(res.body)).not.toContain("private-value");
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain("private-value");
   });
 
   it("passes a non-default status through", async () => {
@@ -156,9 +156,9 @@ describe("sendInternalError", () => {
         request_id: "req-abc",
       });
       expect(JSON.stringify(res.body)).not.toMatch(/private|schema cache/);
-      // The log line carries the cause, so the code stays visible.
-      const logged = (consoleError.mock.calls[0]?.[1] as { error: Error }).error;
-      expect(logged.cause).toBe(pg);
+      // The log line keeps the code, and none of the dependency's text.
+      expect((consoleError.mock.calls[0]?.[1] as { error: unknown }).error).toMatchObject({ code, failure_code: code });
+      expect(JSON.stringify(consoleError.mock.calls)).not.toMatch(/private_|private detail|schema cache/);
       // Operator-facing, and on console.warn so the error line stays the
       // request's own failure.
       expect(consoleWarn).toHaveBeenCalledOnce();

@@ -1,8 +1,10 @@
+import express from "express";
+import { once } from "node:events";
 import http from "node:http";
 import net from "node:net";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { applyHttpServerLimits } from "../processLifecycle";
+import { applyHttpServerLimits, listenOrFail } from "../processLifecycle";
 
 // What the request and header timeouts cover, on a real local server with
 // small, test-only values: they bound RECEIVING a request (and the header
@@ -100,4 +102,27 @@ describe("the header timeout", () => {
         expect(second.localPort).toBe(first.localPort);
         expect(closed).toBe(false);
     });
+});
+
+describe("a connection that sends no headers", () => {
+    it("is closed soon after the header timeout, and its place under the cap is free again", async () => {
+        // Started the way the API starts, with Node's own checking interval left alone by the test.
+        server = listenOrFail(
+            express().get("/", (_req, res) => void res.send("ok")),
+            0,
+            () => {},
+            undefined,
+            "127.0.0.1",
+            { headersTimeoutMs: 200, requestTimeoutMs: 400, keepAliveTimeoutMs: 1_000, maxConnections: 1 },
+        );
+        await once(server, "listening");
+        const port = (server.address() as AddressInfo).port;
+        const silent = net.connect(port, "127.0.0.1");
+        let received = "";
+        silent.on("data", (chunk) => (received += chunk));
+        await once(silent, "close");
+
+        expect(received.split("\r\n")[0]).toBe("HTTP/1.1 408 Request Timeout");
+        await expect(get(port)).resolves.toMatchObject({ status: 200, body: "ok" });
+    }, 5_000);
 });

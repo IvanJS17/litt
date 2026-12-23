@@ -8,8 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 //   - flag on  → no LibreOffice in-band; copies are inserted without a
 //     rendition and one conversion job per copy fills it in
 
-const { downloadFile, uploadFile, docxToPdf, enqueueConversion, loadActiveVersion, space } = vi.hoisted(
+const { downloadFile, headFile, uploadFile, docxToPdf, enqueueConversion, loadActiveVersion, space } = vi.hoisted(
     () => ({
+        headFile: vi.fn(),
         space: vi.fn(),
         loadActiveVersion: vi.fn(),
         downloadFile: vi.fn(),
@@ -24,7 +25,7 @@ vi.mock("../../../../lib/storage", async (importOriginal) => {
     return {
         ...actual,
         downloadFile: (...args: unknown[]) => downloadFile(...args),
-        headFile: async () => ({ size: 5 }),
+        headFile: (...args: unknown[]) => headFile(...args),
         uploadFile: (...args: unknown[]) => uploadFile(...args),
     };
 });
@@ -205,6 +206,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     space.mockResolvedValue({ ok: true, space: { orgId: null, userId: "u" } });
     loadActiveVersion.mockResolvedValue(null);
+    headFile.mockResolvedValue({ size: 5 });
     downloadFile.mockResolvedValue(new TextEncoder().encode("docx").buffer);
     uploadFile.mockResolvedValue(undefined);
     docxToPdf.mockResolvedValue(Buffer.from("pdf-bytes"));
@@ -216,6 +218,18 @@ afterEach(() => {
 });
 
 describe("replicate_document rendition path", () => {
+    it("does not read a source whose size the store does not state", async () => {
+        headFile.mockResolvedValue({ size: 0, sizeStated: false });
+        const { db, versionRows } = replicationDb();
+
+        await replicate(db, {});
+
+        expect(headFile).toHaveBeenCalledWith("skill-assets/precedent.docx");
+        expect(downloadFile).not.toHaveBeenCalled();
+        expect(uploadFile).not.toHaveBeenCalled();
+        expect(versionRows).toHaveLength(0);
+    });
+
     it("flag off: converts inline once and stores a rendition per copy", async () => {
         process.env.ASYNC_DOCUMENT_CONVERSION = "false";
         const { db, versionRows } = replicationDb();

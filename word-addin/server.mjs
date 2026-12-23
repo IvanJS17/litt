@@ -341,7 +341,13 @@ export function createWordAddinServer(options = {}) {
   const edgeSecret = options.edgeSecret ?? process.env.LITT_EDGE_SECRET ?? "";
   const env = options.env ?? process.env;
   const limits = serverLimits(env);
-  const server = http.createServer((req, res) => {
+  // Node closes a late connection only when it next checks (every 30 s unless
+  // told otherwise), so the check follows the header timeout.
+  const connectionsCheckingInterval = Math.min(
+    5_000,
+    Math.ceil(limits.headersTimeout / 4),
+  );
+  const server = http.createServer({ connectionsCheckingInterval }, (req, res) => {
     // Set before routing, so every answer below (pages, assets, errors, the
     // API proxy) has them; a header the backend sends itself replaces ours.
     for (const [name, value] of Object.entries(

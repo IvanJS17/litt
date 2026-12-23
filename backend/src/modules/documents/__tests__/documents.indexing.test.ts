@@ -1,8 +1,10 @@
 import { readingSteps } from "../../../__tests__/helpers/scanReadingRpc";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { scriptedDb } from "../../../__tests__/helpers/scriptedDb";
+import { scriptedDb as scripted } from "../../../__tests__/helpers/scriptedDb";
+import { withLiveDocument } from "../../../__tests__/helpers/liveDocument";
 import type { DbJob } from "../../../lib/dbq/types";
+const scriptedDb = (...args: Parameters<typeof scripted>) => withLiveDocument(scripted(...args));
 const mocks = vi.hoisted(() => ({ download: vi.fn(), docx: vi.fn(), pdf: vi.fn(), convert: vi.fn(), sheet: vi.fn(), slides: vi.fn(), mammoth: vi.fn(), storageEnabled: true }));
 vi.mock("../../../lib/storage", () => ({
   downloadFile: mocks.download,

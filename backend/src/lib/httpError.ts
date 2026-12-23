@@ -1,6 +1,7 @@
 import { BACKEND_REPORTING_OWNER } from "./reportedUpstreamCodes";
 import type { Response } from "express";
 import { reportError, requestRoutePattern } from "./observability/report";
+import { redactedError } from "./safeError";
 import { safeRequestPath } from "./safeRequestPath";
 import { shouldReportUpstreamFailure } from "./upstreamOutage";
 import { findPersonalWorkspaceDisabled } from "./managedAccounts";
@@ -89,7 +90,7 @@ export function withResponseStatus<T extends { code?: unknown }>(
  * - its message is fixed text plus, at most, that code. The dependency's own
  *   `message`/`details`/`hint` can quote table names or row values, so they
  *   are never copied into the message; they remain reachable through `cause`
- *   in the server log only.
+ *   in the process only: the log line writes the redacted form.
  */
 export function asReportableError(
   value: unknown,
@@ -186,8 +187,9 @@ export function sendInternalError(
   // Every unexpected 5xx the API returns passes through here, which makes it
   // THE place a backend bug becomes a report line. The request id is the same
   // one the client gets in the response body, so a user report ("I got
-  // request_id X") finds the exact entry. Report before logging: the report
-  // line is sanitized, the console line below keeps the full local detail.
+  // request_id X") finds the exact entry. Report before logging. The console
+  // line below adds the concrete path and where the error was thrown, never
+  // its message or fields (lib/safeError.ts).
   if (report) {
     reportError(error, {
       tags: {
@@ -217,7 +219,7 @@ export function sendInternalError(
       requestId,
       method,
       path: safeRequestPath(res.req?.originalUrl),
-      error: error,
+      error: redactedError(error),
     });
   }
   // Set for a known repeat too: the response sanitizer must neither report
