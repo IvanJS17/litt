@@ -120,6 +120,7 @@ export { approveTrainingVersion } from "./documents.trainingApproval";
 export { getDocumentAuthorship } from "./documents.authorship";
 
 export { runConversionJob, setDocumentTerminalStatus } from "./documents.conversion";
+export { DOCUMENT_IN_PAPELERA } from "./documents.jobStanding";
 
 export { handleDocumentExtractText, markDocumentTextFailed, backfillDocumentText, claimVersionText } from "./documents.indexing";
 export { fillMissingVersionSizes } from "./documents.versionSizes";

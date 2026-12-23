@@ -60,8 +60,13 @@ function makeDb(
     return {
         calls,
         from(table: string) {
+            // The job first looks at its document: there, and not in the Papelera. That read is not one of `calls`.
+            const live = { select: () => live, eq: () => live, maybeSingle: async () => ({ data: { trashed_at: null }, error: null }) };
             const call: Call = { table, update: {}, filters: {} };
             const b: Record<string, unknown> = {
+                select(columns?: string) {
+                    return table === "documents" && columns === "trashed_at" ? live : b;
+                },
                 update(update: Record<string, unknown>) {
                     call.update = update;
                     return b;
@@ -72,9 +77,6 @@ function makeDb(
                 },
                 is(col: string, val: unknown) {
                     call.filters[col] = val;
-                    return b;
-                },
-                select() {
                     return b;
                 },
                 maybeSingle() {
