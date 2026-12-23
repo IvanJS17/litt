@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Lock, SquarePen } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { pillButtonUIClassName, TextButtonUI, TOUCH_TARGET_CLASS } from "@mike/ui";
 import { Popover, PopoverContent, PopoverTrigger } from "@/app/components/ui/popover";
-import { getDocument } from "@/app/lib/mikeApi";
 
 /** The IDE of a matter, on a new chat, with this document open for editing. */
 export function ideEditHref(projectId: string, documentId: string): string {
@@ -15,8 +13,8 @@ export function ideEditHref(projectId: string, documentId: string): string {
 }
 
 /**
- * «Editar en el IDE» on a matter's Word file, for whoever the IDE would offer «Editar»: the matter role and the
- * document's own `can_edit`. Everyone else gets «Solo lectura», which says why. Nothing is drawn while unknown.
+ * «Editar en el IDE» on a matter's Word file, for whoever the IDE offers «Editar»: anyone whose matter role may
+ * edit content (the IDE's `canEditContent`). Everyone else gets «Solo lectura», which says why.
  */
 export function EditInIde({
     documentId,
@@ -31,22 +29,7 @@ export function EditInIde({
     currentVersionNumber: number | null;
 }) {
     const t = useTranslations();
-    const [right, setRight] = useState<{ documentId: string; canEdit: boolean } | null>(null);
-    useEffect(() => {
-        if (!canEditContent) return;
-        let live = true;
-        getDocument(documentId)
-            .then((document) => {
-                if (live) setRight({ documentId, canEdit: document.can_edit === true });
-            })
-            .catch(() => undefined);
-        return () => {
-            live = false;
-        };
-    }, [documentId, canEditContent]);
-    const canEdit = !canEditContent ? false : right?.documentId === documentId ? right.canEdit : null;
-    if (canEdit === null) return null;
-    if (canEdit)
+    if (canEditContent)
         return (
             <Link
                 href={ideEditHref(projectId, documentId)}
@@ -70,10 +53,7 @@ export function EditInIde({
                 </TextButtonUI>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-72 text-xs leading-5">
-                {/* An editor who did not upload the file is not a reader of the matter: each gets their own reason. */}
-                {canEditContent
-                    ? t("shared.documentSidePanel.editInIde.uploaderOnly")
-                    : t("shared.documentSidePanel.editInIde.readOnlyWhy")}
+                {t("shared.documentSidePanel.editInIde.readOnlyWhy")}
             </PopoverContent>
         </Popover>
     );

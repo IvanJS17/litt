@@ -43,9 +43,9 @@ it("says «Solo lectura» and why to a reader of the matter", () => {
     expect(screen.getByText(/You have read access to this matter/)).toBeInTheDocument();
 });
 
-it("tells an editor who did not upload the file the reason that is true for them", async () => {
+it("offers it to every editor of the matter, not only the person who uploaded the file (same rule as the IDE)", async () => {
     vi.mocked(getDocument).mockResolvedValue({ ...doc, can_edit: false });
     render(panel(true));
-    fireEvent.click(await screen.findByRole("button", { name: "Read only" }));
-    expect(screen.getByText(/Only the person who uploaded it can edit it/)).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Edit in IDE" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Read only" })).not.toBeInTheDocument();
 });

@@ -8937,8 +8937,7 @@
         "action": "Editar en el IDE",
         "opensCurrent": "Se abre la versión actual, V{version}",
         "readOnly": "Solo lectura",
-        "readOnlyWhy": "Tu acceso a este asunto es de lectura, así que este Word se abre sin edición. Para editarlo, pide acceso de editor a quien lleva el asunto.",
-        "uploaderOnly": "Este Word lo subió otra persona, así que se abre sin edición. Solo quien lo subió puede editarlo."
+        "readOnlyWhy": "Tu acceso a este asunto es de lectura, así que este Word se abre sin edición. Para editarlo, pide acceso de editor a quien lleva el asunto."
       },
       "editName": "Editar nombre",
       "fileExtensionsCannotBeChanged": "Las extensiones de archivo no se pueden cambiar aquí.",

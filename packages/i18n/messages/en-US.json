@@ -8937,8 +8937,7 @@
         "action": "Edit in IDE",
         "opensCurrent": "Opens the current version, V{version}",
         "readOnly": "Read only",
-        "readOnlyWhy": "You have read access to this matter, so this Word file opens without editing. To edit it, ask the person in charge of the matter for editor access.",
-        "uploaderOnly": "Someone else uploaded this Word file, so it opens without editing. Only the person who uploaded it can edit it."
+        "readOnlyWhy": "You have read access to this matter, so this Word file opens without editing. To edit it, ask the person in charge of the matter for editor access."
       },
       "editName": "Edit name",
       "fileExtensionsCannotBeChanged": "File extensions cannot be changed here.",
