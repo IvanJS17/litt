@@ -126,6 +126,8 @@ export interface Document {
   /** Server-computed permissions on GET /single-documents/:id; absent fails closed. */
   can_edit?: boolean;
   can_delete?: boolean;
+  /** May save edits to the content (content.edit), also without having uploaded it. */
+  can_edit_content?: boolean;
   id: string;
   user_id?: string;
   project_id: string | null;

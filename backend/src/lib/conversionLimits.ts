@@ -9,5 +9,7 @@ export const CONVERSION_SOURCE_TOO_LARGE_CODE = "convert_source_too_large";
 /** Conversions one thread runs at once (the large-file claim makes it one in the whole process), and how many more wait their turn. */
 export const MAX_CONCURRENT_CONVERSIONS = 1;
 export const MAX_QUEUED_CONVERSIONS = 9;
+/** How long a conversion waits for its place in the queue, and for the large-file claim. */
+export const CONVERSION_WAIT_MS = 30_000;
 /** Conversions one thread holds at a time, running or waiting. */
 export const CONVERSION_PLACES = MAX_CONCURRENT_CONVERSIONS + MAX_QUEUED_CONVERSIONS;

@@ -8,9 +8,9 @@ import { pathToFileURL } from "node:url";
 
 import { AppError } from "./appError";
 import { childProcessEnv } from "./childEnv";
-import { MAX_CONCURRENT_CONVERSIONS, MAX_QUEUED_CONVERSIONS } from "./conversionLimits";
+import { CONVERSION_WAIT_MS, MAX_CONCURRENT_CONVERSIONS, MAX_QUEUED_CONVERSIONS } from "./conversionLimits";
 import { admission } from "./extraction/admission";
-import { claimLargeFile, holdsLargeClaim, isLargeFile, withLargeClaim, withLargeFileOrBusy } from "./extraction/largeFile";
+import { holdsLargeClaim, withClaimBeforeRead } from "./extraction/largeFile";
 import { LIFELINE_ENV } from "./extraction/lifeline";
 import { activeReaderUser, createReaderScratch, launchChild, REAPER_WAIT_MS, reapGroup, removeReaderScratchLater, trackReaderGroup } from "./extraction/readerUser";
 import { uploadConversionTimeoutMs } from "./runtimeConfig";
@@ -225,7 +225,6 @@ export async function normalizeDocxZipPaths(buffer: Buffer): Promise<Buffer> {
 // for a fixed time, and the rest are refused with ExtractionBusyError (retry
 // later, not a failed conversion). Like the extraction slots, the queue belongs
 // to one thread: the API, the jobs and the conversion worker each hold their own.
-const CONVERSION_WAIT_MS = 30_000;
 const conversionAdmission = admission(MAX_CONCURRENT_CONVERSIONS, MAX_QUEUED_CONVERSIONS);
 
 /**
@@ -233,7 +232,9 @@ const conversionAdmission = admission(MAX_CONCURRENT_CONVERSIONS, MAX_QUEUED_CON
  * runs at once, outside the queue: the queued ones are waiting for its claim (so
  * one holder must not run two conversions in parallel; none does). A
  * large source is not kept while another holds the claim (busy at once); a
- * smaller one waits for it, for a fixed time.
+ * smaller one waits for it, for a fixed time. A caller that still has to
+ * download its source takes the claim first (withClaimBeforeRead), so it
+ * holds nothing while it waits.
  */
 async function inConversionTurn<T>(
   signal: AbortSignal | undefined,
@@ -241,11 +242,9 @@ async function inConversionTurn<T>(
   work: () => Promise<T>,
 ): Promise<T> {
   if (holdsLargeClaim()) return work();
-  return conversionAdmission({ waitMs: CONVERSION_WAIT_MS, signal }, async () => {
-    const bytes = await size();
-    if (isLargeFile(bytes)) return withLargeFileOrBusy(bytes, work);
-    return withLargeClaim(await claimLargeFile(CONVERSION_WAIT_MS, signal), work);
-  });
+  return conversionAdmission({ waitMs: CONVERSION_WAIT_MS, signal }, async () =>
+    withClaimBeforeRead(await size(), CONVERSION_WAIT_MS, work, signal),
+  );
 }
 
 /**

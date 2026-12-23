@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { getDocument } from "@/app/lib/mikeApi";
 
-export type DocumentPermissions = { canEdit: boolean; canDelete: boolean };
+/** canEdit/canDelete: rename, replace and delete. canEditContent: save edits to the document. */
+export type DocumentPermissions = { canEdit: boolean; canDelete: boolean; canEditContent: boolean };
 type Permissions = DocumentPermissions;
-const READ_ONLY: Permissions = { canEdit: false, canDelete: false };
+const READ_ONLY: Permissions = { canEdit: false, canDelete: false, canEditContent: false };
 
 /** Document rights are independent of the chat or project containing the viewer. */
 export function useDocumentPermissions(documentIds: string[], enabled: boolean) {
@@ -32,6 +33,7 @@ export function useDocumentPermissions(documentIds: string[], enabled: boolean) 
             void Promise.resolve().then(() => getDocument(id)).then((document): Permissions => ({
                 canEdit: document.can_edit === true,
                 canDelete: document.can_delete === true,
+                canEditContent: document.can_edit_content === true,
             })).then((permissions) => {
                 if (current.active) setCache((previous) => ({ ...previous, rights: { ...previous.rights, [id]: permissions } }));
             }).catch(() => {

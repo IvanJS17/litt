@@ -137,6 +137,10 @@ runs beside a large reading.
   the claim, then answers busy: uploads and conversion jobs are retried later,
   and a person is asked to try again. While a long reading runs, Office
   conversions wait for it.
+- A caller that still has to read its source takes the claim **first** and then
+  downloads (`withClaimBeforeRead`), so it holds nothing while it waits: a
+  preview with no stored PDF, Word → PDF and Markdown → PDF, a new version's
+  rendition and the queued conversion job.
 - A parse that runs LibreOffice inside the parser (`.doc`, `.ppt`) takes the
   same claim before the parser slot and, in the assistant's read and in a
   tabular row, before the download (they wait up to `EXTRACTION_TIMEOUT_MS`,
@@ -160,7 +164,8 @@ What a caller holds while it waits for its turn:
 | Jobs: search text, text precompute, summary, scan, email | none (deferred before downloading) |
 | Assistant's read and tabular row of a `.doc`/`.ppt`; tabular row of a large file | none (waits before downloading) |
 | Upload's Office → PDF rendition | none (the file is on disk) |
-| A conversion of 25 MiB or less from bytes already read (preview with no stored PDF, Word → PDF, a new version's rendition) | that source, up to 30 s + 30 s; one running and at most 9 waiting per thread |
+| Preview with no stored PDF, Word → PDF, Markdown → PDF, a new version's rendition, the queued conversion job | none (waits before downloading) |
+| A conversion of bytes the caller has anyway (up to 50 MiB): the assistant's copy of an Office document and the files it generates | that source, up to 30 s for its turn (plus 30 s for the claim when it is 25 MiB or less); one running and at most 9 waiting per thread |
 
 What this does not cover: parses of files of 25 MiB or less that do not run
 LibreOffice, a Word comparison of small files (~360–390 MB, `compose.yaml`) and

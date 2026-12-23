@@ -459,7 +459,7 @@ export function AssistantSidePanel({
                         >
                             <DocumentContent
                                 showToolbarToggle
-                                canEdit={permissions(tab.document.document_id).canEdit}
+                                canEdit={permissions(tab.document.document_id).canEditContent}
                                 onDownloadReady={(download) => viewers.registerDownload(tab.id, download)}
                                 onTrainingReleaseChange={(release) => reportRelease(tab.id, release)}
                                 onCloseGuardReady={(guard) => viewers.registerCloseGuard(tab.id, guard)}
