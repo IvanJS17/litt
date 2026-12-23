@@ -43,6 +43,8 @@ export type UsageRow = {
   output_tokens: number;
   cache_read_tokens: number;
   cache_write_tokens: number;
+  /** Credits of a service billed that way (LandingAI, lib/ocr/usage.ts); absent for a model. */
+  credits?: number;
 };
 
 /** Totals sent to the database in one call. */
@@ -117,6 +119,36 @@ export function recordModelUsage(args: {
   }
 }
 
+/**
+ * Count one request to a service billed in credits instead of tokens. Same
+ * buffer and same daily totals as a model call; never throws.
+ */
+export function recordCreditUsage(args: {
+  context: UsageContext;
+  provider: string;
+  model: string;
+  keySource: UsageKeySource;
+  credits: number;
+  at?: Date;
+}): void {
+  add({
+    user_id: args.context.userId,
+    org_id: args.context.orgId ?? null,
+    day: (args.at ?? new Date()).toISOString().slice(0, 10),
+    model: args.model.slice(0, 200),
+    provider: args.provider,
+    key_source: args.keySource,
+    surface: args.context.surface,
+    requests: 1,
+    input_tokens: 0,
+    output_tokens: 0,
+    cache_read_tokens: 0,
+    cache_write_tokens: 0,
+    credits: args.credits,
+  });
+  schedule();
+}
+
 function keyOf(row: UsageRow): string {
   return [
     row.user_id,
@@ -138,6 +170,7 @@ function add(row: UsageRow): void {
     existing.output_tokens += row.output_tokens;
     existing.cache_read_tokens += row.cache_read_tokens;
     existing.cache_write_tokens += row.cache_write_tokens;
+    if (row.credits) existing.credits = (existing.credits ?? 0) + row.credits;
     return;
   }
   if (buffered.size + (unwritten?.rows.length ?? 0) >= MAX_BUFFERED_USAGE_ROWS) {

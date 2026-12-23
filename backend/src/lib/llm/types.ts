@@ -107,6 +107,9 @@ export const USAGE_SURFACES = [
     "playbook_draft",
     "radar",
     "client_work",
+    // LandingAI, billed in credits rather than tokens (lib/ocr/usage.ts).
+    "scan_reading",
+    "deed_extract",
 ] as const;
 
 export type UsageSurface = (typeof USAGE_SURFACES)[number];

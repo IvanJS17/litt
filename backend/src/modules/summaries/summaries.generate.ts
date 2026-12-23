@@ -21,6 +21,7 @@ import { usageKeySource } from "../../lib/llm/usageRecorder";
 import { reportError, setOperation } from "../../lib/observability/report";
 import { OcrError } from "../../lib/ocr/landingai";
 import { extractWithLandingAi } from "../../lib/ocr/landingaiExtract";
+import { recordLandingAiUsage } from "../../lib/ocr/usage";
 import { resolveScanKey } from "../../lib/ocr/key";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
@@ -411,6 +412,8 @@ async function readDeedKeyData(
     if (!key) return null;
     try {
         const result = await extractWithLandingAi(key, { markdown: document.markdown, schema: DEED_SCHEMA });
+        // Spent whether or not the values are kept: «Datos clave con LandingAI Extract» in the use of AI keys.
+        await recordLandingAiUsage(db, { userId: args.userId, orgId: args.orgId, surface: "deed_extract", model: result.model, credits: result.credits });
         const key_data = deedKeyData(document, result.fields);
         if (!key_data.some((datum) => datum.status === "found"))
             return { extract: { status: "failed", error: "extract_unverified", credits: result.credits } };

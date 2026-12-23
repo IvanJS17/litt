@@ -722,6 +722,7 @@ export function TRView({ reviewId, projectId }: Props) {
 
         // One cell changes, so only that cell's subscribers hear about it:
         // a structural setCells would rewrite and re-index the whole grid.
+        const before = cellStore.get(rowId, colIndex);
         cellStore.patch(rowId, colIndex, {
             status: "generating",
             content: null,
@@ -769,6 +770,15 @@ export function TRView({ reviewId, projectId }: Props) {
                 (err.code === "review_running" || err.code === "review_stale")
             ) {
                 await loadLatestReview();
+                return;
+            }
+            // Refused by the firm key's monthly limit: the server did not touch
+            // the cell, so it shows what it had, with the notice.
+            if (err instanceof MikeApiError && err.code === "firm_key_monthly_limit") {
+                notifyError(err, { action: t("tabular.regenerateThisCell") });
+                const kept = { status: before?.status ?? ("pending" as const), content: before?.content ?? null };
+                cellStore.patch(rowId, colIndex, kept);
+                setExpandedCell((prev) => (prev ? { ...prev, ...kept } : null));
                 return;
             }
             notifyError(err, {

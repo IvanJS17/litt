@@ -247,17 +247,11 @@ not re-checked.
 - Creating a matter or a workflow with `visibility` in the body (`POST /projects`, `POST /workflows`, and the
   connected-application tool that creates a matter) does not ask for the second factor: it adds an item, and no
   existing item changes.
-- Adding one's own standalone document to a matter (`POST /projects/:projectId/documents/:documentId`) changes who can
-  reach it and does not ask for the second factor. Uploading a document into a matter (`backend/src/modules/uploads/`)
-  does not ask either. Owner decision whether contributing to a matter asks.
-- Approving a trainee's sealed version
-  (`POST /single-documents/:documentId/versions/:versionId/training-approval`, `docs/training.md`) releases it for
-  download, conversion, comparison and split, and does not ask for the second factor. Owner decision whether it
-  should.
-- Pupil urgency passes (`POST /orgs/:orgId/training/pupils/:userId/passes`, `DELETE
-  /orgs/:orgId/training/pupils/:userId/passes/:passId`,
-  `backend/src/modules/training-supervision/trainingSupervision.routes.ts`) do not ask for the second factor. Owner
-  decision.
+- Closed by the owner's decision of 2026-12-22 («no se pide»), no code change: none of these asks for the second
+  factor. Adding one's own standalone document to a matter (`POST /projects/:projectId/documents/:documentId`) and
+  uploading into a matter; approving a trainee's sealed version
+  (`POST /single-documents/:documentId/versions/:versionId/training-approval`); and pupil urgency passes
+  (`POST` and `DELETE /orgs/:orgId/training/pupils/:userId/passes…`).
 - Revoking a connected application's grant (`DELETE /grants/:grantId`, `backend/src/modules/mcp/mcp.routes.ts`) does
   not ask for the second factor: it only removes reach.
 - The body-field guard counts a field the request body carries (a value that is not `null`, or any presence for
@@ -274,29 +268,32 @@ not re-checked.
   empty or invalid `project_id`. The web client sends the field only when it changes
   (`frontend/src/app/(pages)/tabular-reviews/page.tsx`, `TabularReviewView.tsx`).
 
-**Monthly limit on the firm's key (#425): open**
+**Monthly limit on the firm's key (#425)**
 
-- A regeneration of one cell of a review (`POST /tabular-review/:reviewId/regenerate-cell`) takes no place in the
-  month: the reservation is made by the run routes and the queued run, not by the cell route
-  (`backend/src/modules/tabular/tabular.cells.ts`; `tabular.extraction.ts` counts a row job only when it is not a
-  single-cell job).
-- A job can be counted without having run. The place is taken before the chat turn writes anything; when a server
-  error follows it (the conversation update in `chat.prepare.ts`), nothing gives the place back: the reservations
-  table is insert-only. A review-chat turn takes its place the same way (`tabular.chats.ts`).
+Owner decisions of 2026-12-22, answered:
+
+- Regenerating one cell of a review counts as one job (stored as `tabular_run`), like the other jobs.
+- When the firm removes its last key the stored limits are kept (the section is hidden until a key is saved
+  again, and they apply again then). No code change.
+- A retry after a server error is not counted twice: a job that fails before any model is called gives its place
+  back (`release_firm_key_job`, migration `20261222_05_litt_firm_key_job_release.sql`). A place a second start of
+  the same job took (the worker of a queued job, a retry) is never given back
+  (`20261222_07_litt_firm_key_job_release_lock.sql`).
+
+Still open:
+
+- A job that reached the model counts, even when its answer was lost (a provider error, a failure while saving).
+  A queued job (a background tabular run or cell) that fails for good before the model keeps its place, and so
+  does a chat answer that fails after its stream started and before the model is called. So does a job whose
+  backend process restarted between taking its place and giving it back (the places taken are held in memory),
+  and a job started a second time under the same reference that then fails before the model.
 - A queued run refused by the limit ends its cells in error (`markExtractionFailed`, `tabular.extraction.ts`). Where
   run progress is published (the Redis queue) the grid shows the server's sentence as it was sent: Spanish,
   whatever the reader's language (`FIRM_KEY_LIMIT_DETAIL`, `backend/src/lib/firmKeyJobs.ts`). On the database
   queue nothing is published and the cells carry no text.
-- Retries: each request has its own job reference (a new id per request, or the user message's id), so a request
-  sent again after a server error is counted again. A request refused before the place is taken (for example, a
-  turn already running) is not counted. A client-supplied request id would make a retry one job.
 
 **Owner decisions**
 
-- Monthly limit on the firm's key: what happens to the limits when the firm removes its last key. Today they stay
-  stored and the section is hidden (`OrganizationProviderKeys.tsx` shows it only while a key is saved); nothing
-  clears them.
-- Monthly limit on the firm's key: whether cell-by-cell regeneration should count.
 - Whether the release gate of `docs/RELEASE_GATES.md` for new untrusted inputs needs a recorded checklist per
   release.
 - Connected applications that ask before writing (`docs/connectors.md`): whether reconnecting a connector with

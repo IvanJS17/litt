@@ -104,8 +104,9 @@ describe("a queued tabular row and the member's monthly limit on the firm's key"
         expect(service.extractRowColumns).toHaveBeenCalledTimes(1);
     });
 
-    it("reserves nothing for the regeneration of one cell", async () => {
+    // Owner decision 2026-12-22: regenerating one cell counts.
+    it("takes a queued cell regeneration's place under the same generation id", async () => {
         await run({ columnIndex: 0 });
-        expect(rpc).not.toHaveBeenCalled();
+        expect(rpc.mock.calls[0]).toMatchObject(["reserve_firm_key_job", { p_kind: "tabular_run", p_job_ref: GENERATION_ID }]);
     });
 });

@@ -21,6 +21,7 @@
 // message and the assistant reservation are durable before the first frame,
 // and the answer is saved before `[DONE]`.
 
+import { releaseFirmKeyJob } from "../../lib/firmKeyJobs";
 import { randomUUID } from "node:crypto";
 import { BACKEND_REPORTING_OWNER } from "../../lib/reportedUpstreamCodes";
 import { abortable } from "../../lib/abortable";
@@ -251,6 +252,11 @@ export async function startChatTurn(
     const turnMessageId =
         assistantMessageId ?? askInputsResponse?.assistant_message_id ?? "";
     const inputMessageId = askInputsResponse ? null : randomUUID();
+    // A turn that does not start gives back its place on the firm key's monthly
+    // limit. Not a continuation: its reference is the turn that already ran.
+    const giveBackPlace = async () => {
+        if (!askInputsResponse) await releaseFirmKeyJob(db, { userId, jobRef: turnMessageId });
+    };
 
     devLog("[chat/stream] incoming request", {
         userId,
@@ -285,8 +291,12 @@ export async function startChatTurn(
             explanation: parsed.training.criteriaExplanation,
         },
         ...(args.origin ? { origin: args.origin } : {}),
+    }).catch(async (error: unknown) => {
+        await giveBackPlace();
+        throw error;
     });
     if (!prep.ok) {
+        await giveBackPlace();
         if ("internal" in prep) {
             return { ok: false, internal: true, error: prep.error };
         }
@@ -404,7 +414,10 @@ export async function startChatTurn(
         // Every way out of here that is not a started turn releases the
         // lease the preparation took; a started turn releases it in
         // runChatTurn (or abandonChatTurn).
-        if (!started) await releaseChatTurnMemory(db, chatId, memoryTurn);
+        if (!started) {
+            await giveBackPlace();
+            await releaseChatTurnMemory(db, chatId, memoryTurn);
+        }
     }
 }
 

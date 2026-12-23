@@ -1,3 +1,4 @@
+import { releaseFirmKeyJob } from "../../lib/firmKeyJobs";
 import { createTextExtractionCache } from "../../lib/textExtractionCache";
 // Async + reconnectable variants of the tabular generate stream.
 //
@@ -584,6 +585,11 @@ export async function streamTabularGenerateAsync(args: {
         return true;
     }
 
+    // While no row has been accepted by the queue the run has not started: one
+    // that ends here gives its place in the member's month back.
+    let accepted = false;
+    const giveBackPlace = () => releaseFirmKeyJob(db, { userId, jobRef: generationId });
+    try {
     // LiTT C4: one stamp for the whole run, read before any cell is claimed.
     const { data: reviewOrg, error: reviewOrgError } = await db
         .from("tabular_reviews")
@@ -625,6 +631,7 @@ export async function streamTabularGenerateAsync(args: {
                         generationId,
                         authorization,
                     });
+                    accepted = true;
                 } catch (err) {
                     rejectedRows = rowIds.slice(index);
                     log.error("[tabular/generate-async] enqueue failed", {
@@ -635,6 +642,7 @@ export async function streamTabularGenerateAsync(args: {
                     break;
                 }
             }
+            if (!accepted) await giveBackPlace();
             if (!rejectedRows.length) return;
 
             // Revoke only this run's claims. A row may have completed even
@@ -655,6 +663,10 @@ export async function streamTabularGenerateAsync(args: {
             }
         },
     });
+    } catch (error) {
+        if (!accepted) await giveBackPlace();
+        throw error;
+    }
     return true;
 }
 

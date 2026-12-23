@@ -958,7 +958,7 @@ export async function buildUserAccountExport(
         selectAll(db, "api_key_usage_daily", {
             filter: (query) => inWorkspace(query.eq("user_id", userId), orgId),
             columns:
-                "id, org_id, day, model, provider, key_source, surface, requests, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens",
+                "id, org_id, day, model, provider, key_source, surface, requests, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, credits",
             order: ["day"],
         }),
         loadMemoryExport(db, "user", userId, orgId),
