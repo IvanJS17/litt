@@ -12,7 +12,7 @@
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
 - **Deploy:** `20261223a`, tag `prod-20261223a`, commit `b80e52ba4` (full SHA
-  `b80e52ba46c7a6d5d0bc16737b8c5ae04c67e9ac`, the merge of #657: the held-back dependency updates). Previous
+  `b80e52ba404b46e705be334cf60c7baf9679d660`, the merge of #657: the held-back dependency updates). Previous
   deploy: `20261222h` (`276e20a1f`, the merge of #655). This entry and the list below come from the deploy tags
   (`git tag -l 'prod-*'`) and the merge history of `main`; the server was not read for this reconciliation.
 - **Since `20261214c` (in a deploy tag up to `20261223a`):**
@@ -31,7 +31,7 @@
     pages (#633); review follow-ups (#635); CI notes (#630).
   - `20261222a` to `20261222h`: use of AI keys (#641); review follow-ups and a flaky test (#642, #643); the
     «Resumen» tab (#644), then LandingAI Extract for deeds and the summary as a PDF (#647); every accepted scanned
-    PDF is read (#645); documents up to 200 MiB (#646, #652); dependency advisories (#649); the firm-key limit
+    PDF is read (#645); PDFs up to 200 MiB and Office/Markdown up to 50 MiB (#646, #652); dependency advisories (#649); the firm-key limit
     decisions and LandingAI credits in the use of AI keys (#648); «Resumen» in the IDE and «Editar en el IDE»
     (#653); the phone tab bar (#655).
   - `20261223a`: busy sources are «not checked» and one heavy job runs at a time (#654); the personal chat's panel
@@ -314,7 +314,7 @@
 | Client accounts (layer 7: C7-1 switch «Cuentas de cliente»; C7-2 identity; C7-3 invitation by email; C7-4 access: password, mandatory second factor, client terms, session; C7-5 and C7-5b the portal; C7-6 the client's own AI app) | **C7-1 to C7-6 merged and in production (`prod-20261214c`), behind the switch; C7-7 (the closing proof, #597) in `prod-20261214d`** | The firm's switch is off by default and **cannot be turned on: the client terms are `pending` (legal has not written them), so it refuses with 409 `client_terms_pending`; no client account can exist in production.** Built: a person already authorized gets an account by invitation, signs in with a password, a mandatory TOTP second factor and the acceptance of the client terms, asks Donna in a portal (same core, same monthly cap, same record as WhatsApp), reads their own history, the pieces as text and the state of their requests, and connects their own Claude or ChatGPT (`/client-mcp`, five tools, «Apps conectadas»). Removing the person, closing the account, archiving the matter or turning the switch off ends access at the next call. To turn it on: legal's client terms and notices, `CLIENT_TERMS_VERSION`, then a test firm with a real Claude and ChatGPT. [`client-accounts.md`](client-accounts.md), [`mcp-server.md`](mcp-server.md) |
 | ContextLex MX legal source and «Cambios de ley» | built; **state: see the server** | Off by default; nothing has run against the real service as far as this file knows. [`connectors.md`](connectors.md), [`law-alerts.md`](law-alerts.md) |
 | Document summary («Resumen» tab; PDF download) | on, optional (no flag) | The person's tabular review model on the key their workspace allows; no platform key. «Datos clave» of a deed come from LandingAI Extract when a LandingAI key is available. Also in the IDE viewer (#644, #647, #653). [`document-summary.md`](document-summary.md) |
-| File sizes | on | A stored document or a WhatsApp file up to 200 MiB (pictures and audio keep their lower limits), an incoming e-mail up to 50 MiB, viewing, converting, comparing and splitting Office files up to 50 MiB. One heavy job at a time in the API process; the backend's limit is 1536 MiB (#646, #652, #654). [`document-conversion.md`](document-conversion.md), [`document-ocr.md`](document-ocr.md) |
+| File sizes | on | A PDF up to 200 MiB; Word, Excel, PowerPoint and Markdown up to 50 MiB; pictures 20 MB and recordings 25 MB (a WhatsApp file follows the same per-type limits), an incoming e-mail up to 50 MiB, viewing, converting, comparing and splitting Office files up to 50 MiB. One heavy job at a time in the API process; the backend's limit is 1536 MiB (#646, #652, #654). [`document-conversion.md`](document-conversion.md), [`document-ocr.md`](document-ocr.md) |
 | PowerPoint in the browser | on (no flag) | Read in the viewer, with a PDF fallback (#638). |
 | Use of AI keys; monthly limit on the firm's key | on (no flag) | A person sees their own use; a firm's owners and administrators see the firm's keys. The limit counts five kinds of job, one review cell and summaries included (#641, #648). [`ai-key-usage.md`](ai-key-usage.md) |
 | Skills (formerly workflows); MCP Skills and Tasks | on (no flag; the MCP part under `LITT_MCP_SERVER`) | Since #613 to #615 and #632. [`mcp-server.md`](mcp-server.md) |
