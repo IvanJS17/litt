@@ -58,6 +58,8 @@ const FEATURE_KEYS = [
   "training",
   "radar",
   "client_work",
+  "scan_reading",
+  "deed_extract",
 ] as const;
 
 /**
@@ -125,6 +127,7 @@ export function ApiKeyUsageSection({
       <SettingsNoticeLine icon="receipt">
         {t("settings.apiKeyUsage.estimateNotice")}
         {usage?.totals.costPartial ? ` ${t("settings.apiKeyUsage.partialNotice")}` : ""}
+        {` ${t("settings.apiKeyUsage.creditsNotice")}`}
       </SettingsNoticeLine>
       {current?.error ? (
         <GlassCardUI>
@@ -210,11 +213,19 @@ function useUsageText() {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
+  const credits = (value: number) =>
+    t("settings.apiKeyUsage.credits", { credits: format.number(value, { maximumFractionDigits: 1 }) });
+  /** «4.8 mil tokens», «3.5 créditos de LandingAI», or both. */
+  const amounts = (row: ApiKeyUsageRow) => {
+    const counted = t("settings.apiKeyUsage.rowTokens", { tokens: tokens(totalTokens(row)) });
+    if (!row.credits) return counted;
+    return totalTokens(row) ? `${counted}, ${credits(row.credits)}` : credits(row.credits);
+  };
   /** «12 solicitudes, 4.8 mil tokens». */
   const activity = (row: ApiKeyUsageRow) =>
     t("settings.apiKeyUsage.activity", {
       requests: row.requests,
-      tokens: tokens(totalTokens(row)),
+      amounts: amounts(row),
     });
   /**
    * «unos USD 2.50 a precio de lista», or null for usage with no known price.
@@ -240,7 +251,7 @@ function useUsageText() {
     if (Number.isNaN(date.getTime())) return key;
     return format.dateTime(date, { day: "numeric", month: "short", timeZone: "UTC" });
   };
-  return { t, tokens, activity, listPrice, day };
+  return { t, amounts, activity, listPrice, day };
 }
 
 export function ApiKeyUsageCards({
@@ -259,6 +270,7 @@ export function ApiKeyUsageCards({
       field.provider === "custom" ? t("settings.modelProviders.customEndpoint") : field.name,
     ]),
   );
+  providerNames.set("landingai", "LandingAI");
   const keySourceName = (key: string) =>
     key === "user"
       ? t("settings.apiKeyUsage.keySource.user")
@@ -278,7 +290,12 @@ export function ApiKeyUsageCards({
         <>
           <BreakdownList
             title={t("settings.apiKeyUsage.byModel")}
-            rows={usage.byModel.map((row) => ({ ...row, label: modelDisplayName(row.key) || row.key }))}
+            rows={usage.byModel.map((row) => ({
+              ...row,
+              // A model billed in credits is shown by its id: it has no display name.
+              label:
+                row.credits > 0 && totalTokens(row) === 0 ? row.key : modelDisplayName(row.key) || row.key,
+            }))}
           />
           <BreakdownList
             title={t("settings.apiKeyUsage.byProvider")}
@@ -310,14 +327,16 @@ export function ApiKeyUsageCards({
 }
 
 /**
- * One bar per UTC day of the range, sized by tokens. Days still to come are
- * drawn fainter than days with nothing on them.
+ * One bar per UTC day of the range, sized by tokens, or by credits when the
+ * period has no tokens. Days still to come are drawn fainter than days with
+ * nothing on them.
  */
 function DailyUsage({ usage, now = new Date() }: { usage: ApiKeyUsage; now?: Date }) {
   const { t, activity, listPrice, day } = useUsageText();
   const total = usage.totals;
   const days = total.requests > 0 ? everyDay(usage) : [];
   const peak = Math.max(0, ...days.map(totalTokens));
+  const peakCredits = Math.max(0, ...days.map((entry) => entry.credits));
   const first = days[0];
   const last = days[days.length - 1];
   const today = now.toISOString().slice(0, 10);
@@ -339,7 +358,9 @@ function DailyUsage({ usage, now = new Date() }: { usage: ApiKeyUsage; now?: Dat
           <>
             <ol aria-label={t("settings.apiKeyUsage.chartLabel")} className={`flex h-24 items-end ${dense ? "gap-px" : "gap-1"}`}>
               {days.map((entry) => {
-                const height = percentOf(totalTokens(entry), peak);
+                // A day of LandingAI alone has no tokens to size by: it still shows.
+                const share = peak === 0 ? percentOf(entry.credits, peakCredits) : percentOf(totalTokens(entry), peak);
+                const height = share || (entry.credits > 0 ? 4 : 0);
                 const ahead = entry.key.slice(0, 10) > today;
                 const amount = listPrice(entry);
                 const label = ahead
@@ -385,7 +406,7 @@ function BreakdownList({
   title: string;
   rows: (ApiKeyUsageRow & { label: string })[];
 }) {
-  const { t, tokens, listPrice } = useUsageText();
+  const { amounts, listPrice } = useUsageText();
   if (rows.length === 0) return null;
   const peak = Math.max(0, ...rows.map(totalTokens));
   return (
@@ -402,19 +423,22 @@ function BreakdownList({
                     {row.label}
                   </span>
                   <span className="text-sm tabular-nums text-gray-500">
-                    {t("settings.apiKeyUsage.rowTokens", { tokens: tokens(totalTokens(row)) })}
+                    {amounts(row)}
                     {amount ? `, ${amount}` : ""}
                   </span>
                 </div>
-                <div
-                  aria-hidden="true"
-                  className="h-1 w-full overflow-hidden rounded-full bg-gray-200"
-                >
+                {/* Credits alone have no tokens: an empty bar would read as no use. */}
+                {totalTokens(row) === 0 && row.credits > 0 ? null : (
                   <div
-                    className={`h-full rounded-full ${BAR_CLASS}`}
-                    style={{ width: `${percentOf(totalTokens(row), peak)}%` }}
-                  />
-                </div>
+                    aria-hidden="true"
+                    className="h-1 w-full overflow-hidden rounded-full bg-gray-200"
+                  >
+                    <div
+                      className={`h-full rounded-full ${BAR_CLASS}`}
+                      style={{ width: `${percentOf(totalTokens(row), peak)}%` }}
+                    />
+                  </div>
+                )}
               </li>
             );
           })}

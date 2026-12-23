@@ -325,6 +325,52 @@ describe("regenerateTabularCell", () => {
             log: LOG,
         });
 
+    // Owner decision 2026-12-22: regenerating one cell is a job on the member's month.
+    const onFirmKey = (reservation: string) => {
+        validateSelectedModel.mockResolvedValue({
+            ok: true,
+            model: "claude-sonnet-5",
+            apiKeys: { claude: "sk-firm", keySources: { claude: "org" } },
+        });
+        return makeFakeDb({
+            tables: { tabular_reviews: { data: { ...REVIEW, org_id: "org-1" }, error: null } },
+            rpc: (fn) =>
+                fn === "begin_tabular_review_generation"
+                    ? started()
+                    : { data: fn === "reserve_firm_key_job" ? reservation : null, error: null },
+        });
+    };
+    const regenerate = (fake: ReturnType<typeof makeFakeDb>) =>
+        regenerateTabularCell(fake.db, { reviewId: "rev-1", ...WHO, rowId: "row-1", columnIndex: 0, log: LOG });
+
+    it("is refused at the firm key's monthly limit, leaving the cell as it was", async () => {
+        const fake = onFirmKey("limit");
+        expect(await regenerate(fake)).toMatchObject({ ok: false, status: 409, body: { code: "firm_key_monthly_limit" } });
+        expect(queryTabularCell).not.toHaveBeenCalled();
+        expect(callTo(fake.calls, "tabular_cells")).toBeUndefined();
+        expect(fake.rpcCalls.map((r) => r.fn)).toEqual([
+            "begin_tabular_review_generation",
+            "reserve_firm_key_job",
+            "finish_tabular_review_generation",
+        ]);
+    });
+
+    it("gives its place back when it fails before the model, so the retry is counted once", async () => {
+        loadRowDocumentText.mockRejectedValueOnce(new Error("storage is down"));
+        const failed = onFirmKey("ok");
+        expect(await regenerate(failed)).toMatchObject({ ok: false, status: 500 });
+        const [, reserved] = failed.rpcCalls;
+        expect(failed.rpcCalls).toContainEqual({
+            fn: "release_firm_key_job",
+            args: { p_user_id: "user-1", p_job_ref: reserved.args.p_job_ref },
+        });
+        // Once the model has been called the place stays taken.
+        queryTabularCell.mockResolvedValue(null);
+        const called = onFirmKey("ok");
+        await regenerate(called);
+        expect(called.rpcCalls.map((r) => r.fn)).not.toContain("release_firm_key_job");
+    });
+
     it("returns an internal failure before taking a lease when document access lookup fails", async () => {
         const error = new Error("Document access lookup failed");
         filterAccessibleDocumentIds.mockRejectedValueOnce(error);
