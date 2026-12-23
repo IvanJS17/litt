@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { DocIndex, DocStore } from "../../types";
 import type { Db } from "../../../../../lib/supabase";
-const mocks = vi.hoisted(() => ({ active: vi.fn(), text: vi.fn(), extract: vi.fn(), bytes: vi.fn() }));
+const mocks = vi.hoisted(() => ({ active: vi.fn(), text: vi.fn(), extract: vi.fn(), bytes: vi.fn(), cached: vi.fn() }));
+vi.mock("../../../../../lib/storage", async load => ({ ...await load<object>(), downloadFileIfAvailable: mocks.cached }));
 vi.mock("../../../../../lib/documentVersions", async load => ({ ...await load<object>(), loadActiveVersion: mocks.active }));
 vi.mock("../../../../../lib/documentTextCache", async load => ({ ...await load<object>(), loadVersionTextState: mocks.text }));
 vi.mock("../../../../documents/documents.service", async load => ({ ...await load<object>(), loadCurrentVersionBytes: mocks.bytes }));
@@ -87,4 +88,20 @@ it("does not download a large file while another large one is being read: it ans
   } finally {
     release();
   }
+});
+
+it("waits for its turn before downloading a .doc that LibreOffice has to read", async () => {
+  mocks.active.mockResolvedValue({ id: "version", storage_path: "source", text_revision: "r1", size_bytes: 1024 });
+  mocks.text.mockResolvedValue({ revision: "r1", text: null, textlessPageCount: 0 });
+  const docs: DocStore = new Map([["D1", { storage_path: "source", filename: "old.doc", file_type: "doc" }]]);
+  const release = tryClaimLargeFile()!;
+  let pending: Promise<string>;
+  try {
+    pending = readDocumentContent("D1", docs, () => {}, index, OPEN, { actor });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(mocks.bytes).not.toHaveBeenCalled();
+  } finally {
+    release();
+  }
+  expect(await pending).toBe("Parsed contract");
 });

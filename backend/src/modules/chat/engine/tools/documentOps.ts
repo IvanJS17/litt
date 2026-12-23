@@ -55,7 +55,8 @@ import {
   withExtractionRequest,
   type ExtractInSlot,
 } from "../../../../lib/extraction/isolated";
-import { withLargeFileOrBusy } from "../../../../lib/extraction/largeFile";
+import { claimLargeFile, isLargeFile, withLargeClaim, withLargeFileOrBusy } from "../../../../lib/extraction/largeFile";
+import { extractionTimeoutMs } from "../../../../lib/extraction/limits";
 
 
 /** What a result tells the model about recording the citation of a document it names. */
@@ -947,6 +948,20 @@ export const DOCUMENT_UNREADABLE = "Document could not be read.";
 export const SCAN_STILL_BEING_READ =
   "This scanned document is still being read: its text is not ready yet. Tell the user plainly that LiTT is reading the scan and to ask again in a moment. Do not say the document has no text.";
 export const NOT_ALLOWED_TO_ADD = "You do not have permission to add documents here.";
+const DOCUMENT_NOT_FOUND = "Document not found.";
+const DOCUMENT_BUSY = "Document processing is busy. Try again shortly.";
+const DOCUMENT_TOO_LARGE = "Document is too large to read.";
+const ANSWERS_WITHOUT_TEXT = new Set([DOCUMENT_UNREADABLE, DOCUMENT_NOT_FOUND, DOCUMENT_BUSY, DOCUMENT_TOO_LARGE, SCAN_STILL_BEING_READ]);
+/** A PDF none of whose pages has text reads as this notice alone. */
+const ONLY_NO_TEXT_LAYER_NOTICE = /^\[(?:This PDF has no text layer|\d+ page\(s\) have no text layer)[^\]]*\]\s*$/;
+
+/**
+ * Whether what readDocumentContent answered holds none of the document's text (it could not be had): a quote is
+ * then not checked, which is not the same as not found. Every new such answer belongs here.
+ */
+export function holdsNoSourceText(read: string): boolean {
+  return !read.trim() || ANSWERS_WITHOUT_TEXT.has(read) || ONLY_NO_TEXT_LAYER_NOTICE.test(read);
+}
 
 /** The person a running turn reads and writes for. */
 export type TurnActor = { userId: string; userEmail: string | null };
@@ -1386,7 +1401,7 @@ export async function readDocumentContent(
       `[read_document] MISS — docLabel "${docLabel}" not in docStore. Known labels:`,
       Array.from(docStore.keys()),
     );
-    return "Document not found.";
+    return DOCUMENT_NOT_FOUND;
   }
   // Whether this person may open the document is asked NOW, before the current
   // version is resolved and before any held text, stored text or file is
@@ -1469,7 +1484,7 @@ export async function readDocumentContent(
     if (docInfo.search_source) {
       if (!db || !documentId || !versionId) {
         emitDocRead();
-        return "Document could not be read.";
+        return DOCUMENT_UNREADABLE;
       }
       const actor = {
         userId: docInfo.search_source.userId, userEmail: docInfo.search_source.userEmail,
@@ -1483,12 +1498,12 @@ export async function readDocumentContent(
           ...actor, revision: docInfo.search_source.revision,
         });
         emitDocRead();
-        return current ? cached.text : "Document could not be read.";
+        return current ? cached.text : DOCUMENT_UNREADABLE;
       }
       const stored = await readStoredDocumentText(db, actor);
       if (!stored || stored.revision !== docInfo.search_source.revision || stored.status !== "ready") {
         emitDocRead();
-        return "Document could not be read.";
+        return DOCUMENT_UNREADABLE;
       }
       emitDocRead();
       const notice = stored.textless_page_count
@@ -1507,6 +1522,17 @@ export async function readDocumentContent(
         emitDocRead();
         return remember(boundedReadText(cachedTextForModel(stored)));
       }
+    }
+
+    // Only .doc/.ppt are read through LibreOffice. Their text may already be stored (the document.precompute_text job,
+    // keyed on the immutable version id): then neither the file nor a turn is needed.
+    const libreOffice = requiresLibreOfficeTextExtraction(docInfo.file_type);
+    const cacheKey = libreOffice && versionId ? extractedTextKey(versionId) : null;
+    const precomputed = cacheKey ? await downloadFileIfAvailable(cacheKey) : null;
+    if (precomputed) {
+      devLog(`[read_document] legacy Office text served from cache key="${cacheKey}" for filename="${docInfo.filename}"`);
+      emitDocRead();
+      return remember(boundedReadText(Buffer.from(precomputed).toString("utf8")));
     }
 
     const readStoredFile = async (extract: ExtractInSlot): Promise<string> => {
@@ -1544,7 +1570,7 @@ export async function readDocumentContent(
           `[read_document] FAILED to download any bytes for docLabel="${docLabel}" (tried path="${sourcePath}")`,
         );
         emitDocRead();
-        return "Document could not be read.";
+        return DOCUMENT_UNREADABLE;
       }
       // Log the first 8 bytes so we can identify real file format regardless
       // of the declared file_type. Valid .docx starts with "PK\x03\x04"
@@ -1604,40 +1630,26 @@ export async function readDocumentContent(
         isWordDocumentType(fileType)
       ) {
         // This branch is the only one that shells out to LibreOffice — every
-        // other type has an in-process reader above — so it is the only one
-        // worth caching. The cached object is written by the
-        // document.precompute_text job, keyed on the immutable version id.
-        const cacheKey =
-          versionId && requiresLibreOfficeTextExtraction(fileType)
-            ? extractedTextKey(versionId)
-            : null;
-        const cached = cacheKey ? await downloadFileIfAvailable(cacheKey) : null;
-        if (cached) {
-          text = Buffer.from(cached).toString("utf8");
-          devLog(
-            `[read_document] legacy Office text served from cache key="${cacheKey}" length=${text.length} for filename="${docInfo.filename}"`,
+        // other type has an in-process reader above.
+        devLog(
+          `[read_document] legacy Office file_type="${fileType}" for filename="${docInfo.filename}", converting to pdf for text extraction`,
+        );
+        text = await readIsolated("legacyOfficeText");
+        devLog(
+          `[read_document] legacy Office PDF extraction length=${text.length} for filename="${docInfo.filename}"`,
+        );
+        // Warm the cache for the next read of this version. Fire-and-forget
+        // and deduped: several tool calls in one turn queue one job, and a
+        // failure here must never affect the text we just produced.
+        if (cacheKey && db) {
+          void enqueueDbJob(db, {
+            kind: "document.precompute_text",
+            payload: { versionId, storagePath: sourcePath, fileType },
+            dedupeKey: `precompute:${versionId}`,
+            maxAttempts: 3,
+          }).catch((err) =>
+            devLog(`[read_document] precompute enqueue failed`, err),
           );
-        } else {
-          devLog(
-            `[read_document] legacy Office file_type="${fileType}" for filename="${docInfo.filename}", converting to pdf for text extraction`,
-          );
-          text = await readIsolated("legacyOfficeText");
-          devLog(
-            `[read_document] legacy Office PDF extraction length=${text.length} for filename="${docInfo.filename}"`,
-          );
-          // Warm the cache for the next read of this version. Fire-and-forget
-          // and deduped: several tool calls in one turn queue one job, and a
-          // failure here must never affect the text we just produced.
-          if (cacheKey && db) {
-            void enqueueDbJob(db, {
-              kind: "document.precompute_text",
-              payload: { versionId, storagePath: sourcePath, fileType },
-              dedupeKey: `precompute:${versionId}`,
-              maxAttempts: 3,
-            }).catch((err) =>
-              devLog(`[read_document] precompute enqueue failed`, err),
-            );
-          }
         }
       } else {
         devLog(
@@ -1654,11 +1666,15 @@ export async function readDocumentContent(
       emitDocRead();
       return remember(boundedReadText(text));
     };
-    // A large file is claimed before it is downloaded: busy is answered at once, never waited for with it in memory.
+    // The large-file claim comes before the admission slot and the download (lib/extraction/largeFile.ts), so nothing
+    // is held while waiting: a large file answers busy at once, a small one LibreOffice reads waits for its turn.
     const storedSize = documentId && db
       ? (await loadActiveVersion(documentId, db, versionId))?.size_bytes
       : undefined;
-    return await withExtractionRequest((extract) => withLargeFileOrBusy(storedSize, () => readStoredFile(extract)));
+    const read = () => withExtractionRequest(readStoredFile);
+    if (libreOffice && !isLargeFile(storedSize))
+      return await withLargeClaim(await claimLargeFile(extractionTimeoutMs()), read);
+    return await withLargeFileOrBusy(storedSize, read);
   } catch (err) {
     devLog(
       `[read_document] THREW for docLabel="${docLabel}" filename="${docInfo.filename}":`,
@@ -1674,10 +1690,10 @@ export async function readDocumentContent(
           version_number: versionNumber,
         })}\n\n`,
       );
-    if (err instanceof ExtractionBusyError) return "Document processing is busy. Try again shortly.";
+    if (err instanceof ExtractionBusyError) return DOCUMENT_BUSY;
     return err instanceof ExtractionLimitError
-      ? "Document is too large to read."
-      : "Document could not be read.";
+      ? DOCUMENT_TOO_LARGE
+      : DOCUMENT_UNREADABLE;
   }
 }
 

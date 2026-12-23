@@ -103,6 +103,20 @@ describe("cite_sources", () => {
     expect(rec.citations()[0]).toMatchObject({ ref: 1, verified: true });
   });
 
+  it("a source that is only busy is reported as not checked, never as a quote to drop", async () => {
+    const { rec, readSourceText, events } = setup();
+    // The quote occurs in the reader's busy answer itself: it must not verify against it either.
+    readSourceText.mockResolvedValue("Document processing is busy. Try again shortly.");
+    const result = JSON.parse(await rec.record({ citations: [entry(1, "Try again shortly")] }));
+
+    expect(result.quotes_not_checked).toEqual([{ ref: 1, quote: "Try again shortly" }]);
+    expect(result).not.toHaveProperty("quotes_not_found");
+    expect(result.next).toContain("do not drop, rewrite or call them wrong");
+    expect(result.next).not.toContain("drop the claim");
+    expect(events).toMatchObject([{ quotes_not_found: 0 }]);
+    expect(rec.citations()[0]).toMatchObject({ verified: false, quotes: [{ verification: { verified: false, not_checked: true } }] });
+  });
+
   it("rejects entries it cannot cite and says why, without recording them", async () => {
     const { rec, events } = setup();
     const result = JSON.parse(
@@ -240,11 +254,11 @@ describe("cite_sources", () => {
         citations: [entry(1, "Either party may terminate on 30 days' written notice")],
       }),
     );
-    expect(result.quotes_not_found).toEqual([
+    expect(result.quotes_not_checked).toEqual([
       { ref: 1, quote: "Either party may terminate on 30 days' written notice" },
     ]);
     expect(rec.citations()[0]).toMatchObject({ ref: 1, verified: false });
-    expect(events[0]).toMatchObject({ quotes_not_found: 1 });
+    expect(events[0]).toMatchObject({ quotes_not_found: 0 });
   });
 
   it("LiTT: a quote that only almost matches is not recorded as verified (exact-quote rule)", async () => {

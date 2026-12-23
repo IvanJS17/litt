@@ -51,9 +51,9 @@ describe("version text extraction", () => {
       fake.done();
     } finally { release(); await held; }
   });
-  it("defers a large file while another large one is read, without downloading it", async () => {
+  it.each([["docx", 150 * 1024 * 1024], ["doc", 1024]])("defers a %s of %i bytes while the claim is busy, without downloading it", async (file_type, size_bytes) => {
     const release = tryClaimLargeFile()!;
-    const fake = scriptedDb([{ table: "document_versions", data: { ...version, size_bytes: 150 * 1024 * 1024 } }]);
+    const fake = scriptedDb([{ table: "document_versions", data: { ...version, file_type, size_bytes } }]);
     try {
       await expect(handleDocumentExtractText(fake.db, job)).rejects.toBeInstanceOf(DbJobDeferredError);
       expect(mocks.download).not.toHaveBeenCalled();

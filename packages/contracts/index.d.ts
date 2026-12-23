@@ -144,6 +144,8 @@ export type SourceDocument = {
  */
 export type QuoteVerification = {
   verified: boolean;
+  /** With `verified: false`: the source text was not available, so the quote was never compared with it. */
+  not_checked?: boolean;
   start_char?: number;
   end_char?: number;
   source_excerpt?: string;

@@ -125,14 +125,47 @@ anonymous memory of the whole container above an idle probe (9 MiB):
 Memory follows the pictures' pixels, not only the file's size. The backend has
 `mem_limit: 1536m` (`memswap_limit: 2048m`, `deploy/prod/compose.yaml`), the
 API sits at about 600 MiB and reading one 190 MiB PDF adds about 750 MiB, which
-leaves about 190 MiB (700 MiB counting swap). A large conversion does not fit
-beside that reading, so `docxToPdf` and `officeFileToPdf` take the large-file
-claim (`lib/extraction/largeFile.ts`) for a source over 25 MiB, and answer busy
-at once when it is taken: uploads and conversion jobs are retried later.
+leaves about 190 MiB: not enough for a conversion with pictures beside that
+reading. So the whole API process runs **one heavy job at a time**: every
+LibreOffice conversion, whatever its size, holds the large-file claim
+(`lib/extraction/largeFile.ts`), so two conversions never run together and none
+runs beside a large reading.
 
-What the claim does not cover: a source of 25 MiB or less (up to about
-440 MiB each in the table, and two may run at once per thread) still runs beside
-a large reading and can push the container into swap or past it.
+- A source over 25 MiB is not kept waiting: `docxToPdf` and `officeFileToPdf`
+  answer busy at once when the claim is taken.
+- A smaller source waits its turn, up to 30 s in its thread's queue and 30 s for
+  the claim, then answers busy: uploads and conversion jobs are retried later,
+  and a person is asked to try again. While a long reading runs, Office
+  conversions wait for it.
+- A parse that runs LibreOffice inside the parser (`.doc`, `.ppt`) takes the
+  same claim before the parser slot and, in the assistant's read and in a
+  tabular row, before the download (they wait up to `EXTRACTION_TIMEOUT_MS`,
+  180 s, holding no file). The jobs that do it (search text, text precompute,
+  summary) are deferred instead.
+- The claim comes before the request slots: its holder does not queue for one,
+  since those holding them may be waiting for the claim.
+
+Worst case from the figures above:
+
+| What runs | Memory |
+|---|---|
+| API + one large reading | ~600 + ~750 = ~1350 MiB |
+| API + one conversion (50 MiB cap; measured at 47 MiB) | ~600 + ~773 = ~1373 MiB |
+| `mem_limit` | 1536 MiB (about 160 MiB to spare, no swap) |
+
+What a caller holds while it waits for its turn:
+
+| Who waits | Bytes held in memory |
+|---|---|
+| Jobs: search text, text precompute, summary, scan, email | none (deferred before downloading) |
+| Assistant's read and tabular row of a `.doc`/`.ppt`; tabular row of a large file | none (waits before downloading) |
+| Upload's Office → PDF rendition | none (the file is on disk) |
+| A conversion of 25 MiB or less from bytes already read (preview with no stored PDF, Word → PDF, a new version's rendition) | that source, up to 30 s + 30 s; one running and at most 9 waiting per thread |
+
+What this does not cover: parses of files of 25 MiB or less that do not run
+LibreOffice, a Word comparison of small files (~360–390 MB, `compose.yaml`) and
+the sources waiting in the table above still run beside either line above
+([document-ocr.md](document-ocr.md)).
 
 ## The interface
 

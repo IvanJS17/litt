@@ -1,6 +1,7 @@
-// One large file at a time in the whole API process: its bytes sit in this process and again in a parser process, and
-// two of them would overrun the container's memory (deploy/prod/compose.yaml). The claim is shared by the API's thread
-// and its worker threads (index.ts hands each thread the same memory), so it has no database and no queue.
+// One large file, or one LibreOffice conversion, at a time in the whole API process: a large file's bytes sit in this
+// process and again in a parser process, LibreOffice takes hundreds of MiB whatever the file's size, and two of either
+// would overrun the container's memory (deploy/prod/compose.yaml). The claim is shared by the API's thread and its
+// worker threads (index.ts hands each thread the same memory), so it has no database and no queue.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { threadId, workerData } from "node:worker_threads";
 import { ExtractionBusyError } from "./limits";
@@ -31,9 +32,10 @@ export function tryClaimLargeFile(): (() => void) | null {
 }
 
 /** Waits for the claim; still busy after `waitMs` is a retry-later (ExtractionBusyError), never a verdict on the file. */
-export async function claimLargeFile(waitMs: number): Promise<() => void> {
+export async function claimLargeFile(waitMs: number, signal?: AbortSignal): Promise<() => void> {
   const deadline = Date.now() + waitMs;
   for (;;) {
+    signal?.throwIfAborted();
     const release = tryClaimLargeFile();
     if (release) return release;
     if (Date.now() >= deadline) throw new ExtractionBusyError();

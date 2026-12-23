@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { downloadFile, storageEnabled } from "../../lib/storage";
 import { EXTRACTION_MAX_BYTES, ExtractionLimitError, ExtractionBusyError, ExtractionParseError, withBackgroundExtraction } from "../../lib/extraction/isolated";
+import { requiresLibreOfficeTextExtraction } from "../../lib/documentTypes";
 import { isLargeFile, tryClaimLargeFile, withLargeClaim } from "../../lib/extraction/largeFile";
 import { DbJobDeferredError, type Db, type DbJob } from "../../lib/dbq/types";
 import { NonRetryableJobError } from "../../lib/dbq/runner";
@@ -42,8 +43,8 @@ export async function handleDocumentExtractText(db: Db, job: DbJob): Promise<voi
         await markDocumentTextFailed(db, job, "too_large");
         return;
       }
-      // One large file at a time (lib/extraction/largeFile.ts): a busy one is deferred before anything is downloaded.
-      const release = isLargeFile(version.size_bytes) ? tryClaimLargeFile() : undefined;
+      // One large file or LibreOffice conversion at a time (lib/extraction/largeFile.ts): a busy one is deferred before anything is downloaded.
+      const release = isLargeFile(version.size_bytes) || requiresLibreOfficeTextExtraction(fileType) ? tryClaimLargeFile() : undefined;
       if (release === null) throw new ExtractionBusyError();
       await withLargeClaim(release, async () => {
         const { data: claim, error: claimError } = await db.from("document_version_texts")

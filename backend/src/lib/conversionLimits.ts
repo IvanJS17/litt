@@ -6,8 +6,8 @@ export const CONVERSION_MAX_SOURCE_BYTES = 50 * 1024 * 1024;
 /** The answer code for a source above that bound. */
 export const CONVERSION_SOURCE_TOO_LARGE_CODE = "convert_source_too_large";
 
-/** Conversions one thread runs at once, and how many more wait their turn. */
-export const MAX_CONCURRENT_CONVERSIONS = 2;
-export const MAX_QUEUED_CONVERSIONS = 8;
+/** Conversions one thread runs at once (the large-file claim makes it one in the whole process), and how many more wait their turn. */
+export const MAX_CONCURRENT_CONVERSIONS = 1;
+export const MAX_QUEUED_CONVERSIONS = 9;
 /** Conversions one thread holds at a time, running or waiting. */
 export const CONVERSION_PLACES = MAX_CONCURRENT_CONVERSIONS + MAX_QUEUED_CONVERSIONS;

@@ -14,6 +14,7 @@ import { ensureDocAccess, keepReadableDerived } from "../../lib/access";
 import { reserveIfModelOnFirmKey } from "../../lib/firmKeyJobs";
 import { ExtractionBusyError, ExtractionLimitError, withExtractionRequest } from "../../lib/extraction/isolated";
 import { withLargeFileOrBusy } from "../../lib/extraction/largeFile";
+import { requiresLibreOfficeTextExtraction } from "../../lib/documentTypes";
 import { ExtractionParseError } from "../../lib/extraction/failure";
 import { completeText } from "../../lib/llm";
 import { reportModelFailure } from "../../lib/llm/providerFailureReport";
@@ -382,8 +383,10 @@ async function loadSummaryText(db: Db, documentId: string, version: ActiveVersio
     const stored = await loadVersionTextState(db, documentId, version.id, version.storage_path);
     if (stored?.text != null) return cachedTextForModel(stored);
     // The index has no text for these bytes yet: extract it in the bounded worker, as a tabular review does.
-    // A large file is claimed before it is downloaded; busy defers the job (handleDocumentSummary).
-    const extracted = await withExtractionRequest((extract) => withLargeFileOrBusy(version.size_bytes, async () => {
+    // A large file, or one LibreOffice reads (.doc/.ppt: null counts as large), is claimed before the admission slot
+    // and the download; busy defers the job (handleDocumentSummary).
+    const claimSize = requiresLibreOfficeTextExtraction(version.file_type) ? null : version.size_bytes;
+    const extracted = await withLargeFileOrBusy(claimSize, () => withExtractionRequest(async (extract) => {
         const source = await downloadFile(version.storage_path);
         if (!source) throw new Error("document_text_source_unavailable");
         return extract("documentText", source, { fileType: version.file_type ?? "" });

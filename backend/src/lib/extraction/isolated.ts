@@ -11,6 +11,7 @@ import { admission, type AdmissionOptions } from "./admission";
 import { EXTRACTION_MAX_BYTES, ExtractionLimitError, extractionIsolated, extractionLauncher, extractionMemoryMb, extractionTimeoutMs } from "./limits";
 import { asExtractionFailure, extractionFailureFromWire, type ExtractionFailureWire } from "./failure";
 import { claimLargeFile, holdsLargeClaim, isLargeFile, withLargeClaim } from "./largeFile";
+import { requiresLibreOfficeTextExtraction } from "../documentTypes";
 import { AppError } from "../appError";
 import { childProcessEnv } from "../childEnv";
 import { LIFELINE_ENV } from "./lifeline";
@@ -211,15 +212,24 @@ function sendRequest(child: ChildProcess, request: Record<string, unknown>, byte
 
 async function extractInChild<K extends ExtractionOp>(op: K, bytes: ArrayBuffer, options: ExtractOptions = {}): Promise<Result<K>> {
   // One large file in the parsers at a time, whatever the thread; a caller that already holds the claim goes through.
-  return inLargeClaim(bytes, () => parseInChild(op, bytes, options));
+  return inLargeClaim(op, bytes, options, () => parseInChild(op, bytes, options));
+}
+
+/** The parses that run LibreOffice inside the parser: its claim is its own, so the caller's covers them. */
+function runsLibreOffice(op: ExtractionOp, fileType: string): boolean {
+  if (op === "legacyOfficeText") return true;
+  const type = fileType.toLowerCase();
+  if (op === "documentText") return requiresLibreOfficeTextExtraction(type);
+  return op === "documentMarkdown" && (type === "doc" || type === "ppt");
 }
 
 /**
- * Takes the large-file claim for these bytes unless the caller holds it. The queued callers take it BEFORE the parser
- * slot: whoever holds the claim may be waiting for that slot.
+ * Takes the large-file claim for a large file, or a parse that runs LibreOffice, unless the caller holds it. It comes
+ * BEFORE the parser slot, and its holder skips the request queue (withExtractionRequest): a holder never waits for a
+ * slot kept by someone who waits for its claim.
  */
-async function inLargeClaim<T>(bytes: ArrayBuffer, work: () => Promise<T>): Promise<T> {
-  if (!isLargeFile(bytes.byteLength) || holdsLargeClaim()) return work();
+async function inLargeClaim<T>(op: ExtractionOp, bytes: ArrayBuffer, options: ExtractOptions | undefined, work: () => Promise<T>): Promise<T> {
+  if (holdsLargeClaim() || (!isLargeFile(bytes.byteLength) && !runsLibreOffice(op, options?.fileType ?? ""))) return work();
   return withLargeClaim(await claimLargeFile(extractionTimeoutMs()), work);
 }
 
@@ -348,7 +358,7 @@ export function withExtractionSlot<T>(
 }
 
 function queuedExtraction<K extends ExtractionOp>(op: K, bytes: ArrayBuffer, options?: ExtractOptions): Promise<Result<K>> {
-  return inLargeClaim(bytes, () => withExtractionSlot<Result<K>>({ interactive: true }, (extract) => extract(op, bytes, options)));
+  return inLargeClaim(op, bytes, options, () => withExtractionSlot<Result<K>>({ interactive: true }, (extract) => extract(op, bytes, options)));
 }
 
 /** Background I/O cannot block interactive parsing or fill its admission queue. */
@@ -360,14 +370,17 @@ export function withBackgroundExtraction<T>(
   return backgroundAdmission(options, () => {
     const waitMs = options.waitMs === undefined ? undefined : Math.max(0, options.waitMs - (Date.now() - started));
     const extract: ExtractInSlot = (op, bytes, parseOptions) =>
-      inLargeClaim(bytes, () => withExtractionSlot({ waitMs }, (parse) => parse(op, bytes, parseOptions)));
+      inLargeClaim(op, bytes, parseOptions, () => withExtractionSlot({ waitMs }, (parse) => parse(op, bytes, parseOptions)));
     return work(extract);
   });
 }
 
 /** Three interactive sources may download/parse concurrently, matching tabular
- * row concurrency. Only the actual parser call takes the single parser slot. */
+ * row concurrency. Only the actual parser call takes the single parser slot.
+ * The holder of the large-file claim (one in the process) does not queue: the
+ * ones holding these slots may be waiting for its claim. */
 export function withExtractionRequest<T>(work: (extract: ExtractInSlot) => Promise<T>): Promise<T> {
+  if (holdsLargeClaim()) return work(queuedExtraction);
   return requestAdmission({}, () => work(queuedExtraction));
 }
 

@@ -397,7 +397,8 @@ for admission and parsing capacity; longer waits defer to Postgres for 30 second
 without spending retries. Parsing is capped at five minutes, below the ten-minute
 claim lease. Inline indexing waits for capacity when the queue runner is disabled.
 Interactive requests can download three sources concurrently, matching tabular
-row concurrency, and take priority over queued background parses. Background I/O
+row concurrency (plus the one that holds the large-file claim, which does not
+queue: [`document-ocr.md`](document-ocr.md)), and take priority over queued background parses. Background I/O
 does not occupy the parser or the interactive admission queue (eight waiters).
 Only parsing is serial; its deadline starts when parsing starts, as in #721.
 Source downloads from S3-compatible storage abort after

@@ -1,7 +1,7 @@
 // documentJobs — implementation behind the module facade.
 import { downloadFile, extractedTextKey, uploadFile } from "../../lib/storage";
 import { requiresLibreOfficeTextExtraction } from "../../lib/documentTypes";
-import { isLargeFile, tryClaimLargeFile, withLargeClaim } from "../../lib/extraction/largeFile";
+import { tryClaimLargeFile, withLargeClaim } from "../../lib/extraction/largeFile";
 import { withBackgroundExtraction, ExtractionBusyError, ExtractionLimitError } from "../../lib/extraction/isolated";
 import { NonRetryableJobError } from "../../lib/dbq/runner";
 import { DbJobDeferredError, type Db, type DbJob } from "../../lib/dbq/types";
@@ -62,8 +62,8 @@ export async function handleDocumentPrecomputeText(
         await retireCache();
         return;
       }
-      // One large file at a time (lib/extraction/largeFile.ts): a busy one is deferred before anything is downloaded.
-      const release = isLargeFile(version.size_bytes) ? tryClaimLargeFile() : undefined;
+      // This job runs LibreOffice, one at a time with large files (lib/extraction/largeFile.ts): a busy one is deferred before anything is downloaded.
+      const release = tryClaimLargeFile();
       if (release === null) throw new ExtractionBusyError();
       await withLargeClaim(release, async () => {
         const raw = await downloadFile(storagePath);

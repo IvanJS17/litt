@@ -27,6 +27,37 @@ describe("a large file", () => {
     (await claimLargeFile(0))();
   });
 
+  it("makes a small parse that runs LibreOffice wait too", async () => {
+    const release = tryClaimLargeFile()!;
+    let settled = false;
+    // Not an Office file: once it is its turn, the parse fails without converting anything.
+    const parse = runIsolatedExtraction("legacyOfficeText", async () => new ArrayBuffer(8))
+      .then(() => {}, () => {})
+      .finally(() => { settled = true; });
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    expect(settled).toBe(false);
+    release();
+    await parse;
+  }, 60_000);
+
+  it("never leaves its holder waiting for a request slot that the parses waiting for the claim hold", async () => {
+    const release = tryClaimLargeFile()!;
+    // Three .doc/.ppt parses, one per request slot, each waiting for the claim.
+    const readers = Array.from({ length: 3 }, () =>
+      runIsolatedExtraction("legacyOfficeText", async () => new ArrayBuffer(8)).catch(() => {}));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const holder = withLargeClaim(release, () =>
+        runIsolatedExtraction("markdownText", async () => new TextEncoder().encode("# held").buffer));
+      const blocked = new Promise<string>((resolve) => { timer = setTimeout(() => resolve("blocked"), 30_000); });
+      await expect(Promise.race([holder, blocked])).resolves.toBe("# held");
+    } finally {
+      clearTimeout(timer);
+      release();
+      await Promise.all(readers);
+    }
+  }, 90_000);
+
   it("is held by the call that took it, not by whatever else runs on the thread", async () => {
     let finish!: () => void;
     let inside: boolean | undefined;

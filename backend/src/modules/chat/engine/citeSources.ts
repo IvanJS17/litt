@@ -161,7 +161,12 @@ export type CitationKind = {
   ): { citation: RecordedCitation } | { ref: number | null; error: string };
   verify(
     built: RecordedCitation[],
-  ): Promise<{ citations: RecordedCitation[]; notFound: NotFound[] }>;
+  ): Promise<{
+    citations: RecordedCitation[];
+    notFound: NotFound[];
+    /** Quotes whose source text could not be had: nothing is known about them. */
+    notChecked?: NotFound[];
+  }>;
   /**
    * The end of the turn: the recorded citations once more, in ref order, as
    * the answer keeps them (a source the reader can no longer open is not
@@ -281,20 +286,21 @@ export function documentCitations(deps: DocumentCitationDeps): CitationKind {
         onceEach(deps.readSourceText),
       )) as RecordedCitation[];
       const notFound: NotFound[] = [];
+      const notChecked: NotFound[] = [];
       for (const citation of citations) {
         for (const row of (citation.quotes ?? []) as {
           quote?: unknown;
-          verification?: { verified?: unknown };
+          verification?: { verified?: unknown; not_checked?: unknown };
         }[]) {
           if (
             row.verification?.verified === false &&
             typeof row.quote === "string"
           ) {
-            notFound.push({ ref: citation.ref, quote: echo(row.quote) });
+            (row.verification.not_checked ? notChecked : notFound).push({ ref: citation.ref, quote: echo(row.quote) });
           }
         }
       }
-      return { citations, notFound };
+      return { citations, notFound, notChecked };
     },
     sourceKey(citation) {
       return JSON.stringify([
@@ -528,7 +534,7 @@ export function createCitationRecorder(kind: CitationKind) {
       built.set(ref, result.citation);
     }
 
-    const { citations: verified, notFound } = await kind.verify([
+    const { citations: verified, notFound, notChecked = [] } = await kind.verify([
       ...built.values(),
     ]);
     const removed: number[] = [];
@@ -543,6 +549,11 @@ export function createCitationRecorder(kind: CitationKind) {
     if (notFound.length) {
       notes.push(
         "Some quotes were not found in their source. Call cite_sources again with the same ref and a quote copied exactly from the source, or drop the claim and remove its ref with drop_refs.",
+      );
+    }
+    if (notChecked.length) {
+      notes.push(
+        "The check could not run for the quotes in quotes_not_checked: their source text was not available just now. This says nothing about whether they are correct, so do not drop, rewrite or call them wrong for this reason; they stay recorded, marked as not checked.",
       );
     }
     if (rejected.length) {
@@ -562,6 +573,7 @@ export function createCitationRecorder(kind: CitationKind) {
       content: JSON.stringify({
         recorded_refs: refs,
         ...(notFound.length ? { quotes_not_found: notFound } : {}),
+        ...(notChecked.length ? { quotes_not_checked: notChecked } : {}),
         ...(rejected.length ? { rejected } : {}),
         next: notes.join(" "),
       }),
