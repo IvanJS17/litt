@@ -29,8 +29,8 @@ const UNCHECKED_PRESENTATION = {
   titleKey: "assistant.citationVerification.couldNotCheckQuote",
   detailKey: "assistant.citationVerification.sourceTextWasNotAvailable",
   pillClassName:
-    "outline-dashed outline-1 outline-gray-400 !bg-gray-100 !text-gray-600 dark:!bg-gray-800 dark:!text-gray-200",
-  badgeClassName: "!text-gray-600 hover:!text-gray-800",
+    "border border-dashed !border-gray-400 !bg-gray-100 !text-gray-600 dark:!bg-gray-800 dark:!text-gray-200",
+  badgeClassName: "!text-gray-600 hover:!text-gray-800 dark:!text-gray-200",
   Icon: CircleDashed,
 } as const;
 
