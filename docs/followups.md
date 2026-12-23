@@ -811,6 +811,16 @@ Also: the plural guard covers only «times», «veces» and «marked turns» (#1
   2026-12-12 and waits for the 7-day rule: it can be taken from 2026-12-19 (afternoon UTC), after a person
   compares the tracked-change counts again.
 
+- `jsdom` stays at 31.0.1 in `frontend` (2026-12-22): with 31.3.0 ten tests of the toast column fail
+  (`packages/ui/src/ToastUI.test.tsx`, `components/ui/toast.test.tsx`, `contexts/AuthContext.outage.test.tsx`: a
+  dismissed toast stays in the document). Lift it when those files pass on a newer `jsdom`.
+- `@docx-editor.dev/core`, `fonts` and `react` stay at 2.43.0 in `frontend` (2026-12-22): with 2.45.1
+  `src/__tests__/docxEditorNetwork.test.ts` finds `@docx-editor.dev/fonts` code that can fetch from a font service.
+  Lift it in a change of its own that reads those chunks and keeps the editor without network requests.
+- `baileys` stays at 7.1.0 in `backend` (2026-12-22): 7.2 changes the WhatsApp library (calls, message secrets) and
+  only a linked phone proves it. 7.1.0 is outside GHSA-gr39-hf76-ppfv (7.1.1 to 7.2.1), so a version taken later
+  must be 7.2.2 or newer.
+
 ## Dependency alerts (2026-12-12)
 
 Three Dependabot alerts were open (all «medium»; `gh api repos/IvanJS17/litt/dependabot/alerts`, 2026-12-12), with no
@@ -836,3 +846,18 @@ pull request open for them. The allow-list of the dependency gate stays empty. W
   parses no untrusted selector and emits none into a stylesheet, which is what the advisory needs. Lift it when
   `html-webpack-plugin` or `pretty-error` moves to `css-select` 5 or later. `npm audit` of the workspace still lists
   it (moderate, dev); the gate (high and critical) passes.
+
+## Dependency advisories (2026-12-22)
+
+Three new «high» advisories turned the dependency gate red. The allow-list stays empty.
+
+- `axios` (GHSA-6746-99mh-37fc) in `word-addin`: 1.20.0 to 1.22.0, lockfile only.
+- `domutils` (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) in `backend` and `word-addin`: only 4.1.0 and newer are
+  fixed, and `htmlparser2` 10.1.0 and 6.1.0 ask for 3.x and 2.x, so both manifests carry an override
+  `"domutils": "^4.1.2"`. `htmlparser2` uses it for `getFeed` and `DomUtils`, which LiTT does not call; parsing
+  (`html-to-text`, `linkedom`) is unchanged. Lift it when both parents ask for 4.1 or newer.
+- `word-addin` also overrides `"renderkid": {"css-select": "^7.0.0"}`: `css-select` 4 does not work with `domutils`
+  4 (`adapter.isTag is not a function`). `renderkid` only calls `compile` and `is`, and its output for a
+  pretty-printed error was the same as before. It is the build-time error printer of `html-webpack-plugin`. This
+  also removes `css-what` 6.2.2 (the copy that the entry of 2026-12-12 left in place). Lift it when
+  `pretty-error` or `html-webpack-plugin` moves off `renderkid` 3.
