@@ -4,6 +4,7 @@
 
 import { inspect } from "node:util";
 import { diagnosticErrorTags } from "./observability/diagnostics";
+import { stackFrames } from "./safeError";
 
 // Registry markers also match errors from another copy of the SDK.
 const AI_SDK_ERROR = Symbol.for("vercel.ai.error");
@@ -45,19 +46,6 @@ export function redactedProviderError(error: unknown): string | undefined {
       : "AI provider error";
   // A copy's name is "Error", which the tags read the failure class from.
   return `${label} ${inspect(diagnosticErrorTags(error, copiedClass))}`;
-}
-
-/** Stack frames of an error, without the header line that repeats its message. */
-function stackFrames(error: Error): string[] {
-  const { stack, message } = error;
-  if (typeof stack !== "string" || typeof message !== "string") return [];
-  const end = stack.indexOf(message);
-  // A message edited after the stack was captured cannot be cut out: print none.
-  if (end < 0) return [];
-  return stack
-    .slice(end + message.length)
-    .split("\n")
-    .filter((line) => /^\s+at \S/.test(line));
 }
 
 /**

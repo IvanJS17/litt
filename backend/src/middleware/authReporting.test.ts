@@ -92,11 +92,10 @@ describe("auth middleware failure reporting", () => {
     expect(mocks.reportError.mock.calls[0]?.[1]).toMatchObject({
       tags: { component: "http", http_status: 500, http_route: ROUTE },
     });
-    // The log line carries the same object the report did, so the console
-    // bridge files nothing twice.
+    // The log line names the same failure, without its message or cause.
     expect(console.error).toHaveBeenCalledWith(
       "[http/internal-error]",
-      expect.objectContaining({ error: failure }),
+      expect.objectContaining({ error: expect.objectContaining({ error_kind: "auth.session_lookup_failed" }) }),
     );
   });
 

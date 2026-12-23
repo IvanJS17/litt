@@ -6,6 +6,7 @@
 import type { Server } from "node:http";
 import { httpServerLimits, type HttpServerLimits } from "./runtimeConfig";
 import { flushReports, reportError } from "./observability/report";
+import { redactedError } from "./safeError";
 
 export interface LifecycleEffects {
   /** Operator-facing log line. */
@@ -179,6 +180,12 @@ export interface UnexpectedErrorOptions {
   deadlineMs?: number;
 }
 
+// A rejection can carry anything. A value that is not an Error would be written
+// with all of its fields, so only its redacted form is.
+function loggable(value: unknown): unknown {
+  return value instanceof Error ? value : redactedError(value);
+}
+
 /**
  * The one handler for an uncaught exception or an unhandled promise rejection,
  * for the API process and the worker process alike. The state after such an
@@ -201,7 +208,7 @@ export function installUnexpectedErrorHandlers({
       if (!furtherLogged) {
         furtherLogged = true;
         try {
-          effects.logError("[process] further unexpected error", error);
+          effects.logError("[process] further unexpected error", loggable(error));
         } catch {
           // Logging must not stop the exit.
         }
@@ -214,9 +221,9 @@ export function installUnexpectedErrorHandlers({
         level: "fatal",
         tags: { component: "process", operation: "process.unexpected_error" },
       });
-      // The report line is sanitized; like sendInternalError, keep the full
-      // local detail in the log (the error log redaction applies to it).
-      effects.logError("[process] unexpected error", error);
+      // The report line is sanitized; an Error keeps its local detail in the
+      // log (the error log redaction applies to it).
+      effects.logError("[process] unexpected error", loggable(error));
     } catch {
       // Reporting must not stop the exit.
     }

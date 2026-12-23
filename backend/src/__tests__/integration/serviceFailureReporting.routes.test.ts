@@ -34,7 +34,6 @@ vi.mock("../../middleware/auth", () => ({
 import { chatRouter } from "../../modules/chat/chat.routes";
 import { quickActionsRouter } from "../../modules/quick-actions/quickActions.routes";
 import { skillAddonsRouter } from "../../modules/skills/skillAddons.routes";
-import { diagnosticErrorTags } from "../../lib/observability/diagnostics";
 import { SCHEMA_OUT_OF_DATE_MESSAGE } from "../../lib/httpError";
 import { resetSchemaOutOfDateReportsForTests } from "../../lib/schemaOutOfDate";
 
@@ -69,15 +68,13 @@ app.use("/chat", chatRouter);
 app.use("/quick-actions", quickActionsRouter);
 app.use("/skill-addons", skillAddonsRouter);
 
-/** The Error the internal-error boundary logged for the last request. */
-function loggedError(): Error {
+/** What the internal-error boundary logged of the error of the last request. */
+function loggedError(): { at: string[]; code?: string; failure_code?: string } {
   const call = vi.mocked(console.error).mock.calls.find(
     ([label]) => label === "[http/internal-error]",
   );
   expect(call).toBeDefined();
-  const error = (call![1] as { error: unknown }).error;
-  expect(error).toBeInstanceOf(Error);
-  return error as Error;
+  return (call![1] as { error: { at: string[]; code?: string; failure_code?: string } }).error;
 }
 
 describe("a PostgREST error returned by a list service", () => {
@@ -112,18 +109,14 @@ describe("a PostgREST error returned by a list service", () => {
       expect(JSON.stringify(res.body)).not.toContain("quick_actions");
 
       const error = loggedError();
-      // The original object stays reachable, unmodified, as the cause...
-      expect(error.cause).toBe(missingTable);
-      // ...its code becomes the allowlisted failure_code...
-      expect(diagnosticErrorTags(error)).toMatchObject({
-        failure_code: "PGRST205",
-      });
-      // ...its free text never enters the logged message...
-      expect(error.message).not.toContain("quick_actions");
-      expect(error.message).not.toContain("private_things");
+      // The dependency's code becomes the allowlisted failure_code...
+      expect(error).toMatchObject({ code: "PGRST205", failure_code: "PGRST205" });
+      // ...its free text never enters the line...
+      expect(JSON.stringify(error)).not.toContain("quick_actions");
+      expect(JSON.stringify(error)).not.toContain("private_things");
       // ...and the TOP frame is the service that ran the query, not the
       // HTTP helper.
-      const firstFrame = error.stack!.split("\n")[1] ?? "";
+      const firstFrame = error.at[0] ?? "";
       expect(firstFrame).toContain(serviceFile);
     },
   );
@@ -162,7 +155,7 @@ describe("GET /chat when the list RPC is missing", () => {
       request_id: "7db9e42e-81ba-4b63-be51-4b6bb00e1866",
     });
     expect(JSON.stringify(res.body)).not.toMatch(/get_chats_overview|private/);
-    expect(diagnosticErrorTags(loggedError())).toMatchObject({ failure_code: "PGRST202" });
+    expect(loggedError()).toMatchObject({ failure_code: "PGRST202" });
     expect(warn).toHaveBeenCalledOnce();
     expect(String(warn.mock.calls[0]![0])).toContain("backend/scripts/migrate.sh status");
   });
