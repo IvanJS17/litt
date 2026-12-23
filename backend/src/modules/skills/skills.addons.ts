@@ -293,10 +293,10 @@ export async function importSkillAddon(
     );
     for (const asset of assets ?? []) {
       // The store's own size first: an asset larger than the upload
-      // maximum is not read.
+      // maximum, or one whose size the store does not state, is not read.
       const head = await headFile(asset.storage_path);
       const bytes =
-        head && head.size <= MAX_DOCUMENT_UPLOAD_BYTES
+        head && head.sizeStated !== false && head.size <= MAX_DOCUMENT_UPLOAD_BYTES
           ? await downloadFile(asset.storage_path)
           : null;
       if (!bytes) throw new Error(`Asset '${asset.filename}' is unavailable`);

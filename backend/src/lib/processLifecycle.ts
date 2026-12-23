@@ -6,6 +6,7 @@
 import type { Server } from "node:http";
 import { httpServerLimits, type HttpServerLimits } from "./runtimeConfig";
 import { flushReports, reportError } from "./observability/report";
+import { redactedError } from "./safeError";
 
 export interface LifecycleEffects {
   /** Operator-facing log line. */
@@ -179,6 +180,12 @@ export interface UnexpectedErrorOptions {
   deadlineMs?: number;
 }
 
+// A rejection can carry anything. A value that is not an Error would be written
+// with all of its fields, so only its redacted form is.
+function loggable(value: unknown): unknown {
+  return value instanceof Error ? value : redactedError(value);
+}
+
 /**
  * The one handler for an uncaught exception or an unhandled promise rejection,
  * for the API process and the worker process alike. The state after such an
@@ -201,7 +208,7 @@ export function installUnexpectedErrorHandlers({
       if (!furtherLogged) {
         furtherLogged = true;
         try {
-          effects.logError("[process] further unexpected error", error);
+          effects.logError("[process] further unexpected error", loggable(error));
         } catch {
           // Logging must not stop the exit.
         }
@@ -214,9 +221,9 @@ export function installUnexpectedErrorHandlers({
         level: "fatal",
         tags: { component: "process", operation: "process.unexpected_error" },
       });
-      // The report line is sanitized; like sendInternalError, keep the full
-      // local detail in the log (the error log redaction applies to it).
-      effects.logError("[process] unexpected error", error);
+      // The report line is sanitized; an Error keeps its local detail in the
+      // log (the error log redaction applies to it).
+      effects.logError("[process] unexpected error", loggable(error));
     } catch {
       // Reporting must not stop the exit.
     }
@@ -234,12 +241,23 @@ export function installUnexpectedErrorHandlers({
   target.on("unhandledRejection", handle);
 }
 
+/** How often the server looks for connections past their timeouts. */
+export function connectionsCheckingIntervalMs(headersTimeoutMs: number): number {
+  return Math.min(5_000, Math.ceil(headersTimeoutMs / 4));
+}
+
 /** Set the server's own limits instead of relying on the runtime's defaults. */
 export function applyHttpServerLimits(
   server: Server,
   limits: HttpServerLimits,
 ): void {
   server.headersTimeout = limits.headersTimeoutMs;
+  // Node closes a late connection only when it next checks (every 30 s unless
+  // told otherwise), so the check follows the header timeout: a connection that
+  // sends no headers gives its place back soon after it. Read by Node when the
+  // server starts listening.
+  (server as Server & { connectionsCheckingInterval: number }).connectionsCheckingInterval =
+    connectionsCheckingIntervalMs(limits.headersTimeoutMs);
   server.requestTimeout = limits.requestTimeoutMs;
   server.keepAliveTimeout = limits.keepAliveTimeoutMs;
   server.maxConnections = limits.maxConnections;

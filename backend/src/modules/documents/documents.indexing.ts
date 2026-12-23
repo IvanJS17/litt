@@ -8,6 +8,7 @@ import { NonRetryableJobError } from "../../lib/dbq/runner";
 import { AppError } from "../../lib/appError";
 import type { ExtractInSlot } from "../../lib/extraction/isolated";
 import { loadReadScan } from "./documents.ocr.state";
+import { documentStillWorkable, isJobSetAside } from "./documents.jobStanding";
 import { markErrorHandled, reportError, setOperation } from "../../lib/observability/report";
 import { runIsolated } from "../../lib/dbq/jobScope";
 
@@ -33,10 +34,11 @@ export async function handleDocumentExtractText(db: Db, job: DbJob): Promise<voi
   try {
     await withBackgroundExtraction({ waitMs: job.status === "running" ? 60_000 : undefined }, async (extract) => {
       const { data: version, error } = await db.from("document_versions")
-        .select("id,storage_path,file_type,filename,content_sha256,text_revision,size_bytes")
+        .select("id,document_id,storage_path,file_type,filename,content_sha256,text_revision,size_bytes")
         .eq("id", versionId).eq("text_revision", revision).is("deleted_at", null).maybeSingle();
       if (error) throw error;
       if (!version?.storage_path) return; // superseded/deleted work is a successful no-op
+      if (!(await documentStillWorkable(db, version.document_id))) return;
       const fileType = version.file_type || version.filename?.split(".").pop() || "";
       // Retrying cannot shrink the file, so too large is final, not a retry.
       if ((version.size_bytes ?? 0) > EXTRACTION_MAX_BYTES) {
@@ -181,7 +183,8 @@ export async function processDocumentTextInline(db: Db, versionIds?: string[]) {
   if (process.env.DB_JOBS_ENABLED !== "false") return;
   let query = db.from("db_jobs").select("*").eq("kind", "document.extract_text").eq("status", "pending");
   if (versionIds?.length) query = query.in("payload->>versionId", versionIds);
-  const { data, error } = await query.order("created_at").limit(versionIds?.length ?? 5);
+  // By `run_at`, so work that was put off does not keep newer work out of the batch.
+  const { data, error } = await query.order("run_at").limit(versionIds?.length ?? 5);
   if (error) throw error;
   for (const job of (data ?? []) as DbJob[]) {
     // Its own diagnostic scope, as the runner gives a job: the handler's
@@ -197,6 +200,12 @@ async function processInlineJob(db: Db, job: DbJob): Promise<void> {
       .eq("id", job.id).eq("status", "pending");
     if (doneError) throw doneError;
   } catch (err) {
+    // A document in the Papelera is not a failed extraction: the job stays pending.
+    if (isJobSetAside(err)) {
+      const { error } = await db.from("db_jobs").update({ run_at: err.runAt }).eq("id", job.id).eq("status", "pending");
+      if (error) throw error;
+      return;
+    }
     await markDocumentTextFailed(db, job);
     const { error: failedError } = await db.from("db_jobs").update({ status: "failed", last_error: "extraction_failed", finished_at: new Date().toISOString() })
       .eq("id", job.id).eq("status", "pending");

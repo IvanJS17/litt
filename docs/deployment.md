@@ -617,7 +617,9 @@ Optional platform settings (all off or unset by default):
     (`backend/src/lib/runtimeConfig.ts`) and of the Word add-in host (`word-addin/server.mjs`). Each is a whole
     number above zero and at most 2147483647 (the longest time a Node timer holds); anything else stops the
     API and the Word add-in host at start. The first two are Node 22's own defaults: the request timeout covers receiving the request,
-    not an answer streamed back, and must not be shorter than the header timeout. The proxy reaches the web
+    not an answer streamed back, and must not be shorter than the header timeout. A connection whose headers have
+    not arrived by then is answered 408 and closed at the server's next check, made every quarter of the header
+    timeout and at most every 5 s. The proxy reaches the web
     application and the Word add-in host; the web application reaches the backend with `fetch`, which
     follows the keep-alive hint the backend sends. So the keep-alive timeout of the add-in host must stay
     above the idle time of the proxy in front of it (Caddy keeps an idle upstream connection for 2 minutes

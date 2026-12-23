@@ -34,7 +34,7 @@ type DocRow = {
  * project role and creator flag — callers gate writes with
  * `can(projectRole, "content.edit")` and creator-only actions with
  * `creatorScopedAllowed` — or `{ ok: false }` when the document is missing
- * or inaccessible.
+ * or inaccessible. Both are `not_found`: someone who may not read a document is not told it exists.
  */
 export async function ensureDocumentAccess(
     documentId: string,
@@ -45,7 +45,7 @@ export async function ensureDocumentAccess(
     opts: { select?: string; includeTrashed?: boolean } = {},
 ): Promise<
     | { ok: true; doc: DocRow; isCreator: boolean; projectRole: ProjectRole }
-    | { ok: false; kind: "not_found" | "forbidden" }
+    | { ok: false; kind: "not_found" }
     | { ok: false; kind: "error"; error: unknown }
 > {
     // The archived and Papelera guards below read archived_at and trashed_at, so
@@ -67,7 +67,7 @@ export async function ensureDocumentAccess(
     // What is in a matter's Papelera does not exist for anything but the Papelera.
     if (d.trashed_at && !opts.includeTrashed) return { ok: false, kind: "not_found" };
     const access = await ensureDocAccess({ ...d, trashed_at: null }, userId, userEmail, db);
-    if (!access.ok) return { ok: false, kind: "forbidden" };
+    if (!access.ok) return { ok: false, kind: "not_found" };
     return {
         ok: true,
         doc: d,
@@ -107,7 +107,7 @@ export async function getDocument(
     db: Db,
 ): Promise<
     | { ok: true; doc: Record<string, unknown> }
-    | { ok: false; kind: "not_found" | "forbidden" }
+    | { ok: false; kind: "not_found" }
     | { ok: false; kind: "error"; error: unknown }
 > {
     const access = await ensureDocumentAccess(documentId, userId, userEmail, db, {

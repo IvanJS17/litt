@@ -12,6 +12,7 @@ import {
   sendInternalError,
 } from "../lib/httpError";
 import { safeRequestPath } from "../lib/safeRequestPath";
+import { isDiagnosticLabel } from "../lib/observability/diagnostics";
 import { findPersonalWorkspaceDisabled } from "../lib/managedAccounts";
 
 type ErrorBody = {
@@ -70,15 +71,15 @@ export function protectInternalErrorResponses(
     }
 
     // A handler wrote its own 5xx body instead of going through
-    // sendInternalError: still a server failure, still logged. The detail is
-    // the developer's message (never shown to the client), so it is the best
-    // label we have.
+    // sendInternalError: still a server failure, still logged. Nothing of the
+    // body is written except a `code` that is a fixed label: its text can be
+    // an error's message.
     console.error("[http/sanitized-internal-error]", {
       requestId,
       method: req.method,
       path: safeRequestPath(req.originalUrl),
       status: res.statusCode,
-      error: errorBody?.detail ?? body,
+      ...(isDiagnosticLabel(errorBody?.code) ? { code: errorBody.code } : {}),
     });
 
     return originalJson(publicBody);

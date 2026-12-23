@@ -182,6 +182,7 @@ describe("nothing empties the Papelera by itself", () => {
         const readers = new Set([
             "lib/access.ts",
             "modules/documents/documents.access.ts",
+            "modules/documents/documents.jobStanding.ts",
             "modules/documents/documents.status.ts",
             "modules/documents/documents.convert.ts",
             "modules/documents/documents.download.ts",

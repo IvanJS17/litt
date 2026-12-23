@@ -26,6 +26,7 @@ describe("private content HTTP boundary", () => {
         const response = await request(app)[method](path).send({ enabled: true });
         expect(response.status).toBe(405);
         expect(response.body).toEqual({ detail: "Not supported" });
+        expect(response.headers.allow).toBe("");
         expect(mocks.rpc).not.toHaveBeenCalled();
     });
     it("denies personal workspaces before any private-content RPC", async () => {

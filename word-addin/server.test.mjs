@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -391,6 +392,25 @@ test("sets its own connection limits, and refuses a setting that is not a positi
         }),
       /HTTP_MAX_CONNECTIONS/,
     );
+  }
+});
+
+test("closes a connection that sends no headers soon after the header timeout", { timeout: 5_000 }, async () => {
+  const server = createWordAddinServer({
+    distRoot: staticRoot,
+    backendOrigin,
+    env: { HTTP_HEADERS_TIMEOUT_MS: "200", HTTP_REQUEST_TIMEOUT_MS: "400" },
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const socket = net.connect(server.address().port, "127.0.0.1");
+    let received = "";
+    socket.on("data", (chunk) => (received += chunk));
+    await new Promise((resolve) => socket.on("close", resolve));
+    assert.equal(received.split("\r\n")[0], "HTTP/1.1 408 Request Timeout");
+  } finally {
+    server.closeAllConnections();
+    server.close();
   }
 });
 

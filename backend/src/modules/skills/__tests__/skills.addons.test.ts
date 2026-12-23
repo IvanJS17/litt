@@ -625,8 +625,11 @@ describe("importing an add-on asks the storage space", () => {
     expect(downloadFile).toHaveBeenCalledTimes(2);
   });
 
-  it("refuses an asset larger than one uploaded document before reading any of it", async () => {
-    headFile.mockResolvedValue({ size: MAX_DOCUMENT_UPLOAD_BYTES + 1 });
+  it.each([
+    ["larger than one uploaded document", { size: MAX_DOCUMENT_UPLOAD_BYTES + 1 }],
+    ["of a size the store does not state", { size: 0, sizeStated: false as const }],
+  ])("refuses an asset %s before reading any of it", async (_name, head) => {
+    headFile.mockResolvedValue(head);
     const { db, calls } = world();
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const result = await importSkillAddon(db, { addonId: "a1", userId: "u1" });

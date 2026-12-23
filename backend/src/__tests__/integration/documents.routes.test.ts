@@ -211,11 +211,14 @@ describe("GET /single-documents/:documentId", () => {
         expect(res.body).toMatchObject({ id: DOC, can_edit: false, can_delete: false });
     });
 
-    it("distinguishes denied access from a missing document without exposing metadata", async () => {
+    it("answers someone who may not read the document exactly as it answers for a missing id", async () => {
         ensureDocAccess.mockResolvedValue({ ok: false });
-        const res = await request(app).get(`/single-documents/${DOC}`).set(...AUTH);
-        expect(res.status).toBe(403);
-        expect(res.body).toEqual({ detail: "You do not have access to this document." });
+        const hidden = await request(app).get(`/single-documents/${DOC}`).set(...AUTH);
+        rows.documents = [];
+        const missing = await request(app).get(`/single-documents/${DOC}`).set(...AUTH);
+        expect(hidden.status).toBe(404);
+        expect(hidden.body).toEqual({ detail: "Document not found" });
+        expect([hidden.status, hidden.body]).toEqual([missing.status, missing.body]);
     });
 
     it.each(["missing", "archived"])("returns 404 for a %s document", async (state) => {
