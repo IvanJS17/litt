@@ -2648,3 +2648,9 @@ Nothing from upstream. The owner's decisions of 2026-12-22 on the monthly limit 
 
 - A port that touches `record_api_key_usage` must keep `credits`.
 - A new job that takes a place and can fail before its model call gives it back with `releaseFirmKeyJob`; never for a continuation, whose reference already ran. A queued job's worker takes the place again under the job's reference before its model call.
+
+## 50. Security and operations debts without an owner decision (2026-12-23, #660)
+
+| LiTT behaviour | Files | On conflict | Held by |
+| --- | --- | --- | --- |
+| Local error lines carry the redacted form; a connection that sends no headers is closed soon after the header timeout; queued text and rendition jobs wait while a document is in a Papelera and do nothing once it is deleted; a person who may not read a document is answered as for a missing one; a source of unstated size is not copied | **Shared with upstream:** `lib/observability/report.ts`, `lib/httpError.ts`, `middleware/internalErrorResponse.ts`, `lib/processLifecycle.ts`, `lib/log.ts`, `lib/storage/s3.ts`, `modules/documents/documents.{access,routes,indexing,textJobs,conversion}.ts`, `workers/conversion.transport.ts`, `word-addin/server.mjs` (paths under `backend/src/` unless named) | Keep `redactedError` on the local lines, the `documentStillWorkable` call of the three jobs, `not_found` from `ensureDocumentAccess` and the `sizeStated` check; take upstream's other lines | The tests named in TD-034 and TD-037, `documents.routes.test.ts`, `httpServerTimeouts.test.ts`, `replicateRenditionQueue.test.ts` |
