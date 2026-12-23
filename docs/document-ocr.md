@@ -180,20 +180,21 @@ the API, and often in a parser child too, while it is read. One claim, shared by
 scan (taken before the download, given back only when the reading has ended, since the bytes stay referenced while it
 polls), the text extraction job, the `.doc`/`.ppt` text precompute, the delivery of a large email, the upload's validation
 and page count of a PDF or Word file, the upload's Office → PDF rendition, a comparison of two Word files, the preview of a
-Word or presentation file with no stored PDF, and every other parse of a large file. A `.md` upload is validated in pieces
+Word or presentation file with no stored PDF, the assistant's and the summary's read of a file with no stored text, Split,
+every LibreOffice conversion of a large source, and every other parse of a large file. A `.md` upload is validated in pieces
 and needs no claim. Who finds the claim taken does not keep the file while it waits: a job (scan, extraction, precompute,
 email) is deferred before downloading (`DbJobDeferredError`: no attempt used), an upload is queued again without charging an
-attempt, and a comparison or a preview answers «busy, try again» before reading (the validation of an upload, whose file is on
-disk, waits for up to a minute first). Smaller files run in parallel. A large file goes to the parser in pieces and the
+attempt, and a comparison, a preview, the assistant's read or Split answers «busy, try again» before downloading (the
+validation of an upload, whose file is on disk, waits for up to a minute first, and a tabular row waits before it downloads). Smaller files run in parallel. A large file goes to the parser in pieces and the
 parser ends after it, so its memory goes back.
 
 Measured with a synthetic 190 MiB PDF (parent and parser child together, above the process's own baseline): upload
 validation ~730 MiB, text extraction ~720 MiB, scan reading ~750 MiB. The production API sits at ~600 MB, so the backend's
 `mem_limit` is 1536m (`deploy/prod/compose.yaml`): about 200 MiB to spare before swap. The worst case is more than one large
-reading: beside it run the files of up to 25 MiB (each request holds its own; up to ten previews per thread), and an
-interactive parse of a large file that has no cached text (the assistant reading a PDF that is still being indexed, up to
-three requests per thread) downloads it and then waits for the claim holding it. That can reach into swap
-(`memswap_limit` 2048m). LibreOffice's own memory for a rendition is not in these figures.
+reading: beside it run the files of up to 25 MiB (each request holds its own; up to ten previews per thread), and the
+sources of up to 50 MiB that a playbook review or a Markdown conversion downloads before it waits for the claim. That can
+reach into swap (`memswap_limit` 2048m). LibreOffice's own memory is measured in
+[`document-conversion.md`](document-conversion.md).
 **No re-billing:** once LandingAI has accepted the file, a
 timeout or a failure while polling ends the reading as `failed` (`OcrError.submitted`) instead of retrying, since the job id is not
 stored and a retry would send and pay again; the person's "Volver a intentar" is the deliberate way to pay twice.

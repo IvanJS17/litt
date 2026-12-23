@@ -66,6 +66,17 @@ export function holdsLargeClaim(): boolean {
   return held.getStore()?.live === true;
 }
 
+/**
+ * For a caller that must not wait (a person is waiting, or the bytes are already in memory): runs `work` as the claim's
+ * holder when `size` is large, or throws ExtractionBusyError at once. Call it before downloading where the size is known.
+ */
+export async function withLargeFileOrBusy<T>(size: number | string | null | undefined, work: () => Promise<T>): Promise<T> {
+  if (!isLargeFile(size) || holdsLargeClaim()) return work();
+  const release = tryClaimLargeFile();
+  if (!release) throw new ExtractionBusyError();
+  return withLargeClaim(release, work);
+}
+
 /** A thread that died holding the claim gives it back (index.ts). */
 export function releaseLargeClaimOfThread(id: number): void {
   Atomics.compareExchange(holder, 0, id + 1, 0);

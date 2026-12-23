@@ -12,7 +12,8 @@ import { cachedTextForModel, loadVersionTextState } from "../../lib/documentText
 import { loadActiveVersion, type ActiveVersion } from "../../lib/documentVersions";
 import { ensureDocAccess, keepReadableDerived } from "../../lib/access";
 import { reserveIfModelOnFirmKey } from "../../lib/firmKeyJobs";
-import { ExtractionBusyError, ExtractionLimitError, runIsolatedExtraction } from "../../lib/extraction/isolated";
+import { ExtractionBusyError, ExtractionLimitError, withExtractionRequest } from "../../lib/extraction/isolated";
+import { withLargeFileOrBusy } from "../../lib/extraction/largeFile";
 import { ExtractionParseError } from "../../lib/extraction/failure";
 import { completeText } from "../../lib/llm";
 import { reportModelFailure } from "../../lib/llm/providerFailureReport";
@@ -381,7 +382,12 @@ async function loadSummaryText(db: Db, documentId: string, version: ActiveVersio
     const stored = await loadVersionTextState(db, documentId, version.id, version.storage_path);
     if (stored?.text != null) return cachedTextForModel(stored);
     // The index has no text for these bytes yet: extract it in the bounded worker, as a tabular review does.
-    const extracted = await runIsolatedExtraction("documentText", () => downloadFile(version.storage_path), { fileType: version.file_type ?? "" });
+    // A large file is claimed before it is downloaded; busy defers the job (handleDocumentSummary).
+    const extracted = await withExtractionRequest((extract) => withLargeFileOrBusy(version.size_bytes, async () => {
+        const source = await downloadFile(version.storage_path);
+        if (!source) throw new Error("document_text_source_unavailable");
+        return extract("documentText", source, { fileType: version.file_type ?? "" });
+    }));
     return cachedTextForModel({ revision: "", text: extracted.text, textlessPageCount: extracted.textlessPageCount ?? 0 });
 }
 

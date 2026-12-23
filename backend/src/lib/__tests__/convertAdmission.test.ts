@@ -108,6 +108,20 @@ describe("conversion admission", () => {
     expect(converter.started).toBe(40 - refused.length);
   });
 
+  it("starts no LibreOffice for a large source while another large file is being read", async () => {
+    const { LARGE_FILE_BYTES, tryClaimLargeFile } = await import("../extraction/largeFile.js");
+    const sources = mkdtempSync(path.join(tmpdir(), "litt-large-"));
+    onTestFinished(() => rmSync(sources, { recursive: true, force: true }));
+    const large = Buffer.alloc(LARGE_FILE_BYTES + 1);
+    writeFileSync(path.join(sources, "large.pptx"), large);
+    const release = tryClaimLargeFile()!;
+    onTestFinished(release);
+    const calls = [docxToPdf(large), officeFileToPdf(path.join(sources, "large.pptx"), path.join(sources, "out"))]
+      .map((call) => call.then(() => "done", (error: unknown) => error));
+    for (const outcome of await Promise.all(calls)) expect(outcome).toBeInstanceOf(ExtractionBusyError);
+    expect(converter.started).toBe(0);
+  }, 20_000);
+
   it("refuses with its own busy error, not the generic conversion failure", async () => {
     const calls = Array.from({ length: 40 }, () => docxToPdf(Buffer.from(RTF)).catch((error: unknown) => error));
     await tick();
