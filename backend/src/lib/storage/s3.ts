@@ -212,6 +212,7 @@ export function createS3StorageAdapter(): StorageAdapter {
         );
         return {
           size: response.ContentLength ?? 0,
+          ...(response.ContentLength === undefined ? { sizeStated: false as const } : {}),
           etag: response.ETag ?? null,
           contentType: response.ContentType ?? null,
         };
