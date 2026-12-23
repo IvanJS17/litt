@@ -27,6 +27,7 @@ vi.mock("../../../lib/docxTrackedChanges", async (original) => ({
   extractDocxBodyText: docs.extractDocxBodyText,
 }));
 
+import { handlePlaybookReview } from "../playbooks.jobs";
 import { blankPlaybookContent, beginPlaybookReview } from "../playbooks.operations";
 import { keyRow } from "./playbookTestKeys";
 import { database, ORG as FIRM } from "./playbookTestDb";
@@ -99,6 +100,25 @@ describe("a playbook review and the member's monthly limit on the firm's key", (
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(tables.playbook_runs).toHaveLength(1);
     expect(started.run.id).toBe(tables.playbook_runs![0]!.id);
+  });
+
+  // A lost enqueue answer gives the place back although the job was queued:
+  // the worker takes it again, so no review reaches the model uncounted.
+  it("takes the run's place again in the worker, before the model is called", async () => {
+    const { db, tables, rpc } = await world("ok");
+    const { run } = await review(db, `org:${FIRM}:claude:v1`);
+    rpc.mockResolvedValueOnce({ data: "limit", error: null });
+    await handlePlaybookReview(db, {
+      id: "job-1",
+      kind: "playbooks.review",
+      status: "running",
+      attempts: 1,
+      max_attempts: 3,
+      payload: { runId: run.id, userId: "u1", documentText: "Contract text", instructions: null, userEmail: null },
+    } as never);
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(docs.completeText).not.toHaveBeenCalled();
+    expect(tables.playbook_runs![0]).toMatchObject({ status: "failed" });
   });
 
   it("neither reserves nor refuses a review on the person's own key", async () => {

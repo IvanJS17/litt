@@ -290,7 +290,12 @@ export function ApiKeyUsageCards({
         <>
           <BreakdownList
             title={t("settings.apiKeyUsage.byModel")}
-            rows={usage.byModel.map((row) => ({ ...row, label: modelDisplayName(row.key) || row.key }))}
+            rows={usage.byModel.map((row) => ({
+              ...row,
+              // A model billed in credits is shown by its id: it has no display name.
+              label:
+                row.credits > 0 && totalTokens(row) === 0 ? row.key : modelDisplayName(row.key) || row.key,
+            }))}
           />
           <BreakdownList
             title={t("settings.apiKeyUsage.byProvider")}
@@ -322,14 +327,16 @@ export function ApiKeyUsageCards({
 }
 
 /**
- * One bar per UTC day of the range, sized by tokens. Days still to come are
- * drawn fainter than days with nothing on them.
+ * One bar per UTC day of the range, sized by tokens, or by credits when the
+ * period has no tokens. Days still to come are drawn fainter than days with
+ * nothing on them.
  */
 function DailyUsage({ usage, now = new Date() }: { usage: ApiKeyUsage; now?: Date }) {
   const { t, activity, listPrice, day } = useUsageText();
   const total = usage.totals;
   const days = total.requests > 0 ? everyDay(usage) : [];
   const peak = Math.max(0, ...days.map(totalTokens));
+  const peakCredits = Math.max(0, ...days.map((entry) => entry.credits));
   const first = days[0];
   const last = days[days.length - 1];
   const today = now.toISOString().slice(0, 10);
@@ -352,7 +359,8 @@ function DailyUsage({ usage, now = new Date() }: { usage: ApiKeyUsage; now?: Dat
             <ol aria-label={t("settings.apiKeyUsage.chartLabel")} className={`flex h-24 items-end ${dense ? "gap-px" : "gap-1"}`}>
               {days.map((entry) => {
                 // A day of LandingAI alone has no tokens to size by: it still shows.
-                const height = percentOf(totalTokens(entry), peak) || (entry.credits > 0 ? 4 : 0);
+                const share = peak === 0 ? percentOf(entry.credits, peakCredits) : percentOf(totalTokens(entry), peak);
+                const height = share || (entry.credits > 0 ? 4 : 0);
                 const ahead = entry.key.slice(0, 10) > today;
                 const amount = listPrice(entry);
                 const label = ahead
@@ -419,15 +427,18 @@ function BreakdownList({
                     {amount ? `, ${amount}` : ""}
                   </span>
                 </div>
-                <div
-                  aria-hidden="true"
-                  className="h-1 w-full overflow-hidden rounded-full bg-gray-200"
-                >
+                {/* Credits alone have no tokens: an empty bar would read as no use. */}
+                {totalTokens(row) === 0 && row.credits > 0 ? null : (
                   <div
-                    className={`h-full rounded-full ${BAR_CLASS}`}
-                    style={{ width: `${percentOf(totalTokens(row), peak)}%` }}
-                  />
-                </div>
+                    aria-hidden="true"
+                    className="h-1 w-full overflow-hidden rounded-full bg-gray-200"
+                  >
+                    <div
+                      className={`h-full rounded-full ${BAR_CLASS}`}
+                      style={{ width: `${percentOf(totalTokens(row), peak)}%` }}
+                    />
+                  </div>
+                )}
               </li>
             );
           })}

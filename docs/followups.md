@@ -276,13 +276,17 @@ Owner decisions of 2026-12-22, answered:
 - When the firm removes its last key the stored limits are kept (the section is hidden until a key is saved
   again, and they apply again then). No code change.
 - A retry after a server error is not counted twice: a job that fails before any model is called gives its place
-  back (`release_firm_key_job`, migration `20261222_05_litt_firm_key_job_release.sql`).
+  back (`release_firm_key_job`, migration `20261222_05_litt_firm_key_job_release.sql`). A place a second start of
+  the same job took (the worker of a queued job, a retry) is never given back
+  (`20261222_07_litt_firm_key_job_release_lock.sql`).
 
 Still open:
 
 - A job that reached the model counts, even when its answer was lost (a provider error, a failure while saving).
   A queued job (a background tabular run or cell) that fails for good before the model keeps its place, and so
-  does a chat answer that fails after its stream started and before the model is called.
+  does a chat answer that fails after its stream started and before the model is called. So does a job whose
+  backend process restarted between taking its place and giving it back (the places taken are held in memory),
+  and a job started a second time under the same reference that then fails before the model.
 - A queued run refused by the limit ends its cells in error (`markExtractionFailed`, `tabular.extraction.ts`). Where
   run progress is published (the Redis queue) the grid shows the server's sentence as it was sent: Spanish,
   whatever the reader's language (`FIRM_KEY_LIMIT_DETAIL`, `backend/src/lib/firmKeyJobs.ts`). On the database

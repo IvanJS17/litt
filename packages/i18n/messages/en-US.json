@@ -4840,7 +4840,7 @@
       "change": "Change",
       "editLimit": "Change the limit of {name}",
       "heading": "Monthly limit per member",
-      "intro": "It counts the assistant's answers, skill runs, playbook reviews, tabular runs (generating a single cell again counts too) and document summaries that a member starts with the firm's key. A job that fails before reaching the model is not counted. At the limit, the member cannot start another with that key until the 1st of next month or until you raise the limit. Their own key, where the firm allows it, is not affected.",
+      "intro": "It counts the assistant's answers, skill runs, playbook reviews, tabular runs (generating a single cell again counts too) and document summaries that a member starts with the firm's key. A job that fails before reaching the model is normally not counted; it may count if it ran in the background, if the answer had already started or if LiTT restarted. At the limit, the member cannot start another with that key until the 1st of next month or until you raise the limit. Their own key, where the firm allows it, is not affected.",
       "jobsThisMonth": "{count, plural, one {# job this month} other {# jobs this month}}",
       "limitHelp": "A whole number from 0 to 1,000,000. With 0, the member cannot start any of these jobs with the firm's key.",
       "limitInvalid": "Enter a whole number from 0 to 1,000,000, or remove the limit.",

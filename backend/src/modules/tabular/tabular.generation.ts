@@ -39,7 +39,7 @@ import {
     loadTabularGenerateWork,
     preparedGenerateFailure,
 } from "./tabular.generate";
-import { claimCellsForGeneration, streamTabularGenerateSync } from "./tabular.generateStream";
+import { claimCellsForGeneration, streamTabularGenerateSync, targetPendingCells } from "./tabular.generateStream";
 import type { ReviewRow } from "./tabular.rows";
 import {
     finishGeneration,
@@ -218,6 +218,8 @@ export async function startTabularGeneration(
         return internalFailure(work.error);
     }
     const { rows, cellMap } = work.data;
+    // Every cell already has its answer: this run calls no model.
+    if (targetPendingCells(args.columns, rows, cellMap).pending.size === 0) await giveBackPlace();
     // What the run streams is derived from the documents of these rows (the
     // ones its starter can read); a reader may watch it only while they can
     // read them too.
