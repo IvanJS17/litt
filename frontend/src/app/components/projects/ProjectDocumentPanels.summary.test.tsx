@@ -31,13 +31,21 @@ const documents = [
     { id: "doc-1", project_id: "p1", filename: "Deed.docx", file_type: "docx", current_version_id: "v1" },
 ] as unknown as Document[];
 
-function Viewer() {
-    const [tabs, setTabs] = useState<ProjectDocumentTab[]>([{ documentId: "doc-1", filename: "Deed.docx" }]);
+function Viewer({
+    activeTabId = "doc-1",
+    currentVersion = "v1",
+    opened = [{ documentId: "doc-1", filename: "Deed.docx" }],
+}: {
+    activeTabId?: string;
+    currentVersion?: string;
+    opened?: ProjectDocumentTab[];
+}) {
+    const [tabs, setTabs] = useState<ProjectDocumentTab[]>(opened);
     return (
         <ProjectDocumentPanels
             tabs={tabs}
-            documents={documents}
-            activeTabId="doc-1"
+            documents={documents.map((doc) => ({ ...doc, current_version_id: currentVersion }))}
+            activeTabId={activeTabId}
             onWarningDismiss={() => {}}
             onViewChange={(_, view) => setTabs((current) => current.map((tab) => ({ ...tab, view })))}
         />
@@ -66,9 +74,41 @@ it("asks for the summary only when «Resumen» is picked, keeps the editor behin
     expect(editor).toHaveAttribute("data-quotes", JSON.stringify([{ page: 2, quote: "El precio pactado" }]));
     expect(screen.getByText("3 of 3")).toBeInTheDocument();
     expect(editor).toHaveValue("unsaved words");
+    // The pill that was pressed is now inert: focus moves to the citation's card, not to the body.
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Citation" }));
 
     // Going back to «Resumen» is the same summary, not a new request.
     fireEvent.click(screen.getByRole("button", { name: "Summary" }));
     expect(screen.getByText(/Sale deed of a house\./)).toBeInTheDocument();
     expect(startDocumentSummary).toHaveBeenCalledTimes(1);
+});
+
+it("does not ask for a new version of a tab left on «Resumen» until that tab is on show again", async () => {
+    vi.mocked(startDocumentSummary).mockClear().mockResolvedValue(state());
+    const opened: ProjectDocumentTab[] = [
+        { documentId: "doc-1", filename: "Deed.docx", view: "summary" },
+        { documentId: "doc-2", filename: "Other.docx" },
+    ];
+    const { rerender } = render(<Viewer opened={opened} />);
+    await screen.findByText(/Sale deed of a house\./);
+
+    rerender(<Viewer opened={opened} activeTabId="doc-2" />);
+    rerender(<Viewer opened={opened} activeTabId="doc-2" currentVersion="v2" />);
+    expect(startDocumentSummary).toHaveBeenCalledExactlyOnceWith("doc-1", { auto: true, versionId: "v1" });
+
+    rerender(<Viewer opened={opened} currentVersion="v2" />);
+    await screen.findByText(/Sale deed of a house\./);
+    expect(vi.mocked(startDocumentSummary).mock.calls).toEqual([
+        ["doc-1", { auto: true, versionId: "v1" }],
+        ["doc-1", { auto: true, versionId: "v2" }],
+    ]);
+});
+
+it("only reads the summary of an earlier version", async () => {
+    vi.mocked(startDocumentSummary).mockClear();
+    vi.mocked(getDocumentSummary).mockResolvedValue(state());
+    render(<Viewer opened={[{ documentId: "doc-1", filename: "Deed.docx", versionId: "v0", view: "summary" }]} />);
+    await screen.findByText(/Sale deed of a house\./);
+    expect(getDocumentSummary).toHaveBeenCalledWith("doc-1", "v0", expect.any(AbortSignal));
+    expect(startDocumentSummary).not.toHaveBeenCalled();
 });

@@ -60,6 +60,8 @@ interface Props {
     onViewChange?: (documentId: string, view: DocumentView) => void;
     /** One panel at a time: the workspace switcher picks the view, not the viewer's title row. */
     hideViewSwitch?: boolean;
+    /** The viewer's panel is the one on the screen: a folded viewer or another view of a phone is not. */
+    onScreen?: boolean;
     onCloseGuardReady?: (documentId: string, guard: DocxCloseGuard | null) => void;
     onDownloadReady?: (
         documentId: string,
@@ -86,6 +88,7 @@ export const ProjectDocumentPanels = memo(function ProjectDocumentPanels({
     onCloseGuardReady,
     onViewChange,
     hideViewSwitch,
+    onScreen,
 }: Props) {
     const t = useTranslations();
     const panels = useMemo(() => {
@@ -213,6 +216,7 @@ export const ProjectDocumentPanels = memo(function ProjectDocumentPanels({
                             }
                             isCurrentVersion={isCurrentVersion}
                             hideViewSwitch={hideViewSwitch}
+                            onScreen={onScreen}
                             initialEditing={tab.editing}
                             warning={tab.warning ?? null}
                             onWarningDismiss={() =>

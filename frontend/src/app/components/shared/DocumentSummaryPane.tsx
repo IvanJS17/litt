@@ -34,7 +34,7 @@ export function DocumentViewSwitch({
 /**
  * The summary of the document on a viewer tab. Nothing is asked of the server until the person picks «Resumen»
  * (opening tabs must not spend their key); from then on the answer is kept while the tab is open. A version that
- * changes while the document is on show waits until «Resumen» is picked again.
+ * changes while the summary is not `shown` (the page, another tab or another panel is) waits until it is again.
  */
 export function useViewerSummary({
     documentId,
@@ -102,7 +102,7 @@ export function DocumentSummaryPane({
         <>
             {/* Without a summary the line would hold a lone «···». */}
             {record ? (
-                <div className="mx-auto mb-2 flex w-full max-w-[36rem] shrink-0 items-center justify-between gap-2 pl-5 pr-4 pt-1">
+                <div className="mx-auto flex w-full max-w-[36rem] shrink-0 items-center justify-between gap-2 pl-5 pr-4 pt-1">
                     <p className="text-xs text-gray-500">
                         {t("shared.documentSidePanel.summary.mobileLabel", { version: record.version_number ?? "—" })}
                     </p>

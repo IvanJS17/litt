@@ -15,7 +15,7 @@ import type {
     Message,
 } from "@/app/components/shared/types";
 import ProjectAssistantChatPage from "./page";
-import { getProject, listDocumentVersions } from "@/app/lib/mikeApi";
+import { getProject, listDocumentVersions, startDocumentSummary } from "@/app/lib/mikeApi";
 import { documentVersionChanged } from "@/app/lib/documentVersionChanged";
 import { ToastViewportUI, clearToasts } from "@mike/ui";
 import { PageChromeContext } from "@/app/contexts/PageChromeContext";
@@ -78,6 +78,7 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
         .fn()
         .mockImplementation(async () => state.projectChats),
     streamProjectChat: state.streamProjectChat,
+    startDocumentSummary: vi.fn().mockResolvedValue({ status: "generating", summary: null, blocked: null }),
 }));
 vi.mock("@/app/contexts/ChatHistoryContext", () => ({
     useChatHistoryContext: () => ({
@@ -1598,6 +1599,34 @@ describe("workspace on a phone", () => {
         expect(within(switcher).getByRole("button", { name: "Summary" })).toHaveAttribute("aria-pressed", "true");
     });
 
+    it("waits to ask for a new version's summary while another panel is on the screen", async () => {
+        const project = (version: string) => ({
+            id: "p1", name: "Matter", access_role: "owner", folders: [],
+            documents: [{ id: "doc1", filename: "Draft.docx", current_version_id: version }],
+        }) as never;
+        vi.mocked(getProject).mockResolvedValueOnce(project("v1"));
+        const { switcher } = await renderOnPhone();
+        fireEvent.click(screen.getByRole("button", { name: "Open draft" }));
+        await act(async () => {
+            fireEvent.click(within(switcher).getByRole("button", { name: "Summary" }));
+        });
+        expect(startDocumentSummary).toHaveBeenCalledExactlyOnceWith("doc1", { auto: true, versionId: "v1" });
+
+        fireEvent.click(within(switcher).getByRole("button", { name: "Chat" }));
+        const before = vi.mocked(getProject).mock.calls.length;
+        vi.mocked(getProject).mockResolvedValueOnce(project("v2"));
+        await act(async () => {
+            documentVersionChanged({ documentId: "doc1", versionId: "v2", cause: "decision" });
+        });
+        await waitFor(() => expect(vi.mocked(getProject).mock.calls.length).toBe(before + 1));
+        expect(startDocumentSummary).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            fireEvent.click(within(switcher).getByRole("button", { name: "Summary" }));
+        });
+        expect(startDocumentSummary).toHaveBeenLastCalledWith("doc1", { auto: true, versionId: "v2" });
+    });
+
     it("shows only the chat at first, with the switcher in the mobile header", async () => {
         const { switcher, shown, pressed } = await renderOnPhone();
 
@@ -2354,6 +2383,22 @@ describe("workspace layout: chat in the center, viewer on the right or hidden", 
             await renderWorkspace();
             await waitFor(() => expect(screen.getByTestId("draft-viewer")).toHaveAttribute("data-toolbar", "true"));
             expect(window.location.search).toBe("");
+        });
+
+        it("says so, and opens nothing, for a document that is not in this matter", async () => {
+            window.history.replaceState(null, "", "/projects/p1/assistant/chat?doc=elsewhere&editar=1");
+            await renderWorkspace();
+            expect(await screen.findByText("This document is no longer available.")).toBeInTheDocument();
+            expect(screen.queryByTestId("draft-viewer")).toBeNull();
+        });
+
+        it("leaves the editor off for someone who may only read the document", async () => {
+            state.getDocument.mockResolvedValue({ id: "doc1", can_edit: false });
+            window.history.replaceState(null, "", "/projects/p1/assistant/chat?doc=doc1&editar=1");
+            await renderWorkspace();
+            await screen.findByTestId("draft-viewer");
+            await waitFor(() => expect(state.getDocument).toHaveBeenCalled());
+            expect(screen.getByTestId("draft-viewer")).toHaveAttribute("data-toolbar", "false");
         });
     });
 

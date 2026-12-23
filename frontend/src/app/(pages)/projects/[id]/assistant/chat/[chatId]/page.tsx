@@ -2227,6 +2227,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                     onWarningDismiss={dismissTabWarning}
                     onViewChange={(documentId, view) => patchTab(documentId, { view })}
                     hideViewSwitch={singleView}
+                    onScreen={singleView ? mobileView === "document" : !documentHidden}
                 />
             </div>
 

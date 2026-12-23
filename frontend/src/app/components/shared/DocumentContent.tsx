@@ -26,6 +26,7 @@ import { DocumentAnnotationLayer } from "./DocumentAnnotationLayer";
 import { resolveDocumentViewType, supportsDocumentSummary } from "@/app/lib/documentViewType";
 import { useTranslations } from "next-intl";
 import { cn } from "@/app/lib/utils";
+import { WORKSPACE_PANEL_FOCUS_CLASS } from "@/app/lib/workspaceFocusOrder";
 import {
     DocumentSummaryPane,
     DocumentViewSwitch,
@@ -114,6 +115,8 @@ export interface DocumentContentProps {
     hideViewSwitch?: boolean;
     /** Opens with the editing toolbar already on («Editar en el IDE»). */
     initialEditing?: boolean;
+    /** The host's panel holding the viewer is on the screen (not folded, not another view of a phone). */
+    onScreen?: boolean;
 }
 
 /** Under this width the header's save status is a dot (the viewer's useful minimum is DOCUMENT_USEFUL_MIN). */
@@ -147,6 +150,7 @@ export function DocumentContent({
     isCurrentVersion = true,
     hideViewSwitch = false,
     initialEditing = false,
+    onScreen = true,
 }: DocumentContentProps) {
     const t = useTranslations();
     const contentRef = useRef<HTMLDivElement>(null);
@@ -209,7 +213,8 @@ export function DocumentContent({
         documentId,
         versionId,
         isCurrent: isCurrentVersion,
-        shown: showSummary,
+        // A tab left on «Resumen» and then hidden asks for nothing: no one is there to choose to spend the key.
+        shown: showSummary && active && onScreen,
     });
     const summaryQuote =
         summary.activeCitation === null ? null : (summary.index?.list[summary.activeCitation] ?? null);
@@ -292,6 +297,14 @@ export function DocumentContent({
         [activeCitationQuoteId],
     );
 
+    // Choosing it in the summary makes the focused pill inert: focus follows to the card, once it is drawn.
+    const citationCardRef = useRef<HTMLDivElement>(null);
+    const focusCitationCard = useRef(false);
+    useEffect(() => {
+        if (!focusCitationCard.current || showSummary || !citationCardRef.current) return;
+        focusCitationCard.current = false;
+        citationCardRef.current.focus();
+    }, [showSummary, summaryQuote]);
     // A citation of the summary shows its page: back to «Documento», marked, with its card above the page.
     function showSummaryCitation(position: number) {
         selectCitation(position);
@@ -346,28 +359,36 @@ export function DocumentContent({
                 }
                 annotation={
                     showSummary ? undefined : summaryQuote && summary.index ? (
-                        <CitationQuotesSection
-                            quotes={summary.index.list.map((item, position) => ({
-                                id: `summary:${position}`,
-                                quote: item.quote,
-                                quoteLabel: item.page
-                                    ? t("assistant.citationQuotesSection.pageNumber", { page: item.page })
-                                    : null,
-                            }))}
-                            currentIndex={summary.activeCitation ?? 0}
-                            activeQuoteId={`summary:${summary.activeCitation}`}
-                            citationRef={(summary.activeCitation ?? 0) + 1}
-                            onStep={(delta) =>
-                                showSummaryCitation(
-                                    Math.min(
-                                        summary.index!.list.length - 1,
-                                        Math.max(0, (summary.activeCitation ?? 0) + delta),
-                                    ),
-                                )
-                            }
-                            onSelect={(_, position) => showSummaryCitation(position)}
-                            onClose={() => selectCitation(null)}
-                        />
+                        <div
+                            ref={citationCardRef}
+                            role="group"
+                            aria-label={t("assistant.citationQuotesSection.citation")}
+                            tabIndex={-1}
+                            className={WORKSPACE_PANEL_FOCUS_CLASS}
+                        >
+                            <CitationQuotesSection
+                                quotes={summary.index.list.map((item, position) => ({
+                                    id: `summary:${position}`,
+                                    quote: item.quote,
+                                    quoteLabel: item.page
+                                        ? t("assistant.citationQuotesSection.pageNumber", { page: item.page })
+                                        : null,
+                                }))}
+                                currentIndex={summary.activeCitation ?? 0}
+                                activeQuoteId={`summary:${summary.activeCitation}`}
+                                citationRef={(summary.activeCitation ?? 0) + 1}
+                                onStep={(delta) =>
+                                    showSummaryCitation(
+                                        Math.min(
+                                            summary.index!.list.length - 1,
+                                            Math.max(0, (summary.activeCitation ?? 0) + delta),
+                                        ),
+                                    )
+                                }
+                                onSelect={(_, position) => showSummaryCitation(position)}
+                                onClose={() => selectCitation(null)}
+                            />
+                        </div>
                     ) : mode.kind === "citation" ||
                       (mode.kind === "edit" && !isCase) ? (
                         <>
@@ -521,7 +542,10 @@ export function DocumentContent({
                         <DocumentSummaryPane
                             documentId={documentId}
                             summary={summary}
-                            onSelectCitation={showSummaryCitation}
+                            onSelectCitation={(position) => {
+                                focusCitationCard.current = true;
+                                showSummaryCitation(position);
+                            }}
                         />
                     </div>
                 )}
