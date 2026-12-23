@@ -257,6 +257,8 @@ function Blocked({
             );
         case "scan_failed":
             return <Notice icon={ScanText} title={t(`${s}.scanFailed.title`)} body={t(`${s}.scanFailed.body`)} />;
+        case "scan_too_large":
+            return <Notice icon={ScanText} title={t(`${s}.scanTooLarge.title`)} body={t("errors.code.ocr_too_large")} />;
         case "scan_not_started":
             return (
                 <Notice

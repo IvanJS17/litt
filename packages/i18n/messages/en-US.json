@@ -9082,6 +9082,9 @@
         },
         "mobileLabel": "Version {version} · written by AI",
         "see": "View",
+        "scanTooLarge": {
+          "title": "The scan is too large to read"
+        },
         "scanNotStarted": {
           "title": "The scan could not start being read",
           "body": "The summary needs the scan read first. You can try again; if the file is too large or the reading does not accept it, it cannot be summarized."

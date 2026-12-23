@@ -46,7 +46,7 @@ import {
     STORAGE_QUOTA_EXCEEDED_DETAIL,
     StorageQuotaExceededError,
 } from "../../lib/storageQuota";
-import { deleteFile, downloadFile, uploadFile, uploadFileFromPath, versionStorageKey } from "../../lib/storage";
+import { deleteFile, downloadFile, headFile, uploadFile, uploadFileFromPath, versionStorageKey } from "../../lib/storage";
 import { selectAllByKey, selectInBatches } from "../../lib/batchedQuery";
 import { assertVersionReleasable } from "../../lib/trainingRelease";
 import type { OcrFill } from "../../lib/ocr/pages";
@@ -438,7 +438,11 @@ export async function convertDocument(
         return produce(source, bytes.data, locale, ocr);
     };
     // A PDF made here takes LibreOffice: its turn is taken before the source is read, so nothing is held while waiting.
-    const takesLibreOffice = pair === "md>pdf" || (pair === "docx>pdf" && !version.pdf_storage_path);
+    // A stored PDF spares it only while its object is there; `produce` makes a missing one again.
+    const takesLibreOffice =
+        pair === "md>pdf" ||
+        (pair === "docx>pdf" &&
+            !(version.pdf_storage_path && (await headFile(version.pdf_storage_path).catch(() => null))));
 
     let converted: ServiceResult<Converted>;
     try {

@@ -9082,6 +9082,9 @@
         },
         "mobileLabel": "Versión {version} · redactado con IA",
         "see": "Ver",
+        "scanTooLarge": {
+          "title": "El escaneado es demasiado grande para leerlo"
+        },
         "scanNotStarted": {
           "title": "No se pudo empezar a leer el escaneado",
           "body": "El resumen necesita que el escaneado se lea primero. Puedes intentarlo otra vez; si el archivo es muy grande o la lectura no lo admite, no se podrá resumir."

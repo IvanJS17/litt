@@ -5,7 +5,7 @@
 // the two ways that could change: importing an opt-in subpath that fetches
 // (`fonts/google`, and `fonts/emoji` since 2.45), and an editor release that
 // starts to fetch from a CDN.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -23,6 +23,10 @@ function sources(dir: string, out: string[] = []): string[] {
 }
 
 const editorDist = (name: string) => join(root, "node_modules", "@docx-editor.dev", name, "dist");
+const CDN = /cdn\.jsdelivr|fonts\.googleapis|fonts\.gstatic|unpkg\.com|cdnjs/;
+/** Every script and stylesheet under `dist`, in its subfolders too. */
+const shipped = (dist: string) =>
+    (readdirSync(dist, { recursive: true }) as string[]).filter((file) => /\.(js|cjs|mjs|css)$/.test(file));
 // Every subpath of the fonts package but its root is opt-in, and several load code that names a CDN
 // (`google`; since 2.45 also `emoji`, `server` and the command line).
 const OPT_IN_FONTS = /@docx-editor\.dev\/fonts\/[a-z]/;
@@ -54,19 +58,14 @@ describe("DOCX editor makes no network requests of its own", () => {
         expect(offenders).toEqual([]);
     });
 
-    it.each(["core", "react", "fonts"])(
+    it.each(["core", "react", "fonts", "i18n"].filter((name) => existsSync(editorDist(name))))(
         "@docx-editor.dev/%s fetches from no CDN or font service in what the app loads",
         (name) => {
             const dist = editorDist(name);
             // Of the fonts package the app and the editor load the root alone (the test above).
-            const files =
-                name === "fonts"
-                    ? reachable(dist, ["index.js", "index.cjs"])
-                    : readdirSync(dist).filter((file) => /\.(js|cjs|css)$/.test(file));
+            const files = name === "fonts" ? reachable(dist, ["index.js", "index.cjs"]) : shipped(dist);
             expect(files.length).toBeGreaterThan(0);
-            const offenders = files.filter((file) =>
-                /cdn\.jsdelivr|fonts\.googleapis|fonts\.gstatic|unpkg\.com|cdnjs/.test(readFileSync(join(dist, file), "utf8")),
-            );
+            const offenders = files.filter((file) => CDN.test(readFileSync(join(dist, file), "utf8")));
             expect(offenders).toEqual([]);
         },
     );
@@ -77,11 +76,9 @@ describe("PPTX viewer makes no network requests of its own", () => {
         "@pptx-editor.dev/%s fetches from no CDN or font service",
         (name) => {
             const dist = join(root, "node_modules", "@pptx-editor.dev", name, "dist");
-            const files = readdirSync(dist).filter((file) => /\.(js|cjs|css)$/.test(file));
+            const files = shipped(dist);
             expect(files.length).toBeGreaterThan(0);
-            const offenders = files.filter((file) =>
-                /cdn\.jsdelivr|fonts\.googleapis|fonts\.gstatic|unpkg\.com|cdnjs/.test(readFileSync(join(dist, file), "utf8")),
-            );
+            const offenders = files.filter((file) => CDN.test(readFileSync(join(dist, file), "utf8")));
             expect(offenders).toEqual([]);
         },
     );

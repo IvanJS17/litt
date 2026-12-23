@@ -9,6 +9,33 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Summary and large files (2026-12-23)
+
+**Closed:**
+
+- Size limits: every accepted scanned PDF is read (#645) and the limits for documents, WhatsApp and e-mail were
+  raised (#646), with one large file or conversion at a time (#652, #654).
+- «Resumen» steps 3 and 4 (LandingAI Extract for deeds, the summary as a PDF): #647.
+- The firm-key limit questions and the second-factor decisions of 2026-12-22 (#648; «Monthly limit on the firm's
+  key» and «Access» below).
+- Conversions take their turn before they read the source: the preview, Word → PDF (also when the stored PDF is
+  gone), Markdown → PDF, a new version's rendition and the queued job (#656 and the change that adds this section).
+- Summary review (#644): the waiting state of a scan nobody is reading, the firm-key limit and the second access
+  check (in #644); a scan too large to read has its own card, an earlier version replaced in place lends no summary,
+  `.ppt` is summarized like `.pptx`, and the token figure in the documentation follows the code's constant.
+- The reading on upload no longer has a page limit (#625).
+
+**Still open:**
+
+- The summary's model and key are resolved when the job runs, not when it is requested: a change of the tabular
+  review model in between is used (always the person's own, and the card names it).
+- A summary paid by the installation's key (`key_source` `env`) is possible, as in tabular review. Whether «no
+  platform key» also rules that out is an owner question.
+- A process that dies between claiming the summary row and queuing its job leaves it `generating`; and
+  `loadActiveVersion` ignores the error of its query, so a passing database failure does the same.
+- A playbook review, a Markdown conversion or a Word edit of a source over 25 MiB downloads it before it waits
+  for the large-file claim ([`document-ocr.md`](document-ocr.md)).
+
 ## Current open items (2026-12-01)
 
 Checked against `origin/main` plus the branches of pull requests #405 to #411, on 2026-12-01.
@@ -223,8 +250,7 @@ not re-checked.
 - After #428 the repair tests assert the deadline each repair is given and its refusal, not how late the
   refusal comes, and the growth test's limit per entry point is thirty times the budget of one reading; a
   repair that honours its deadline seconds late is not caught. Exit: a comparison with the budget observed.
-- The updater's pull requests open on 2026-12-01 are #394 and #418 to #424 (its weekly proposals); #298, #300
-  and #395 to #399 were closed by the updater after #414. They follow the rule #414 used: a version is taken
+- The updater's pull requests open on 2026-12-23 are #599, #603, #604 and #658. They follow the rule #414 used: a version is taken
   once it has been published for seven days.
 - Watch on the next dependency update: `@eloqnt/extractor` and `@eloqnt/messages` (0.1.0 each) arrived as
   dependencies of `next-intl` 4.16.0 in the internationalization update, and the development package
@@ -750,8 +776,6 @@ Also: the plural guard covers only «times», «veces» and «marked turns» (#1
   test script (not a real document). A real scanned document, the migrations
   against a database (`backend/src/__tests__/sql`) and the browser flow were not
   run here.
-- The automatic reading on upload still uses the whole page count against the
-  50-page limit, though only the scanned pages are billed now.
 
 ## Split a case file (layer 7)
 

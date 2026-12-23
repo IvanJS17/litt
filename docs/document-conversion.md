@@ -139,8 +139,9 @@ runs beside a large reading.
   conversions wait for it.
 - A caller that still has to read its source takes the claim **first** and then
   downloads (`withClaimBeforeRead`), so it holds nothing while it waits: a
-  preview with no stored PDF, Word → PDF and Markdown → PDF, a new version's
-  rendition and the queued conversion job.
+  preview with no stored PDF, Word → PDF (also when the stored PDF it names is
+  gone) and Markdown → PDF, a new version's rendition and the queued conversion
+  job.
 - A parse that runs LibreOffice inside the parser (`.doc`, `.ppt`) takes the
   same claim before the parser slot and, in the assistant's read and in a
   tabular row, before the download (they wait up to `EXTRACTION_TIMEOUT_MS`,

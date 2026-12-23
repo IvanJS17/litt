@@ -60,6 +60,7 @@ export type SummaryBlocked =
     | "scan_key_required"
     | "scan_not_started"
     | "scan_failed"
+    | "scan_too_large"
     | "firm_limit";
 
 export type SummaryRecord = {
@@ -90,11 +91,11 @@ export type DocumentSummaryState = {
 };
 
 /** The file types whose text the summary reads (the index reads them all; pictures, sound and sheets have no prose). */
-export const SUMMARY_FILE_TYPES: readonly string[] = ["pdf", "docx", "doc", "pptx", "md", "markdown", "txt"];
+export const SUMMARY_FILE_TYPES: readonly string[] = ["pdf", "docx", "doc", "pptx", "ppt", "md", "markdown", "txt"];
 
 /**
- * The most text one summary sends to the model: 600,000 characters (about 150,000 tokens, a window every model the
- * product offers has). Tabular review sends a document whole, bounded only by what extraction keeps (16 MiB); a
+ * The most text one summary sends to the model: 600,000 characters (about 120,000 tokens at five characters per token,
+ * `MODEL_CHARS_PER_TOKEN`). Tabular review sends a document whole, bounded only by what extraction keeps (16 MiB); a
  * summary of a longer text covers its first pages and says so (`truncated`).
  */
 export const SUMMARY_INPUT_MAX_CHARS = 600_000;
