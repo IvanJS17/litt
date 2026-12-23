@@ -241,12 +241,23 @@ export function installUnexpectedErrorHandlers({
   target.on("unhandledRejection", handle);
 }
 
+/** How often the server looks for connections past their timeouts. */
+export function connectionsCheckingIntervalMs(headersTimeoutMs: number): number {
+  return Math.min(5_000, Math.ceil(headersTimeoutMs / 4));
+}
+
 /** Set the server's own limits instead of relying on the runtime's defaults. */
 export function applyHttpServerLimits(
   server: Server,
   limits: HttpServerLimits,
 ): void {
   server.headersTimeout = limits.headersTimeoutMs;
+  // Node closes a late connection only when it next checks (every 30 s unless
+  // told otherwise), so the check follows the header timeout: a connection that
+  // sends no headers gives its place back soon after it. Read by Node when the
+  // server starts listening.
+  (server as Server & { connectionsCheckingInterval: number }).connectionsCheckingInterval =
+    connectionsCheckingIntervalMs(limits.headersTimeoutMs);
   server.requestTimeout = limits.requestTimeoutMs;
   server.keepAliveTimeout = limits.keepAliveTimeoutMs;
   server.maxConnections = limits.maxConnections;
