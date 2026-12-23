@@ -1,6 +1,7 @@
 "use client";
 
 import { isExternalSourceType } from "@/app/components/shared/documentCapabilities";
+import { resolveDocumentViewType, supportsDocumentSummary } from "@/app/lib/documentViewType";
 import { useTranslations } from "next-intl";
 import { useDocumentViewers } from "@/app/hooks/useDocumentViewers";
 import { useConvertDocument } from "@/app/hooks/useConvertDocument";
@@ -118,6 +119,7 @@ import { useSidebar } from "@/app/contexts/SidebarContext";
 import { usePageChrome } from "@/app/contexts/PageChromeContext";
 import {
     ProjectWorkspaceViewSwitcher,
+    type ProjectWorkspaceChoice,
     type ProjectWorkspaceView,
 } from "@/app/components/projects/ProjectWorkspaceViewSwitcher";
 import { HeaderActionsMenu } from "@/app/components/shared/HeaderActionsMenu";
@@ -637,6 +639,8 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                                       ? undefined
                                       : tab.sourceDocument),
                               annotation,
+                              // Whatever the chat opens shows the document; the explorer keeps the tab's view.
+                              view: annotation || sourceDocument ? "document" : tab.view,
                               warning: versionChanged ? null : tab.warning,
                           }
                         : tab,
@@ -672,6 +676,40 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         }
         setTabs((prev) => prev.filter((tab) => tab.documentId !== docId));
     }
+
+    // «Editar en el IDE» arrives as `?doc=<id>&editar=1`: read once and taken off the URL, so a reload or a new
+    // chat does not open it again. The tab waits for the matter's documents (its name and type).
+    const askedDocument = useRef<{ id: string; editing: boolean } | null>(null);
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const id = params.get("doc");
+        if (!id) return;
+        askedDocument.current = { id, editing: params.get("editar") === "1" };
+        params.delete("doc");
+        params.delete("editar");
+        const query = params.toString();
+        window.history.replaceState(
+            null,
+            "",
+            `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
+        );
+    }, []);
+    useEffect(() => {
+        const asked = askedDocument.current;
+        if (!asked || !project) return;
+        askedDocument.current = null;
+        const doc = project.documents?.find((item) => item.id === asked.id);
+        if (!doc) {
+            setDocumentDropError(t("projects.thisDocumentIsNoLonger"));
+            return;
+        }
+        openTab(doc.id, doc.filename, undefined, null, doc.file_type);
+        setTabs((current) =>
+            current.map((tab) => (tab.documentId === doc.id ? { ...tab, editing: asked.editing, view: "document" } : tab)),
+        );
+        // `openTab` only sets state; the ref makes this run once.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [project]);
 
     function switchTab(docId: string) {
         openRequest.current += 1;
@@ -742,7 +780,8 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         citation: Citation,
         showQuotes = true,
     ) => {
-        if (showQuotes && activeCitation === citation && activeTab) {
+        // Seen from «Resumen» the citation is not on screen yet: clicking it shows it rather than closing it.
+        if (showQuotes && activeCitation === citation && activeTab && activeTab.view !== "summary") {
             handleCloseAnnotation(activeTab.documentId);
             return;
         }
@@ -1752,6 +1791,27 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         onActionError: reportChatActionError,
     };
 
+    // The phone's (and one-panel) switcher offers «Resumen» for a document that has one.
+    const summarySupported =
+        !!activeTab &&
+        !isExternalSourceType(activeTab.sourceDocument?.type) &&
+        supportsDocumentSummary(
+            resolveDocumentViewType({
+                filename: activeTab.filename,
+                fileType:
+                    activeTab.fileType ??
+                    project?.documents?.find((doc) => doc.id === activeTab.documentId)?.file_type,
+            }),
+        );
+    const switcher = {
+        summary: summarySupported,
+        view: mobileView === "document" && summarySupported && activeTab.view === "summary" ? "summary" as const : mobileView,
+        onChange: (next: ProjectWorkspaceChoice) => {
+            if ((next === "document" || next === "summary") && activeTabId) patchTab(activeTabId, { view: next });
+            setMobileView(next === "summary" ? "document" : next);
+        },
+    };
+
     const documentRailLabel =
         tabs.length > 0
             ? t("projects.workspace.layout.showDocumentWithCount", {
@@ -1782,10 +1842,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
             </p>
             {mobileActionsContainer
                 ? createPortal(
-                      <ProjectWorkspaceViewSwitcher
-                          view={mobileView}
-                          onChange={setMobileView}
-                      />,
+                      <ProjectWorkspaceViewSwitcher {...switcher} />,
                       mobileActionsContainer,
                   )
                 : null}
@@ -1796,10 +1853,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                     ref={inlineSwitcherRef}
                     className="mb-2 flex shrink-0 justify-start max-md:hidden"
                 >
-                    <ProjectWorkspaceViewSwitcher
-                        view={mobileView}
-                        onChange={setMobileView}
-                    />
+                    <ProjectWorkspaceViewSwitcher {...switcher} />
                 </div>
             )}
             {/* LEFT: Project Explorer. One panel at a time shows it full width
@@ -2171,6 +2225,8 @@ export default function ProjectAssistantChatPage({ params }: Props) {
                     onEditResolved={handleEditResolved}
                     onEditError={handleEditError}
                     onWarningDismiss={dismissTabWarning}
+                    onViewChange={(documentId, view) => patchTab(documentId, { view })}
+                    hideViewSwitch={singleView}
                 />
             </div>
 

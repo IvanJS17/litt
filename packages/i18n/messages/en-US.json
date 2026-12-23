@@ -5824,7 +5824,8 @@
         "chat": "Chat",
         "document": "Document",
         "explorer": "Explorer",
-        "label": "Workspace view"
+        "label": "Workspace view",
+        "summary": "Summary"
       }
     },
     "youDoNotHavePermission": "You do not have permission to delete this file.",
@@ -8928,6 +8929,13 @@
       "download": "Download",
       "downloadTitle": "Download {title}",
       "downloadVersion": "Download version",
+      "editInIde": {
+        "action": "Edit in IDE",
+        "opensCurrent": "Opens the current version, V{version}",
+        "readOnly": "Read only",
+        "readOnlyWhy": "You have read access to this matter, so this Word file opens without editing. To edit it, ask the person in charge of the matter for editor access.",
+        "uploaderOnly": "Someone else uploaded this Word file, so it opens without editing. Only the person who uploaded it can edit it."
+      },
       "editName": "Edit name",
       "fileExtensionsCannotBeChanged": "File extensions cannot be changed here.",
       "fileExtensionsCannotBeChangedKeep": "File extensions cannot be changed here. Keep {extension} at the end of the name.",
@@ -9125,7 +9133,8 @@
       "stopEditing": "Stop editing",
       "thisFileCouldNotBeDownloaded": "This file could not be downloaded. Please try again.",
       "unsaved": "Unsaved changes",
-      "openLink": "Open link"
+      "openLink": "Open link",
+      "viewGroup": "Document view"
     },
     "documentUploadMenu": {
       "savedDocuments": "Saved Documents",
