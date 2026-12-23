@@ -33,7 +33,8 @@ export function reactCompilerForTests(): Plugin {
                 plugins: ["babel-plugin-react-compiler"],
             });
             if (!result?.code) return null;
-            return { code: result.code, map: result.map ?? null };
+            // As text: Babel 8 types the map's lists as read-only and nullable, which Vite's object form refuses.
+            return { code: result.code, map: result.map ? JSON.stringify(result.map) : null };
         },
     };
 }
