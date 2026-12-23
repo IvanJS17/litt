@@ -105,6 +105,35 @@ Codes the client acts on: `convert_not_supported`, `convert_pdf_without_text`,
 `convert_source_too_large`, `convert_unreadable`, `convert_unavailable`
 (`CODE_KINDS`).
 
+## Memory of the LibreOffice conversion
+
+Measured 2026-12-22 in the deployed backend image (`officeFileToPdf` as the
+reader user, `--cpus 2`), on synthetic files full of 12 MP JPEG pictures. Peak
+anonymous memory of the whole container above an idle probe (9 MiB):
+
+| Source | Peak (`anon`) | cgroup `memory.peak` (with file cache) | Time |
+|---|---|---|---|
+| `.docx` 2.6 MiB, 1 picture | 165 MiB | 175 MiB | 3 s |
+| `.pptx` 2.6 MiB, 1 picture | 160 MiB | 169 MiB | 3 s |
+| `.docx` 23 MiB, 8 pictures | 440 MiB | 481 MiB | 15 s |
+| `.pptx` 23 MiB, 8 pictures | 438 MiB | 485 MiB | 19 s |
+| `.docx` 47 MiB, 16 pictures | 747–769 MiB | 813–1023 MiB | 26–27 s |
+| `.pptx` 47 MiB, 16 pictures | 773 MiB | 861 MiB | 40 s |
+| `.docx` 42 MiB, 5 noisy pictures | 388 MiB | 444 MiB | 8 s |
+| `.pptx` 42 MiB, 5 noisy pictures | 351 MiB | 419 MiB | 12 s |
+
+Memory follows the pictures' pixels, not only the file's size. The backend has
+`mem_limit: 1536m` (`memswap_limit: 2048m`, `deploy/prod/compose.yaml`), the
+API sits at about 600 MiB and reading one 190 MiB PDF adds about 750 MiB, which
+leaves about 190 MiB (700 MiB counting swap). A large conversion does not fit
+beside that reading, so `docxToPdf` and `officeFileToPdf` take the large-file
+claim (`lib/extraction/largeFile.ts`) for a source over 25 MiB, and answer busy
+at once when it is taken: uploads and conversion jobs are retried later.
+
+What the claim does not cover: a source of 25 MiB or less (up to about
+440 MiB each in the table, and two may run at once per thread) still runs beside
+a large reading and can push the container into swap or past it.
+
 ## The interface
 
 The document menu (explorer rows and project tabs) shows one entry per valid

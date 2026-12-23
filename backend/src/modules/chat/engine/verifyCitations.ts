@@ -24,6 +24,7 @@ const MAX_LOCATE_ATTEMPTS = 64;
 const UNREADABLE_SOURCES = new Set([
   "Document could not be read.",
   "Document not found.",
+  "Document processing is busy. Try again shortly.",
 ]);
 
 type QuoteLocation = { start: number; end: number; excerpt: string };
