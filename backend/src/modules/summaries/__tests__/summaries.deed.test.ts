@@ -9,7 +9,7 @@ import type { DbJob } from "../../../lib/dbq/types";
 // `fetch`, the model and the converter are mocks: nothing real is called.
 const mocks = vi.hoisted(() => ({
   access: vi.fn(), readable: vi.fn(), active: vi.fn(), enqueue: vi.fn(), complete: vi.fn(), scanKey: vi.fn(),
-  toPdf: vi.fn(), db: { current: null as unknown },
+  toPdf: vi.fn(), landingUsage: vi.fn(), db: { current: null as unknown },
 }));
 vi.mock("../../../lib/firmKeyJobs", () => ({ reserveIfModelOnFirmKey: async () => ({ ok: true }) }));
 vi.mock("../../../lib/access", () => ({ ensureDocAccess: mocks.access, keepReadableDerived: mocks.readable }));
@@ -21,6 +21,7 @@ vi.mock("../../../lib/confirmedEmail", () => ({ currentConfirmedEmail: async () 
 vi.mock("../../../lib/documentTextCache", () => ({ loadVersionTextState: async () => ({ text: TEXT }), cachedTextForModel: (s: { text: string }) => s.text }));
 vi.mock("../../../lib/llm", () => ({ completeText: mocks.complete }));
 vi.mock("../../../lib/ocr/key", () => ({ resolveScanKey: mocks.scanKey }));
+vi.mock("../../../lib/ocr/usage", () => ({ recordLandingAiUsage: mocks.landingUsage }));
 vi.mock("../../../lib/convert", () => ({ docxToPdf: mocks.toPdf, ConversionError: class extends Error {} }));
 vi.mock("../../../lib/supabase", () => ({ createServerSupabase: () => mocks.db.current }));
 vi.mock("../../../middleware/auth", () => ({
@@ -134,6 +135,16 @@ describe("a deed's key data", () => {
     await handleDocumentSummary(db, job);
     expect(posts()).toHaveLength(1);
     expect(row.content.extract.status).toBe("done");
+  });
+
+  it("files Extract's credits with the use of AI keys, once for the one call", async () => {
+    const { db } = world();
+    await handleDocumentSummary(db, job);
+    await requestDocumentSummary(db, args);
+    await handleDocumentSummary(db, job);
+    expect(mocks.landingUsage.mock.calls.map(([, filed]) => filed)).toEqual([
+      { userId: "u1", orgId: null, surface: "deed_extract", model: "extract-20260903", credits: 1.2 },
+    ]);
   });
 
   // LandingAI counts its ranges on the bytes it receives: a text field would reach it with CRLF line breaks.

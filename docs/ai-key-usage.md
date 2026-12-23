@@ -23,7 +23,7 @@ Counts only: day, model, provider, key source, feature, requests, four token cou
 
 `streamWithProvider` / `completeWithProvider` (`lib/llm/providers.ts`) report each request through `recordModelUsage` (`lib/llm/usageRecorder.ts`): buffered in memory, flushed every 5 s and at shutdown through `record_api_key_usage(batch_id, rows)`, which adds a batch once even if sent twice. A write that fails logs one static line and never changes the answer. `usage` is a required field of `streamChatWithTools` and `completeText`; `null` means no person is behind the call (Donna's triage, counted in `ai_call_usage`). Governed BYOK is unchanged: the route is the one the conversation fixed.
 
-The summary of a document (`document_summary`, [`document-summary.md`](document-summary.md)) is filed as its own feature: «Resúmenes de documentos». The LandingAI Extract call for a deed's key data is not a model request: like the scan reading, its credits are recorded on its own row (`document_version_summaries.content.extract.credits`).
+The summary of a document (`document_summary`, [`document-summary.md`](document-summary.md)) is filed as its own feature: «Resúmenes de documentos». The LandingAI Extract call for a deed's key data is not a model request: its credits are filed as below, and are also kept on the summary row (`document_version_summaries.content.extract.credits`).
 
 ## LandingAI (credits)
 
@@ -32,7 +32,7 @@ LandingAI bills in credits, not tokens. Each answer that reports credits is file
 | Feature | Surface | Recorded |
 | --- | --- | --- |
 | «Lectura de escaneados (LandingAI)» | `scan_reading` | Yes (`documents.ocr.ts`). |
-| «Datos clave con LandingAI Extract» | `deed_extract` | The name is ready; the caller that runs Extract records it. |
+| «Datos clave con LandingAI Extract» | `deed_extract` | Yes (`summaries.generate.ts`), for every answer, kept or not. A version already extracted is not sent again. |
 
 The amount is an estimate at **USD 0.01 a credit**, LandingAI's list price on the Explore and Team plans in its US and EU regions; Enterprise plans are priced separately ([Plans & Billing](https://docs.landing.ai/ade/ade-pricing), checked 2026-12-22). Credits are the ones LandingAI reports in the answer ([Credit Consumption](https://docs.landing.ai/dpt3/credit-consumption)). A reading LandingAI accepted and that then failed reports none, so it is not counted. Split (layer 7) is not counted.
 
