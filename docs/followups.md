@@ -807,9 +807,6 @@ Also: the plural guard covers only «times», «veces» and «marked turns» (#1
 - `docxodus` is at 17.2.0 (2026-12-23; same redlines as 17.1.0, `document-compare.md`, «Moving the engine»).
   17.3.0 (2026-12-20) is not seven days old yet.
 
-- `@docx-editor.dev/core`, `fonts` and `react` stay at 2.43.0 in `frontend` (2026-12-22): with 2.45.1
-  `src/__tests__/docxEditorNetwork.test.ts` finds `@docx-editor.dev/fonts` code that can fetch from a font service.
-  Lift it in a change of its own that reads those chunks and keeps the editor without network requests.
 - `baileys` stays at 7.1.0 in `backend` (2026-12-22): 7.2 changes the WhatsApp library (calls, message secrets) and
   only a linked phone proves it. 7.1.0 is outside GHSA-gr39-hf76-ppfv (7.1.1 to 7.2.1), so a version taken later
   must be 7.2.2 or newer.
