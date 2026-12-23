@@ -153,7 +153,7 @@ export function DocumentContent({
     const [narrow, setNarrow] = useState(false);
     const [cramped, setCramped] = useState(false);
     const [tight, setTight] = useState(false);
-    const [toolbarVisible, setToolbarVisible] = useState(!showToolbarToggle || initialEditing);
+    const [toolbarVisible, setToolbarVisible] = useState(!showToolbarToggle);
     useEffect(() => {
         const element = contentRef.current;
         if (!element || typeof ResizeObserver === "undefined") return;
@@ -168,6 +168,13 @@ export function DocumentContent({
         return () => observer.disconnect();
     }, []);
     const [saveState, setSaveState] = useState<DocxSaveState | null>(null);
+    // «Editar en el IDE» turns editing on once, when the editor is ready: a mode that changes while it is still
+    // loading the file is lost, and it would open read-only.
+    const [startEditing, setStartEditing] = useState(initialEditing);
+    if (startEditing && canEdit && saveState?.ready) {
+        setStartEditing(false);
+        setToolbarVisible(true);
+    }
     const onSaveStateChange = useCallback(
         (_documentId: string, state: DocxSaveState | null) =>
             setSaveState(state),

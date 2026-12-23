@@ -247,7 +247,9 @@ vi.mock("@/app/components/assistant/AssistantMessage", () => ({
     ),
 }));
 vi.mock("@/app/components/shared/views/DocxView", () => ({
-    DocxView: ({ quotes, toolbarVisible, onCloseGuardReady }: { quotes?: { quote: string }[]; toolbarVisible?: boolean; onCloseGuardReady?: (guard: DocxCloseGuard | null) => void }) => {
+    DocxView: ({ quotes, toolbarVisible, onCloseGuardReady, documentId, onSaveStateChange }: { quotes?: { quote: string }[]; toolbarVisible?: boolean; onCloseGuardReady?: (guard: DocxCloseGuard | null) => void; documentId: string; onSaveStateChange?: (documentId: string, state: unknown) => void }) => {
+        // The editor reports ready once it has drawn the file.
+        useEffect(() => onSaveStateChange?.(documentId, { ready: true, dirty: false, status: "idle", error: null, editable: true }), [documentId, onSaveStateChange]);
         useEffect(() => {
             onCloseGuardReady?.({ hasUnsavedChanges: () => false, prepareClose: async () => true, discard: state.discardDraft });
             return () => onCloseGuardReady?.(null);
