@@ -15,6 +15,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { CHAT_HISTORY_HREF } from "@/app/lib/mobileTabs";
 import {
     ArrowDown,
     History,
@@ -903,7 +905,18 @@ export function AssistantChatColumn({
     const renderChatHeaderActions = (mobile = false) => {
         const slot = mobile ? "mobile" : "desktop";
         const historyMenu = (trigger: ReactElement) =>
-            onLoadChat ? (
+            // A phone opens the history as a page of its own (the Asistente
+            // tab's second page), not as a menu of 28 px rows.
+            onLoadChat && mobile ? (
+                <Link
+                    href={CHAT_HISTORY_HREF}
+                    aria-label={t("assistant.chatView.chatHistory")}
+                    title={t("assistant.chatView.chatHistory")}
+                    className={headerButtonClassName({ iconOnly: true })}
+                >
+                    <History aria-hidden="true" className="h-4 w-4" />
+                </Link>
+            ) : onLoadChat ? (
                 <AssistantChatHistoryMenu
                     open={historyOpenIn === slot}
                     onOpenChange={(open) => setHistoryOpenIn(open ? slot : null)}
@@ -967,6 +980,10 @@ export function AssistantChatColumn({
                                       label: t("assistant.chatView.loadChat"),
                                       icon: History,
                                       onSelect: () => {
+                                          if (mobile) {
+                                              router.push(CHAT_HISTORY_HREF);
+                                              return;
+                                          }
                                           loadChatRequestedRef.current = slot;
                                       },
                                   },
@@ -1189,7 +1206,7 @@ export function AssistantChatColumn({
                                     </div>
                                 )}
                                 <div
-                                    className="space-y-6 md:space-y-8 transition-opacity duration-150"
+                                    className="chat-thread space-y-6 md:space-y-8 transition-opacity duration-150"
                                     style={{ opacity: messagesVisible ? 1 : 0 }}
                                 >
                                     {(() => {
@@ -1207,6 +1224,12 @@ export function AssistantChatColumn({
                                         return messages.map((msg, i) => (
                                             <div
                                                 key={msg.id ?? i}
+                                                // Sent or arriving in this visit (not
+                                                // saved yet, so no id): it enters
+                                                // (globals.css, "Teléfono · llegada
+                                                // de mensajes"). Loaded history and
+                                                // the same message once saved do not.
+                                                data-fresh={msg.id ? undefined : ""}
                                                 ref={
                                                     i === lastUserIndex
                                                         ? latestUserMessageRef

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MikeLayout from "./layout";
@@ -27,14 +27,18 @@ vi.mock("@/app/contexts/ChatHistoryContext", () => ({
 const sidebarState = vi.hoisted(() => ({
     isOpen: false,
     rendered: [] as boolean[],
+    onToggle: () => {},
 }));
 vi.mock("@/app/components/shared/AppSidebar", () => ({
-    AppSidebar: ({ isOpen }: { isOpen: boolean }) => {
+    AppSidebar: ({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) => {
         sidebarState.isOpen = isOpen;
         sidebarState.rendered.push(isOpen);
+        sidebarState.onToggle = onToggle;
         return null;
     },
 }));
+// The sidebar's own button (desktop) and anything else that opens it.
+const toggleSidebar = () => act(() => sidebarState.onToggle());
 vi.mock("@/app/components/shared/FullScreenLoader", () => ({
     FullScreenLoader: () => null,
 }));
@@ -104,14 +108,11 @@ describe("mobile page header", () => {
     // A long firm name beside the three project tabs was squeezed to a few
     // letters per line (docs/design-system.md, content-fitting rules): the row
     // wraps and the label keeps room to read, instead of shrinking to nothing.
-    it.each([
-        "/assistant/chat/chat-1",
-        "/projects/project-1/assistant/chat/chat-1",
-    ])("lets the header wrap and gives the workspace label room to read on %s", (pathname) => {
-        navigation.pathname = pathname;
+    it("lets the header wrap and gives the workspace label room to read", () => {
+        navigation.pathname = "/projects/project-1";
         render(
             <MikeLayout>
-                <div>Chat</div>
+                <div>Project</div>
             </MikeLayout>,
         );
 
@@ -120,6 +121,28 @@ describe("mobile page header", () => {
         const badge = document.querySelector('[data-slot="workspace-badge"]');
         expect(badge).toHaveClass("basis-40", "grow");
         expect(badge?.className).not.toContain("overflow-hidden");
+    });
+
+    // In a conversation the first row is the back button and the chat's
+    // actions; the firm's name, never cut, gets a line of its own under them.
+    it.each([
+        "/assistant/chat/chat-1",
+        "/projects/project-1/assistant/chat/chat-1",
+    ])("gives the workspace label its own line on %s", (pathname) => {
+        navigation.pathname = pathname;
+        render(
+            <MikeLayout>
+                <div>Chat</div>
+            </MikeLayout>,
+        );
+
+        const header = document.querySelector('[data-slot="mobile-header"]')!;
+        expect(header).toHaveClass("flex-wrap");
+        const badge = header.querySelector('[data-slot="workspace-badge"]');
+        expect(badge).toHaveClass("order-last");
+        expect(badge?.className).not.toContain("overflow-hidden");
+        const lineBreak = badge?.previousElementSibling;
+        expect(lineBreak).toHaveClass("order-last", "basis-full");
     });
 
     it("keeps the header clear of the notch and the shell clear of the home indicator", () => {
@@ -154,20 +177,35 @@ describe("mobile page header", () => {
         expect(header).not.toHaveClass("fixed");
     });
 
-    it("uses the header-button styling for the sidebar toggle", () => {
+    // Under 768 px the tab bar is the navigation (MobileTabBar): the header
+    // has no sidebar button, and a conversation leads out with a back link.
+    it.each([
+        ["/assistant/chat/chat-1", "/assistant", "Assistant"],
+        ["/projects/project-1/assistant/chat/chat-1", "/projects/project-1", "Project"],
+    ])("leads out of the conversation on %s with a back link", (pathname, href, name) => {
+        navigation.pathname = pathname;
         render(
             <MikeLayout>
-                <div>Page</div>
+                <div>Chat</div>
             </MikeLayout>,
         );
 
-        const toggle = screen.getByRole("button", { name: "Open sidebar" });
-        expect(toggle).toHaveClass("h-7", "w-7", "rounded-full");
-        expect(toggle.parentElement).toHaveClass(
-            "bg-surface-sheet",
-            "shadow-elev-sheet",
-            "rounded-full",
+        expect(screen.queryByRole("button", { name: "Open sidebar" })).toBeNull();
+        const header = document.querySelector<HTMLElement>('[data-slot="mobile-header"]')!;
+        const back = within(header).getByRole("link", { name });
+        expect(back).toHaveAttribute("href", href);
+        expect(back.parentElement).toHaveClass("bg-surface-sheet", "rounded-full");
+    });
+
+    it("has no back link outside a conversation", () => {
+        navigation.pathname = "/projects";
+        render(
+            <MikeLayout>
+                <div>Projects</div>
+            </MikeLayout>,
         );
+        const header = document.querySelector('[data-slot="mobile-header"]')!;
+        expect(header.querySelector("a")).toBeNull();
     });
 
     it("keeps the mobile header in normal flow on non-chat pages", () => {
@@ -290,9 +328,7 @@ describe("desktop sidebar persistence", () => {
         );
         expect(sidebarState.isOpen).toBe(true);
 
-        await userEvent.click(
-            screen.getByRole("button", { name: "Open sidebar" }),
-        );
+        toggleSidebar();
 
         expect(sidebarState.isOpen).toBe(false);
         expect(localStorage.getItem("sidebarOpen")).toBe("false");
@@ -316,9 +352,7 @@ describe("sidebar overlay on a phone", () => {
                 <div>Page</div>
             </MikeLayout>,
         );
-        await userEvent.click(
-            screen.getByRole("button", { name: "Open sidebar" }),
-        );
+        toggleSidebar();
         expect(sidebarState.isOpen).toBe(true);
 
         navigation.pathname = "/projects";
@@ -376,15 +410,18 @@ describe("page shell accessibility", () => {
         expect(document.getElementById("main-content")!.tagName).toBe("MAIN");
     });
 
-    it("tells the sidebar button what it opens and whether it is open", () => {
+    it("names the phone's navigation and leaves room for it", () => {
+        navigation.pathname = "/projects";
         render(
             <MikeLayout>
-                <div>Chat</div>
+                <div>Projects</div>
             </MikeLayout>,
         );
-        const button = screen.getByRole("button", { name: "Open sidebar" });
-        expect(button).toHaveAttribute("aria-controls", "app-sidebar");
-        expect(button).toHaveAttribute("aria-expanded", "false");
+        const nav = screen.getByRole("navigation", { name: "Main navigation" });
+        expect(nav).toHaveAttribute("data-slot", "mobile-tab-bar");
+        expect(nav).toHaveClass("md:hidden");
+        const shell = document.querySelector(".h-dvh");
+        expect(shell?.className).toContain("max-md:pb-[calc(3.125rem+env(safe-area-inset-bottom))]");
     });
 
     it("makes the page inert while the sidebar is open on a phone", async () => {
@@ -405,11 +442,7 @@ describe("page shell accessibility", () => {
         );
         const page = document.getElementById("main-content")!.parentElement!;
         expect(page).not.toHaveAttribute("inert");
-        await userEvent.click(screen.getByRole("button", { name: "Open sidebar" }));
+        toggleSidebar();
         expect(page).toHaveAttribute("inert");
-        expect(screen.getByRole("button", { name: "Open sidebar" })).toHaveAttribute(
-            "aria-expanded",
-            "true",
-        );
     });
 });

@@ -5,6 +5,7 @@ import {
     useLayoutEffect,
     useRef,
     useState,
+    type PointerEvent as ReactPointerEvent,
     type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -99,6 +100,163 @@ function inertPageBehind(dialog: HTMLElement): () => void {
     return () => changed.forEach((element) => element.removeAttribute("inert"));
 }
 
+/** A control inside a drag handle that takes the press itself. */
+const HANDLE_IGNORE = "button, a, input, textarea, select, [role='button'], [contenteditable='true']";
+
+/** The iOS sheet curve; a release dismisses in 220 ms, a snap-back in 300 ms. */
+const SHEET_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+const SHEET_DISMISS_MS = 220;
+const SHEET_SNAP_MS = 300;
+/** How long after asking to close a sheet is taken as kept open. */
+const SHEET_VETO_CHECK_MS = 120;
+const reduced = () =>
+    typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
+/**
+ * A sheet follows the finger down from its grabber or header, and closes
+ * when it is pulled a quarter of its height or flicked (0.4 px/ms at
+ * release); otherwise it springs back. Upward it barely gives, so it is felt
+ * as the top. The backdrop fades with the distance, from one value. Writes
+ * go straight to `style`: no React render per move.
+ */
+function useSheetDrag(
+    enabled: boolean,
+    dialogRef: { current: HTMLElement | null },
+    backdropRef: { current: HTMLDivElement | null },
+    onClose: () => void,
+) {
+    const drag = useRef<{
+        id: number;
+        startY: number;
+        offset: number;
+        samples: Array<{ y: number; t: number }>;
+    } | null>(null);
+    const timer = useRef<number | undefined>(undefined);
+    // Whether the sheet is still open, read after asking it to close.
+    const enabledRef = useRef(enabled);
+    useEffect(() => {
+        enabledRef.current = enabled;
+    }, [enabled]);
+
+    useEffect(() => () => window.clearTimeout(timer.current), []);
+
+    // A sheet opened again starts where it belongs. One that a finger has
+    // touched no longer has its keyframes (they would replay the rise), so
+    // when it is closed from a button it leaves by a transition instead.
+    useEffect(() => {
+        const dialog = dialogRef.current;
+        const backdrop = backdropRef.current;
+        if (!dialog || !backdrop) return;
+        if (enabled) {
+            window.clearTimeout(timer.current);
+            dialog.style.removeProperty("transform");
+            dialog.style.removeProperty("transition");
+            backdrop.style.removeProperty("opacity");
+            backdrop.style.removeProperty("transition");
+            backdrop.removeAttribute("data-gesture");
+            return;
+        }
+        if (!backdrop.hasAttribute("data-gesture") || dialog.style.transform === "translateY(100%)") return;
+        const ms = reduced() ? 0 : SHEET_EXIT_MS;
+        dialog.style.transition = ms ? `transform ${ms}ms ${SHEET_EASE}` : "none";
+        backdrop.style.transition = ms ? `opacity ${ms}ms ${SHEET_EASE}` : "none";
+        dialog.style.transform = "translateY(100%)";
+        backdrop.style.opacity = "0";
+    }, [enabled, dialogRef, backdropRef]);
+
+    const phoneSheet = () =>
+        enabled && typeof window !== "undefined" && window.matchMedia?.("(max-width: 767px)").matches === true;
+
+    const place = (offset: number, height: number) => {
+        const dialog = dialogRef.current;
+        const backdrop = backdropRef.current;
+        if (!dialog || !backdrop) return;
+        dialog.style.transform = `translateY(${offset}px)`;
+        backdrop.style.opacity = String(1 - Math.min(1, Math.max(0, offset) / height) * 0.9);
+    };
+
+    const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+        if (!phoneSheet() || event.button !== 0 || drag.current) return;
+        const target = event.target as Element;
+        if (!target.closest("[data-sheet-handle]") || target.closest(HANDLE_IGNORE)) return;
+        const dialog = dialogRef.current;
+        const backdrop = backdropRef.current;
+        if (!dialog || !backdrop) return;
+        window.clearTimeout(timer.current);
+        drag.current = {
+            id: event.pointerId,
+            startY: event.clientY,
+            offset: 0,
+            samples: [{ y: event.clientY, t: event.timeStamp }],
+        };
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        // Caught mid-flight: carry on from where the sheet is.
+        const current =
+            typeof DOMMatrixReadOnly === "function"
+                ? new DOMMatrixReadOnly(getComputedStyle(dialog).transform).m42
+                : 0;
+        drag.current.startY -= current;
+        backdrop.setAttribute("data-gesture", "");
+        dialog.style.transition = "none";
+        backdrop.style.transition = "none";
+    };
+
+    const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
+        const state = drag.current;
+        const dialog = dialogRef.current;
+        if (!state || state.id !== event.pointerId || !dialog) return;
+        const delta = event.clientY - state.startY;
+        // Up past the top: resistance that grows, never a wall.
+        state.offset = delta >= 0 ? delta : -12 * (1 - Math.exp(delta / 48));
+        state.samples.push({ y: event.clientY, t: event.timeStamp });
+        if (state.samples.length > 6) state.samples.shift();
+        place(state.offset, dialog.offsetHeight);
+    };
+
+    const onPointerEnd = (event: ReactPointerEvent<HTMLElement>) => {
+        const state = drag.current;
+        const dialog = dialogRef.current;
+        const backdrop = backdropRef.current;
+        if (!state || state.id !== event.pointerId || !dialog || !backdrop) return;
+        drag.current = null;
+        const first = state.samples[0]!;
+        const last = state.samples[state.samples.length - 1]!;
+        const velocity = last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0;
+        const height = dialog.offsetHeight;
+        const dismiss = event.type === "pointerup" && (state.offset > height * 0.25 || velocity > 0.4);
+        const ms = reduced() ? 0 : dismiss ? SHEET_DISMISS_MS : SHEET_SNAP_MS;
+        dialog.style.transition = ms ? `transform ${ms}ms ${SHEET_EASE}` : "none";
+        backdrop.style.transition = ms ? `opacity ${ms}ms ${SHEET_EASE}` : "none";
+        if (dismiss) {
+            dialog.style.transform = "translateY(100%)";
+            backdrop.style.opacity = "0";
+            timer.current = window.setTimeout(() => {
+                onClose();
+                // The owner may keep it open (unsaved changes, a request
+                // under way, a confirmation first): then it comes back up
+                // rather than staying off screen over an inert page.
+                timer.current = window.setTimeout(() => {
+                    if (!enabledRef.current) return;
+                    const back = reduced() ? 0 : SHEET_SNAP_MS;
+                    dialog.style.transition = back ? `transform ${back}ms ${SHEET_EASE}` : "none";
+                    backdrop.style.transition = back ? `opacity ${back}ms ${SHEET_EASE}` : "none";
+                    dialog.style.transform = "translateY(0px)";
+                    backdrop.style.opacity = "1";
+                }, SHEET_VETO_CHECK_MS);
+            }, ms);
+            return;
+        }
+        // Back in place. `data-gesture` stays until the sheet closes: taking
+        // it off would hand the sheet back to its keyframes, which replay.
+        dialog.style.transform = "translateY(0px)";
+        backdrop.style.opacity = "1";
+    };
+
+    return enabled
+        ? { onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd }
+        : {};
+}
+
 /** An element that opens the on-screen keyboard when it takes focus. */
 function isTextEntry(element: Element | null): boolean {
     if (element instanceof HTMLTextAreaElement) return true;
@@ -163,6 +321,34 @@ export function ModalUI({
             dialog.focus({ preventScroll: true });
         }
     }, [open, hasMounted]);
+
+    // iOS lays the on-screen keyboard over the page without resizing it, so a
+    // sheet's bottom (its Next or Create) sat behind the keys. Measure how
+    // much of the layout the keyboard covers and lift the sheet by it.
+    // Android resizes the page instead (interactive-widget), which leaves
+    // nothing covered; a pinch-zoom shrinks the visual viewport too, and is
+    // not a keyboard.
+    const backdropRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const viewport = typeof window === "undefined" ? undefined : window.visualViewport;
+        const backdrop = backdropRef.current;
+        if (!open || !sheet || !hasMounted || !viewport || !backdrop) return;
+        const sync = () => {
+            const covered =
+                viewport.scale > 1.01
+                    ? 0
+                    : Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+            backdrop.style.setProperty("--sheet-keyboard", `${Math.round(covered)}px`);
+        };
+        sync();
+        viewport.addEventListener("resize", sync);
+        viewport.addEventListener("scroll", sync);
+        return () => {
+            viewport.removeEventListener("resize", sync);
+            viewport.removeEventListener("scroll", sync);
+            backdrop.style.removeProperty("--sheet-keyboard");
+        };
+    }, [open, sheet, hasMounted]);
 
     // aria-modal alone is advisory: make the page behind really unreachable.
     useEffect(() => {
@@ -246,6 +432,8 @@ export function ModalUI({
         };
     }, [open]);
 
+    const sheetDrag = useSheetDrag(sheet && open, dialogRef, backdropRef, () => onCloseRef.current());
+
     const visible = open || closing;
     if (!visible && (!keepMounted || !hasMounted)) return null;
 
@@ -256,8 +444,9 @@ export function ModalUI({
 
     return createPortal(
         <div
+            ref={backdropRef}
             data-state={open ? "open" : "closed"}
-            className={`fixed inset-0 z-[200] flex items-center justify-center bg-surface-desk/10 px-4 py-4 backdrop-blur-[2px] ${sheet ? "modal-sheet-backdrop max-md:items-end max-md:p-0" : ""} ${visible ? "" : "hidden"} ${closing ? "pointer-events-none" : ""}`}
+            className={`fixed inset-0 z-[200] flex items-center justify-center bg-surface-desk/10 px-4 py-4 backdrop-blur-[2px] ${sheet ? "modal-sheet-backdrop max-md:items-end max-md:p-0 max-md:pb-[var(--sheet-keyboard,0px)]" : ""} ${visible ? "" : "hidden"} ${closing ? "pointer-events-none" : ""}`}
             onMouseDown={(event) => {
                 if (event.target === event.currentTarget) onClose();
             }}
@@ -269,17 +458,25 @@ export function ModalUI({
                 aria-label={ariaLabel}
                 aria-hidden={open ? undefined : true}
                 tabIndex={-1}
-                className={`flex w-full flex-col rounded-3xl ${LIQUID_GLASS_MODAL_CLASS} backdrop-blur-3xl ${sizeClassName[size]} ${sheet ? "modal-sheet max-md:max-h-[calc(100dvh-max(0.5rem,env(safe-area-inset-top)))] max-md:max-w-none max-md:rounded-b-none max-md:pb-[env(safe-area-inset-bottom)]" : ""} ${className}`}
+                {...sheetDrag}
+                className={`flex w-full flex-col rounded-3xl ${LIQUID_GLASS_MODAL_CLASS} backdrop-blur-3xl ${sizeClassName[size]} ${sheet ? "modal-sheet max-md:max-h-[calc(100dvh-max(0.5rem,env(safe-area-inset-top))-var(--sheet-keyboard,0px))] max-md:max-w-none max-md:rounded-b-none max-md:pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--sheet-keyboard,0px)))]" : ""} ${className}`}
             >
                 {sheet && (
+                    // The grabber's strip and the header are where a finger
+                    // pulls the sheet down (useSheetDrag).
                     <div
                         aria-hidden="true"
-                        data-slot="modal-grabber"
-                        className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-gray-300 md:hidden"
-                    />
+                        data-sheet-handle
+                        className="flex h-5 shrink-0 cursor-grab touch-none items-start justify-center pt-2 md:hidden"
+                    >
+                        <span data-slot="modal-grabber" className="h-1 w-9 rounded-full bg-gray-300" />
+                    </div>
                 )}
                 {hasHeader && (
-                    <header className="flex items-center justify-between gap-3 p-4 pl-5">
+                    <header
+                        data-sheet-handle={sheet ? "" : undefined}
+                        className={`flex items-center justify-between gap-3 p-4 pl-5 ${sheet ? "max-md:touch-none" : ""}`}
+                    >
                         <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
                             <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs leading-none text-gray-400">
                                 {breadcrumbs?.map((segment, index) => (

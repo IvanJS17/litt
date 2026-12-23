@@ -384,6 +384,9 @@ export function TableScrollArea({
     return (
         <div
             ref={surfaceRef}
+            // Under 768 px a list reads as a phone's rows (globals.css,
+            // "Teléfono · listas"); the tabular review's grid stays a grid.
+            data-phone-list={preserveGridBorder ? undefined : ""}
             className={cn(
                 "mb-2 min-h-0 min-w-0 flex-1 md:mb-3",
                 preserveGridBorder
