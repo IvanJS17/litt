@@ -26,7 +26,6 @@ import { DocumentAnnotationLayer } from "./DocumentAnnotationLayer";
 import { resolveDocumentViewType, supportsDocumentSummary } from "@/app/lib/documentViewType";
 import { useTranslations } from "next-intl";
 import { cn } from "@/app/lib/utils";
-import { WORKSPACE_PANEL_FOCUS_CLASS } from "@/app/lib/workspaceFocusOrder";
 import {
     DocumentSummaryPane,
     DocumentViewSwitch,
@@ -364,7 +363,7 @@ export function DocumentContent({
                             role="group"
                             aria-label={t("assistant.citationQuotesSection.citation")}
                             tabIndex={-1}
-                            className={WORKSPACE_PANEL_FOCUS_CLASS}
+                            className="outline-none [&:focus-visible>div>div]:outline-2 [&:focus-visible>div>div]:outline-solid [&:focus-visible>div>div]:outline-offset-2 [&:focus-visible>div>div]:outline-focus"
                         >
                             <CitationQuotesSection
                                 quotes={summary.index.list.map((item, position) => ({
