@@ -261,8 +261,8 @@ export async function runExtractionJob(
         // key (a personal key removed, a policy changed since the run was
         // queued), the run takes its place on the member's monthly limit under
         // its own generation id (the same run is never counted twice). A
-        // single-cell regeneration is not one of the counted jobs.
-        if (generationId && columnIndex == null) {
+        // single-cell regeneration counts like any run.
+        if (generationId) {
             const reserved = await reserveIfModelOnFirmKey(db, {
                 orgId: (review as { org_id?: string | null } | null)?.org_id ?? null,
                 userId,
@@ -295,6 +295,11 @@ export async function runExtractionJob(
             existingByColumn,
             model: tabular_model,
             apiKeys: api_keys,
+            usage: {
+                userId,
+                orgId: (review as { org_id?: string | null } | null)?.org_id ?? null,
+                surface: "tabular_extract",
+            },
             generationId,
             mayReadRow: createRowReadCheck({
                 db,

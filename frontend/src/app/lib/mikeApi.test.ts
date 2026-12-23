@@ -7,6 +7,8 @@ import { getGoogleWorkspaceStatus, startGoogleWorkspaceOAuth, cancelGoogleWorksp
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssistantEvent, Chat } from "@/app/components/shared/types";
 import { subscribeTabularReviewChanges } from "./tabularReviewChanges";
+import { subscribeProjectChanges } from "./projectChanges";
+import { setStepUpRunner } from "./stepUpRunner";
 import { getTabularReviewHistoryStatuses } from "./mikeApi";
 
 // Backend 5xx responses are recorded against the operation that failed, with
@@ -43,6 +45,7 @@ import {
     cleanCopyDocument,
     getScanReading,
     startScanReading,
+    getScanWords,
     getDocumentSplitState,
     proposeDocumentSplit,
     createSplitDocuments,
@@ -71,7 +74,10 @@ import {
     updateOrgModelDefaults,
     getOrgOfferedModels,
     dismissManagedNotice,
+    deleteAllLibrary,
+    deleteAllPlaybooks,
     deleteAllProjects,
+    deleteAllSkills,
     deleteAllTabularReviews,
     deleteChat,
     leaveChat,
@@ -575,6 +581,13 @@ describe("apiRequest plumbing (via thin wrappers)", () => {
 
         await expect(deleteAllChats()).resolves.toBeUndefined();
         expect(lastFetchCall().init.method).toBe("DELETE");
+    });
+
+    it("a delete by function answers how many items it kept, none for a 204", async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ kept: 3 }));
+        await expect(deleteAllSkills()).resolves.toEqual({ kept: 3 });
+        fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+        await expect(deleteAllLibrary()).resolves.toEqual({ kept: 0 });
     });
 
     it("returns undefined when content-length is 0", async () => {
@@ -2494,6 +2507,39 @@ describe("tabular review CRUD", () => {
         } finally { unsubscribe(); }
     });
 
+    it("refreshes project lists after successful project writes, but not a refused one", async () => {
+        const listener = vi.fn();
+        const unsubscribe = subscribeProjectChanges(listener);
+        try {
+            fetchMock.mockImplementation(async () => jsonResponse({ id: "p1" }));
+            await createProject("Matter");
+            await updateProject("p1", { name: "Renamed" });
+            await deleteProject("p1");
+            await deleteAllProjects();
+            expect(listener).toHaveBeenCalledTimes(4);
+            fetchMock.mockResolvedValueOnce(jsonResponse({ detail: "Forbidden" }, { status: 403 }));
+            await expect(updateProject("p1", { name: "Refused" })).rejects.toThrow();
+            expect(listener).toHaveBeenCalledTimes(4);
+        } finally { unsubscribe(); }
+    });
+
+    it("tells the project lists about a delete only after the step-up succeeded", async () => {
+        const listener = vi.fn();
+        const unsubscribe = subscribeProjectChanges(listener);
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        setStepUpRunner(async (action) => { await gate; return action(); });
+        try {
+            fetchMock.mockImplementation(async () => jsonResponse({}));
+            const pending = deleteProject("p1");
+            await Promise.resolve();
+            expect(listener).not.toHaveBeenCalled();
+            release();
+            await pending;
+            expect(listener).toHaveBeenCalledTimes(1);
+        } finally { setStepUpRunner(null); unsubscribe(); }
+    });
+
     it("createTabularReview posts the folder grouping mode through unchanged", async () => {
         fetchMock.mockResolvedValue(jsonResponse({ id: "r1" }));
 
@@ -2966,6 +3012,24 @@ describe("thin endpoint wrappers", () => {
             name: "deleteAllProjects",
             call: () => deleteAllProjects(),
             url: "/user/projects",
+            method: "DELETE",
+        },
+        {
+            name: "deleteAllLibrary in an organization workspace",
+            call: () => deleteAllLibrary("org-1"),
+            url: "/user/library?workspace=org-1",
+            method: "DELETE",
+        },
+        {
+            name: "deleteAllPlaybooks",
+            call: () => deleteAllPlaybooks(),
+            url: "/user/playbooks",
+            method: "DELETE",
+        },
+        {
+            name: "deleteAllSkills",
+            call: () => deleteAllSkills("personal"),
+            url: "/user/skills?workspace=personal",
             method: "DELETE",
         },
         {
@@ -3633,6 +3697,23 @@ describe("thin endpoint wrappers", () => {
             call: () => startScanReading("d 1"),
             url: "/single-documents/d%201/ocr",
             method: "POST",
+        },
+        {
+            name: "startScanReading (the document was opened)",
+            call: () => startScanReading("d 1", { auto: true }),
+            url: "/single-documents/d%201/ocr",
+            method: "POST",
+            body: { auto: true },
+        },
+        {
+            name: "getScanWords",
+            call: () => getScanWords("d 1", "v 1"),
+            url: "/single-documents/d%201/ocr/words?version_id=v%201",
+        },
+        {
+            name: "getScanWords (current version)",
+            call: () => getScanWords("d 1"),
+            url: "/single-documents/d%201/ocr/words",
         },
         {
             name: "getDocumentSplitState",

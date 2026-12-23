@@ -127,7 +127,7 @@ host (`HOST-RULES.md` §3–§5):
    `BYTES` es el tamaño en disco del release que da `image-bytes.sh` en la máquina de build:
    capas descomprimidas más blobs comprimidos, cada uno una sola vez, porque así guarda las
    imágenes el almacén de containerd del VPS. No es la suma de los tamaños de las tres
-   imágenes, que cuenta tres veces la base compartida `node:22-slim`. Si no alcanza, **aborta sin tocar nada**: no
+   imágenes, que cuenta tres veces la base compartida `node:22-trixie-slim` (Debian 13, mismo digest en las tres imágenes). Si no alcanza, **aborta sin tocar nada**: no
    retira ninguna imagen, así que la viva y la anterior siguen cargadas y producción queda
    intacta. Para liberar espacio, hacerlo a mano (por tag explícito, nunca `prune`) y
    volver a lanzar el deploy.

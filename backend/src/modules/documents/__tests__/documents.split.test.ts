@@ -51,6 +51,7 @@ vi.mock("../../../lib/extraction/isolated", async (original) => {
 
 import { EXTRACTION_OPS } from "../../../lib/extraction/ops";
 import { ExtractionBusyError, ExtractionLimitError } from "../../../lib/extraction/isolated";
+import { tryClaimLargeFile } from "../../../lib/extraction/largeFile";
 import { DEFAULT_SPLIT_CLASSES } from "../../../lib/ocr/splitClasses";
 import { cleanSplitName, createSplitDocuments, getSplitState, proposeSplit, uniquePdfName } from "../documents.split";
 
@@ -187,6 +188,19 @@ describe("what splitting would do (GET)", () => {
     expect(await getSplitState(fake.db, args)).toMatchObject({ ok: false, kind: "unavailable" });
     mocks.extraction.fail = new Error("corrupt");
     expect(await getSplitState(fake.db, args)).toMatchObject({ ok: false, kind: "validation", code: "split_not_supported" });
+  });
+
+  it("answers busy, without downloading, for a large PDF while another large file is being read", async () => {
+    const { fake } = await seed({ pages: ["uno", "dos"], extra: { size_bytes: 40 * 1024 * 1024 } });
+    mocks.files.clear(); // a download would answer "bytes not available" instead
+    const release = tryClaimLargeFile()!;
+    try {
+      const busy = { ok: false, kind: "unavailable", code: "ocr_unavailable" };
+      expect(await getSplitState(fake.db as unknown as Db, args)).toMatchObject(busy);
+      expect(await createSplitDocuments(fake.db as unknown as Db, { ...args, versionId: VERSION, body: {} })).toMatchObject(busy);
+    } finally {
+      release();
+    }
   });
 
   it("flags a file with more than 400 pages as too large", async () => {
@@ -479,7 +493,7 @@ describe("creating the documents (POST /split/create)", () => {
   });
 
   it("refuses a source that is too large to copy", async () => {
-    const { fake } = await seed({ pages: ["a"], extra: { size_bytes: 26 * 1024 * 1024 } });
+    const { fake } = await seed({ pages: ["a"], extra: { size_bytes: 51 * 1024 * 1024 } });
     expect(await create(fake.db, [{ pages: [1], name: "A", type: null }])).toMatchObject({ ok: false, code: "split_too_large" });
     expect(await getSplitState(fake.db, args)).toMatchObject({ ok: false, code: "split_too_large" });
   });

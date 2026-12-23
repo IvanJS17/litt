@@ -72,7 +72,7 @@ Ajustes del despacho · <nombre>
 | Privacidad y datos | firm | `/organizations/:orgId/settings/privacy-data` | owners |
 | Almacenamiento | firm | `/organizations/:orgId/settings/storage` | owners and administrators (how much of the firm's shared storage space is in use; a member who opens the address is told the settings are not available) |
 
-«Límite mensual por miembro» is part of the firm's «Llaves del despacho» tab (owners and administrators, once the firm has a key): each member's jobs this month on the firm's key and a limit in jobs that the owner or an administrator can set, change or remove (the owner's own limit only the owner). Zero stops the member's four kinds of job on the firm's key; other work on that key is neither counted nor refused. No new tab.
+«Límite mensual por miembro» is part of the firm's «Llaves del despacho» tab (owners and administrators, once the firm has a key): each member's jobs this month on the firm's key and a limit in jobs that the owner or an administrator can set, change or remove (the owner's own limit only the owner). Zero stops the member's five kinds of job on the firm's key (generating one cell of a review again is a tabular run and counts); other work on that key is neither counted nor refused, and a job that fails before any model is called is normally not counted (the cases where it still counts are in `docs/followups.md`, «Monthly limit on the firm's key»). Removing the firm's last key keeps the limits: they apply again when a key is saved. No new tab.
 
 ## Icons
 
@@ -90,9 +90,11 @@ Each tab has a Lucide `icon` in the map (`SettingsTabIconName`, drawn through
 | Thing | Lives in | The other home |
 | --- | --- | --- |
 | AI keys | Personal: Mis llaves de IA. Firm: Llaves del despacho | When the firm blocks a member's own keys, «Mis llaves de IA» says so and links to «Ajustes del despacho → Llaves del despacho» (or says whom to ask). It never repeats the firm's form. |
+| Use of AI keys | Personal: a section of Mis llaves de IA (your own use, any key; anchor `#api-key-usage`). Firm: a section of Llaves del despacho (the firm's keys by member, owners and administrators) | A person never sees another's use; a member never sees the firm's. No new tab. |
 | Web search keys and choice | Personal: Búsqueda web. Firm: the search keys inside Llaves del despacho | Same link. |
 | LandingAI key | Personal: Lectura de escaneados. Firm: Llaves del despacho | — |
 | The three «llaves propias» switches (AI, web search, scans) | Firm: Llaves del despacho | — |
+| Download and delete your data by function (projects, library, playbooks, skills, chats, tabular reviews, memory), and «Descargar todo» (one ZIP of what you can open today) | Personal: Privacidad y datos, in the workspace you are in. Sections of that tab, not new tabs. The firm's Privacidad y datos (owners) keeps its own deletes of chats, tabular reviews, matters and memory; nothing there or here deletes the firm's library, skills or playbooks (the firm's data is never deleted: a skill or playbook published to the whole firm stays when you «Borrar todo», and goes only one by one from its own page) | — |
 | «Verificar mis citas con TypeSafe» (opt-out of the citation check; what it stores shows as «Revisar esta cita» only for the low band) | Personal: Privacidad y datos, the first card. Not a firm setting: the check is the platform's, there is no key to save and the firm has no switch | — |
 | Document types for splitting a case file | Personal: Lectura de escaneados (personal space only). Firm: Lectura de escaneados | In a firm's space the personal page links to the firm's list. |
 | Request counts of the firm's retainer matters (numbers only, owners and administrators) | Firm: General, below the request types (`RequestCountsSettings`). Not a new tab | — |

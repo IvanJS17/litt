@@ -244,6 +244,14 @@ export async function copyDocumentsToSkillAssets(
       });
     }
 
+    // Publishing the skill or revoking this person's edit while the batch was
+    // being copied ends their right to add to it: nothing is attached.
+    const current = await resolveSkillAccess(db, skillId, userId, userEmail);
+    if (!current?.allowEdit) {
+      await enqueueStorageCleanup(db, [...copiedPaths]);
+      return { ok: false, kind: "not_editable" };
+    }
+
     const { error: insertDocumentsError } = await db.from("documents").insert(
       plans.map((plan) => ({
         id: plan.documentId,

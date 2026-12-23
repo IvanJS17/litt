@@ -24,6 +24,7 @@ import {
   type ModelApiKeyField,
 } from "@/app/components/settings/modelProviders";
 import { OrganizationMemberKeyLimits } from "./OrganizationMemberKeyLimits";
+import { ApiKeyUsageSection } from "@/app/components/usage/ApiKeyUsageSection";
 import { useWorkspace } from "@/app/contexts/WorkspaceContext";
 import { routerSelectionsFromLists } from "@/app/hooks/useModelRouterSelections";
 import {
@@ -383,6 +384,13 @@ export function OrganizationProviderKeys({
             has a key, and it is the managers' alone. */}
         {canManage && savedFields.length > 0 ? (
           <OrganizationMemberKeyLimits orgId={orgId} viewerIsOwner={isOrgOwner(viewerRole)} />
+        ) : null}
+
+        {/* How much the members use the firm's keys, in tokens: the managers'
+            alone, below the limit it complements. */}
+        {/* A firm with only a LandingAI key spends too (scan reading). */}
+        {canManage && !loading && (savedFields.length > 0 || hasOrgKey("landingai")) ? (
+          <ApiKeyUsageSection orgId={orgId} />
         ) : null}
 
         {/* Members cannot add a provider, so the list of ones to add is the

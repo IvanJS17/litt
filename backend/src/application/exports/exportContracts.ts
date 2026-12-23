@@ -7,6 +7,11 @@ export const EXPORT_TYPES = [
     "audit-csv",
     "documents-zip",
     "memory-zip",
+    "projects",
+    "library",
+    "playbooks",
+    "skills",
+    "everything",
 ] as const;
 export type ExportType = (typeof EXPORT_TYPES)[number];
 /**
@@ -19,13 +24,32 @@ const WORKSPACE_EXPORT_TYPES = [
     "chats",
     "tabular-reviews",
     "memory-zip",
+    "projects",
+    "library",
+    "playbooks",
+    "skills",
+    "everything",
 ] as const satisfies readonly ExportType[];
 export function isWorkspaceExportType(type: ExportType): boolean {
     return (WORKSPACE_EXPORT_TYPES as readonly ExportType[]).includes(type);
 }
 /** The whole-account JSON exports: one artifact per (user, type). */
-const JSON_EXPORT_TYPES = ["account", "chats", "tabular-reviews"] as const;
+const JSON_EXPORT_TYPES = [
+    "account",
+    "chats",
+    "tabular-reviews",
+    "projects",
+    "library",
+    "playbooks",
+    "skills",
+] as const;
 export type JsonExportType = (typeof JSON_EXPORT_TYPES)[number];
+/**
+ * The exports of one function of the account. Each is a slice of the account
+ * export, so it leaves through the same readable-now filters.
+ */
+export const FUNCTION_EXPORT_TYPES = ["projects", "library", "playbooks", "skills"] as const;
+export type FunctionExportType = (typeof FUNCTION_EXPORT_TYPES)[number];
 /**
  * Upper bound on a documents-zip selection. The zip is assembled in memory,
  * so an unbounded selection is an OOM waiting to happen; the route rejects

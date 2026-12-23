@@ -286,7 +286,8 @@ export async function readRuleBatch(
     let answer: string;
     try {
       answer = await meteredCompletion(db, {
-        surface: READ_ALL_SURFACE, userId: actor.userId, orgId: access.data.organizationId, matterId: access.data.matterId,
+        surface: READ_ALL_SURFACE,
+        usageSurface: "radar", userId: actor.userId, orgId: access.data.organizationId, matterId: access.data.matterId,
         projectId: access.data.projectId, provider: resolved.route.provider, model: resolved.route.model,
       }, dependencies.completeText ?? completeText)({
         model: resolved.route.model,

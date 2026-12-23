@@ -699,6 +699,7 @@ async function organizationResourceAccess(
 
 type SkillRow = {
     id: string;
+    creator_authored?: boolean;
     user_id: string | null;
     org_id?: string | null;
     visibility?: string | null;
@@ -723,7 +724,7 @@ export async function checkSkillAccess(
 ): Promise<SkillAccess> {
     const { data } = await db
         .from("skills")
-        .select("id, user_id, org_id, visibility, archived_at")
+        .select("id, user_id, org_id, visibility, archived_at, creator_authored")
         .eq("id", skillId)
         .maybeSingle();
     if (!data || data.archived_at) return { ok: false };
@@ -782,6 +783,29 @@ export async function checkSkillAccess(
 }
 
 /**
+ * A skill published to the whole firm runs in other members' assistants. Being
+ * a member (even with a named edit grant) does not confer the power to change
+ * its title, instructions, columns or assets: only its creator and the firm's
+ * owners do. Everyone else can use it.
+ */
+export function canEditPublishedSkill(access: {
+    isCreator: boolean;
+    orgRole: OrgRole | null;
+}): boolean {
+    return access.isCreator || isOrgOwner(access.orgRole);
+}
+
+/** The role that decides who changes a skill's content (not who can open it or who it is shared with). */
+export function skillContentRole(
+    access: Extract<SkillAccess, { ok: true }>,
+): ProjectRole {
+    return access.skill.visibility === "organization" &&
+        !canEditPublishedSkill(access)
+        ? "viewer"
+        : access.projectRole;
+}
+
+/**
  * Check whether the current user can access a document the caller has
  * already loaded (saves a round-trip vs. having the helper re-fetch).
  * Project and skill documents inherit their container role exactly.
@@ -830,7 +854,7 @@ export async function ensureDocAccess(
         );
         return access.ok
             ? resourceAccessFor(
-                  access.projectRole,
+                  skillContentRole(access),
                   access.orgRole,
                   !!doc.user_id && doc.user_id === userId,
               )

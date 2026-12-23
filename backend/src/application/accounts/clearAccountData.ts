@@ -1,5 +1,13 @@
 import { deleteUserPrivateMemories } from "../../lib/memory/bulk";
-import { deleteAllUserChats, deleteAllUserTabularReviews, deleteUserProjects } from "./dataCleanup";
+import {
+    deleteAllUserChats,
+    deleteAllUserLibrary,
+    deleteAllUserPlaybooks,
+    deleteAllUserSkills,
+    deleteAllUserTabularReviews,
+    deleteUserProjects,
+    type BulkDeleteOutcome,
+} from "./dataCleanup";
 import type { Db } from "../../lib/supabase";
 import { withKind, type ErrorKind } from "../../lib/appError";
 
@@ -35,16 +43,51 @@ export async function deleteUserProjectsData(
     userId: string,
     orgId: string | null,
     userEmail?: string | null,
-): Promise<{ ok: true } | { ok: false; error: unknown }> {
+): Promise<{ ok: true; kept: number } | { ok: false; error: unknown }> {
     try {
-        await deleteUserProjects(db, userId, orgId, userEmail);
-        return { ok: true };
+        const { kept } = await deleteUserProjects(db, userId, orgId, userEmail);
+        return { ok: true, kept };
     } catch (err) {
         return {
             ok: false,
             error: deletionFailure("db.query_failed", "project deletion failed", err),
         };
     }
+}
+
+async function bulkDelete(
+    run: () => Promise<BulkDeleteOutcome>,
+    message: string,
+): Promise<{ ok: true; kept: number } | { ok: false; error: unknown }> {
+    try {
+        const { kept } = await run();
+        return { ok: true, kept };
+    } catch (err) {
+        return { ok: false, error: deletionFailure("db.query_failed", message, err) };
+    }
+}
+
+/** The library the person filed in one workspace; never a firm's other members' or the firm's own. */
+export function deleteUserLibrary(db: Db, userId: string, orgId: string | null) {
+    return bulkDelete(() => deleteAllUserLibrary(db, userId, orgId), "library deletion failed");
+}
+
+export function deleteUserPlaybooksData(
+    db: Db,
+    userId: string,
+    orgId: string | null,
+    userEmail?: string | null,
+) {
+    return bulkDelete(() => deleteAllUserPlaybooks(db, userId, orgId, userEmail), "playbook deletion failed");
+}
+
+export function deleteUserSkillsData(
+    db: Db,
+    userId: string,
+    orgId: string | null,
+    userEmail?: string | null,
+) {
+    return bulkDelete(() => deleteAllUserSkills(db, userId, orgId, userEmail), "skill deletion failed");
 }
 
 export async function deleteUserTabularReviews(

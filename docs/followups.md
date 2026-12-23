@@ -39,7 +39,7 @@ not re-checked.
   does not apply to it. A guard test, `backend/src/__tests__/storedBytesAsk.test.ts`, fails when a production
   file creates stored document bytes and neither asks nor is listed with a reason.
 - #408: CI runs the deployment script tests (job `deploy-scripts`, `.github/workflows/ci.yml`); the three
-  Dockerfiles take `node:22-slim` by digest and the load test takes `grafana/k6:2.4.0` by digest;
+  Dockerfiles take `node:22-slim` by digest (since 2026-12-21, `node:22-trixie-slim`) and the load test takes `grafana/k6:2.4.0` by digest;
   `deploy/prod/README.md` and `deploy/prod/.env.example` were corrected (the services that have no healthcheck
   or that exit, and the registered-clients cap that also counts metadata-document clients).
 - #409: `activate_document_version` takes the version the caller started from and refuses a stale one with
@@ -247,17 +247,11 @@ not re-checked.
 - Creating a matter or a workflow with `visibility` in the body (`POST /projects`, `POST /workflows`, and the
   connected-application tool that creates a matter) does not ask for the second factor: it adds an item, and no
   existing item changes.
-- Adding one's own standalone document to a matter (`POST /projects/:projectId/documents/:documentId`) changes who can
-  reach it and does not ask for the second factor. Uploading a document into a matter (`backend/src/modules/uploads/`)
-  does not ask either. Owner decision whether contributing to a matter asks.
-- Approving a trainee's sealed version
-  (`POST /single-documents/:documentId/versions/:versionId/training-approval`, `docs/training.md`) releases it for
-  download, conversion, comparison and split, and does not ask for the second factor. Owner decision whether it
-  should.
-- Pupil urgency passes (`POST /orgs/:orgId/training/pupils/:userId/passes`, `DELETE
-  /orgs/:orgId/training/pupils/:userId/passes/:passId`,
-  `backend/src/modules/training-supervision/trainingSupervision.routes.ts`) do not ask for the second factor. Owner
-  decision.
+- Closed by the owner's decision of 2026-12-22 («no se pide»), no code change: none of these asks for the second
+  factor. Adding one's own standalone document to a matter (`POST /projects/:projectId/documents/:documentId`) and
+  uploading into a matter; approving a trainee's sealed version
+  (`POST /single-documents/:documentId/versions/:versionId/training-approval`); and pupil urgency passes
+  (`POST` and `DELETE /orgs/:orgId/training/pupils/:userId/passes…`).
 - Revoking a connected application's grant (`DELETE /grants/:grantId`, `backend/src/modules/mcp/mcp.routes.ts`) does
   not ask for the second factor: it only removes reach.
 - The body-field guard counts a field the request body carries (a value that is not `null`, or any presence for
@@ -274,29 +268,32 @@ not re-checked.
   empty or invalid `project_id`. The web client sends the field only when it changes
   (`frontend/src/app/(pages)/tabular-reviews/page.tsx`, `TabularReviewView.tsx`).
 
-**Monthly limit on the firm's key (#425): open**
+**Monthly limit on the firm's key (#425)**
 
-- A regeneration of one cell of a review (`POST /tabular-review/:reviewId/regenerate-cell`) takes no place in the
-  month: the reservation is made by the run routes and the queued run, not by the cell route
-  (`backend/src/modules/tabular/tabular.cells.ts`; `tabular.extraction.ts` counts a row job only when it is not a
-  single-cell job).
-- A job can be counted without having run. The place is taken before the chat turn writes anything; when a server
-  error follows it (the conversation update in `chat.prepare.ts`), nothing gives the place back: the reservations
-  table is insert-only. A review-chat turn takes its place the same way (`tabular.chats.ts`).
+Owner decisions of 2026-12-22, answered:
+
+- Regenerating one cell of a review counts as one job (stored as `tabular_run`), like the other jobs.
+- When the firm removes its last key the stored limits are kept (the section is hidden until a key is saved
+  again, and they apply again then). No code change.
+- A retry after a server error is not counted twice: a job that fails before any model is called gives its place
+  back (`release_firm_key_job`, migration `20261222_05_litt_firm_key_job_release.sql`). A place a second start of
+  the same job took (the worker of a queued job, a retry) is never given back
+  (`20261222_07_litt_firm_key_job_release_lock.sql`).
+
+Still open:
+
+- A job that reached the model counts, even when its answer was lost (a provider error, a failure while saving).
+  A queued job (a background tabular run or cell) that fails for good before the model keeps its place, and so
+  does a chat answer that fails after its stream started and before the model is called. So does a job whose
+  backend process restarted between taking its place and giving it back (the places taken are held in memory),
+  and a job started a second time under the same reference that then fails before the model.
 - A queued run refused by the limit ends its cells in error (`markExtractionFailed`, `tabular.extraction.ts`). Where
   run progress is published (the Redis queue) the grid shows the server's sentence as it was sent: Spanish,
   whatever the reader's language (`FIRM_KEY_LIMIT_DETAIL`, `backend/src/lib/firmKeyJobs.ts`). On the database
   queue nothing is published and the cells carry no text.
-- Retries: each request has its own job reference (a new id per request, or the user message's id), so a request
-  sent again after a server error is counted again. A request refused before the place is taken (for example, a
-  turn already running) is not counted. A client-supplied request id would make a retry one job.
 
 **Owner decisions**
 
-- Monthly limit on the firm's key: what happens to the limits when the firm removes its last key. Today they stay
-  stored and the section is hidden (`OrganizationProviderKeys.tsx` shows it only while a key is saved); nothing
-  clears them.
-- Monthly limit on the firm's key: whether cell-by-cell regeneration should count.
 - Whether the release gate of `docs/RELEASE_GATES.md` for new untrusted inputs needs a recorded checklist per
   release.
 - Connected applications that ask before writing (`docs/connectors.md`): whether reconnecting a connector with
@@ -488,7 +485,7 @@ Checked against `origin/main` at `8f25fc8e0` (production deploy `20261117i`, tag
   - Tabular (#202, #203): clearing cells does not delete their verifications; citation
     references for tabular need a lighter endpoint (the tabular chat loads them whole).
 - **Open, from the 2026-11-17 review triage (documented here; the code change is not in this PR):**
-  - No Docker image build per pull request in CI (R234-R3; TD-024 usage limits apply). The
+  - No Docker image build per pull request in CI (R234-R3; TD-024: it costs run time, not minutes). The
     VPS deploy checks the image instead. Not decided.
   - The «Ninguno» label on Sonnet 5.5 sends `between_tools`, and the same label is shared with
     GPT-6 Luna; the label is kept (R240-W3) until a wording covering both is agreed.
@@ -811,6 +808,16 @@ Also: the plural guard covers only «times», «veces» and «marked turns» (#1
   2026-12-12 and waits for the 7-day rule: it can be taken from 2026-12-19 (afternoon UTC), after a person
   compares the tracked-change counts again.
 
+- `jsdom` stays at 31.0.1 in `frontend` (2026-12-22): with 31.3.0 ten tests of the toast column fail
+  (`packages/ui/src/ToastUI.test.tsx`, `components/ui/toast.test.tsx`, `contexts/AuthContext.outage.test.tsx`: a
+  dismissed toast stays in the document). Lift it when those files pass on a newer `jsdom`.
+- `@docx-editor.dev/core`, `fonts` and `react` stay at 2.43.0 in `frontend` (2026-12-22): with 2.45.1
+  `src/__tests__/docxEditorNetwork.test.ts` finds `@docx-editor.dev/fonts` code that can fetch from a font service.
+  Lift it in a change of its own that reads those chunks and keeps the editor without network requests.
+- `baileys` stays at 7.1.0 in `backend` (2026-12-22): 7.2 changes the WhatsApp library (calls, message secrets) and
+  only a linked phone proves it. 7.1.0 is outside GHSA-gr39-hf76-ppfv (7.1.1 to 7.2.1), so a version taken later
+  must be 7.2.2 or newer.
+
 ## Dependency alerts (2026-12-12)
 
 Three Dependabot alerts were open (all «medium»; `gh api repos/IvanJS17/litt/dependabot/alerts`, 2026-12-12), with no
@@ -836,3 +843,18 @@ pull request open for them. The allow-list of the dependency gate stays empty. W
   parses no untrusted selector and emits none into a stylesheet, which is what the advisory needs. Lift it when
   `html-webpack-plugin` or `pretty-error` moves to `css-select` 5 or later. `npm audit` of the workspace still lists
   it (moderate, dev); the gate (high and critical) passes.
+
+## Dependency advisories (2026-12-22)
+
+Three new «high» advisories turned the dependency gate red. The allow-list stays empty.
+
+- `axios` (GHSA-6746-99mh-37fc) in `word-addin`: 1.20.0 to 1.22.0, lockfile only.
+- `domutils` (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) in `backend` and `word-addin`: only 4.1.0 and newer are
+  fixed, and `htmlparser2` 10.1.0 and 6.1.0 ask for 3.x and 2.x, so both manifests carry an override
+  `"domutils": "^4.1.2"`. `htmlparser2` uses it for `getFeed` and `DomUtils`, which LiTT does not call; parsing
+  (`html-to-text`, `linkedom`) is unchanged. Lift it when both parents ask for 4.1 or newer.
+- `word-addin` also overrides `"renderkid": {"css-select": "^7.0.0"}`: `css-select` 4 does not work with `domutils`
+  4 (`adapter.isTag is not a function`). `renderkid` only calls `compile` and `is`, and its output for a
+  pretty-printed error was the same as before. It is the build-time error printer of `html-webpack-plugin`. This
+  also removes `css-what` 6.2.2 (the copy that the entry of 2026-12-12 left in place). Lift it when
+  `pretty-error` or `html-webpack-plugin` moves off `renderkid` 3.

@@ -12,11 +12,13 @@
 export const COMPARE_AUTHOR = "LiTT";
 
 export function packComparePair(original: ArrayBuffer, modified: ArrayBuffer): ArrayBuffer {
-    const out = Buffer.alloc(4 + original.byteLength + modified.byteLength);
+    // Written straight into the buffer that is returned: a Buffer and a slice of it would be two copies of the pair.
+    const packed = new ArrayBuffer(4 + original.byteLength + modified.byteLength);
+    const out = Buffer.from(packed);
     out.writeUInt32BE(original.byteLength, 0);
     out.set(new Uint8Array(original), 4);
     out.set(new Uint8Array(modified), 4 + original.byteLength);
-    return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer;
+    return packed;
 }
 
 function unpackComparePair(packed: ArrayBuffer): { original: Uint8Array; modified: Uint8Array } {

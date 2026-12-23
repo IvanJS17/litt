@@ -51,9 +51,11 @@ import type {
   ReasoningLevel,
   StreamChatParams,
   StreamChatResult,
+  UsageContext,
   UserApiKeys,
 } from "./types";
 import { REASONING_LEVELS } from "./types";
+import { recordModelUsage } from "./usageRecorder";
 import { withSseKeepAlive } from "./streamLiveness";
 import { vertexAuthClient } from "./vertexAuth";
 import { UserFacingError } from "../userFacingError";
@@ -93,6 +95,8 @@ type CompleteProviderParams = {
    * (the rule of the Hermes client).
    */
   conversationId?: string | null;
+  /** Records the call's tokens against this person and workspace. */
+  usage?: UsageContext | null;
 };
 
 type RouterProvider = Extract<
@@ -878,15 +882,30 @@ export async function streamWithProvider(
       callback?.(...args);
     };
   const callbacks = params.callbacks;
+  // Every request the layer makes reports its tokens through onUsage, retries
+  // included: each is recorded as one request.
+  const context = params.usage;
+  const recorded: StreamChatParams = context
+    ? {
+        ...normalizedParams,
+        callbacks: {
+          ...callbacks,
+          onUsage: (usage, finishReason) => {
+            recordModelUsage({ context, model: params.model, apiKeys: params.apiKeys, usage });
+            callbacks?.onUsage?.(usage, finishReason);
+          },
+        },
+      }
+    : normalizedParams;
   const tracked: StreamChatParams = {
-    ...normalizedParams,
-    callbacks: callbacks && {
-      ...callbacks,
-      onContentDelta: marking(callbacks.onContentDelta),
-      onReasoningDelta: marking(callbacks.onReasoningDelta),
-      onToolInputStart: marking(callbacks.onToolInputStart),
-      onToolCallStart: marking(callbacks.onToolCallStart),
-      onWebSearch: marking(callbacks.onWebSearch),
+    ...recorded,
+    callbacks: recorded.callbacks && {
+      ...recorded.callbacks,
+      onContentDelta: marking(recorded.callbacks.onContentDelta),
+      onReasoningDelta: marking(recorded.callbacks.onReasoningDelta),
+      onToolInputStart: marking(recorded.callbacks.onToolInputStart),
+      onToolCallStart: marking(recorded.callbacks.onToolCallStart),
+      onWebSearch: marking(recorded.callbacks.onWebSearch),
     },
   };
   try {
@@ -905,7 +924,7 @@ export async function streamWithProvider(
     );
     if (retryReasoning) {
       return streamAiSdk(
-        { ...normalizedParams, reasoning: retryReasoning },
+        { ...recorded, reasoning: retryReasoning },
         await createProviderAdapter(
           params.model,
           params.apiKeys,
@@ -917,7 +936,7 @@ export async function streamWithProvider(
       params.callbacks?.onWebSearch?.({ kind: "unavailable" });
       return streamAiSdk(
         {
-          ...normalizedParams,
+          ...recorded,
           systemPrompt: `${normalizedParams.systemPrompt}\n\nWeb search is unavailable for this answer.`,
           providerWebSearch: null,
         },
@@ -937,7 +956,7 @@ export async function streamWithProvider(
       )
     ) {
       return streamAiSdk(
-        { ...normalizedParams, tools: undefined, runTools: undefined },
+        { ...recorded, tools: undefined, runTools: undefined },
         await createProviderAdapter(
           params.model,
           params.apiKeys,
@@ -1012,8 +1031,25 @@ export function fallbackReasoningLevelFromProviderError(
 export async function completeWithProvider(
   params: CompleteProviderParams,
 ): Promise<string> {
+  const context = params.usage;
+  const onUsage = context
+    ? (usage: CompletionUsage) => {
+        recordModelUsage({
+          context,
+          model: params.model,
+          apiKeys: params.apiKeys,
+          usage: {
+            inputTokens: usage.inputTokens ?? 0,
+            outputTokens: usage.outputTokens ?? 0,
+            ...(usage.cacheReadTokens !== undefined && { cacheReadTokens: usage.cacheReadTokens }),
+            ...(usage.cacheWriteTokens !== undefined && { cacheWriteTokens: usage.cacheWriteTokens }),
+          },
+        });
+        params.onUsage?.(usage);
+      }
+    : params.onUsage;
   return completeAiSdkText(
-    params,
+    onUsage ? { ...params, onUsage } : params,
     await createProviderAdapter(
           params.model,
           params.apiKeys,

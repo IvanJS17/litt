@@ -26,12 +26,15 @@ let currentUser: { id: string; email: string };
 // Force one table's writes to fail, so the router's db_error arm can be
 // exercised over real HTTP rather than reasoned about.
 let writeErrors: Record<string, { message: string; code?: string }>;
+// Reads of one table and column list ("table:cols") fail.
+let readErrors: Record<string, { message: string; code?: string }>;
 // When set, a withdrawal's write of its invitation waits on it.
 let gateCancellations: null | (() => Promise<void>);
 
 function resetState() {
     idCounter = 1;
     writeErrors = {};
+    readErrors = {};
     gateCancellations = null;
     currentUser = { id: "owner-1", email: "owner@firm.example" };
     tables = {
@@ -136,6 +139,7 @@ function query(table: string) {
         | { type: "in"; col: string; vals: unknown[] }
     )[] = [];
     let op: "select" | "insert" | "update" | "delete" | "upsert" = "select";
+    let columns: unknown;
     let payload: Row | Row[] | null = null;
     let conflictCols: string[] = [];
 
@@ -154,6 +158,12 @@ function query(table: string) {
         error: { message: string; code?: string } | null;
     }> {
         const arr = ensure();
+        if (op === "select" && readErrors[`${table}:${columns}`]) {
+            return Promise.resolve({
+                data: null,
+                error: readErrors[`${table}:${columns}`],
+            });
+        }
         if (op !== "select" && writeErrors[table]) {
             return Promise.resolve({ data: null, error: writeErrors[table] });
         }
@@ -195,7 +205,10 @@ function query(table: string) {
     }
 
     const builder: Record<string, unknown> = {
-        select: () => builder,
+        select: (cols?: unknown) => {
+            columns = cols;
+            return builder;
+        },
         order: () => builder,
         limit: () => builder,
         range: () => builder,
@@ -540,6 +553,45 @@ describe("POST /orgs", () => {
             .set(...AUTH)
             .send({ name: "   " });
         expect(res.status).toBe(400);
+    });
+});
+
+describe("PATCH /orgs/:orgId", () => {
+    it("records a rename with the old and new names", async () => {
+        const res = await request(app)
+            .patch("/orgs/org-1")
+            .set(...AUTH)
+            .send({ name: "  Acme Partners  " });
+        expect(res.status).toBe(200);
+        expect(tables.audit_events.at(-1)).toMatchObject({
+            action: "org.renamed",
+            org_id: "org-1",
+            user_id: "owner-1",
+            user_email: "owner@firm.example",
+            title: "Acme Partners",
+            surface: "organization",
+            detail: { previous_name: "Acme LLP", name: "Acme Partners" },
+        });
+    });
+
+    it("fails without a rename event when the previous name cannot be read", async () => {
+        readErrors["organizations:name"] = { message: "boom" };
+        const res = await request(app)
+            .patch("/orgs/org-1")
+            .set(...AUTH)
+            .send({ name: "Acme Partners" });
+        expect(res.status).toBe(500);
+        expect(tables.audit_events).toEqual([]);
+        expect(tables.organizations[0].name).toBe("Acme LLP");
+    });
+
+    it("records nothing when the name is unchanged", async () => {
+        const res = await request(app)
+            .patch("/orgs/org-1")
+            .set(...AUTH)
+            .send({ name: "Acme LLP" });
+        expect(res.status).toBe(200);
+        expect(tables.audit_events).toEqual([]);
     });
 });
 

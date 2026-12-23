@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { downloadFile, storageEnabled } from "../../lib/storage";
 import { EXTRACTION_MAX_BYTES, ExtractionLimitError, ExtractionBusyError, ExtractionParseError, withBackgroundExtraction } from "../../lib/extraction/isolated";
+import { isLargeFile, tryClaimLargeFile, withLargeClaim } from "../../lib/extraction/largeFile";
 import { DbJobDeferredError, type Db, type DbJob } from "../../lib/dbq/types";
 import { NonRetryableJobError } from "../../lib/dbq/runner";
 import { AppError } from "../../lib/appError";
@@ -41,30 +42,35 @@ export async function handleDocumentExtractText(db: Db, job: DbJob): Promise<voi
         await markDocumentTextFailed(db, job, "too_large");
         return;
       }
-      const { data: claim, error: claimError } = await db.from("document_version_texts")
-        .update({ status: "processing", error_code: null, updated_at: new Date().toISOString() })
-        .eq("version_id", versionId).eq("source_revision", revision)
-        .in("status", ["pending", "processing", "failed"]).select("version_id").maybeSingle();
-      if (claimError) throw claimError;
-      if (!claim) return; // already published, replaced, or deleted
-      let outcome: Awaited<ReturnType<typeof extractAndPublishText>>;
-      try {
-        outcome = await extractAndPublishText(db, { ...version, versionId, revision, fileType }, extract);
-      } catch (err) {
-        if (!(err instanceof SourceMissingError)) throw err;
-        // Fail once, with a code an operator can find and re-queue
-        // (backfill:document-text --retry-failed) after restoring the file,
-        // and one warning under its own kind rather than three reports that
-        // read like a parser bug. A version replaced or deleted since the
-        // claim may have had its file removed: its text row has moved on, so
-        // this work is obsolete, not failed.
-        if (!(await markTextFailed(db, job, "source_unavailable"))) return;
-        throw new NonRetryableJobError("document_text_source_unavailable", {
-          cause: new AppError("extraction.source_unavailable", "document source file is not in storage"),
-          reportLevel: "warning",
-        });
-      }
-      if (outcome === "too_large") await markDocumentTextFailed(db, job, "too_large");
+      // One large file at a time (lib/extraction/largeFile.ts): a busy one is deferred before anything is downloaded.
+      const release = isLargeFile(version.size_bytes) ? tryClaimLargeFile() : undefined;
+      if (release === null) throw new ExtractionBusyError();
+      await withLargeClaim(release, async () => {
+        const { data: claim, error: claimError } = await db.from("document_version_texts")
+          .update({ status: "processing", error_code: null, updated_at: new Date().toISOString() })
+          .eq("version_id", versionId).eq("source_revision", revision)
+          .in("status", ["pending", "processing", "failed"]).select("version_id").maybeSingle();
+        if (claimError) throw claimError;
+        if (!claim) return; // already published, replaced, or deleted
+        let outcome: Awaited<ReturnType<typeof extractAndPublishText>>;
+        try {
+          outcome = await extractAndPublishText(db, { ...version, versionId, revision, fileType }, extract);
+        } catch (err) {
+          if (!(err instanceof SourceMissingError)) throw err;
+          // Fail once, with a code an operator can find and re-queue
+          // (backfill:document-text --retry-failed) after restoring the file,
+          // and one warning under its own kind rather than three reports that
+          // read like a parser bug. A version replaced or deleted since the
+          // claim may have had its file removed: its text row has moved on, so
+          // this work is obsolete, not failed.
+          if (!(await markTextFailed(db, job, "source_unavailable"))) return;
+          throw new NonRetryableJobError("document_text_source_unavailable", {
+            cause: new AppError("extraction.source_unavailable", "document source file is not in storage"),
+            reportLevel: "warning",
+          });
+        }
+        if (outcome === "too_large") await markDocumentTextFailed(db, job, "too_large");
+      });
     });
   } catch (error) {
     if (error instanceof ExtractionBusyError) {

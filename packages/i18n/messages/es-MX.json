@@ -282,8 +282,11 @@
       "closeCitation": "Cerrar cita",
       "copied": "Copiado",
       "copyQuoteAndCitation": "Copiar cita textual y cita",
+      "nextCitation": "Cita siguiente",
       "noRelevantQuotes": "No hay citas textuales relevantes.",
       "pageNumber": "Página {page}",
+      "position": "{current} de {total}",
+      "previousCitation": "Cita anterior",
       "quotes": "Citas textuales",
       "text": "«",
       "text2": "»",
@@ -1327,7 +1330,7 @@
     "upload": {
       "batchTooLarge": "Un lote de subida debe pesar {size} GB o menos.",
       "documentTooLarge": "{count, plural, one {{names} es demasiado grande o complejo para procesarse.} other {{names} son demasiado grandes o complejos para procesarse.}}",
-      "fileTooLarge": "Cada archivo debe pesar {size} MB o menos.",
+      "fileTooLarge": "Un archivo pesa demasiado. Máximo por archivo: PDF {pdf} MB; Word, Excel, PowerPoint y texto {office} MB; imágenes {image} MB; audio {audio} MB.",
       "filesFailed": "No se pudo subir {names}. Inténtalo de nuevo.",
       "invalidDocx": "{count, plural, one {{names} no es un archivo DOCX válido.} other {{names} no son archivos DOCX válidos.}}",
       "invalidMarkdown": "{count, plural, one {{names} no es un archivo de texto UTF-8 válido.} other {{names} no son archivos de texto UTF-8 válidos.}}",
@@ -1345,6 +1348,460 @@
       "discardUnsavedChanges": "¿Descartar los cambios sin guardar?",
       "failedToLoadDocument": "No se pudo cargar el documento.",
       "keepEditing": "Seguir editando",
+      "pptx": {
+        "library": {
+          "app": {
+            "productName": "PPTX Editor",
+            "byline": "por",
+            "untitled": "Presentación sin título",
+            "extension": ".pptx",
+            "loading": "Abriendo la presentación…",
+            "openFailed": "No se pudo abrir este archivo: {reason}",
+            "dropHint": "Suelta un archivo .pptx para abrirlo",
+            "dropRefused": "{detail} no es un archivo .pptx. Aquí solo se abren presentaciones .pptx.",
+            "deckFetchFailed": "La presentación no cargó. Revisa tu conexión y vuelve a cargar la página, o abre un archivo con Abrir.",
+            "pdfExportFailed": "No se pudo crear el PDF. Inténtalo de nuevo.",
+            "pdfTooLarge": "Esta presentación es demasiado grande para la exportación a PDF de esta demostración. El límite es de 4 MiB.",
+            "pdfTooComplex": "Esta presentación tiene demasiado contenido para la exportación a PDF de esta demostración.",
+            "pdfBusy": "Hay demasiados PDF en curso. Inténtalo de nuevo en un momento.",
+            "discardTitle": "¿Descartar los cambios sin guardar?",
+            "discardMessage": "Esta presentación tiene cambios que no se han exportado. Si continúas, se pierden.",
+            "discard": "Descartar cambios",
+            "keepEditing": "Seguir editando",
+            "adapter": "Framework",
+            "sheetGrip": "Cambiar el tamaño del panel lateral",
+            "slidesToggle": "Mostrar u ocultar las miniaturas de las diapositivas"
+          },
+          "notice": {
+            "dismiss": "Cerrar",
+            "undo": "Deshacer",
+            "slideDeleted": "Diapositiva eliminada",
+            "slidesDeleted": "{count} diapositivas eliminadas",
+            "shapeDeleted": "Forma eliminada",
+            "shapesDeleted": "{count} formas eliminadas"
+          },
+          "fonts": {
+            "notice": "Algunas fuentes de esta presentación no están disponibles, así que se muestran sustitutas: {families}.",
+            "more": "{families} y {count} más",
+            "useLocal": "Usar las fuentes de esta computadora",
+            "dismiss": "Cerrar",
+            "localNone": "Ninguna de estas fuentes está instalada en esta computadora.",
+            "localDenied": "No se concedió el acceso a las fuentes.",
+            "localAdded": "Ya se usan las fuentes de esta computadora."
+          },
+          "mode": {
+            "label": "Modo",
+            "current": "Modo: {mode}",
+            "editing": "Edición",
+            "editingHint": "Edita las diapositivas directamente",
+            "viewing": "Lectura",
+            "viewingHint": "Lee la presentación sin hacer cambios"
+          },
+          "slideshow": {
+            "present": "Presentar",
+            "presentHint": "Presentar desde el principio (F5)",
+            "ariaLabel": "Presentación con diapositivas",
+            "controls": "Controles de la presentación",
+            "previous": "Diapositiva anterior",
+            "next": "Diapositiva siguiente",
+            "exit": "Terminar la presentación",
+            "position": "Diapositiva {current} de {total}",
+            "goTo": "Ir a la diapositiva {number}",
+            "end": "Fin de la presentación. Haz clic para salir."
+          },
+          "masterView": {
+            "title": "Patrón de diapositivas",
+            "close": "Cerrar el patrón",
+            "railLabel": "Patrones y diseños",
+            "master": "Patrón",
+            "untitledLayout": "Diseño sin título",
+            "usedBy": "Lo usan {count} diapositivas",
+            "usedByOne": "Lo usa 1 diapositiva",
+            "unused": "Ninguna diapositiva lo usa",
+            "layoutHint": "Los cambios se aplican a las {count} diapositivas que usan este diseño.",
+            "layoutHintOne": "Los cambios se aplican a la única diapositiva que usa este diseño.",
+            "layoutHintNone": "Ninguna diapositiva usa este diseño.",
+            "masterHint": "Los cambios se aplican a todos los diseños de este patrón y a sus {count} diapositivas.",
+            "masterHintOne": "Los cambios se aplican a todos los diseños de este patrón y a su única diapositiva.",
+            "masterHintNone": "Los cambios se aplican a todos los diseños de este patrón."
+          },
+          "refresh": {
+            "changed": "Modificado",
+            "change": {
+              "added": {
+                "slide": "Se agregó la diapositiva {slide}",
+                "shape": "Se agregó una forma a la diapositiva {slide}"
+              },
+              "removed": {
+                "slide": "Se quitó la diapositiva {slide}",
+                "shape": "Se quitó una forma de la diapositiva {slide}",
+                "notes": "Se quitaron las notas de la diapositiva {slide}"
+              },
+              "moved": {
+                "slide": "Se movió la diapositiva {slide}"
+              },
+              "changed": {
+                "slide": "Se modificó la diapositiva {slide}",
+                "shape": "Se modificó una forma de la diapositiva {slide}",
+                "text": "Se modificó el texto de la diapositiva {slide}",
+                "notes": "Se modificaron las notas de la diapositiva {slide}",
+                "layout": "Se modificó un diseño. Diapositivas que lo usan: {count}",
+                "master": "Se modificó un patrón de diapositivas. Diapositivas que lo usan: {count}",
+                "theme": "Se modificó el tema. Diapositivas que lo usan: {count}",
+                "package": "Se modificó la configuración de la presentación"
+              },
+              "truncated": "No se enumeran otros cambios"
+            }
+          },
+          "dialog": {
+            "ok": "Aceptar",
+            "cancel": "Cancelar",
+            "unavailable": "Este cuadro de diálogo está desactivado en este editor"
+          },
+          "openFailure": {
+            "title": "El archivo no se abrió",
+            "reasons": {
+              "damaged": "El archivo está dañado o no es una presentación PPTX. Abre otro archivo.",
+              "notPptx": "El archivo no contiene ninguna presentación. Abre un archivo PPTX.",
+              "tooLarge": "El archivo es demasiado grande o complejo para el editor. Abre otro archivo.",
+              "blocked": "Este archivo contiene contenido que el editor no abre por motivos de seguridad. Abre otro archivo.",
+              "unknown": "El editor no pudo abrir el archivo. Intenta abrirlo de nuevo. Si el problema continúa, comunícate con tu equipo de soporte."
+            },
+            "kept": "La presentación que estaba abierta sigue abierta.",
+            "code": "Código de error: {code}",
+            "copyDetails": "Copiar detalles",
+            "copied": "Detalles copiados",
+            "copyFailed": "El navegador no permitió copiar. Selecciona los detalles de abajo y cópialos.",
+            "report": "Detalles del error",
+            "close": "Cerrar"
+          },
+          "statusBar": {
+            "ariaLabel": "Barra de estado",
+            "slide": "Diapositiva {current} de {total}",
+            "readOnlyDamaged": "Una diapositiva está dañada. Puedes ver esta presentación, pero no guardar cambios.",
+            "notes": "Notas"
+          },
+          "sections": {
+            "untitled": "Sección sin título",
+            "default": "Sección predeterminada",
+            "add": "Agregar sección",
+            "header": "Sección {name}, {count} diapositivas",
+            "headerOne": "Sección {name}, 1 diapositiva",
+            "nameLabel": "Nombre de la sección",
+            "menuLabel": "Acciones de la sección",
+            "rename": "Cambiar el nombre de la sección",
+            "remove": "Quitar sección",
+            "removeWithSlides": "Quitar la sección y sus diapositivas",
+            "removeAll": "Quitar todas las secciones",
+            "moveUp": "Subir la sección",
+            "moveDown": "Bajar la sección",
+            "collapseAll": "Contraer todo",
+            "expandAll": "Expandir todo"
+          },
+          "find": {
+            "label": "Buscar y reemplazar",
+            "find": "Buscar",
+            "findPlaceholder": "Buscar",
+            "replace": "Reemplazar",
+            "replacePlaceholder": "Reemplazar con",
+            "replaceOne": "Reemplazar",
+            "replaceAll": "Reemplazar todo",
+            "previous": "Coincidencia anterior (Mayús+Intro)",
+            "next": "Coincidencia siguiente (Intro)",
+            "matchCase": "Distinguir mayúsculas y minúsculas",
+            "wholeWord": "Solo palabras completas",
+            "showReplace": "Mostrar reemplazar",
+            "close": "Cerrar (Esc)",
+            "counter": "{current} de {total}",
+            "total": "{total} coincidencias",
+            "noResults": "Sin resultados",
+            "inNotes": "En las notas del orador",
+            "replaced": "{count} reemplazadas",
+            "unavailable": "La búsqueda está desactivada en este editor",
+            "noBar": "Agrega PptxEditor.FindBar al editor para usar Buscar"
+          },
+          "link": {
+            "label": "Enlace",
+            "placeholder": "Pega o escribe un enlace",
+            "apply": "Aplicar",
+            "cancel": "Cancelar",
+            "remove": "Quitar enlace",
+            "open": "Abrir enlace",
+            "unavailable": "Los enlaces están desactivados en este editor",
+            "copy": "Copiar enlace",
+            "copied": "Enlace copiado",
+            "edit": "Editar enlace",
+            "insert": "Insertar enlace",
+            "unsafe": "Este enlace no se puede abrir",
+            "announce": "Enlace: {url}. Pulsa F6 para ver sus acciones.",
+            "kind": "Enlazar a",
+            "kindWeb": "Dirección web",
+            "kindEmail": "Correo",
+            "kindSlide": "Diapositiva",
+            "kindCustomShow": "Presentación personalizada",
+            "kindFile": "Otro archivo",
+            "emailAddress": "Dirección de correo",
+            "emailSubject": "Asunto",
+            "slide": "Diapositiva de esta presentación",
+            "customShow": "Presentación personalizada de este archivo",
+            "customShowName": "Presentación personalizada: {name}",
+            "returnAfterShow": "Volver a esta diapositiva después de la presentación",
+            "filePath": "Ruta del archivo",
+            "filePlaceholder": "./informe.pdf",
+            "slideNumber": "Diapositiva {number}",
+            "firstSlide": "Primera diapositiva",
+            "lastSlide": "Última diapositiva",
+            "nextSlide": "Diapositiva siguiente",
+            "previousSlide": "Diapositiva anterior",
+            "goToSlide": "Ir a la diapositiva",
+            "goToTarget": "Ir a {target}"
+          },
+          "canvas": {
+            "ariaLabel": "Diapositiva {index} de {total}",
+            "emptyAriaLabel": "No hay ninguna presentación abierta",
+            "inputAriaLabel": "Texto de la forma seleccionada",
+            "inputDescription": "Muestra el texto del párrafo actual hasta el cursor",
+            "adjustHandle": "Arrastra para cambiar la forma",
+            "segmentHandle": "Arrastra para mover este segmento",
+            "placeholderTable": "Inserta una tabla aquí",
+            "placeholderChart": "Inserta una gráfica aquí",
+            "placeholderPicture": "Inserta una imagen aquí",
+            "tableCell": "Fila {row}, columna {column}",
+            "diagramShape": "Forma {index} de {count} del diagrama",
+            "shapeSelected": "{kind} {name}, seleccionado",
+            "shapeSelectedWithAltText": "{kind} {name}, {description}, seleccionado",
+            "dragCanceled": "Arrastre cancelado",
+            "placeholderObject": "{kind} (no se muestra en esta versión)",
+            "kinds": {
+              "chart": "Gráfica",
+              "diagram": "Diagrama",
+              "table": "Tabla",
+              "media": "Multimedia",
+              "ole": "Objeto incrustado",
+              "unknown": "Objeto"
+            },
+            "prompts": {
+              "title": "Haz clic para agregar un título",
+              "subtitle": "Haz clic para agregar un subtítulo",
+              "text": "Haz clic para agregar texto",
+              "picture": "Imagen",
+              "table": "Tabla",
+              "chart": "Gráfica",
+              "diagram": "Diagrama",
+              "media": "Multimedia"
+            },
+            "masterAriaLabel": "Patrón: {name}",
+            "layoutAriaLabel": "Diseño: {name}"
+          },
+          "rail": {
+            "ariaLabel": "Diapositivas",
+            "slideLabel": "Diapositiva {index}",
+            "hiddenSlide": "Diapositiva oculta",
+            "addSlide": "Nueva diapositiva",
+            "duplicateSlide": "Duplicar diapositiva",
+            "deleteSlide": "Eliminar diapositiva",
+            "moveUp": "Subir la diapositiva",
+            "moveDown": "Bajar la diapositiva",
+            "moveLeft": "Mover la diapositiva a la izquierda",
+            "moveRight": "Mover la diapositiva a la derecha",
+            "hiddenSlideLabel": "Diapositiva {index} (oculta)",
+            "chooseLayout": "Agregar una diapositiva con diseño",
+            "collapse": "Ocultar miniaturas",
+            "expand": "Mostrar miniaturas",
+            "moreActions": "Más acciones de la diapositiva"
+          },
+          "notes": {
+            "title": "Notas del orador",
+            "placeholder": "Sin notas del orador",
+            "collapse": "Ocultar las notas del orador",
+            "expand": "Mostrar las notas del orador",
+            "format": "Formato de las notas",
+            "bold": "Negrita en las notas (Ctrl+B)",
+            "italic": "Cursiva en las notas (Ctrl+I)",
+            "underline": "Subrayado en las notas (Ctrl+U)"
+          },
+          "zoom": {
+            "ariaLabel": "Zoom",
+            "zoomIn": "Acercar",
+            "zoomOut": "Alejar",
+            "fit": "Ajustar a la ventana",
+            "level": "{percent}%",
+            "levelAriaLabel": "Zoom: {percent}%"
+          },
+          "viewport": {
+            "ariaLabel": "Visor de presentaciones"
+          },
+          "sorter": {
+            "ariaLabel": "Clasificador de diapositivas"
+          },
+          "toolbar": {
+            "presentationView": "Vista de la presentación",
+            "views": {
+              "normal": "Normal",
+              "slideSorter": "Clasificador de diapositivas",
+              "slideMaster": "Patrón de diapositivas"
+            }
+          },
+          "disabled": {
+            "noEditor": "El editor no está listo",
+            "viewing": "La presentación está abierta solo para verla",
+            "noSelection": "Selecciona una forma primero",
+            "noText": "Selecciona una forma que tenga texto",
+            "noList": "Selecciona texto que tenga viñetas o números",
+            "tableText": "La dirección del texto y las columnas no están disponibles en una tabla",
+            "nothingToUndo": "No hay nada que deshacer",
+            "nothingToRedo": "No hay nada que rehacer",
+            "zoomMin": "La diapositiva está en el zoom más pequeño",
+            "zoomMax": "La diapositiva está en el zoom más grande",
+            "historyConflict": "Un colaborador cambió este contenido, así que este paso no se aplicó",
+            "notWired": "Este control no está disponible en esta versión",
+            "noSlideNumberPlaceholder": "Los diseños de esta presentación no tienen marcador de número de diapositiva",
+            "noFooterPlaceholder": "Los diseños de esta presentación no tienen marcador de pie de página",
+            "noDatePlaceholder": "Los diseños de esta presentación no tienen marcador de fecha",
+            "noFooterText": "Escribe primero un texto para el pie de página",
+            "slidesOpening": "Espera a que se abran todas las diapositivas",
+            "lastSlide": "Una presentación debe conservar al menos una diapositiva",
+            "unsupportedElement": "Este tipo de elemento no se puede editar en esta versión",
+            "noTable": "Haz clic primero en una tabla",
+            "mergeOneCell": "Selecciona dos o más celdas para combinarlas",
+            "splitOneCell": "Selecciona una celda para dividirla",
+            "splitUneven": "Una celda combinada solo se divide en partes que la dividan en partes iguales",
+            "tableTooLarge": "Una tabla tiene como máximo 75 columnas y 1,000 filas",
+            "typeInOneCell": "Haz clic en una celda para escribir",
+            "noShapeFill": "Selecciona una forma que pueda tener relleno",
+            "groupNeedsTwo": "Selecciona dos o más formas para agruparlas",
+            "groupScope": "Selecciona formas que estén en el mismo grupo",
+            "groupPlaceholder": "Los marcadores de posición no se pueden agrupar",
+            "notAGroup": "Selecciona un grupo para desagruparlo",
+            "notALine": "Selecciona una línea o un conector",
+            "selectText": "Selecciona el texto que quieres enlazar",
+            "slideNotCopyable": "Esta diapositiva tiene comentarios en hilo o controles incrustados, que no se pueden copiar en esta versión",
+            "destroyed": "El editor está cerrado",
+            "noMatch": "No se encontró el texto",
+            "noFormatCopied": "Copia primero el formato (Ctrl+Mayús+C)",
+            "noWord": "Haz clic en una palabra o selecciona texto para aplicar el formato",
+            "noPicture": "Selecciona una imagen",
+            "onePicture": "Selecciona una sola imagen",
+            "selectOne": "Selecciona un objeto",
+            "imageSizeUnknown": "No se puede leer el tamaño de esta imagen",
+            "pictureEffects": "Una imagen seleccionada tiene efectos que el editor no puede cambiar",
+            "decorative": "Este objeto está marcado como decorativo, así que no tiene texto alternativo",
+            "cropLocked": "Esta imagen está bloqueada contra el recorte",
+            "sizeLocked": "Esta imagen está bloqueada contra el cambio de tamaño",
+            "rotationLocked": "Esta imagen está bloqueada contra la rotación",
+            "shapeRotationLocked": "Una forma seleccionada está bloqueada contra la rotación",
+            "shapeLocked": "Esta imagen está bloqueada contra el cambio de forma",
+            "cropFillMode": "Esta imagen está en mosaico o con sangría en su marco, así que no se puede recortar",
+            "selectionChanged": "La selección cambió antes de que cargara la imagen, así que no se cambió nada",
+            "noShapeEffects": "Selecciona una forma, una línea o una imagen",
+            "noShapeStyle": "Selecciona una forma para aplicarle un estilo",
+            "distributeNeedsThree": "Selecciona tres o más objetos para distribuirlos",
+            "noVisibilityChange": "Los objetos ya tienen esta visibilidad",
+            "noSidePanel": "Este editor no muestra un panel lateral para este panel",
+            "noEffectChange": "Los objetos no tienen este efecto",
+            "noLockChange": "La relación de aspecto ya tiene este ajuste",
+            "noArrangeChange": "Los objetos ya están en esta posición",
+            "noNameChange": "El objeto ya tiene este nombre",
+            "noSizeChange": "Las diapositivas ya tienen este tamaño",
+            "noAdjustHandles": "Esta forma no tiene controles de ajuste",
+            "noAdjustChange": "La forma ya tiene esta apariencia",
+            "invalidValue": "Este control no tiene esa opción",
+            "sectionEdge": "La sección ya está en el borde",
+            "selectNotesText": "Selecciona el texto de las notas para darle formato",
+            "noNotes": "Esta diapositiva no tiene notas del orador",
+            "slideEdge": "Las diapositivas seleccionadas ya están en el borde",
+            "noSections": "Esta presentación no tiene secciones",
+            "sorterZoom": "El zoom se aplica a la vista Normal",
+            "noSectionPane": "Muestra la lista de diapositivas o el clasificador de diapositivas para cambiar el nombre de una sección",
+            "slideSorter": "Abre la diapositiva en la vista Normal para agregarle contenido",
+            "findSorter": "Abre la vista Normal para buscar texto en las diapositivas",
+            "noRoot": "Coloca este control dentro de la raíz del editor (PptxEditor.Root o PptxEditorRoot) para usarlo",
+            "dialogSlot": "Este control abre un cuadro de diálogo",
+            "selectWord": "Haz clic en una palabra o selecciona texto",
+            "mixedSize": "El texto seleccionado tiene más de un tamaño",
+            "noCommentAuthor": "Define un autor para comentar",
+            "commentNoStatus": "Los comentarios antiguos no se pueden resolver",
+            "commentNoTextRange": "Los comentarios antiguos no pueden señalar texto",
+            "commentNotEditable": "Este comentario tiene contenido que no se puede editar aquí",
+            "noCommentTarget": "Los comentarios solo pueden señalar elementos del nivel superior de la diapositiva",
+            "animationsReadOnly": "Los efectos de esta diapositiva usan un marcado que el editor no cambia",
+            "noAnimation": "Esta diapositiva no tiene ese efecto",
+            "noAnimationChange": "El efecto o la transición ya tienen estos ajustes",
+            "instantAnimation": "Este efecto es instantáneo, así que no tiene duración",
+            "noChart": "Selecciona una gráfica",
+            "noCommentPane": "Este editor no muestra un panel de comentarios",
+            "noDiagram": "Selecciona un diagrama",
+            "slideMaster": "Cierra primero el patrón de diapositivas",
+            "noSlideMaster": "Esta presentación no tiene patrón de diapositivas"
+          },
+          "errors": {
+            "notAPresentation": "El archivo no es una presentación PPTX.",
+            "tooLarge": "El archivo es más grande de lo que acepta el editor.",
+            "malformed": "El archivo está dañado o usa un formato no compatible.",
+            "unsupported": "Este cambio no es compatible: {reason}",
+            "clipboard": "El portapapeles no contiene formas que este editor pueda pegar.",
+            "unsafeLink": "Los enlaces pueden empezar con http, https, mailto, tel o ftp",
+            "inputUnsupported": "Este tipo de entrada no es compatible: {detail}",
+            "compositionChanged": "El texto anterior a lo que escribiste cambió, así que no se agregó el texto sin terminar.",
+            "compositionRangeChanged": "El texto seleccionado cambió antes de que terminaras de escribir, así que no se agregó el texto sin terminar.",
+            "invalidText": "El texto no tiene caracteres que una diapositiva pueda contener.",
+            "superseded": "Se abrió otra presentación antes de que esta terminara de abrirse.",
+            "coordinateRange": "La posición o el tamaño están fuera del rango que una diapositiva puede contener.",
+            "slideSizeRange": "El ancho y el alto de la diapositiva deben estar cada uno entre 1 y 56 pulgadas.",
+            "findStale": "El texto cambió después de la búsqueda. Busca de nuevo.",
+            "findTooLong": "El texto es demasiado largo para buscarlo o reemplazarlo.",
+            "exportSize": "El tamaño de la imagen debe estar entre 16 y 8192 píxeles.",
+            "exportFailed": "No se pudo crear la imagen: {detail}",
+            "altTextLength": "El texto alternativo puede tener hasta 4,000 caracteres.",
+            "invalidName": "Escribe un nombre de 1 a 255 caracteres",
+            "layoutNotFound": "La presentación no tiene ese diseño de diapositiva.",
+            "sectionNotFound": "La presentación no tiene esa sección.",
+            "slideNotFound": "La presentación no tiene esa diapositiva.",
+            "customShowNotFound": "Esta presentación no tiene esa presentación personalizada.",
+            "unsafeFileLink": "Escribe una ruta relativa que empiece con ./ o ../, como ./informe.pdf. Enlaza solo a un documento, una imagen, un sonido o un video.",
+            "sectionName": "El nombre de una sección necesita de 1 a 255 caracteres.",
+            "view": "El editor no tiene esa vista.",
+            "commentText": "El texto del comentario debe tener de 1 a 10,000 caracteres",
+            "commentAuthor": "El nombre del autor es demasiado largo",
+            "commentDate": "La fecha del comentario no es válida",
+            "noComment": "Este comentario ya no existe",
+            "commentChanged": "Este comentario cambió después de que lo abriste",
+            "commentAmbiguous": "Otro comentario de aquí tiene el mismo autor, fecha y texto",
+            "chartData": {
+              "noChart": "Selecciona una gráfica.",
+              "noData": "La gráfica no tiene series de datos.",
+              "combination": "La gráfica combina más de un tipo de gráfica.",
+              "unsupportedType": "El editor no edita los datos de este tipo de gráfica.",
+              "filtered": "La gráfica oculta algunas de sus series.",
+              "multiLevel": "La gráfica tiene categorías en más de un nivel.",
+              "mixedCategories": "Las series de la gráfica usan categorías distintas.",
+              "tooLarge": "La gráfica tiene más datos de los que el editor edita.",
+              "empty": "Una gráfica necesita al menos una serie y una categoría.",
+              "invalidText": "Un nombre o una etiqueta tiene caracteres que una gráfica no puede conservar.",
+              "notNumber": "Cada valor debe ser un número.",
+              "layout": "Las referencias de celda de la gráfica no forman una sola tabla, así que solo puedes cambiar nombres y valores.",
+              "workbook": "El libro incrustado no admite este cambio. Dale a cada serie un nombre distinto y deja vacías las celdas junto a los datos."
+            },
+            "chartFormat": {
+              "noAxes": "Este tipo de gráfica no tiene ejes.",
+              "sameType": "La gráfica ya es de este tipo."
+            },
+            "diagram": {
+              "noDiagram": "Selecciona un diagrama.",
+              "noNode": "Pon el cursor en una forma del diagrama.",
+              "noText": "Esta forma del diagrama muestra texto de más de un punto, así que no puedes editar su texto aquí.",
+              "lastShape": "Un diagrama conserva al menos una forma en su nivel superior.",
+              "layoutUnsupported": "El editor no puede volver a distribuir este diagrama, así que no puedes agregar ni eliminar sus formas.",
+              "noChildren": "Este diagrama no muestra formas debajo de su nivel superior.",
+              "tooLarge": "El diagrama tiene más formas de las que el editor edita.",
+              "textTooLong": "El texto es demasiado largo. Usa hasta 10,000 caracteres y 1,000 párrafos."
+            },
+            "equationEmpty": "Escribe una ecuación.",
+            "equationSyntax": "El editor no puede leer esta ecuación. Revisa los paréntesis y los nombres después de una diagonal inversa."
+          }
+        },
+        "loading": "Cargando la presentación"
+      },
       "thisDocumentCouldNotBeLoaded": "Este documento no se pudo cargar. Inténtalo de nuevo.",
       "yourChangesCouldNotBeSaved": "Tus cambios no se pudieron guardar. Mantén el documento abierto para reintentar o descargar una copia, o descarta los cambios sin guardar."
     },
@@ -1408,7 +1865,10 @@
       "movePage": "Mover la página {page} a",
       "moveTarget": "Documento {number} (páginas {range})",
       "name": "Nombre",
-      "needsScanReading": "{count, plural, one {# página está escaneada y aún no se lee.} other {# páginas están escaneadas y aún no se leen.}} Usa primero «Leer escaneado» y luego separa el expediente.",
+      "needsScanReading": "{count, plural, one {# página está escaneada y todavía se está leyendo.} other {# páginas están escaneadas y todavía se están leyendo.}} Espera a que termine la lectura y luego separa el expediente.",
+      "needsScanReadingNoKey": "{count, plural, one {# página está escaneada y no se ha leído.} other {# páginas están escaneadas y no se han leído.}} Agrega una llave de LandingAI en Ajustes > Lectura de escaneados y luego separa el expediente.",
+      "needsScanReadingNotStarted": "{count, plural, one {# página está escaneada y su lectura no ha empezado.} other {# páginas están escaneadas y su lectura no ha empezado.}} Empieza al abrir el documento; espera a que termine y luego separa el expediente.",
+      "needsScanReadingRetry": "{count, plural, one {# página está escaneada y no se ha leído.} other {# páginas están escaneadas y no se han leído.}} Cierra esta ventana y pulsa «Volver a intentar» en el documento; luego separa el expediente.",
       "newDocument": "Un documento nuevo",
       "noType": "Sin tipo",
       "nothingYet": "No se envía nada hasta que pulses el botón, y no se crea nada hasta que confirmes la propuesta.",
@@ -1903,7 +2363,7 @@
       "ocr_key_missing": "Agrega una llave de LandingAI en Ajustes para leer escaneados.",
       "ocr_no_credits": "Tu cuenta de LandingAI no tiene créditos.",
       "ocr_not_supported": "LandingAI no pudo leer este documento.",
-      "ocr_too_large": "Este documento es demasiado grande para leerlo.",
+      "ocr_too_large": "Este documento tiene más páginas de las que LandingAI puede leer, o su lectura es demasiado grande para guardarla.",
       "ocr_unavailable": "LandingAI no está disponible por ahora. Inténtalo de nuevo en un momento.",
       "org_creation_restricted": "Crear un despacho requiere una invitación.",
       "personal_workspace_disabled": "Tu despacho administra esta cuenta: no tiene espacio personal. Trabaja en el espacio del despacho.",
@@ -2096,6 +2556,7 @@
       "refreshGoogleConnector": "actualizar el conector de Google",
       "loadYourPupils": "cargar a tus aprendices",
       "downloadThisVersion": "descargar esta versión",
+      "downloadTheSummaryPdf": "descargar el resumen en PDF",
       "loadTheComparison": "cargar la comparación",
       "checkYourSession": "comprobar tu sesión",
       "loadYourProfile": "cargar tu perfil",
@@ -2222,6 +2683,7 @@
         "organizationDataDeleted": "Datos del despacho borrados",
         "organizationDeleted": "Despacho eliminado",
         "organizationPermanentlyDeleted": "Despacho eliminado permanentemente",
+        "organizationRenamed": "Despacho renombrado",
         "organizationRestored": "Despacho restaurado",
         "personalKeysAllowed": "Llaves personales permitidas",
         "personalKeysBlocked": "Llaves personales bloqueadas",
@@ -2237,6 +2699,7 @@
         "privateContentAccessEnded": "Acceso a contenido privado finalizado",
         "privateContentAccessed": "Contenido privado consultado",
         "privateContentPermissionChanged": "Permiso de contenido privado cambiado",
+        "projectCreated": "Proyecto creado",
         "providerKeyDisabled": "Llave de proveedor desactivada",
         "providerKeyEnabled": "Llave de proveedor activada",
         "providerKeyRemoved": "Llave de proveedor retirada",
@@ -2250,7 +2713,12 @@
         "personLoadRead": "Consulta de carga de trabajo",
         "requestCountsRead": "Consulta del conteo de solicitudes",
         "llmEgress": "Texto enviado a un proveedor de IA",
-        "systemAction": "Acción del sistema"
+        "systemAction": "Acción del sistema",
+        "projectsExported": "Proyectos exportados",
+        "libraryExported": "Biblioteca exportada",
+        "playbooksExported": "Playbooks exportados",
+        "skillsExported": "Skills exportados",
+        "everythingExported": "Todos los datos exportados"
       },
       "dateUnavailable": "Fecha no disponible",
       "deletedUser": "Usuario eliminado",
@@ -2267,6 +2735,7 @@
         "itemsTransferred": "Elementos transferidos",
         "keyKind": "Tipo de llave",
         "modelsAvailable": "Modelos disponibles",
+        "previousName": "Nombre anterior",
         "previousRole": "Rol anterior",
         "requestedRoleChange": "Cambio de rol solicitado",
         "role": "Rol",
@@ -2293,7 +2762,12 @@
         "reviewCreation": "Creación de revisión",
         "reviewExport": "Exportación de revisión",
         "reviewRun": "Ejecución de revisión",
-        "skillApplication": "Aplicación de skill"
+        "skillApplication": "Aplicación de skill",
+        "projectsExport": "Exportación de proyectos",
+        "libraryExport": "Exportación de biblioteca",
+        "playbooksExport": "Exportación de playbooks",
+        "skillsExport": "Exportación de skills",
+        "everythingExport": "Exportación de todos los datos"
       },
       "readOnly": "Solo lectura",
       "role": {
@@ -3182,7 +3656,7 @@
           "heading": "Qué pasa al aceptar",
           "items": {
             "i1": "Se crea una solicitud nueva en el asunto, en estado Recibida, con el asunto del correo como título, tipo «Otra», complejidad Estándar y sin responsable.",
-            "i2": "El texto del correo y los adjuntos de tipos permitidos (hasta 10, de 15 MB cada uno) se guardan como documentos del asunto y quedan como la ronda 1 de la solicitud.",
+            "i2": "El texto del correo y los adjuntos de tipos permitidos (hasta 10; el correo completo, de hasta 50 MB) se guardan como documentos del asunto y quedan como la ronda 1 de la solicitud.",
             "i3": "Donna la lee como a cualquier solicitud nueva y propone tipo, complejidad, urgencia y quién podría llevarla. Tú decides.",
             "i4": "Si algo falla al pasarlo al asunto, el correo vuelve a la lista con el motivo."
           }
@@ -4369,7 +4843,7 @@
       "change": "Cambiar",
       "editLimit": "Cambiar el límite de {name}",
       "heading": "Límite mensual por miembro",
-      "intro": "Cuenta las respuestas del asistente, las ejecuciones de skills, las revisiones de playbooks y las revisiones tabulares que un miembro inicia con la llave del despacho. Al llegar al límite, no puede iniciar otra con esa llave hasta el día 1 del mes siguiente o hasta que subas el límite. Su propia llave, donde el despacho la permite, no se ve afectada.",
+      "intro": "Cuenta las respuestas del asistente, las ejecuciones de skills, las revisiones de playbooks, las revisiones tabulares (volver a generar una sola celda también cuenta) y los resúmenes de documentos que un miembro inicia con la llave del despacho. Un trabajo que falla antes de llegar al modelo normalmente no cuenta; puede contar si corría en segundo plano, si la respuesta ya había empezado o si LiTT se reinició. Al llegar al límite, no puede iniciar otra con esa llave hasta el día 1 del mes siguiente o hasta que subas el límite. Su propia llave, donde el despacho la permite, no se ve afectada.",
       "jobsThisMonth": "{count, plural, one {# trabajo este mes} other {# trabajos este mes}}",
       "limitHelp": "Un número entero de 0 a 1,000,000. Con 0, el miembro no puede iniciar ninguno de estos trabajos con la llave del despacho.",
       "limitInvalid": "Escribe un número entero de 0 a 1,000,000, o quita el límite.",
@@ -6982,6 +7456,71 @@
       "theLabelFieldIsEmpty": "El campo de {label} está vacío, así que no hay nada que reintentar. Escribe la llave otra vez y presiona Guardar.",
       "yourLabelHasChanged": "Tu {label} cambió desde ese intento. Presiona Guardar para guardar ahora la llave que está en el campo."
     },
+    "apiKeyUsage": {
+      "ownHeading": "Uso de mis llaves de IA",
+      "firmHeading": "Uso de las llaves del despacho",
+      "ownHelp": "Mira cuánta IA has usado, con tus llaves y con las del despacho. Solo tú lo ves.",
+      "firmHelp": "Mira cuánto usa cada miembro las llaves del despacho. Lo que gastan con sus propias llaves no se muestra.",
+      "estimateNotice": "Los montos son estimados a precio de lista. Lo que cobra tu proveedor es el monto real.",
+      "partialNotice": "Algunos modelos no tienen precio de lista, así que los montos cuentan solo los modelos con precio.",
+      "loadError": "No se pudo cargar el uso de las llaves de IA.",
+      "retry": "Reintentar",
+      "periodLabel": "Periodo: {period}",
+      "period": {
+        "month": "Este mes",
+        "7": "Últimos 7 días",
+        "30": "Últimos 30 días",
+        "90": "Últimos 90 días"
+      },
+      "daily": "Uso por día",
+      "chartLabel": "Uso de las llaves de IA por día",
+      "none": "Todavía no hay uso en este periodo.",
+      "activity": "{requests, plural, one {# solicitud} other {# solicitudes}}, {amounts}",
+        "credits": "{credits} créditos de LandingAI",
+        "creditsNotice": "LandingAI cobra en créditos; se estiman a USD 0.01 cada uno. Se cuentan desde que LiTT empezó a registrarlos: las lecturas anteriores no aparecen.",
+      "total": "{activity} en total.",
+      "totalWithCost": "{activity} en total, {cost}.",
+      "cost": "{amount} a precio de lista",
+      "costAbout": "unos {amount} a precio de lista",
+      "costAtLeast": "al menos {amount} a precio de lista",
+      "costPricedOnly": "{amount} a precio de lista, solo modelos con precio",
+      "underCent": "menos de {amount}",
+      "dayAhead": "{day}: aún no llega",
+      "dayActivity": "{day}: {activity}",
+      "dayWithCost": "{day}: {activity}, {cost}",
+      "rowTokens": "{tokens} tokens",
+      "byModel": "Por modelo",
+      "byProvider": "Por proveedor",
+      "byKey": "Por llave",
+      "byFeature": "Por función",
+      "byMember": "Por miembro",
+      "formerMember": "Ex miembro",
+      "keySource": {
+        "user": "Mi llave",
+        "org": "Llave del despacho",
+        "env": "Llave de la plataforma"
+      },
+      "feature": {
+        "chat": "Asistente",
+        "project_chat": "Chats de asuntos",
+        "word_chat": "Complemento de Word",
+        "tabular_chat": "Chats de revisiones tabulares",
+        "subagent": "Subagentes",
+        "tabular_extract": "Revisión tabular",
+        "tabular_prompt": "Instrucciones de columnas",
+        "document_summary": "Resúmenes de documentos",
+        "playbook_review": "Revisiones con playbooks",
+        "playbook_import": "Importación de playbooks",
+        "playbook_draft": "Borradores de playbooks",
+        "memory": "Memoria",
+        "chat_title": "Títulos de chats",
+        "training": "Formación",
+        "radar": "Radar de vencimientos",
+        "client_work": "Trabajo de clientes",
+          "scan_reading": "Lectura de escaneados (LandingAI)",
+          "deed_extract": "Datos clave con LandingAI Extract"
+      }
+    },
     "appearance": {
       "appearance": "Apariencia",
       "couldNotUpdateTheAppearanceSetting": "No se pudo actualizar el ajuste de apariencia.",
@@ -7333,7 +7872,15 @@
         "exportYourAccountData": "exportar los datos de tu cuenta",
         "exportYourChats": "exportar tus chats",
         "exportYourMemory": "exportar tu memoria",
-        "exportYourTabularReviews": "exportar tus revisiones tabulares"
+        "exportYourTabularReviews": "exportar tus revisiones tabulares",
+        "deleteYourLibrary": "borrar tu biblioteca",
+        "deleteYourPlaybooks": "borrar tus playbooks",
+        "deleteYourSkills": "borrar tus skills",
+        "exportYourProjects": "exportar tus proyectos",
+        "exportYourLibrary": "exportar tu biblioteca",
+        "exportYourPlaybooks": "exportar tus playbooks",
+        "exportYourSkills": "exportar tus skills",
+        "exportEverything": "descargar todos tus datos"
       },
       "cannotBeUndone": "Esta acción no se puede deshacer.",
       "deleteAllChats": "Borrar todos los chats",
@@ -7346,14 +7893,20 @@
         "memoryShared": "{scoped, select, yes {Esto borra para siempre tu memoria en {workspace}. Las memorias de los proyectos de ahí no se ven afectadas, ni tus otros espacios de trabajo. La memoria sigue activada y se puede reconstruir a partir de conversaciones futuras.} other {Esto borra para siempre tu memoria. Las memorias de los proyectos de ahí no se ven afectadas, ni tus otros espacios de trabajo. La memoria sigue activada y se puede reconstruir a partir de conversaciones futuras.}}",
         "projectsPersonal": "{scoped, select, yes {Esto borra para siempre todos los proyectos de los que eres propietario en {workspace}, incluidos sus documentos, chats y revisiones tabulares. Tus otros espacios de trabajo no se ven afectados.} other {Esto borra para siempre todos los proyectos de los que eres propietario, incluidos sus documentos, chats y revisiones tabulares.}}",
         "projectsShared": "{scoped, select, yes {Esto borra para siempre todos los proyectos que creaste en {workspace}, incluidos sus documentos, chats y revisiones tabulares. Tus colegas también los pierden. Tus otros espacios de trabajo no se ven afectados.} other {Esto borra para siempre todos los proyectos que creaste, incluidos sus documentos, chats y revisiones tabulares. Tus colegas también los pierden.}}",
-        "tabularReviews": "{scoped, select, yes {Esto borra para siempre todas las revisiones tabulares de las que eres propietario en {workspace}, incluidas sus celdas y chats de revisión. Tus otros espacios de trabajo no se ven afectados.} other {Esto borra para siempre todas las revisiones tabulares de las que eres propietario, incluidas sus celdas y chats de revisión.}}"
+        "tabularReviews": "{scoped, select, yes {Esto borra para siempre todas las revisiones tabulares de las que eres propietario en {workspace}, incluidas sus celdas y chats de revisión. Tus otros espacios de trabajo no se ven afectados.} other {Esto borra para siempre todas las revisiones tabulares de las que eres propietario, incluidas sus celdas y chats de revisión.}}",
+        "library": "{scoped, select, yes {Esto borra para siempre los archivos, plantillas y carpetas que subiste a tu biblioteca en {workspace}. No toca la biblioteca de nadie más ni los documentos de tus proyectos. Tus otros espacios de trabajo no se ven afectados.} other {Esto borra para siempre los archivos, plantillas y carpetas que subiste a tu biblioteca. No toca los documentos de tus proyectos.}}",
+        "playbooks": "{scoped, select, yes {Esto borra para siempre los playbooks que creaste en {workspace} y las revisiones que hiciste con cualquier playbook de ahí. Los playbooks publicados para todo el despacho se quedan: bórralos uno por uno. Tus otros espacios de trabajo no se ven afectados.} other {Esto borra para siempre los playbooks que creaste y las revisiones que hiciste.}}",
+        "skills": "{scoped, select, yes {Esto borra para siempre los skills que creaste en {workspace}, con sus archivos adjuntos. Los skills publicados para todo el despacho se quedan: bórralos uno por uno. Tus otros espacios de trabajo no se ven afectados.} other {Esto borra para siempre los skills que creaste, con sus archivos adjuntos.}}"
       },
       "deleteData": "Borrar datos",
       "deleteTitle": {
         "chats": "{scoped, select, yes {¿Borrar todos los chats en {workspace}?} other {¿Borrar todos los chats?}}",
         "memory": "{scoped, select, yes {¿Borrar toda la memoria en {workspace}?} other {¿Borrar toda la memoria?}}",
         "projects": "{scoped, select, yes {¿Borrar todos los proyectos en {workspace}?} other {¿Borrar todos los proyectos?}}",
-        "tabularReviews": "{scoped, select, yes {¿Borrar todas las revisiones tabulares en {workspace}?} other {¿Borrar todas las revisiones tabulares?}}"
+        "tabularReviews": "{scoped, select, yes {¿Borrar todas las revisiones tabulares en {workspace}?} other {¿Borrar todas las revisiones tabulares?}}",
+        "library": "{scoped, select, yes {¿Borrar toda la biblioteca en {workspace}?} other {¿Borrar toda la biblioteca?}}",
+        "playbooks": "{scoped, select, yes {¿Borrar todos los playbooks en {workspace}?} other {¿Borrar todos los playbooks?}}",
+        "skills": "{scoped, select, yes {¿Borrar todos los skills en {workspace}?} other {¿Borrar todos los skills?}}"
       },
       "deletesDataInWorkspacenameOnlyTo": "Borra datos solo en {workspaceName}. Para borrar datos de otro espacio de trabajo, cámbiate a él primero.",
       "downloadAccountMetadataProjectsDocumentMetadata": "Descarga como JSON los metadatos de la cuenta, los proyectos, los metadatos de documentos, los skills, los playbooks y los datos de revisión.",
@@ -7382,7 +7935,26 @@
       "thisOrganization": "este despacho",
       "thisWorkspace": "este espacio de trabajo",
       "twoFactorVerificationRequired": "Se requiere verificación en dos pasos",
-      "deleteButton": "Borrar"
+      "deleteButton": "Borrar",
+      "exportProjects": "Exportar proyectos",
+      "downloadProjects": "Descarga como JSON tus proyectos, sus carpetas y los datos de sus documentos.",
+      "exportLibrary": "Exportar biblioteca",
+      "downloadLibrary": "Descarga como JSON las carpetas de tu biblioteca y los datos de sus archivos y plantillas.",
+      "exportPlaybooks": "Exportar playbooks",
+      "downloadPlaybooks": "Descarga como JSON tus playbooks, sus fuentes y las revisiones que hiciste.",
+      "exportSkills": "Exportar skills",
+      "downloadSkills": "Descarga como JSON tus skills y sus archivos adjuntos.",
+      "exportEverythingTitle": "Descargar todo",
+      "exportEverythingDescription": "Baja un ZIP con tus datos por función, tu memoria y los archivos que puedes abrir hoy. Lo que no quepa queda anotado en el ZIP.",
+      "exportEverythingButton": "Descargar todo",
+      "deleteAllLibrary": "Borrar toda la biblioteca",
+      "permanentlyDeleteYourLibrary": "Borra para siempre tus archivos, plantillas y carpetas de la biblioteca. No toca los documentos de tus proyectos.",
+      "deleteAllPlaybooks": "Borrar todos los playbooks",
+      "permanentlyDeleteYourPlaybooks": "Borra para siempre tus playbooks y las revisiones que hiciste. Los publicados para todo el despacho se quedan.",
+      "deleteAllSkills": "Borrar todos los skills",
+      "permanentlyDeleteYourSkills": "Borra para siempre tus skills y sus archivos adjuntos. Los publicados para todo el despacho se quedan.",
+      "keptTitle": "Algunos elementos se quedaron",
+      "kept": "{count, plural, one {Quedó # elemento sin borrar} other {Quedaron # elementos sin borrar}}. Se quedan los publicados para todo el despacho, los que ya no puedes abrir y los que la IA usó en un trabajo que queda en el registro."
     },
     "profilePhotoSettings": {
       "chooseAnotherImage": "Elige otra imagen.",
@@ -7564,6 +8136,11 @@
         "keywords": "byok|mis llaves|llave api|llaves api|llave|llaves|token|secreto|credenciales|proveedor|proveedores|proveedor de modelos|anthropic|claude|openai|chatgpt|gpt|gemini|google|mistral|xai|grok|bedrock|aws|azure|vertex|openrouter|vercel|ai gateway|endpoint personalizado|url base|modelo propio|conectar modelo|llm|clave api|agregar llave|agregar proveedor|activar proveedor|desactivar proveedor|sin modelos|falta llave",
         "title": "Mis llaves de IA"
       },
+      "byokUsage": {
+        "title": "Uso de mis llaves de IA",
+        "description": "Mira los tokens y el costo estimado de la IA que usaste, por día, modelo y función.",
+        "keywords": "uso|usar|consumo|tokens|costo|gasto|cuánto|precio|estimado|facturación|uso de ia|uso de llaves"
+      },
       "connectorsDiscover": {
         "description": "Conecta Google Drive, Gmail, Calendar o un servidor MCP personalizado.",
         "keywords": "google drive|gmail|google calendar|calendar|drive|agregar conector|conector personalizado|mcp|oauth|conectar google|vincular cuenta|integración",
@@ -7640,13 +8217,13 @@
         "title": "Estilo de respuesta"
       },
       "privacyDelete": {
-        "description": "Borra todos tus chats, revisiones tabulares, proyectos o memoria.",
-        "keywords": "borrar chats|borrar todos los chats|borrar historial|borrar proyectos|borrar revisiones|borrar memoria|limpiar|purgar|quitar datos|borrar todo|eliminar datos|gdpr|rgpd",
+        "description": "Borra todos tus chats, revisiones tabulares, proyectos, biblioteca, playbooks, skills o memoria.",
+        "keywords": "borrar chats|borrar todos los chats|borrar historial|borrar proyectos|borrar revisiones|borrar memoria|limpiar|purgar|quitar datos|borrar todo|eliminar datos|gdpr|rgpd|borrar biblioteca|borrar playbooks|borrar skills",
         "title": "Borrar datos"
       },
       "privacyExport": {
-        "description": "Descarga tus chats, revisiones tabulares, el JSON de tu cuenta y tu memoria, por ejemplo antes de eliminar tu cuenta.",
-        "keywords": "descargar|respaldo|exportar chats|exportar revisiones|json|llevarme mis datos|portabilidad de datos|gdpr|archivo|copia de mis datos|privacidad|descargar datos|descarga de datos|exportar|respaldar",
+        "description": "Descarga tus proyectos, biblioteca, playbooks, skills, chats, revisiones tabulares, cuenta y memoria, o todo junto en un ZIP.",
+        "keywords": "descargar|respaldo|exportar chats|exportar revisiones|json|llevarme mis datos|portabilidad de datos|gdpr|archivo|copia de mis datos|privacidad|descargar datos|descarga de datos|exportar|respaldar|descargar todo|zip|exportar biblioteca|exportar playbooks|exportar skills|exportar proyectos",
         "title": "Exportar datos"
       },
       "securityMfa": {
@@ -7895,7 +8472,7 @@
         },
         "privacyData": {
           "title": "Privacidad y datos",
-          "help": "Descarga o borra tus chats, proyectos y memoria."
+          "help": "Descarga o borra tus datos por función, o baja todo en un archivo."
         },
         "storage": {
           "title": "Almacenamiento",
@@ -8387,6 +8964,138 @@
       "selectedfilenameHasLengthVersionsDeletingThis": "{selectedFilename} tiene {length} versiones. Al borrar este documento se borrarán todas sus versiones. No se puede deshacer.",
       "selectedfilenameWillBePermanentlyDeletedThis": "{selectedFilename} se borrará para siempre. No se puede deshacer.",
       "size": "Tamaño",
+      "summary": {
+        "tab": "Resumen",
+        "tabs": "Secciones del panel",
+        "menu": {
+          "open": "Opciones del resumen",
+          "copy": "Copiar resumen",
+          "copied": "Resumen copiado",
+          "regenerate": "Volver a generar",
+          "regenerateNote": "Usa tu llave otra vez y reemplaza el resumen para todos los que abran esta versión.",
+          "downloadPdf": "Descargar resumen en PDF",
+          "downloadingPdf": "Preparando el PDF…"
+        },
+        "loading": "Cargando el resumen…",
+        "generating": "Generando el resumen…",
+        "generatingPages": "Leyendo {count, plural, one {# página} other {# páginas}}. Puedes seguir en el documento.",
+        "generatingKeepWorking": "Puedes seguir en el documento.",
+        "loadFailed": "No se pudo cargar el resumen.",
+        "scanReading": {
+          "title": "Primero hay que leer el escaneado",
+          "body": "El resumen empieza solo cuando termine la lectura.",
+          "progress": "Lectura del escaneado",
+          "progressLine": "Leyendo el escaneado… {progress} %"
+        },
+        "scanKey": {
+          "title": "Falta la llave de LandingAI",
+          "body": "Este documento es un escaneado y LiTT tiene que leerlo antes de resumirlo. Agrega tu llave en Ajustes › Lectura de escaneados, o sube el PDF ya pasado por OCR.",
+          "action": "Abrir Lectura de escaneados"
+        },
+        "scanFailed": {
+          "title": "No se pudo leer el escaneado",
+          "body": "Vuelve a intentar la lectura desde Detalles. El resumen empieza cuando termine."
+        },
+        "needsKey": {
+          "title": "Hace falta una llave de IA",
+          "body": "El resumen usa tu modelo de revisión tabular y tu llave de IA. En un despacho, quien administra las llaves del despacho también puede agregar una.",
+          "action": "Abrir Mis llaves de IA"
+        },
+        "needsModel": {
+          "title": "Elige un modelo de revisión tabular",
+          "body": "El resumen usa tu modelo de revisión tabular. Elige uno en Preferencias de modelos.",
+          "action": "Abrir Preferencias de modelos"
+        },
+        "noPermission": {
+          "title": "Aún no hay resumen de este documento",
+          "body": "Con tu acceso puedes leer el documento, pero no generar su resumen. Lo verás en cuanto alguien lo genere."
+        },
+        "trainingHeld": {
+          "title": "Esta versión espera aprobación",
+          "body": "Un borrador retenido no se envía a ningún modelo hasta que se apruebe."
+        },
+        "unsupported": {
+          "title": "Este tipo de archivo no tiene resumen",
+          "body": "Los resúmenes cubren documentos PDF, Word, PowerPoint y Markdown."
+        },
+        "notStarted": {
+          "title": "Esta versión no tiene resumen",
+          "action": "Generar resumen"
+        },
+        "error": {
+          "title": "No se pudo generar el resumen",
+          "retry": "Volver a intentar",
+          "kind": {
+            "summary_model_failed": "El modelo no pudo responder.",
+            "summary_unverified": "Nada de la respuesta se pudo comprobar contra el documento, así que no se muestra nada.",
+            "summary_no_text": "El documento no tiene texto que resumir.",
+            "summary_unreadable": "No se pudo leer el texto del documento.",
+            "summary_forbidden": "Ya no puedes generar este resumen.",
+            "summary_training_held": "Esta versión espera aprobación.",
+            "summary_unavailable": "No se pudo iniciar el resumen. Inténtalo de nuevo en un momento.",
+            "other": "Inténtalo de nuevo en un momento."
+          }
+        },
+        "keyData": "Datos clave",
+        "points": "Puntos principales",
+        "field": {
+          "instrument": "Instrumento",
+          "date": "Fecha",
+          "notary": "Notario",
+          "party": "Parte",
+          "object": "Objeto o inmueble",
+          "amount": "Precio o monto",
+          "volume": "Volumen o libro",
+          "state": "Entidad",
+          "act": "Acto",
+          "company": "Denominación social",
+          "capital": "Capital social",
+          "address": "Domicilio social",
+          "folio": "Folio"
+        },
+        "absent": "No aparece en el documento",
+        "unconfirmed": "No se pudo confirmar en el documento",
+        "page": "p. {page}",
+        "seeInDocument": "Ver en el documento",
+        "citation": "{number}, ver la cita",
+        "showMore": "Mostrar más · {count, plural, one {# punto} other {# puntos}}",
+        "showMoreSections": "Mostrar más · {count, plural, one {# punto} other {# puntos}} en {sections, plural, one {# sección} other {# secciones}}",
+        "showLess": "Mostrar menos",
+        "otherSections": "También: {names}",
+        "footer": "Lo redactó {model}, tu modelo de revisión tabular, con {source, select, org {la llave del despacho} env {la llave de la instalación} other {tu llave}}, sobre la versión {version} ({date}).",
+        "verify": "Verifica cada dato en la página citada antes de usarlo.",
+        "truncatedAt": "Cubre hasta la página {page}: el documento es más largo de lo que se envía al modelo.",
+        "truncated": "Cubre solo el principio: el documento es más largo de lo que se envía al modelo.",
+        "previous": {
+          "label": "Versión {version}",
+          "note": "Este es el resumen de la versión {version}. El de esta versión se está generando y sus páginas pueden no coincidir.",
+          "points": "Puntos principales · versión {version}"
+        },
+        "mobileLabel": "Versión {version} · redactado con IA",
+        "see": "Ver",
+        "scanNotStarted": {
+          "title": "No se pudo empezar a leer el escaneado",
+          "body": "El resumen necesita que el escaneado se lea primero. Puedes intentarlo otra vez; si el archivo es muy grande o la lectura no lo admite, no se podrá resumir."
+        },
+        "firmLimit": {
+          "title": "Llegaste al límite mensual"
+        },
+        "extract": {
+          "source": "Datos clave: LandingAI Extract.",
+          "failed": "No se pudo usar LandingAI Extract: estos datos clave son del modelo. «Volver a generar» lo intenta otra vez y puede cobrar de nuevo."
+        },
+        "pdf": {
+          "title": "Resumen de documento",
+          "document": "Documento: {name}",
+          "version": "Versión {version} · resumen generado el {date}",
+          "model": "Redactado con {model}.",
+          "about": "De qué trata",
+          "verify": "Verifica cada dato en la página citada",
+          "disclaimer": "Este resumen lo redactó un modelo de IA en LiTT. No forma parte del documento ni lo sustituye.",
+          "pageOf": "Página {page} de {total}",
+          "filename": "Resumen - {name}"
+        }
+      },
       "theNewVersionCouldNotBe": "No se pudo subir la nueva versión. Inténtalo de nuevo.",
       "theSelectedFile": "el archivo seleccionado",
       "thisVersion": "esta versión",
@@ -8581,7 +9290,15 @@
       "showPath": "Mostrar ruta"
     },
     "pdfView": {
-      "failedToLoadDocument": "No se pudo cargar el documento."
+      "failedToLoadDocument": "No se pudo cargar el documento.",
+      "searchClose": "Cerrar la búsqueda",
+      "searchCount": "{current} de {total}",
+      "searchLabel": "Buscar en el documento",
+      "searchNext": "Resultado siguiente",
+      "searchNoResults": "Sin resultados",
+      "searchPlaceholder": "Buscar en el documento…",
+      "searchPrevious": "Resultado anterior",
+      "searchSearching": "Buscando…"
     },
     "permissionDenied": {
       "askContact": "Pregunta a <person>{contact}</person> si necesitas acceso de {role, select, owner {propietario} other {editor}}.",
@@ -8633,14 +9350,12 @@
       "view": "Ver"
     },
     "scanReading": {
-      "confirmAction": "Leer escaneado",
-      "confirmBody": "El PDF completo ({pages, plural, one {# página} other {# páginas}}) se enviará a LandingAI, en Estados Unidos. Costo estimado: alrededor de {cost} USD, que LandingAI cobra a tu cuenta. El texto que devuelva se guarda en LiTT.",
-      "confirmTitle": "Leer escaneado con LandingAI",
-      "done": "Escaneado leído",
+      "addKey": "Agrega una llave de LandingAI para que LiTT lea este escaneado",
       "failed": "No se pudo leer el escaneado.",
       "readAction": "leer el escaneado",
-      "readButton": "Leer escaneado",
-      "reading": "Leyendo escaneado…"
+      "reading": "Leyendo escaneado…",
+      "readingProgress": "Leyendo escaneado… {percent} %",
+      "retry": "Volver a intentar"
     },
     "selectionActionsMenu": {
       "actions": "Acciones"
@@ -8835,6 +9550,7 @@
     "document": "Documento",
     "documentGrouping": "Agrupación de documentos",
     "documents": "Documentos",
+    "documentsNotSharedWithYou": "{count, plural, one {# documento de esta revisión no está compartido contigo.} other {# documentos de esta revisión no están compartidos contigo.}}",
     "editColumn": "Editar columna",
     "editDetails": "Editar detalles",
     "editTabularReviewDetails": "editar detalles de la revisión tabular",
@@ -11232,6 +11948,7 @@
     "projectTabularReviews": "Revisiones tabulares del proyecto",
     "prompt": "Prompt",
     "public": "Público",
+    "publishedReadOnly": "Solo quien creó el skill o un propietario del despacho puede cambiar un skill publicado para todo el despacho. Tú puedes usarlo.",
     "readOnly": "Solo lectura",
     "refreshThisFile": "actualizar este archivo",
     "repoYoullBeNotifiedByEmail": "repositorio. Te avisaremos por correo si se acepta tu skill.",

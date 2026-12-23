@@ -233,6 +233,7 @@ export async function startRetake(
             systemPrompt: RETAKE_QUESTION_SYSTEM_PROMPT,
             user: buildRetakeQuestionPrompt(label, material.data.material, promptNonce()),
             maxTokens: RETAKE_MAX_TOKENS,
+            usage: { userId: args.userId, orgId, surface: "training" },
         });
         question = parseRetakeQuestion(text, material.data.material);
         if (!question) throw new Error("question without the required format");
@@ -372,6 +373,7 @@ export async function answerRetake(
             systemPrompt: RETAKE_CONTRAST_SYSTEM_PROMPT,
             user: buildRetakeContrastPrompt({ question, answer: checked.answer, material: material.data.material }, promptNonce()),
             maxTokens: RETAKE_CONTRAST_MAX_TOKENS,
+            usage: { userId: args.userId, orgId: row.org_id, surface: "training" },
         });
         result = parseRetakeContrast(text, [question, checked.answer, ...materialTexts(material.data.material)]);
         if (!result) throw new Error("contrast without the required format");

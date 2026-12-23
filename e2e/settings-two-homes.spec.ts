@@ -149,6 +149,24 @@ async function signedIn(page: Page, s: Scenario) {
                 can_manage: manages,
             });
         }
+        if (p === "/usage") {
+            // The use of AI keys: the firm's keys by member for a manager, a person's own otherwise.
+            const firmView = url.searchParams.get("org_id") === FIRM;
+            const day = (key: string, requests: number) => ({ key, requests, input_tokens: 1200 * requests, output_tokens: 300 * requests, cache_read_tokens: 0, cache_write_tokens: 0, cost_micros: 6000 * requests, cost_partial: false });
+            return ok({
+                org_id: firmView ? FIRM : null,
+                scope: firmView ? "firm_keys" : "own",
+                from: "2026-12-01T00:00:00.000Z",
+                to: "2027-01-01T00:00:00.000Z",
+                totals: day("total", 6),
+                by_day: [day("2026-12-02", 4), day("2026-12-08", 2)],
+                by_model: [day("claude-sonnet-5-5", 6)],
+                by_provider: [day("claude", 6)],
+                by_key_source: [day(firmView ? "org" : "user", 6)],
+                by_feature: [day("chat", 5), day("chat_title", 1)],
+                by_member: firmView ? [{ ...day(ME.member, 6), user_id: ME.member, name: NAMES.member, email: "member@socium.example" }] : [],
+            });
+        }
         if (p === `/orgs/${FIRM}/firm-key-usage`) {
             return ok({ month: "2026-12", members: members.map((m) => ({ user_id: m.user_id, monthly_limit: null, jobs: 0 })) });
         }

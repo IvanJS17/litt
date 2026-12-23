@@ -217,6 +217,8 @@ describe("nothing empties the Papelera by itself", () => {
             "modules/client-profile/client-profile.source.ts",
             "modules/client-library/client-library.read.ts",
             "modules/client-library/client-library.write.ts",
+            "modules/summaries/summaries.generate.ts",
+            "lib/documentSummaryQueue.ts",
         ]);
         const mentioning = files.filter((file) => /trashed_at|trashed_from_folder_id/.test(strip(read(file))));
         expect(mentioning.filter((file) => !allowed.has(file) && !readers.has(file))).toEqual([]);

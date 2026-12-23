@@ -43,6 +43,7 @@ import { documentsRouter } from "./modules/documents/documents.routes";
 import { mediaRouter } from "./modules/media/media.routes";
 import { sourceDocumentsRouter } from "./modules/source-documents/sourceDocuments.routes";
 import { libraryRouter } from "./modules/library/library.routes";
+import { summariesRouter } from "./modules/summaries/summaries.routes";
 import { tabularRouter } from "./modules/tabular/tabular.routes";
 import { skillsRouter } from "./modules/skills/skills.routes";
 import { quickActionsRouter } from "./modules/quick-actions/quickActions.routes";
@@ -73,6 +74,7 @@ import { clientPortalRouter } from "./modules/client-portal/client-portal.routes
 import { clientResponseHeaders } from "./middleware/clientAccounts";
 import { emailIntakeRouter } from "./modules/email-intake/emailIntake.routes";
 import { whatsappRouter } from "./modules/whatsapp/whatsapp.routes";
+import { usageRouter } from "./modules/usage/usage.routes";
 import { donnaUsageRouter, personCapacityRouter, requestCountsRouter, requestsRouter, requestTypesRouter } from "./modules/requests/requests.routes";
 import { manifestPublicKey } from "./lib/manifestSigning";
 import {
@@ -228,6 +230,7 @@ function makeLimiter(options: {
   skip?: (req: express.Request) => boolean;
   keyGenerator?: (req: express.Request) => string;
   skipSuccessfulRequests?: boolean;
+  skipFailedRequests?: boolean;
   requestWasSuccessful?: (req: express.Request, res: express.Response) => boolean;
 }) {
   return rateLimit({
@@ -238,6 +241,7 @@ function makeLimiter(options: {
     skip: (req) => req.method === "OPTIONS" || options.skip?.(req) === true,
     keyGenerator: options.keyGenerator,
     skipSuccessfulRequests: options.skipSuccessfulRequests,
+    skipFailedRequests: options.skipFailedRequests,
     ...(options.requestWasSuccessful
       ? { requestWasSuccessful: options.requestWasSuccessful }
       : {}),
@@ -300,6 +304,10 @@ const exportLimiter = makeLimiter({
   windowMs: hours(envInt("RATE_LIMIT_EXPORT_WINDOW_HOURS", 1)),
   max: envInt("RATE_LIMIT_EXPORT_MAX", 10),
   message: "Too many export requests. Please try again later.",
+  // The limiter runs before the router's requireAuth, so without this a
+  // request that is refused (no session, no access to the project) would
+  // spend the budget of everyone behind the same address.
+  skipFailedRequests: true,
 });
 
 const skillImportLimiter = makeLimiter({
@@ -663,6 +671,7 @@ app.use("/client/questions", clientQuestionAddressLimiter);
 app.use("/client", clientPortalRouter);
 app.use("/mcp-connect", mcpConsentRouter);
 app.use("/chat", chatRouter);
+app.use("/usage", usageRouter);
 app.use("/word-chat", wordChatRouter);
 app.use("/models", modelsRouter);
 app.use("/projects/:projectId/ai-executions", aiRecoveryRouter);
@@ -717,6 +726,7 @@ app.use("/training", trainingCriterionRouter);
 app.use("/training-notes", trainingNotesRouter);
 app.use("/projects/:projectId/chat", projectChatRouter);
 app.use("/single-documents", documentsRouter);
+app.use("/single-documents", summariesRouter);
 app.use("/single-documents", mediaRouter);
 app.use("/documents", sourceDocumentsRouter);
 app.use("/library", libraryRouter);

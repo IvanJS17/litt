@@ -75,6 +75,7 @@ const ACTION_KEYS = {
   "org.member_deletes.allowed": "memberDataDeletionAllowed",
   "org.member_deletes.blocked": "memberDataDeletionTurnedOff",
   "org.created": "organizationCreated",
+  "org.renamed": "organizationRenamed",
   "org.deleted": "organizationDeleted",
   "org.restored": "organizationRestored",
   "org.purged": "organizationPermanentlyDeleted",
@@ -100,6 +101,7 @@ const ACTION_KEYS = {
   "org.member.left": "memberLeft",
   "org.data.deleted": "organizationDataDeleted",
   "chat.message": "chatMessageSent",
+  "project.created": "projectCreated",
   "document.uploaded": "documentUploaded",
   "document.generated": "documentGenerated",
   "document.edited": "documentEdited",
@@ -126,6 +128,11 @@ const ACTION_KEYS = {
   "export.account": "accountDataExported",
   "export.tabular": "reviewExported",
   "export.memory": "memoryExported",
+  "export.projects": "projectsExported",
+  "export.library": "libraryExported",
+  "export.playbooks": "playbooksExported",
+  "export.skills": "skillsExported",
+  "export.everything": "everythingExported",
 } as const;
 
 const PROFILE_FIELD_KEYS = {
@@ -160,6 +167,11 @@ const OPERATION_KEYS = {
   "export.account": "accountExport",
   "export.tabular": "reviewExport",
   "export.memory": "memoryExport",
+  "export.projects": "projectsExport",
+  "export.library": "libraryExport",
+  "export.playbooks": "playbooksExport",
+  "export.skills": "skillsExport",
+  "export.everything": "everythingExport",
 } as const;
 
 // Surfaces the app records of itself that no filter offers: they read as the
@@ -340,6 +352,7 @@ function subjectCode(event: AuditEvent): SubjectCode | { kind: string } {
     return "provider";
   if (action.startsWith("org.departure.item.")) return kind();
   if (action.startsWith("org.")) return "organization";
+  if (action === "project.created") return "project";
   if (action.startsWith("document.")) return "document";
   if (action.startsWith("chat.")) return "chat";
   if (action.startsWith("skill.") || action.startsWith("workflow.")) return "skill";
@@ -349,6 +362,11 @@ function subjectCode(event: AuditEvent): SubjectCode | { kind: string } {
   if (action === "export.chats") return "chats";
   if (action === "export.account") return "account";
   if (action === "export.memory") return "memory";
+  if (action === "export.projects") return "project";
+  if (action === "export.library") return "document";
+  if (action === "export.playbooks") return "playbook";
+  if (action === "export.skills") return "skill";
+  if (action === "export.everything") return "account";
   return "item";
 }
 
@@ -488,6 +506,8 @@ export function auditDetailFields(
     );
     if (names.length) add(t("history.audit.field.changedFields"), names.join(", "));
   }
+  if (event.action === "org.renamed")
+    add(t("history.audit.field.previousName"), detail.previous_name);
   if (event.action === "org.router_models.updated")
     add(t("history.audit.field.modelsAvailable"), detail.model_count);
   if (

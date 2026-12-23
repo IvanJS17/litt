@@ -12,7 +12,30 @@ process.env.LITT_PARSER_PROCESS = "1";
 // closing its stdin (lifeline.ts).
 watchLifeline();
 
-process.on("message", (request: { op: ExtractionOp; bytes: ArrayBuffer; fileType: string; ocr?: OcrFill; args?: unknown }) => {
+type Request = { op: ExtractionOp; bytes: ArrayBuffer; fileType: string; ocr?: OcrFill; args?: unknown };
+/** A large file arrives as a header with its length, then its pieces (isolated.ts). */
+type Message = (Request & { byteLength?: undefined }) | (Omit<Request, "bytes"> & { byteLength: number }) | { chunk: Uint8Array };
+let incoming: { header: Omit<Request, "bytes">; bytes: Uint8Array; at: number } | null = null;
+
+process.on("message", (message: Message) => {
+  if ("chunk" in message) {
+    if (!incoming) return;
+    incoming.bytes.set(message.chunk, incoming.at);
+    incoming.at += message.chunk.byteLength;
+    if (incoming.at < incoming.bytes.byteLength) return;
+    const request = { ...incoming.header, bytes: incoming.bytes.buffer as ArrayBuffer };
+    incoming = null;
+    run(request);
+  } else if (message.byteLength !== undefined) {
+    try {
+      incoming = { header: message, bytes: new Uint8Array(message.byteLength), at: 0 };
+    } catch {
+      process.send?.({ ok: false, limited: true, message: "parser resource budget exceeded" });
+    }
+  } else run(message);
+});
+
+function run(request: Request): void {
   void (async () => {
     try {
       const result = await EXTRACTION_OPS[request.op](request.bytes, request.fileType, request.ocr, request.args as never);
@@ -40,7 +63,7 @@ process.on("message", (request: { op: ExtractionOp; bytes: ArrayBuffer; fileType
         : { ok: false, limited, ...extractionFailureToWire(error) });
     }
   })();
-});
+}
 
 process.on("disconnect", () => {
   if (process.platform !== "win32") {

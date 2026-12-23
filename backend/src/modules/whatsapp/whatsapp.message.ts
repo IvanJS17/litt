@@ -5,6 +5,8 @@
  * Pure: reads the object it is given and touches nothing.
  */
 
+import { createReadStream } from "node:fs";
+import { open } from "node:fs/promises";
 import { mediaFitsItsType } from "../../lib/media/signatures";
 import { WHATSAPP_OWN_SENDER, hashWhatsappSender } from "../../lib/whatsappSender";
 import { MAX_MESSAGE_CHARS, MAX_SENDER_CHARS } from "./whatsapp.shared";
@@ -128,5 +130,26 @@ export function fitsItsType(extension: string, bytes: Buffer): boolean {
       return !bytes.includes(0) && new TextDecoder("utf-8", { fatal: true }).decode(bytes) !== null;
     default:
       return false;
+  }
+}
+
+/** fitsItsType for a file on disk: the same first bytes, and for Markdown the whole text read in pieces. */
+export async function fileFitsItsType(extension: string, path: string): Promise<boolean> {
+  if (extension === "md") {
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    for await (const chunk of createReadStream(path) as AsyncIterable<Buffer>) {
+      if (chunk.includes(0)) return false;
+      decoder.decode(chunk, { stream: true });
+    }
+    decoder.decode();
+    return true;
+  }
+  const handle = await open(path, "r");
+  try {
+    const head = Buffer.alloc(1024);
+    const { bytesRead } = await handle.read(head, 0, head.length, 0);
+    return fitsItsType(extension, head.subarray(0, bytesRead));
+  } finally {
+    await handle.close();
   }
 }

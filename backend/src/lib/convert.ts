@@ -10,6 +10,7 @@ import { AppError } from "./appError";
 import { childProcessEnv } from "./childEnv";
 import { MAX_CONCURRENT_CONVERSIONS, MAX_QUEUED_CONVERSIONS } from "./conversionLimits";
 import { admission } from "./extraction/admission";
+import { withLargeFileOrBusy } from "./extraction/largeFile";
 import { LIFELINE_ENV } from "./extraction/lifeline";
 import { activeReaderUser, createReaderScratch, launchChild, REAPER_WAIT_MS, reapGroup, removeReaderScratchLater, trackReaderGroup } from "./extraction/readerUser";
 import { uploadConversionTimeoutMs } from "./runtimeConfig";
@@ -229,7 +230,9 @@ const conversionAdmission = admission(MAX_CONCURRENT_CONVERSIONS, MAX_QUEUED_CON
 /**
  * Convert a DOCX/DOC buffer to PDF using LibreOffice.
  * Throws if LibreOffice is not installed or conversion fails. Throws
- * ExtractionBusyError when no place frees up in time, or `signal` aborts first.
+ * ExtractionBusyError when no place frees up in time, or `signal` aborts first,
+ * and at once for a large source while another large file is being read
+ * (LibreOffice's memory: docs/document-conversion.md).
  * The conversion runs as officeFileToPdf's does, so at its deadline every
  * process of LibreOffice's tree is killed before this settles, and the
  * temporary files are removed after that.
@@ -239,7 +242,7 @@ export async function docxToPdf(buffer: Buffer, options: { signal?: AbortSignal 
     throw converterUnavailable();
   }
   const normalized = await normalizeDocxZipPaths(buffer);
-  return conversionAdmission({ waitMs: CONVERSION_WAIT_MS, signal: options.signal }, async () => {
+  return conversionAdmission({ waitMs: CONVERSION_WAIT_MS, signal: options.signal }, () => withLargeFileOrBusy(normalized.length, async () => {
     const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), "litt-docx-pdf-"));
     try {
       const inputPath = path.join(directory, "source.docx");
@@ -248,7 +251,7 @@ export async function docxToPdf(buffer: Buffer, options: { signal?: AbortSignal 
     } finally {
       await fs.promises.rm(directory, { recursive: true, force: true }).catch(() => {});
     }
-  });
+  }));
 }
 
 /**
@@ -261,9 +264,11 @@ export function officeFileToPdf(
   outputDirectory: string,
   options: { signal?: AbortSignal } = {},
 ): Promise<string> {
-  return conversionAdmission({ waitMs: CONVERSION_WAIT_MS, signal: options.signal }, () =>
-    convertOfficeFile(inputPath, outputDirectory),
-  );
+  return conversionAdmission({ waitMs: CONVERSION_WAIT_MS, signal: options.signal }, async () => {
+    // A file that cannot be measured is the converter's to refuse.
+    const size = await fs.promises.stat(inputPath).then((info) => info.size, () => 0);
+    return withLargeFileOrBusy(size, () => convertOfficeFile(inputPath, outputDirectory));
+  });
 }
 
 /**

@@ -6,6 +6,7 @@ import "./logRedaction";
 import "./instrument";
 import type { Server } from "node:http";
 import { Worker as ThreadWorker } from "node:worker_threads";
+import { largeFileClaimBuffer, releaseLargeClaimOfThread } from "./lib/extraction/largeFile";
 import path from "node:path";
 import { app } from "./app";
 import { removeStaleExportDirectories } from "./application/exports/exportTempFiles";
@@ -27,6 +28,7 @@ import {
 import { reportError } from "./lib/observability/report";
 import { drainStdout } from "./lib/log";
 import { flushToolActivity } from "./lib/toolActivity";
+import { flushModelUsage } from "./lib/llm/usageRecorder";
 import {
   closeHttpServer,
   createShutdown,
@@ -105,8 +107,10 @@ function spawnWorkerThread(role: WorkerRole): void {
   // Explicit process.execArgv would reject V8 flags such as --max-old-space-size.
   const workerThread = new ThreadWorker(entry, {
     ...(isTs ? { execArgv: ["--require", "tsx/cjs"] } : {}),
-    workerData: { role },
+    // The threads share one claim: one large file at a time in the whole process.
+    workerData: { role, largeFileClaim: largeFileClaimBuffer },
   });
+  const threadId = workerThread.threadId;
   workerThreads.set(role, workerThread);
   workerThread.on("error", (err) => {
     // An uncaught throw inside the thread. The thread reports it with the real
@@ -120,6 +124,7 @@ function spawnWorkerThread(role: WorkerRole): void {
     console.error(`[worker-thread:${role}] error`, err);
   });
   workerThread.on("exit", (code) => {
+    releaseLargeClaimOfThread(threadId);
     if (workerThreads.get(role) === workerThread) workerThreads.delete(role);
     if (shuttingDown || code === 0) return;
     // A crashed worker thread must not silently kill all background
@@ -203,9 +208,12 @@ async function stopBackgroundWork(): Promise<void> {
     await stopAllWorkers();
     // Inline jobs make tool calls too; log what they counted while stopping.
     flushToolActivity();
+    await flushModelUsage();
     await drainStdout();
     return;
   }
+  // The model usage this process recorded; worker threads write their own.
+  await flushModelUsage();
   await drainStdout();
   await Promise.all(
     [...workerThreads.values()].map(

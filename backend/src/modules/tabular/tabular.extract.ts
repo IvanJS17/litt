@@ -6,6 +6,7 @@ import { runIsolatedExtraction } from "../../lib/extraction/isolated";
 import {
     completeText,
     streamChatWithTools,
+    type UsageContext,
     type UserApiKeys,
 } from "../../lib/llm";
 import { AppError } from "../../lib/appError";
@@ -41,6 +42,7 @@ export async function queryTabularCell(
     format?: string,
     tags?: string[],
     apiKeys?: UserApiKeys,
+    usage: UsageContext | null = null,
 ): Promise<CellResult | null> {
     const suffix = formatPromptSuffix(format as never, tags);
     const fullPrompt = `${columnPrompt}${suffix} If not found, state "Not Found". Leave all reasoning and explanation in the "reasoning" field only.`;
@@ -60,6 +62,7 @@ The "summary" field must contain only the extracted value with inline citations 
             user: `${await documentSection(filename, documentText)}\n\n---\nInstruction: ${fullPrompt}`,
             maxTokens: 2048,
             apiKeys,
+            usage,
         });
     } catch (err) {
         // Reported once, here, under the kind that names the failure; the
@@ -111,6 +114,7 @@ export async function generateChatTitle(
     firstUserMessage: string,
     context?: { reviewTitle?: string | null; projectName?: string | null },
     apiKeys?: UserApiKeys,
+    usage: UsageContext | null = null,
 ): Promise<string | null> {
     try {
         const contextLines: string[] = [];
@@ -127,6 +131,7 @@ export async function generateChatTitle(
             user: `${contextBlock}Generate a short title (4-6 words) for a chat that starts with the message below. The title should reflect the user's specific question, not the review or project name. Return only the title, no punctuation, no quotes:\n\n${firstUserMessage}`,
             maxTokens: 64,
             apiKeys,
+            usage,
         });
         return raw.trim().slice(0, 80) || null;
     } catch {
@@ -144,6 +149,7 @@ export async function queryTabularAllColumns(
     abortSignal?: AbortSignal,
     onActivity?: () => void,
     reportFailure: boolean | ((error: unknown) => boolean) = true,
+    usage: UsageContext | null = null,
 ): Promise<void> {
     const columnsDesc = columns
         .map((col) => {
@@ -235,6 +241,7 @@ Rules:
             sourcePrefixLength: sourcePrefix.length,
             tools: [],
             apiKeys,
+            usage,
             abortSignal,
             callbacks: {
                 onActivity,

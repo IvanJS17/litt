@@ -55,7 +55,7 @@ const NEXT_STEP: Record<string, string> = {
     ocr_key_invalid: "LandingAI did not accept the key: check it in LiTT's Settings.",
     ocr_no_credits: "The LandingAI account has no credits: add some at LandingAI, then try again.",
     ocr_not_supported: "Nothing LiTT can read here: only a PDF with scanned pages (see get_scan_reading_state), or a PDF for the split.",
-    ocr_too_large: "This file is over the size LiTT sends to LandingAI.",
+    ocr_too_large: "LandingAI cannot take this file (too many pages), or its reading is too large for LiTT to keep.",
     split_not_supported: "Only a PDF filed as a document can be split.",
     split_too_large: "This file is over what the split takes (400 pages, about 4 MB of text).",
     split_needs_scan_reading: "Some pages are scanned and unread: call read_scanned_document, wait until get_scan_reading_state says ready, then propose the split again.",

@@ -196,7 +196,7 @@ export function parseUploadSessionRequest(
       issue?.code === "too_big" && issue.path.includes("size_bytes");
     throw new UploadSessionValidationError(
       isFileTooLarge
-        ? "Each uploaded file must be 100 MB or smaller"
+        ? "Each uploaded file must be 200 MB or smaller"
         : (issue?.message ?? "Invalid upload session request"),
       isFileTooLarge
         ? { status: 413, code: "upload_file_too_large" }

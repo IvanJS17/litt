@@ -2,7 +2,7 @@
 // caller can read a limit without loading (or, in a test, replacing) it.
 
 /** Largest source a conversion reads, wherever the conversion is asked for. */
-export const CONVERSION_MAX_SOURCE_BYTES = 25 * 1024 * 1024;
+export const CONVERSION_MAX_SOURCE_BYTES = 50 * 1024 * 1024;
 /** The answer code for a source above that bound. */
 export const CONVERSION_SOURCE_TOO_LARGE_CODE = "convert_source_too_large";
 

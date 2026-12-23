@@ -6,6 +6,7 @@ import {
     reviewSchema,
 } from "./playbooks.schemas";
 export { playbookContentSchema, editablePlaybookSchema } from "./playbooks.schemas";
+import { StorageOperationError } from "../../lib/storage";
 import { STORAGE_QUOTA_EXCEEDED_DETAIL, StorageQuotaExceededError } from "../../lib/storageQuota";
 import type {
     PlaybookContent,
@@ -74,6 +75,7 @@ import {
   streamChatWithTools,
   type NormalizedToolCall,
   type OpenAIToolSchema,
+  type UsageContext,
   type UserApiKeys,
 } from "../../lib/llm";
 import {
@@ -82,7 +84,7 @@ import {
   providerForModel,
 } from "../../lib/llm/models";
 import type { Provider } from "../../lib/llm/types";
-import { reserveIfFirmKey } from "../../lib/firmKeyJobs";
+import { releaseFirmKeyJob, reserveIfFirmKey } from "../../lib/firmKeyJobs";
 import { hasApiKeyForModel, resolveEffectiveChatModel } from "../../lib/modelSelection";
 import { getUserApiKeys, getEffectiveApiKeys, loadOrgKeyScope } from "../../lib/providerCredentials/index";
 import {
@@ -197,10 +199,25 @@ export async function readDocumentTextInParser(
   op: Extract<ExtractionOp, "pdfForModel" | "docxText" | "docxBodyText" | "docxNotes">,
   bytes: ArrayBuffer,
 ): Promise<string> {
+  return (await readDocumentInParser(op, async () => bytes)).text;
+}
+
+/**
+ * Like readDocumentTextInParser, but the file is loaded inside the parser's
+ * admission: a request the parser has no room for is refused before the file
+ * is in memory. A refusal the loader raises itself (a storage failure included, which keeps its own kind and report) passes through unchanged.
+ */
+export async function readDocumentInParser(
+  op: Extract<ExtractionOp, "pdfForModel" | "docxText" | "docxBodyText" | "docxNotes">,
+  load: () => Promise<ArrayBuffer>,
+): Promise<{ bytes: ArrayBuffer; text: string }> {
   try {
-    return await withExtractionRequest((extract) => extract(op, bytes));
+    return await withExtractionRequest(async (extract) => {
+      const bytes = await load();
+      return { bytes, text: await extract(op, bytes) };
+    });
   } catch (cause) {
-    if (cause instanceof ExtractionBusyError) throw cause;
+    if (cause instanceof ExtractionBusyError || cause instanceof PlaybookRequestError || cause instanceof StorageOperationError) throw cause;
     if (cause instanceof ExtractionLimitError)
       throw new PlaybookRequestError("The document is too large to read.", 400, {
         cause,
@@ -808,7 +825,7 @@ export async function updateImportAttempt(
 }
 
 /** Playbooks are prose; anything this large is not one. */
-export const MAX_PLAYBOOK_IMPORT_BYTES = 25 * 1024 * 1024;
+export const MAX_PLAYBOOK_IMPORT_BYTES = 50 * 1024 * 1024;
 
 export const PLAYBOOK_IMPORT_CONTENT_TYPES = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -1886,6 +1903,7 @@ export async function compilePlaybookImport(
         user: await compilationPrompt(structure, name, nonce),
         maxTokens: 16_000,
         apiKeys,
+        usage: { userId, orgId: work.orgId, surface: "playbook_import" },
       }),
       compilationTimeoutMs,
     );
@@ -1906,6 +1924,7 @@ export async function compilePlaybookImport(
             user: await compilationRetryPrompt(structure, name, validationError, nonce),
             maxTokens: 16_000,
             apiKeys,
+            usage: { userId, orgId: work.orgId, surface: "playbook_import" },
           }),
           compilationTimeoutMs,
         );
@@ -2753,7 +2772,10 @@ export async function beginPlaybookReview(args: PlaybookReviewRequest) {
     updated_at: startedAt,
   };
   const inserted = await db.from("playbook_runs").insert(row);
-  if (inserted.error) throw inserted.error;
+  if (inserted.error) {
+    await releaseFirmKeyJob(db, { userId: args.userId, jobRef: runId });
+    throw inserted.error;
+  }
   const input: PlaybookReviewInput = {
     runId,
     userId: args.userId,
@@ -2886,6 +2908,7 @@ export async function runPlaybookReview(
           prompt,
           sources,
           signal,
+          usage: { userId: work.userId, orgId: contentOrg, surface: "playbook_review" },
         })
       : await completeText({
           model: work.model,
@@ -2894,6 +2917,7 @@ export async function runPlaybookReview(
           maxTokens: REVIEW_MAX_OUTPUT_TOKENS,
           apiKeys: keys,
           abortSignal: signal,
+          usage: { userId: work.userId, orgId: contentOrg, surface: "playbook_review" },
         });
     const parsed = reviewSchema.parse(parseModelJson(raw, newPlaybookRepairBudget()));
     const normalized = normalizeFindings(
@@ -3028,9 +3052,11 @@ async function completeReviewWithSources(args: {
   prompt: string;
   sources: PlaybookSourceRow[];
   signal?: AbortSignal;
+  usage: UsageContext;
 }): Promise<string> {
   const known = new Set(args.sources.map((source) => source.id));
   const result = await streamChatWithTools({
+    usage: args.usage,
     model: args.model,
     systemPrompt: REVIEW_SYSTEM_PROMPT,
     messages: [{ role: "user", content: args.prompt }],

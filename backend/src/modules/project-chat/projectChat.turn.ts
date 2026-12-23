@@ -17,6 +17,7 @@
 // Ordering is the route's own and is pinned by the golden recording in
 // `src/__tests__/integration/projectChatTurn.golden.routes.test.ts`.
 
+import { releaseFirmKeyJob } from "../../lib/firmKeyJobs";
 import { randomUUID } from "node:crypto";
 import { BACKEND_REPORTING_OWNER } from "../../lib/reportedUpstreamCodes";
 import { abortable } from "../../lib/abortable";
@@ -221,6 +222,11 @@ export async function startProjectChatTurn(
     const turnMessageId =
         assistantMessageId ?? askInputsResponse?.assistant_message_id ?? "";
     const inputMessageId = askInputsResponse ? null : randomUUID();
+    // A turn that does not start gives back its place on the firm key's monthly
+    // limit. Not a continuation: its reference is the turn that already ran.
+    const giveBackPlace = async () => {
+        if (!askInputsResponse) await releaseFirmKeyJob(db, { userId, jobRef: turnMessageId });
+    };
 
     const prep = await prepareProjectChatStream(db, {
         userId,
@@ -247,8 +253,12 @@ export async function startProjectChatTurn(
             explanation: parsed.training.criteriaExplanation,
         },
         ...(args.origin ? { origin: args.origin } : {}),
+    }).catch(async (error: unknown) => {
+        await giveBackPlace();
+        throw error;
     });
     if (!prep.ok) {
+        await giveBackPlace();
         if ("internal" in prep) return { ok: false, internal: true, error: prep.error };
         return {
             ok: false,
@@ -320,7 +330,10 @@ export async function startProjectChatTurn(
         // Every way out that is not a started turn releases the lease the
         // preparation took; a started turn releases it in runProjectChatTurn
         // (or abandonProjectChatTurn).
-        if (!started) await releaseProjectChatMemory(db, chatId, memoryTurn);
+        if (!started) {
+            await giveBackPlace();
+            await releaseProjectChatMemory(db, chatId, memoryTurn);
+        }
     }
 }
 
@@ -446,6 +459,7 @@ export async function runProjectChatTurn(
                       message: titleMessage,
                       apiKeys,
                       conversationId: chatId,
+                      usage: { userId, orgId: orgId ?? null, surface: "chat_title" },
                   })
                       .then(async (title) => {
                           if (sink.signal.aborted) return;
@@ -479,6 +493,7 @@ export async function runProjectChatTurn(
                 legalVersion: LEGAL_VERSION,
             });
             const { fullText, events, citations } = await runLLMStream({
+                usageSurface: "project_chat",
                 onCitationSupportInputs: citationSupport?.collect,
                 onActivity: sink.touch,
                 apiMessages,

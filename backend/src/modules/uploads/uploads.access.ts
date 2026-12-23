@@ -18,6 +18,7 @@ import {
   can,
   checkProjectAccess,
   checkSkillAccess,
+  skillContentRole,
   creatorScopedAllowed,
   ensureDocAccess,
   resolveStandaloneOrgId,
@@ -88,7 +89,7 @@ export async function validateDestinationAccess(
       // with the reason, so a Viewer is not told it vanished.
       if (!skillAccess.ok)
         return failure(404, { detail: "Skill not found or not editable" });
-      if (!can(skillAccess.projectRole, "content.edit"))
+      if (!can(skillContentRole(skillAccess), "content.edit"))
         return failure(403, { detail: SKILL_EDIT_FORBIDDEN });
       return { ok: true };
     }
@@ -249,7 +250,7 @@ export async function validateDestinationAccess(
   if (!skillAccess.ok) {
     return failure(404, { detail: "Skill not found or not editable" });
   }
-  if (!can(skillAccess.projectRole, "content.edit")) {
+  if (!can(skillContentRole(skillAccess), "content.edit")) {
     return failure(403, { detail: SKILL_EDIT_FORBIDDEN });
   }
   if (skill.type === "tabular") {

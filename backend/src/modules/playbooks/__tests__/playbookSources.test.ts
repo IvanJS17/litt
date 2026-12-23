@@ -13,6 +13,7 @@ const {
   extractPdfTextForModel,
   extractDocxBodyText,
   getFileStreamSource,
+  parserState,
 } = vi.hoisted(() => ({
   completeText: vi.fn(),
   streamChatWithTools: vi.fn(),
@@ -24,7 +25,17 @@ const {
   extractPdfTextForModel: vi.fn(),
   extractDocxBodyText: vi.fn(),
   getFileStreamSource: vi.fn(),
+  parserState: { busy: false },
 }));
+// The parser can have no room for a request: admission refuses it.
+vi.mock("../../../lib/extraction/isolated", async (original) => {
+  const actual = await original<typeof import("../../../lib/extraction/isolated")>();
+  return {
+    ...actual,
+    withExtractionRequest: <T,>(work: Parameters<typeof actual.withExtractionRequest<T>>[0]) =>
+      parserState.busy ? Promise.reject(new actual.ExtractionBusyError()) : actual.withExtractionRequest(work),
+  };
+});
 vi.mock("../../../lib/llm", async (original) => ({
   ...(await original<typeof import("../../../lib/llm")>()),
   completeText,
@@ -164,6 +175,7 @@ function database(tables: Record<string, Row[]>) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  parserState.busy = false;
   getUserApiKeys.mockResolvedValue({ claude: "test-key" });
   uploadFile.mockResolvedValue(undefined);
   deleteFile.mockResolvedValue(undefined);
@@ -232,6 +244,22 @@ describe("adding supplementary documents", () => {
       expect.any(ArrayBuffer),
       "application/pdf",
     );
+  });
+
+  it("does not load a source file when the parser has no room for it", async () => {
+    parserState.busy = true;
+    const { db, tables } = database({ playbooks: [book()] });
+    await expect(
+      addPlaybookSourceFromUpload(
+        "owner",
+        "owner@example.com",
+        "book",
+        { storageKey: staged("owner"), filename: "Retention policy.pdf" },
+        db,
+      ),
+    ).rejects.toThrow();
+    expect(downloadFile).not.toHaveBeenCalled();
+    expect(tables.playbook_sources ?? []).toHaveLength(0);
   });
 
   it("refuses an upload staged under another account", async () => {

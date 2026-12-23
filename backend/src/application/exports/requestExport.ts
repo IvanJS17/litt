@@ -7,7 +7,7 @@ import { enqueueDbJob } from "../../lib/dbq/enqueue";
 import { readAuthorizationStamp } from "../../lib/authorizationEpoch";
 import { EXPORT_TYPES, MAX_ZIP_EXPORT_DOCUMENTS, type ExportType, } from "./exportContracts";
 import type { DbJob } from "../../lib/dbq/types";
-import { downloadFile } from "../../lib/storage";
+import { describeStoredObject, type ObjectDownload } from "../../lib/objectDownload";
 import { AppError } from "../../lib/appError";
 import type { Db } from "../../lib/supabase";
 import { errorMessage } from "../../modules/user/user.service";
@@ -181,11 +181,12 @@ export async function getUserExportStatus(
     return { ok: true, body: { status: "pending" } };
 }
 export type UserExportArtifact =
-    | { ok: true; contentType: string; filename: string; body: Buffer }
+    | { ok: true; download: ObjectDownload }
     | { ok: false; kind: "not_found" }
     | { ok: false; kind: "expired" };
 /**
- * The finished artifact for GET /user/exports/:exportId/download.
+ * The finished artifact for GET /user/exports/:exportId/download, as an object
+ * to stream (never read whole: an everything archive can be gigabytes).
  * Authenticated + ownership-checked on every request (unlike /download/:token,
  * which only serves paths backed by a document_versions row and would 404 on
  * an export artifact); artifacts expire after 24h.
@@ -202,16 +203,14 @@ export async function loadUserExportArtifact(
     const filename =
         (row.result.filename as string | undefined) ?? "export.json";
     if (!storagePath) return { ok: false, kind: "not_found" };
-    const raw = await downloadFile(storagePath);
-    if (!raw) return { ok: false, kind: "expired" };
     // Artifacts are no longer all JSON (CSV, zip). The builder records the
     // type it produced; the default covers jobs finished before it did.
-    return {
-        ok: true,
+    const download = await describeStoredObject(storagePath, {
+        filename,
         contentType:
             (row.result.content_type as string | undefined) ??
             "application/json",
-        filename,
-        body: Buffer.from(raw),
-    };
+    });
+    if (!download) return { ok: false, kind: "expired" };
+    return { ok: true, download };
 }

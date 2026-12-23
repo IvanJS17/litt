@@ -1,6 +1,6 @@
 // Scan reading state in document_version_ocr (docs/document-ocr.md). Server
 // only: the table is closed to every client role, like document_version_texts.
-import type { OcrFill, OcrPage } from "../../lib/ocr/pages";
+import type { OcrFill, OcrPage, OcrPageWords } from "../../lib/ocr/pages";
 import type { Db } from "./documents.shared";
 
 export type ScanRow = {
@@ -16,7 +16,16 @@ export type ScanRow = {
 };
 
 /** A reading's state as shown to a person: the row without the text of its pages, and how many pages were read. */
-export type ScanState = Omit<ScanRow, "pages"> & { pages_read: number | null; updated_at: string };
+export type ScanState = Omit<ScanRow, "pages"> & {
+  pages_read: number | null;
+  updated_at: string;
+  /** The reading kept the words with their boxes (older readings did not). */
+  has_words?: boolean;
+  /** The service's estimate while the job runs, whole percent. */
+  progress?: number | null;
+  /** When the text the reading is merged into was last published. */
+  text_updated_at?: string | null;
+};
 
 /**
  * The state of the reading of this version, without the text that was read (the database answers with the
@@ -68,10 +77,17 @@ export async function loadScanRow(db: Db, versionId: string): Promise<ScanRow | 
     if (!read || !state) return null;
     // the pages and the state must be of one reading: the same revision AND the same stamp
     if (state.source_revision !== read.source_revision || state.updated_at !== read.updated_at) continue;
-    const { pages_read: _count, updated_at: _stamp, ...row } = state;
+    const { pages_read: _count, updated_at: _stamp, has_words: _words, progress: _progress, text_updated_at: _text, ...row } = state;
     return { ...row, pages: read.pages };
   }
   throw new Error("The scan reading changed while it was being read");
+}
+
+/** The words (with boxes) of the reading of exactly this version and byte revision, or null. */
+export async function loadScanWords(db: Db, versionId: string, revision: string): Promise<OcrPageWords[] | null> {
+  const { data, error } = await db.rpc("document_ocr_words", { p_version_id: versionId, p_revision: revision });
+  if (error) throw error;
+  return Array.isArray(data) ? (data as OcrPageWords[]) : null;
 }
 
 /**
@@ -119,6 +135,8 @@ export async function copyReadingToSplitVersion(
     provider: "landingai",
     status: "ready",
     pages,
+    // The copy takes the text only: no boxes, and an empty list so that opening it never pays for another reading.
+    words: [],
     model: args.from.model ?? null,
     credits: 0,
     page_count: args.sourcePages.length,

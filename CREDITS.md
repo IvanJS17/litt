@@ -13,6 +13,7 @@ infrastructure, and development workflow, including optional local integrations.
 | [LibreOffice](https://www.libreoffice.org/) | Server-side office-document conversion, including PDF renditions. |
 | [PDF.js](https://github.com/mozilla/pdf.js) | PDF viewing in the browser and PDF text extraction on the backend through `pdfjs-dist`. |
 | [EigenPal DOCX Editor](https://github.com/eigenpal/docx-editor) | Browser-based Word document viewing and editing through `@docx-editor.dev/core`, `@docx-editor.dev/react`, and the packaged fonts. |
+| [EigenPal PPTX Editor](https://github.com/eigenpal/pptx-editor) | Browser-based, read-only PowerPoint viewing through `@pptx-editor.dev/core` and `@pptx-editor.dev/react` (0.9.1, Apache-2.0). |
 | [pdf-lib](https://github.com/Hopding/pdf-lib) | Copying the original pages of a PDF into new PDFs when a case file is split (MIT). |
 | [Mammoth](https://github.com/mwilliamson/mammoth.js) | Extracting content from Word documents. |
 | [docx](https://github.com/dolanmiu/docx) | Creating Word documents. |

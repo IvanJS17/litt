@@ -16,6 +16,15 @@
  * text; it goes to the caller through `persist` and is stored encrypted there.
  */
 
+import { createHash } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { isLargeFile } from "../../lib/extraction/largeFile";
+import type { LocalFile } from "../../lib/localFile";
 import type { WaGroupInfo, WaHandlers, WaSocket, WaTransport } from "./whatsapp.shared";
 
 import type { AuthenticationCreds, AuthenticationState } from "baileys" with { "resolution-mode": "import" };
@@ -73,13 +82,47 @@ export function createBaileysTransport(): WaTransport {
   };
 }
 
-/** The file of a document message, only up to `maxBytes`; null when it cannot be had. Called only for an assigned group. */
-async function downloadDocument(baileys: Baileys, sock: Socket, message: Parameters<Baileys["downloadMediaMessage"]>[0], maxBytes: number): Promise<Buffer | null> {
+/**
+ * The file of a document message, only up to `maxBytes`; null when it cannot be had. Called only for an assigned group.
+ * The library's decrypting stream goes to disk, so a large file is never held in memory: up to LARGE_FILE_BYTES it
+ * comes back as bytes, above that as the file itself. The stream errors at its end when the file was tampered with.
+ */
+async function downloadDocument(baileys: Baileys, sock: Socket, message: Parameters<Baileys["downloadMediaMessage"]>[0], maxBytes: number): Promise<Buffer | LocalFile | null> {
   const declared = Number((message.message?.documentMessage ?? message.message?.documentWithCaptionMessage?.message?.documentMessage)?.fileLength ?? 0);
   if (declared > maxBytes) return null;
-  const bytes = await baileys.downloadMediaMessage(message, "buffer", {}, { logger: silentLogger as never, reuploadRequest: sock.updateMediaMessage });
-  return Buffer.isBuffer(bytes) && bytes.byteLength <= maxBytes ? bytes : null;
+  const stream = await baileys.downloadMediaMessage(message, "stream", {}, { logger: silentLogger as never, reuploadRequest: sock.updateMediaMessage });
+  const directory = await mkdtemp(join(tmpdir(), "litt-wa-media-"));
+  const discard = () => rm(directory, { recursive: true, force: true }).catch(() => {});
+  const path = join(directory, "media");
+  const hash = createHash("sha256");
+  let size = 0;
+  let kept = false;
+  try {
+    // The declared size is the sender's word: the bytes are counted as they arrive.
+    await pipeline(
+      stream,
+      new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+          size += chunk.byteLength;
+          if (size > maxBytes) return callback(new FileTooLarge());
+          hash.update(chunk);
+          callback(null, chunk);
+        },
+      }),
+      createWriteStream(path, { flags: "wx", mode: 0o600 }),
+    );
+    if (!isLargeFile(size)) return await readFile(path);
+    kept = true;
+    return { path, size, sha256: hash.digest("hex"), discard };
+  } catch (error) {
+    if (error instanceof FileTooLarge) return null;
+    throw error;
+  } finally {
+    if (!kept) await discard();
+  }
 }
+
+class FileTooLarge extends Error {}
 
 async function connect(
   baileys: Baileys,

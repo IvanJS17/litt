@@ -1611,7 +1611,7 @@ create table if not exists public.upload_session_files (
   constraint upload_session_files_content_type_check
     check (length(content_type) between 1 and 255),
   constraint upload_session_files_size_check
-    check (expected_size_bytes between 1 and 104857600),
+    check (expected_size_bytes between 1 and 209715200),
   constraint upload_session_files_observed_size_check
     check (observed_size_bytes is null or observed_size_bytes >= 0),
   constraint upload_session_files_status_check
@@ -1730,6 +1730,8 @@ create table if not exists public.skills (
     constraint skills_visibility_check
       check (visibility in ('private', 'organization')),
   created_at timestamptz not null default now(),
+  -- 20261221_01_litt_skill_creator_authored: the instructions are known to be the creator's own.
+  creator_authored boolean not null default false,
   constraint skills_visibility_scope_check
     check (visibility = 'private' or org_id is not null)
 );
@@ -4120,7 +4122,7 @@ begin
        or length(file_row.filename) not between 1 and 255
        or file_row.file_type not in ('pdf', 'docx', 'doc', 'xlsx', 'xlsm', 'xls', 'pptx', 'ppt', 'md', 'jpg', 'jpeg', 'png', 'webp', 'ogg', 'opus', 'm4a', 'mp3', 'wav')
        or length(file_row.content_type) not between 1 and 255
-       or file_row.expected_size_bytes not between 1 and 104857600
+       or file_row.expected_size_bytes not between 1 and 209715200
        or length(file_row.staging_storage_path) < 1
        or length(file_row.sealed_storage_path) < 1
   ) then
@@ -10235,6 +10237,10 @@ create table if not exists public.document_version_ocr (
   status text not null default 'processing' check (status in ('processing','ready','failed')),
   -- [{page, text}], by real PDF page number; the text of the pages LandingAI read.
   pages jsonb,
+  -- 20261217_01_litt_ocr_words: [{page, words:[[xmin,ymin,xmax,ymax,text]]}], boxes normalized (0 to 1); null for an older reading.
+  words jsonb,
+  -- The service's own estimate while the job runs, whole percent.
+  progress smallint,
   model text,
   credits numeric,
   page_count integer,
@@ -24349,11 +24355,23 @@ returns jsonb language sql stable security invoker set search_path=public,pg_tem
   select jsonb_build_object('version_id',o.version_id,'source_revision',o.source_revision,'updated_at',o.updated_at,'status',o.status,
     'failed_pages',to_jsonb(o.failed_pages),'credits',o.credits,'page_count',o.page_count,
     'error_code',o.error_code,'model',o.model,
-    'pages_read',case when jsonb_typeof(o.pages)='array' then jsonb_array_length(o.pages) end)
+    'pages_read',case when jsonb_typeof(o.pages)='array' then jsonb_array_length(o.pages) end,
+    'has_words',o.words is not null,'progress',o.progress,
+    'text_updated_at',(select t.updated_at from public.document_version_texts t where t.version_id=o.version_id and t.status='ready'))
   from public.document_version_ocr o where o.version_id=p_version_id;
 $$;
 revoke all on function public.document_ocr_state(uuid) from public,anon,authenticated;
 grant execute on function public.document_ocr_state(uuid) to service_role;
+
+-- The words of the reading of exactly this byte revision (null when there are none),
+-- for the viewer. Bounded when stored (OCR_WORDS_PAGE_MAX / OCR_WORDS_READING_MAX).
+create or replace function public.document_ocr_words(p_version_id uuid,p_revision uuid)
+returns jsonb language sql stable security invoker set search_path=public,pg_temp as $$
+  select o.words from public.document_version_ocr o
+  where o.version_id=p_version_id and o.source_revision=p_revision and jsonb_typeof(o.words)='array';
+$$;
+revoke all on function public.document_ocr_words(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.document_ocr_words(uuid,uuid) to service_role;
 
 -- The pages read from a scan (document_version_ocr.pages) leave the database in
 -- slices: from page index p_from, whole elements are added until 500,000
@@ -24490,7 +24508,7 @@ create table if not exists public.firm_key_job_reservations (
   org_id uuid not null,
   user_id uuid not null,
   kind text not null
-    check (kind in ('chat', 'workflow', 'playbook_review', 'tabular_run')),
+    check (kind in ('chat', 'workflow', 'playbook_review', 'tabular_run', 'document_summary')),
   job_ref uuid not null,
   created_at timestamptz not null default now(),
   unique (org_id, user_id, kind, job_ref)
@@ -29149,6 +29167,765 @@ alter table public.client_assistant_reservations drop constraint if exists clien
 alter table public.client_assistant_reservations
   add constraint client_assistant_reservations_door_check check (door in ('whatsapp', 'portal', 'mcp'));
 
+-- 20261221_02_litt_api_key_usage: the tokens of every model call as daily totals per person, workspace, model, provider, key source and feature (docs/ai-key-usage.md); numbers only, no foreign key on the person
+
+create table if not exists public.api_key_usage_daily (
+  id bigint generated always as identity primary key,
+  user_id uuid not null,
+  -- The team organization the work was in; null for the Personal workspace.
+  org_id uuid references public.organizations(id),
+  day date not null,
+  model text not null check (length(model) between 1 and 200),
+  provider text not null check (length(provider) between 1 and 60),
+  -- Whose key the call ran on: the person's own, their organization's, or
+  -- the deployment's (its environment).
+  key_source text not null check (key_source in ('user', 'org', 'env')),
+  -- Where in the app the call was made: chat, tabular review, titles, ...
+  surface text not null check (length(surface) between 1 and 60),
+  requests bigint not null default 0 check (requests >= 0),
+  -- Input excludes the prompt read from or written to a provider's cache,
+  -- which the two cache columns count.
+  input_tokens bigint not null default 0 check (input_tokens >= 0),
+  output_tokens bigint not null default 0 check (output_tokens >= 0),
+  cache_read_tokens bigint not null default 0 check (cache_read_tokens >= 0),
+  cache_write_tokens bigint not null default 0 check (cache_write_tokens >= 0),
+  updated_at timestamptz not null default now()
+);
+
+-- The row's identity; also serves a person's own reads (user, workspace, day).
+create unique index if not exists api_key_usage_daily_key
+  on public.api_key_usage_daily (
+    user_id,
+    (coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid)),
+    day, model, provider, key_source, surface
+  );
+
+-- A firm's reads: every member's rows over a range of days.
+create index if not exists api_key_usage_daily_org_day
+  on public.api_key_usage_daily (org_id, day)
+  where org_id is not null;
+
+alter table public.api_key_usage_daily enable row level security;
+revoke all on public.api_key_usage_daily from public, anon, authenticated;
+grant select on public.api_key_usage_daily to service_role;
+
+create table if not exists public.api_key_usage_batches (
+  batch_id uuid primary key,
+  recorded_at timestamptz not null default now()
+);
+
+-- Serves the clearing of old ids.
+create index if not exists api_key_usage_batches_recorded_at
+  on public.api_key_usage_batches (recorded_at);
+
+alter table public.api_key_usage_batches enable row level security;
+revoke all on public.api_key_usage_batches from public, anon, authenticated;
+grant select on public.api_key_usage_batches to service_role;
+
+-- Adds a batch of daily totals, once: `p_batch_id` names the batch (a batch
+-- sent again adds nothing; the id and the totals commit together), and
+-- `p_rows` is a JSON array of objects with the columns of
+-- api_key_usage_daily (user_id, org_id, day, model, provider, key_source,
+-- surface, requests and the four token counts). A personal organization's id
+-- is stored as the Personal workspace (null). Rows whose account or
+-- organization has gone since the call are skipped.
+create or replace function public.record_api_key_usage(p_batch_id uuid, p_rows jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_batch_id is null then
+    raise exception 'record_api_key_usage expects a batch id'
+      using errcode = '22023';
+  end if;
+  if p_rows is null or jsonb_typeof(p_rows) <> 'array' then
+    raise exception 'record_api_key_usage expects a JSON array'
+      using errcode = '22023';
+  end if;
+
+  -- A batch sent again after a write that had committed finds its id here
+  -- and adds nothing. One sent again while its first write is still running
+  -- waits on this insert until that write commits or rolls back.
+  insert into public.api_key_usage_batches (batch_id)
+  values (p_batch_id)
+  on conflict (batch_id) do nothing;
+  if not found then
+    return;
+  end if;
+
+  -- Ids are needed only while their batch may be sent again, which is
+  -- seconds. Old ones are cleared a few at a time, leaving any that another
+  -- writer is clearing.
+  delete from public.api_key_usage_batches
+  where batch_id in (
+    select b.batch_id
+    from public.api_key_usage_batches b
+    where b.recorded_at < now() - interval '1 day'
+    order by b.recorded_at
+    limit 200
+    for update skip locked
+  );
+
+  insert into public.api_key_usage_daily as u (
+    user_id, org_id, day, model, provider, key_source, surface, requests,
+    input_tokens, output_tokens, cache_read_tokens, cache_write_tokens
+  )
+  select
+    r.user_id,
+    case when o.kind = 'team' then o.id end,
+    r.day, r.model, r.provider, r.key_source, r.surface,
+    sum(greatest(coalesce(r.requests, 0), 0)),
+    sum(greatest(coalesce(r.input_tokens, 0), 0)),
+    sum(greatest(coalesce(r.output_tokens, 0), 0)),
+    sum(greatest(coalesce(r.cache_read_tokens, 0), 0)),
+    sum(greatest(coalesce(r.cache_write_tokens, 0), 0))
+  from jsonb_to_recordset(p_rows) as r(
+    user_id uuid,
+    org_id uuid,
+    day date,
+    model text,
+    provider text,
+    key_source text,
+    surface text,
+    requests bigint,
+    input_tokens bigint,
+    output_tokens bigint,
+    cache_read_tokens bigint,
+    cache_write_tokens bigint
+  )
+  join auth.users a on a.id = r.user_id
+  left join public.organizations o on o.id = r.org_id
+  -- A named organization that no longer exists drops its rows rather than
+  -- filing them under Personal.
+  where (r.org_id is null or o.id is not null)
+    and r.day is not null
+  group by
+    r.user_id, case when o.kind = 'team' then o.id end,
+    r.day, r.model, r.provider, r.key_source, r.surface
+  -- One order for every writer, so concurrent batches cannot deadlock.
+  order by 1, 2, 3, 4, 5, 6, 7
+  on conflict (
+    user_id,
+    (coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid)),
+    day, model, provider, key_source, surface
+  )
+  do update set
+    requests = u.requests + excluded.requests,
+    input_tokens = u.input_tokens + excluded.input_tokens,
+    output_tokens = u.output_tokens + excluded.output_tokens,
+    cache_read_tokens = u.cache_read_tokens + excluded.cache_read_tokens,
+    cache_write_tokens = u.cache_write_tokens + excluded.cache_write_tokens,
+    updated_at = now();
+end;
+$$;
+
+revoke all on function public.record_api_key_usage(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.record_api_key_usage(uuid, jsonb) to service_role;
+
+-- 20261222_01_litt_document_summaries: the automatic summary of a document version, checked against its text (docs/document-summary.md); derived content, replaced when generated again
+
+create table if not exists public.document_version_summaries (
+  version_id uuid primary key references public.document_versions(id) on delete cascade,
+  -- The text_revision of the bytes that were summarized: a summary of other bytes is ignored.
+  source_revision uuid not null,
+  -- waiting_scan: a scanned PDF opened before its reading finished; the summary starts when it does.
+  status text not null default 'generating'
+    check (status in ('waiting_scan', 'generating', 'ready', 'failed')),
+  -- {about, key_data, points, ...}: written by the server after the check, never by the model alone.
+  content jsonb,
+  model text check (model is null or length(model) between 1 and 200),
+  -- Whose key paid: the person's own, the firm's, or the deployment's.
+  key_source text check (key_source is null or key_source in ('user', 'org', 'env')),
+  -- A short code (summary_model_failed, summary_bad_answer, ...), never provider text.
+  error_kind text check (error_kind is null or length(error_kind) between 1 and 80),
+  requested_by uuid references auth.users(id) on delete set null,
+  generated_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint document_version_summaries_ready check (status <> 'ready' or content is not null)
+);
+
+alter table public.document_version_summaries enable row level security;
+revoke all on public.document_version_summaries from public, anon, authenticated;
+grant select, insert, update, delete on public.document_version_summaries to service_role;
+
+-- 20261222_05_litt_firm_key_job_release: a job that fails before any model is called gives its place in the member's month back
+create table if not exists public.firm_key_job_releases (
+  -- No foreign key: reservations are never deleted.
+  reservation_id uuid primary key,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists firm_key_job_reservations_job_ref_idx
+  on public.firm_key_job_reservations (job_ref);
+
+-- Only the two functions below write it.
+alter table public.firm_key_job_releases enable row level security;
+revoke all on public.firm_key_job_releases from public, anon, authenticated, service_role;
+grant select on public.firm_key_job_releases to service_role;
+
+create or replace function public.release_firm_key_job(p_user_id uuid, p_job_ref uuid)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  insert into public.firm_key_job_releases (reservation_id)
+  select r.id
+    from public.firm_key_job_reservations r
+   where r.job_ref = p_job_ref
+     and r.user_id = p_user_id
+  on conflict (reservation_id) do nothing;
+$$;
+revoke all on function public.release_firm_key_job(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.release_firm_key_job(uuid, uuid) to service_role;
+
+create or replace function public.reserve_firm_key_job(
+  p_org_id uuid,
+  p_user_id uuid,
+  p_kind text,
+  p_job_ref uuid,
+  p_month_start timestamptz,
+  p_month_end timestamptz
+)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_found boolean;
+  v_limit integer;
+  v_id uuid;
+  v_released boolean;
+begin
+  -- The count must see what earlier jobs committed while this one waited for
+  -- the lock. That holds at READ COMMITTED (how the backend's client runs a
+  -- function), not under a snapshot taken before the wait.
+  if pg_catalog.current_setting('transaction_isolation') <> 'read committed' then
+    raise exception 'reserve_firm_key_job must run at read committed';
+  end if;
+  -- The window is a month the function can count.
+  if p_month_end <= p_month_start then
+    raise exception 'reserve_firm_key_job needs a window that ends after it starts';
+  end if;
+  -- One person of one firm at a time: the count and the insert cannot
+  -- interleave with another job of the same member. Released at transaction end.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      'firm_key_job_reservation:' || p_org_id::text || ':' || p_user_id::text, 0)
+  );
+  -- A job already reserved (a retry, a continuation) is never refused or
+  -- counted twice. One whose place was given back takes it again below.
+  select r.id,
+         exists (select 1 from public.firm_key_job_releases x where x.reservation_id = r.id)
+    into v_id, v_released
+    from public.firm_key_job_reservations r
+   where r.org_id = p_org_id
+     and r.user_id = p_user_id
+     and r.kind = p_kind
+     and r.job_ref = p_job_ref;
+  if v_id is not null and not v_released then
+    return 'ok';
+  end if;
+  select true, m.firm_key_monthly_limit
+    into v_found, v_limit
+    from public.org_members m
+   where m.org_id = p_org_id
+     and m.user_id = p_user_id;
+  if v_found is not true then
+    raise exception 'not a member of this firm' using errcode = '42501';
+  end if;
+  if v_limit is not null
+     and (select pg_catalog.count(*)
+            from public.firm_key_job_reservations r
+           where r.org_id = p_org_id
+             and r.user_id = p_user_id
+             and r.created_at >= p_month_start
+             and r.created_at < p_month_end
+             and not exists (select 1 from public.firm_key_job_releases x where x.reservation_id = r.id)) >= v_limit then
+    return 'limit';
+  end if;
+  if v_id is null then
+    insert into public.firm_key_job_reservations (org_id, user_id, kind, job_ref)
+    values (p_org_id, p_user_id, p_kind, p_job_ref);
+  else
+    delete from public.firm_key_job_releases where reservation_id = v_id;
+  end if;
+  return 'ok';
+end;
+$$;
+revoke all on function public.reserve_firm_key_job(uuid, uuid, text, uuid, timestamptz, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.reserve_firm_key_job(uuid, uuid, text, uuid, timestamptz, timestamptz)
+  to service_role;
+
+create or replace function public.firm_key_job_counts(
+  p_org_id uuid,
+  p_month_start timestamptz,
+  p_month_end timestamptz
+)
+returns table (user_id uuid, jobs bigint)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select r.user_id, pg_catalog.count(*)
+    from public.firm_key_job_reservations r
+   where r.org_id = p_org_id
+     and r.created_at >= p_month_start
+     and r.created_at < p_month_end
+     and not exists (select 1 from public.firm_key_job_releases x where x.reservation_id = r.id)
+   group by r.user_id;
+$$;
+revoke all on function public.firm_key_job_counts(uuid, timestamptz, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.firm_key_job_counts(uuid, timestamptz, timestamptz)
+  to service_role;
+
+-- 20261222_06_litt_api_key_usage_credits: credit-billed services (LandingAI) in the same daily totals
+alter table public.api_key_usage_daily
+  add column if not exists credits numeric not null default 0 check (credits >= 0);
+
+create or replace function public.record_api_key_usage(p_batch_id uuid, p_rows jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_batch_id is null then
+    raise exception 'record_api_key_usage expects a batch id'
+      using errcode = '22023';
+  end if;
+  if p_rows is null or jsonb_typeof(p_rows) <> 'array' then
+    raise exception 'record_api_key_usage expects a JSON array'
+      using errcode = '22023';
+  end if;
+
+  -- A batch sent again after a write that had committed finds its id here
+  -- and adds nothing. One sent again while its first write is still running
+  -- waits on this insert until that write commits or rolls back.
+  insert into public.api_key_usage_batches (batch_id)
+  values (p_batch_id)
+  on conflict (batch_id) do nothing;
+  if not found then
+    return;
+  end if;
+
+  -- Ids are needed only while their batch may be sent again, which is
+  -- seconds. Old ones are cleared a few at a time, leaving any that another
+  -- writer is clearing.
+  delete from public.api_key_usage_batches
+  where batch_id in (
+    select b.batch_id
+    from public.api_key_usage_batches b
+    where b.recorded_at < now() - interval '1 day'
+    order by b.recorded_at
+    limit 200
+    for update skip locked
+  );
+
+  insert into public.api_key_usage_daily as u (
+    user_id, org_id, day, model, provider, key_source, surface, requests,
+    input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, credits
+  )
+  select
+    r.user_id,
+    case when o.kind = 'team' then o.id end,
+    r.day, r.model, r.provider, r.key_source, r.surface,
+    sum(greatest(coalesce(r.requests, 0), 0)),
+    sum(greatest(coalesce(r.input_tokens, 0), 0)),
+    sum(greatest(coalesce(r.output_tokens, 0), 0)),
+    sum(greatest(coalesce(r.cache_read_tokens, 0), 0)),
+    sum(greatest(coalesce(r.cache_write_tokens, 0), 0)),
+    sum(greatest(coalesce(r.credits, 0), 0))
+  from jsonb_to_recordset(p_rows) as r(
+    user_id uuid,
+    org_id uuid,
+    day date,
+    model text,
+    provider text,
+    key_source text,
+    surface text,
+    requests bigint,
+    input_tokens bigint,
+    output_tokens bigint,
+    cache_read_tokens bigint,
+    cache_write_tokens bigint,
+    credits numeric
+  )
+  join auth.users a on a.id = r.user_id
+  left join public.organizations o on o.id = r.org_id
+  -- A named organization that no longer exists drops its rows rather than
+  -- filing them under Personal.
+  where (r.org_id is null or o.id is not null)
+    and r.day is not null
+  group by
+    r.user_id, case when o.kind = 'team' then o.id end,
+    r.day, r.model, r.provider, r.key_source, r.surface
+  -- One order for every writer, so concurrent batches cannot deadlock.
+  order by 1, 2, 3, 4, 5, 6, 7
+  on conflict (
+    user_id,
+    (coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid)),
+    day, model, provider, key_source, surface
+  )
+  do update set
+    requests = u.requests + excluded.requests,
+    input_tokens = u.input_tokens + excluded.input_tokens,
+    output_tokens = u.output_tokens + excluded.output_tokens,
+    cache_read_tokens = u.cache_read_tokens + excluded.cache_read_tokens,
+    cache_write_tokens = u.cache_write_tokens + excluded.cache_write_tokens,
+    credits = u.credits + excluded.credits,
+    updated_at = now();
+end;
+$$;
+
+revoke all on function public.record_api_key_usage(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.record_api_key_usage(uuid, jsonb) to service_role;
+
+-- 20261222_07_litt_firm_key_job_release_lock: a release takes the lock of the take, and never gives back a place a second start of the job took
+create table if not exists public.firm_key_job_kept (
+  -- No foreign key: reservations are never deleted.
+  reservation_id uuid primary key,
+  created_at timestamptz not null default now()
+);
+
+-- Only reserve_firm_key_job writes it.
+alter table public.firm_key_job_kept enable row level security;
+revoke all on public.firm_key_job_kept from public, anon, authenticated, service_role;
+grant select on public.firm_key_job_kept to service_role;
+
+create or replace function public.release_firm_key_job(p_user_id uuid, p_job_ref uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_org_id uuid;
+begin
+  -- As in reserve_firm_key_job: what a take committed while this waited for
+  -- the lock must be seen.
+  if pg_catalog.current_setting('transaction_isolation') <> 'read committed' then
+    raise exception 'release_firm_key_job must run at read committed';
+  end if;
+  -- The lock of reserve_firm_key_job, so a release and a take of the same
+  -- member never interleave. In firm order, so two releases cannot deadlock.
+  for v_org_id in
+    select distinct r.org_id
+      from public.firm_key_job_reservations r
+     where r.job_ref = p_job_ref
+       and r.user_id = p_user_id
+     order by r.org_id
+  loop
+    perform pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtextextended(
+        'firm_key_job_reservation:' || v_org_id::text || ':' || p_user_id::text, 0)
+    );
+  end loop;
+  insert into public.firm_key_job_releases (reservation_id)
+  select r.id
+    from public.firm_key_job_reservations r
+   where r.job_ref = p_job_ref
+     and r.user_id = p_user_id
+     and not exists (select 1 from public.firm_key_job_kept k where k.reservation_id = r.id)
+  on conflict (reservation_id) do nothing;
+end;
+$$;
+revoke all on function public.release_firm_key_job(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.release_firm_key_job(uuid, uuid) to service_role;
+
+create or replace function public.reserve_firm_key_job(
+  p_org_id uuid,
+  p_user_id uuid,
+  p_kind text,
+  p_job_ref uuid,
+  p_month_start timestamptz,
+  p_month_end timestamptz
+)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_found boolean;
+  v_limit integer;
+  v_id uuid;
+  v_released boolean;
+begin
+  -- The count must see what earlier jobs committed while this one waited for
+  -- the lock. That holds at READ COMMITTED (how the backend's client runs a
+  -- function), not under a snapshot taken before the wait.
+  if pg_catalog.current_setting('transaction_isolation') <> 'read committed' then
+    raise exception 'reserve_firm_key_job must run at read committed';
+  end if;
+  -- The window is a month the function can count.
+  if p_month_end <= p_month_start then
+    raise exception 'reserve_firm_key_job needs a window that ends after it starts';
+  end if;
+  -- One person of one firm at a time: the count and the insert cannot
+  -- interleave with another job of the same member. Released at transaction end.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      'firm_key_job_reservation:' || p_org_id::text || ':' || p_user_id::text, 0)
+  );
+  -- A job already reserved (a retry, a continuation) is never refused or
+  -- counted twice. One whose place was given back takes it again below.
+  select r.id,
+         exists (select 1 from public.firm_key_job_releases x where x.reservation_id = r.id)
+    into v_id, v_released
+    from public.firm_key_job_reservations r
+   where r.org_id = p_org_id
+     and r.user_id = p_user_id
+     and r.kind = p_kind
+     and r.job_ref = p_job_ref;
+  if v_id is not null and not v_released then
+    -- A second start of a job that holds its place (its worker, a retry): it
+    -- may be the one that calls the model, so the place is never given back.
+    insert into public.firm_key_job_kept (reservation_id)
+    values (v_id) on conflict (reservation_id) do nothing;
+    return 'ok';
+  end if;
+  select true, m.firm_key_monthly_limit
+    into v_found, v_limit
+    from public.org_members m
+   where m.org_id = p_org_id
+     and m.user_id = p_user_id;
+  if v_found is not true then
+    raise exception 'not a member of this firm' using errcode = '42501';
+  end if;
+  if v_limit is not null
+     and (select pg_catalog.count(*)
+            from public.firm_key_job_reservations r
+           where r.org_id = p_org_id
+             and r.user_id = p_user_id
+             and r.created_at >= p_month_start
+             and r.created_at < p_month_end
+             and not exists (select 1 from public.firm_key_job_releases x where x.reservation_id = r.id)) >= v_limit then
+    return 'limit';
+  end if;
+  if v_id is null then
+    insert into public.firm_key_job_reservations (org_id, user_id, kind, job_ref)
+    values (p_org_id, p_user_id, p_kind, p_job_ref)
+    returning id into v_id;
+    -- The same job held a place under another firm or kind (its review moved
+    -- between the request and the worker): none of them is given back.
+    insert into public.firm_key_job_kept (reservation_id)
+    select r.id
+      from public.firm_key_job_reservations r
+     where r.user_id = p_user_id
+       and r.job_ref = p_job_ref
+       and exists (select 1 from public.firm_key_job_reservations o
+                    where o.user_id = p_user_id and o.job_ref = p_job_ref and o.id <> v_id)
+    on conflict (reservation_id) do nothing;
+  else
+    delete from public.firm_key_job_releases where reservation_id = v_id;
+  end if;
+  return 'ok';
+end;
+$$;
+revoke all on function public.reserve_firm_key_job(uuid, uuid, text, uuid, timestamptz, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.reserve_firm_key_job(uuid, uuid, text, uuid, timestamptz, timestamptz)
+  to service_role;
+
+-- Migration date: 2026-12-22
+--
+-- A scan reading is never claimed a second time while it can still be running.
+--
+-- claim_db_jobs treats a running row as abandoned once p_stale_seconds (600)
+-- have passed since its claim. A scan reading (document.ocr) legitimately lives
+-- longer: the send plus the polling may take 600 s + 1 s per MiB (700 s for a
+-- 100 MiB file), after the download and the page scan and before the text merge.
+-- Past 600 s the runner claimed the same job again, and once the first run had
+-- ended as failed, the second one sent the file to the reader and paid again.
+-- The owner's rule: a reading is never sent twice by itself; only the person's
+-- "Volver a intentar" sends it again.
+--
+-- For kind document.ocr the stale threshold is never below 1800 s (30 min): the
+-- longest reading (700 s) plus download, scan and merge, with more than twice
+-- the margin. It applies to the three places that read it: the abandoned sweep,
+-- the stale re-claim, and the per-owner "one parser row running" check. Other
+-- kinds keep the caller's p_stale_seconds. A worker that dies mid-reading is
+-- recovered after 30 minutes instead of 10.
+--
+-- Safe to re-run: create or replace function with the same signature, owner,
+-- search_path and grants.
+
+create or replace function public.claim_db_jobs(
+  p_limit integer default 5,
+  p_stale_seconds integer default 600,
+  p_kind text default null,
+  -- Free parser slots of the calling runner; null means no limit beyond p_limit.
+  p_parser_limit integer default null
+)
+returns setof public.db_jobs
+language sql set search_path = ''
+as $$
+  with abandoned as (
+    update public.db_jobs
+       set status = 'failed',
+           finished_at = now(),
+           last_error = coalesce(
+             last_error,
+             'abandoned: worker died mid-run and attempts are exhausted'
+           )
+     where status = 'running'
+       and claimed_at < now() - make_interval(secs => case when kind = 'document.ocr' then greatest(p_stale_seconds, 1800) else p_stale_seconds end)
+       and attempts >= max_attempts
+       and kind not in ('storage.cleanup', 'document.cleanup')
+    returning id
+  ), candidates as (
+    -- One arm per way a row can be claimable, each read in run_at order
+    -- from its own partial index and stopped after p_limit unlocked rows,
+    -- then merged. Each arm may lock up to p_limit rows it then does not
+    -- claim; those stay locked only until this statement's transaction ends.
+    select arms.id from (
+      select * from (select id,run_at from public.db_jobs
+        where p_kind is null and status = 'pending' and run_at <= now()
+          and kind not in ('document.extract_text', 'document.precompute_text', 'document.ocr')
+        order by run_at limit p_limit for update skip locked) pending_any
+      union all
+      select * from (select id,run_at from public.db_jobs
+        -- Only a kind-scoped claim runs this arm: the body is planned without
+        -- its argument values, and without `p_kind is not null` a poll could
+        -- walk every pending row here to find that none matches.
+        -- The parser-kind exclusion is stated on the argument, not the row, so
+        -- the planner reads this arm from db_jobs_pending_kind_idx and never
+        -- walks the whole queue in run_at order looking for one kind.
+        where p_kind is not null and kind = p_kind and status = 'pending' and run_at <= now()
+          and p_kind not in ('document.extract_text', 'document.precompute_text', 'document.ocr')
+        order by run_at limit p_limit for update skip locked) pending_kind
+      -- Parser-bound rows: the oldest due row of each owner that has none
+      -- running, owners served least recently first, within the free slots.
+      union all
+      select * from (select id,run_at from public.db_jobs
+        -- A kind-scoped claim of a kind that is not parser-bound has no
+        -- parser rows to look at: the condition below is decided before any
+        -- row is read.
+        where (p_kind is null
+               or p_kind in ('document.extract_text', 'document.precompute_text', 'document.ocr'))
+          and id in (
+          select first_rows.id from (
+            -- The oldest due row of each owner that has none running. The
+            -- owners are found by seeking from one owner to the next in
+            -- db_jobs_parser_pending_owner_idx, then one seek per owner for
+            -- its oldest due row: the rows read grow with the number of
+            -- owners with due work, not with the number of rows queued.
+            select due.id, due.owner, due.run_at
+              from (
+                with recursive owners(owner) as (
+                  (select coalesce(p.owner_key, '') from public.db_jobs p
+                    where p.status = 'pending' and p.run_at <= now()
+                      and p.kind in ('document.extract_text', 'document.precompute_text', 'document.ocr')
+                    order by coalesce(p.owner_key, '') limit 1)
+                  union all
+                  select (select coalesce(p.owner_key, '') from public.db_jobs p
+                           where p.status = 'pending' and p.run_at <= now()
+                             and p.kind in ('document.extract_text', 'document.precompute_text', 'document.ocr')
+                             and coalesce(p.owner_key, '') > owners.owner
+                           order by coalesce(p.owner_key, '') limit 1)
+                    from owners where owners.owner is not null
+                )
+                select first_due.id, first_due.run_at, owners.owner
+                  from owners
+                  cross join lateral (
+                    select p.id, p.run_at from public.db_jobs p
+                     where p.status = 'pending' and p.run_at <= now()
+                       and p.kind in ('document.extract_text', 'document.precompute_text', 'document.ocr')
+                       and (p_kind is null or p.kind = p_kind)
+                       and coalesce(p.owner_key, '') = owners.owner
+                     order by p.run_at, p.id limit 1
+                  ) first_due
+                 where owners.owner is not null
+              ) due
+             where not exists (
+               select 1 from public.db_jobs r
+                where r.status = 'running'
+                  and r.kind in ('document.extract_text', 'document.precompute_text', 'document.ocr')
+                  and coalesce(r.owner_key, '') = due.owner
+                  and r.claimed_at >= now() - make_interval(secs => case when r.kind = 'document.ocr' then greatest(p_stale_seconds, 1800) else p_stale_seconds end)
+             )
+          ) first_rows
+          order by (
+            select max(s.claimed_at) from public.db_jobs s
+             where s.kind in ('document.extract_text', 'document.precompute_text', 'document.ocr')
+               and coalesce(s.owner_key, '') = first_rows.owner
+          ) nulls first, first_rows.run_at, first_rows.id
+          limit greatest(0, least(p_limit, coalesce(p_parser_limit, p_limit)))
+        )
+          -- Repeated at the locking level: a row another session claimed
+          -- after this statement began is re-checked against these.
+          and status = 'pending' and run_at <= now()
+          and kind in ('document.extract_text', 'document.precompute_text', 'document.ocr')
+          and (p_kind is null or kind = p_kind)
+        order by run_at for update skip locked) parser_pending
+      -- Cleanup intents are retried forever, but politely: a revived
+      -- `failed` row waits for its own run_at like everything else.
+      union all
+      select * from (select id,run_at from public.db_jobs
+        where status = 'failed'
+          and kind in ('storage.cleanup', 'document.cleanup')
+          and run_at <= now()
+          and (p_kind is null or kind = p_kind)
+        order by run_at limit p_limit for update skip locked) failed_cleanup
+      union all
+      select * from (select id,run_at from public.db_jobs
+        where status = 'running'
+          and claimed_at < now() - make_interval(secs => case when kind = 'document.ocr' then greatest(p_stale_seconds, 1800) else p_stale_seconds end)
+          and (
+            attempts < max_attempts
+            or kind in ('storage.cleanup', 'document.cleanup')
+          )
+          and (p_kind is null or kind = p_kind)
+        order by run_at limit p_limit for update skip locked) stale_running
+    ) arms
+    order by arms.run_at
+    limit p_limit
+  )
+  update public.db_jobs j
+     set status = 'running',
+         claimed_at = now(),
+         finished_at = null,
+         attempts = case
+           when j.kind in ('storage.cleanup', 'document.cleanup')
+             then least(j.attempts::bigint + 1, 2147483647)::integer
+           else j.attempts + 1
+         end,
+         max_attempts = case
+           when j.kind in ('storage.cleanup', 'document.cleanup')
+             then 2147483647
+           else j.max_attempts
+         end,
+         run_at = case
+           when j.status = 'failed'
+             and j.kind in ('storage.cleanup', 'document.cleanup')
+             then now() + least(
+               interval '10 minutes',
+               make_interval(secs => 30 * least(j.attempts::bigint + 1, 20))
+             )
+           else j.run_at
+         end,
+         dedupe_key = case
+           when j.status = 'failed'
+             and j.kind in ('storage.cleanup', 'document.cleanup')
+             then null
+           else j.dedupe_key
+         end
+   where j.id = any (array(select id from candidates))
+  returning j.*;
+$$;
+revoke all on function public.claim_db_jobs(integer, integer, text, integer)
+  from public, anon, authenticated;
+grant execute on function public.claim_db_jobs(integer, integer, text, integer)
+  to service_role;
+
 insert into public.schema_migrations (filename) values
   ('20260419_tabular_chat_jsonb.sql'),
   ('20260421_01_docx_editing.sql'),
@@ -29523,5 +30300,15 @@ insert into public.schema_migrations (filename) values
   ('20261214_01_litt_portal_send_id.sql'),
   ('20261214_02_litt_client_mcp.sql'),
   ('20261215_01_litt_skills_guards.sql'),
-  ('20261215_02_litt_audit_skill_names.sql')
+  ('20261215_02_litt_audit_skill_names.sql'),
+  ('20261217_01_litt_ocr_words.sql'),
+  ('20261221_01_litt_skill_creator_authored.sql'),
+  ('20261221_02_litt_api_key_usage.sql'),
+  ('20261222_01_litt_document_summaries.sql'),
+  ('20261222_02_litt_document_summary_firm_limit.sql'),
+  ('20261222_03_litt_ocr_stale_floor.sql'),
+  ('20261222_04_litt_upload_200mib.sql'),
+  ('20261222_05_litt_firm_key_job_release.sql'),
+  ('20261222_06_litt_api_key_usage_credits.sql'),
+  ('20261222_07_litt_firm_key_job_release_lock.sql')
 on conflict (filename) do nothing;

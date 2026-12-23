@@ -87,6 +87,7 @@ export function generateSpotlightNonce(conversationId?: string | null): string {
 const FENCE_TAGS = [
   "untrusted-content",
   "skill-instructions",
+  "skill-template",
   "user-instructions",
   "app-message",
 ];
@@ -323,16 +324,23 @@ export function spotlightFilename(filename: string, nonce?: string): string {
  * Uses the same per-request nonce and fence-token neutralization as
  * `spotlight()`, so a malicious skill body cannot close its own fence or
  * forge an `<untrusted-content>` boundary.
+ *
+ * The server chooses the fence: a skill that is not the running user's own
+ * (shared with them, imported, or changed by someone else) goes in
+ * `<skill-template>`, which the model treats as a colleague's template, never
+ * as the user's instructions. A template cannot promote itself.
  */
-export function spotlightSkill(text: string, nonce: string): string {
+export function spotlightSkill(text: string, nonce: string, shared = false): string {
+  const tag = shared ? "skill-template" : "skill-instructions";
   const neutralized = neutralizeFenceTokens(text, nonce);
-  return `<skill-instructions nonce="${nonce}">\n${neutralized}\n</skill-instructions nonce="${nonce}">`;
+  return `<${tag} nonce="${nonce}">\n${neutralized}\n</${tag} nonce="${nonce}">`;
 }
 
 /** `spotlightSkill` for a text of any size (see `spotlightAsync`). */
-export async function spotlightSkillAsync(text: string, nonce: string): Promise<string> {
+export async function spotlightSkillAsync(text: string, nonce: string, shared = false): Promise<string> {
+  const tag = shared ? "skill-template" : "skill-instructions";
   const neutralized = await neutralizeFenceAsync(text, nonce, FENCE_TAGS);
-  return `<skill-instructions nonce="${nonce}">\n${neutralized}\n</skill-instructions nonce="${nonce}">`;
+  return `<${tag} nonce="${nonce}">\n${neutralized}\n</${tag} nonce="${nonce}">`;
 }
 
 /** Tail of a turn's reasoning kept when it is replayed to the model. */
@@ -1986,6 +1994,9 @@ export async function buildSkillStore(
   userEmail: string | null | undefined,
   db: Db,
   orgId: string | null = null,
+  selectedSkillId?: string,
+  /** The paused answer an ask_inputs_response resumes. */
+  resumedAnswer?: { chatId: string; messageId: string },
 ): Promise<SkillStore> {
   const store: SkillStore = new Map();
   const workspace = (await teamOrgIdOf(db, orgId)) ?? "personal";
@@ -2044,13 +2055,39 @@ export async function buildSkillStore(
   // Global catalog entries above are the sole workspace-independent exception.
   const skills = await listWorkspaceSkills<{
     id: string;
+    user_id: string | null;
+    access_scope: string;
     title: string;
     prompt_md: string;
   }>(db, { userId, userEmail, type: "assistant", workspace });
   for (const skill of skills) {
     if (skill.prompt_md) {
-      store.set(skill.id, { title: skill.title, skill_md: skill.prompt_md, listed: true });
+      store.set(skill.id, {
+        title: skill.title,
+        skill_md: skill.prompt_md,
+        listed: true,
+        // The creator alone cannot establish authorship on a shared row.
+        privateToUser: skill.user_id === userId && skill.access_scope === "private",
+      });
     }
+  }
+  // Protect even calls made before the model reads the selected skill.
+  if (selectedSkillId) {
+    store.selectedSkillId = selectedSkillId;
+    if (!store.get(selectedSkillId)?.privateToUser) store.sharedSkillUsed = true;
+  }
+  // Rebuild the guard from the server's paused answer, including delegated
+  // work. Losing access to the template cannot lift the restriction.
+  if (resumedAnswer && !store.sharedSkillUsed) {
+    const row = await loadAssistantMessage(db, resumedAnswer.chatId, resumedAnswer.messageId)
+      .catch(() => null);
+    const events = Array.isArray(row?.content) ? (row.content as Record<string, unknown>[]) : null;
+    if (!events || withDelegationEvents(events).some((event) =>
+      event?.type === "skill_applied" &&
+      (event.shared !== false ||
+        typeof event.skill_id !== "string" ||
+        !store.get(event.skill_id)?.privateToUser)
+    )) store.sharedSkillUsed = true;
   }
   const databaseSkillIds = [...store.entries()]
     .filter(([, skill]) => skill.listed !== false)

@@ -1012,7 +1012,8 @@ export function NewSkillModal({
                                 disabled={
                                     loading ||
                                     (isEditing &&
-                                        editSkill?.is_owner === false)
+                                        (editSkill?.is_owner === false ||
+                                            editSkill?.allow_publish === false))
                                 }
                             />
                         ) : null}

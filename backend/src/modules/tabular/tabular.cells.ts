@@ -8,6 +8,8 @@
 // heartbeat that keeps it alive, the queue hand-off and the guarded terminal
 // writes are one indivisible piece of behavior, and none of it needs `res`.
 
+import { releaseFirmKeyJob } from "../../lib/firmKeyJobs";
+import { reserveTabularRun } from "./tabular.generation";
 import { readAuthorizationStamp } from "../../lib/authorizationEpoch";
 import { randomUUID } from "node:crypto";
 import {
@@ -306,8 +308,25 @@ export async function regenerateTabularCell(
     // request must then not release it on its way out, because on the 202
     // branch the job is still running.
     let leaseHandedOff = false;
+    // Set while no model call has used the job's place in the member's month:
+    // it is given back when the regeneration ends here.
+    let unusedPlace = false;
 
     try {
+        // One cell is one job on the member's monthly limit when it runs on the
+        // firm's key, taken before the cell is touched; the lease is given back
+        // by `finally` when it is refused. A queued cell is the same job: the
+        // worker reserves under this generation id and is not counted again.
+        const refused = await reserveTabularRun(db, {
+            orgId: review.org_id ?? null,
+            userId,
+            model: tabular_model,
+            apiKeys: api_keys,
+            generationId,
+        });
+        if (refused) return refused;
+        unusedPlace = true;
+
         // Stamp the cell with this generation BEFORE any enqueue: the stamp
         // is what makes the worker's writes guardable and what keeps the
         // lease held until the cell is terminal.
@@ -408,6 +427,7 @@ export async function regenerateTabularCell(
         };
         if (!(await mayReadRow(row))) return await leftOut();
         const markdown = await loadRowDocumentText(db, row);
+        unusedPlace = false;
         const result = await queryTabularCell(
             tabular_model,
             row.label,
@@ -416,6 +436,7 @@ export async function regenerateTabularCell(
             column.format,
             column.tags,
             api_keys,
+            { userId, orgId: review.org_id ?? null, surface: "tabular_extract" },
         );
 
         if (!result) {
@@ -488,6 +509,7 @@ export async function regenerateTabularCell(
         // still going after this response. It releases it itself once the
         // cell is terminal (`finishGenerationIfIdle`).
         if (!leaseHandedOff) {
+            if (unusedPlace) await releaseFirmKeyJob(db, { userId, jobRef: generationId });
             const { error } = await db.rpc("finish_tabular_review_generation", {
                 target_review_id: reviewId,
                 target_generation_id: generationId,

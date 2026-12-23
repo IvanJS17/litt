@@ -601,7 +601,7 @@ export type AssistantEvent =
         version_id: string;
       }[];
     }
-  | { type: "skill_applied"; skill_id: string; title: string }
+  | { type: "skill_applied"; skill_id: string; title: string; shared?: boolean }
   | {
       type: "doc_edited";
       filename: string;
@@ -2559,7 +2559,7 @@ export interface DocumentSplitState {
     characters: number;
     estimated_credits: number;
     estimated_cost_usd: number;
-    /** Pages with no text layer and no scan reading: Split must wait for "Read scan". */
+    /** Pages with no text layer and no scan reading: Split must wait until the scan is read (automatic; it can be retried from the document). */
     unread_pages: number;
     needs_scan_reading: boolean;
     /** More pages (400) or text (4 MiB) than Split takes. */
@@ -4784,4 +4784,65 @@ export type WhatsappQr = {
   status: WhatsappSessionStatus;
   qr_svg: string | null;
   expires_at: string | null;
+};
+
+// ---------------------------------------------------------------------------
+// GET /usage: the tokens of model calls made on API keys (docs/ai-key-usage.md)
+// ---------------------------------------------------------------------------
+
+/** Requests and tokens in one group of usage, with an estimate at list price. */
+export type ApiKeyUsageRow = {
+  /**
+   * The group: a UTC day (YYYY-MM-DD), model id, provider id, key source
+   * ("user", "org" or "env"), feature id or user id. The page names it.
+   */
+  key: string;
+  requests: number;
+  /** Input tokens not read from or written to a provider's cache. */
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  /** Credits of a service billed that way (LandingAI scan reading and Extract); 0 for a model. */
+  credits: number;
+  /**
+   * What the priced part of the usage costs at the providers' list prices,
+   * in micro-dollars (millionths of a US dollar); null when none of it is
+   * on a model with a known price. An estimate: the key's provider bills it.
+   */
+  cost_micros: number | null;
+  /**
+   * True when part of the usage is on a model with no known price, which
+   * `cost_micros` then leaves out: the amount is a floor, not the whole.
+   */
+  cost_partial: boolean;
+};
+
+export type ApiKeyUsageMemberRow = ApiKeyUsageRow & {
+  user_id: string;
+  name: string | null;
+  email: string | null;
+};
+
+export type ApiKeyUsage = {
+  /** The firm the read covers; null for the caller's own usage. */
+  org_id: string | null;
+  /**
+   * "own": the caller's usage in every workspace, on any key.
+   * "firm_keys": a firm's usage on the firm's own keys, for its owners and
+   * administrators.
+   */
+  scope: "own" | "firm_keys";
+  /** Start of the range, inclusive (a UTC midnight, ISO 8601). */
+  from: string;
+  /** End of the range, exclusive. */
+  to: string;
+  totals: ApiKeyUsageRow;
+  by_day: ApiKeyUsageRow[];
+  by_model: ApiKeyUsageRow[];
+  by_provider: ApiKeyUsageRow[];
+  by_key_source: ApiKeyUsageRow[];
+  by_feature: ApiKeyUsageRow[];
+  /** Empty for the caller's own usage. */
+  by_member: ApiKeyUsageMemberRow[];
 };

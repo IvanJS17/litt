@@ -1,0 +1,95 @@
+# Image scan: build the three production images and look for known
+# vulnerabilities in what they install.
+#
+# The npm audit gate (security.yml), CodeQL, gitleaks and Scorecard do not look
+# at the packages `apt-get` puts in an image, so a CVE published against the
+# Debian packages (LibreOffice, Poppler, libc, ...) raised no alert. New CVEs
+# appear without a code change, so the images are rebuilt and scanned every day.
+#
+# Ported from open-legal-products/mike affedcf2f (AGPL-3.0), adapted: LiTT has
+# no docker-images.yml, so the images are built here, with the same context and
+# Dockerfile deploy/prod/README.md builds. Nothing is pushed.
+#
+# Runs on GitHub-hosted runners only (minutes are free for this public repo);
+# never move it to a self-hosted runner. On pull requests it runs only when an
+# image input changes, so it does not slow down other PRs; the daily run and
+# manual dispatch cover everything else. A high or critical finding that has a
+# fix fails the run (.github/actions/scan-image); take the fix as
+# .github/grype.yaml says.
+name: Image scan
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 6 * * *"
+  pull_request:
+    paths:
+      - "backend/Dockerfile"
+      - "frontend/Dockerfile"
+      - "word-addin/Dockerfile"
+      - ".github/workflows/image-scan.yml"
+      - ".github/actions/scan-image/**"
+      - ".github/grype.yaml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-scan-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scan:
+    if: github.repository == 'IvanJS17/litt' && !github.event.pull_request.draft
+    name: ${{ matrix.image }} image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: frontend
+            dockerfile: frontend/Dockerfile
+          - image: backend
+            dockerfile: backend/Dockerfile
+            # LibreOffice and Poppler open uploaded and fetched files, so
+            # the scan lists their findings at every severity.
+            watch: ^(libreoffice|libuno-|uno-libs|ure$|python3-uno|fonts-opensymbol|libpoppler|poppler-)
+          - image: word-addin
+            dockerfile: word-addin/Dockerfile
+            # The production webpack build refuses to run without the web app
+            # URL (word-addin/webpack.config.js). Placeholder values, as the
+            # word-addin workflow uses for its own build; nothing is deployed.
+            build_args: >-
+              --build-arg REACT_APP_WEB_APP_URL=https://app.example.com
+              --build-arg WORD_ADDIN_PUBLIC_URL=https://word.example.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the image
+        env:
+          IMAGE: litt-${{ matrix.image }}:scan
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          BUILD_ARGS: ${{ matrix.build_args }}
+        # The repository root is the build context, as in deploy/prod/README.md.
+        # GIT_SHA must be the full commit SHA: the Dockerfiles refuse a build without it.
+        run: docker build -f "$DOCKERFILE" --build-arg "GIT_SHA=$GITHUB_SHA" $BUILD_ARGS -t "$IMAGE" .
+
+      - name: Record the converter version
+        if: matrix.image == 'backend'
+        run: |
+          {
+            echo '### Backend converter'
+            echo
+            echo '```'
+            docker run --rm --entrypoint soffice litt-backend:scan --version
+            docker run --rm --entrypoint dpkg-query litt-backend:scan -W libreoffice-core-nogui
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Scan the image for known vulnerabilities
+        uses: ./.github/actions/scan-image
+        with:
+          image: litt-${{ matrix.image }}:scan
+          name: ${{ matrix.image }}
+          watch: ${{ matrix.watch }}

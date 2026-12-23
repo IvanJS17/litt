@@ -18,10 +18,11 @@
  */
 
 import { recordAudit } from "../../lib/audit";
-import type { DbJob } from "../../lib/dbq/types";
+import { DbJobDeferredError, type DbJob } from "../../lib/dbq/types";
 import { AppError } from "../../lib/appError";
 import { loadVersionTextState } from "../../lib/documentTextCache";
 import { ExtractionBusyError, ExtractionLimitError, withBackgroundExtraction } from "../../lib/extraction/isolated";
+import { isLargeFile, tryClaimLargeFile, wholeArrayBuffer, withLargeClaim } from "../../lib/extraction/largeFile";
 import { reportError } from "../../lib/observability/report";
 import type { MailParseResult } from "../../lib/extraction/mailParse";
 import type { Db } from "../../lib/supabase";
@@ -75,10 +76,12 @@ type MessageRow = {
   delivered_by_rule: boolean | null;
   items_done: number | null;
   attachments_kept: number | null;
+  /** The message's size as the mailbox told it at the poll. */
+  size_bytes?: number | null;
 };
 
 async function parseIsolated(source: Buffer): Promise<MailParseResult> {
-  const bytes = source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength) as ArrayBuffer;
+  const bytes = wholeArrayBuffer(source);
   return withBackgroundExtraction({ waitMs: PARSER_WAIT_MS }, (extract) =>
     extract("mailParse", bytes, {
       args: { maxAttachments: MAX_ATTACHMENTS, maxAttachmentBytes: MAX_ATTACHMENT_BYTES, maxChars: MAX_BODY_CHARS },
@@ -114,7 +117,7 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
   if (!messageId) return { skipped: "no_message" };
   const { data, error } = await db
     .from("email_intake_messages")
-    .select("id, org_id, uid, uid_validity, received_at, from_address, subject, status, matter_id, request_id, accepted_by, mailbox_user_id, delivered_by_rule, items_done, attachments_kept")
+    .select("id, org_id, uid, uid_validity, received_at, from_address, subject, status, matter_id, request_id, accepted_by, mailbox_user_id, delivered_by_rule, items_done, attachments_kept, size_bytes")
     .eq("id", messageId)
     .maybeSingle();
   if (error) throw new AppError("email_intake.deliver_read_failed", "[email-intake] message read failed", { cause: error });
@@ -144,6 +147,25 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
     if (!gate.ok) donnaNotRun = gate.code;
   }
 
+  // One large file at a time (lib/extraction/largeFile.ts): a large message is deferred before it is downloaded.
+  const release = isLargeFile(row.size_bytes) ? tryClaimLargeFile() : undefined;
+  if (release === null) throw new DbJobDeferredError(new Date(Date.now() + 30_000).toISOString(), "email_intake_large_busy");
+  return withLargeClaim(release, (letGo) => readAndDeliver(db, job, deps, { row, target, projectId, organizationId: access.data.organizationId, donnaNotRun, letGo }));
+}
+
+type Delivery = {
+  row: MessageRow;
+  target: { matterId: string; projectId: string; userId: string };
+  projectId: string;
+  organizationId: string;
+  donnaNotRun: string | null;
+  /** Gives the large-file claim back once the message's bytes are no longer needed. */
+  letGo: () => void;
+};
+
+/** Reads the message from the mailbox and writes it to the matter. */
+async function readAndDeliver(db: Db, job: DbJob, deps: DeliverDeps, delivery: Delivery): Promise<Record<string, unknown>> {
+  const { row, target, projectId, donnaNotRun, letGo } = delivery;
   // Read the message from the mailbox.
   const scope = { orgId: row.org_id, userId: row.mailbox_user_id };
   const { data: mailboxData, error: mailboxError } = await ofMailbox(
@@ -156,7 +178,7 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
     | null;
   const password = mailbox ? openPassword(mailbox) : null;
   if (!mailbox || !password) return sendBack(db, row, "source_unavailable");
-  let fetched;
+  let fetched: Awaited<ReturnType<MailboxPort["fetchSource"]>> | undefined;
   try {
     fetched = await (deps.port ?? imapMailbox).fetchSource(
       { host: mailbox.host, port: mailbox.port, security: mailbox.security, username: mailbox.username, password },
@@ -191,7 +213,7 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
 
   const subject = clip(cleanText(parsed.subject ?? row.subject ?? "").trim(), MAX_TITLE_CHARS) || "(sin asunto)";
   let requestId = row.request_id;
-  let organizationId = access.data.organizationId;
+  let organizationId = delivery.organizationId;
   if (!requestId) {
     const created = await createIntakeRequest(db, { ...target, title: subject, receivedOn: row.received_at.slice(0, 10) });
     if (!created.ok) {
@@ -251,6 +273,10 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
     else leftOut += 1;
     await mark(position);
   }
+  // Every byte of the message is stored: the next large file may be read while this one waits for Donna's text.
+  fetched = undefined;
+  parsed.attachments.length = 0;
+  letGo();
 
   // Donna reads the request once the email's text is indexed (or after a short wait, with what there is).
   const wait = deps.textWait ?? TEXT_WAIT;
@@ -276,7 +302,7 @@ export async function handleEmailIntakeDeliver(db: Db, job: DbJob, deps: Deliver
     })
     .eq("id", row.id);
   await recordAudit(db, {
-    userId: row.accepted_by,
+    userId: target.userId,
     orgId: row.org_id,
     action: "email_intake.message_delivered",
     surface: "organization",

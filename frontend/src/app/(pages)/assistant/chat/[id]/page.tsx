@@ -34,8 +34,13 @@ function AssistantChatPageForWorkspace() {
     // «Volver a la versión anterior» settles the panel's viewers first and the open viewer follows it.
     const restore = useDocumentPanelBridge();
     // The sidebar treats a chat on screen as read, in either place.
-    const { setSideChatId, sideChatRequest, requestSideChat } =
+    const { setSideChatId, sideChatRequest, requestSideChat, removedChatId } =
         useChatHistoryContext();
+    // A chat deleted from the sidebar while it is the side one: the URL
+    // loses `?side=` there, but this panel's state only follows its own hook.
+    useEffect(() => {
+        if (removedChatId && removedChatId === sideChatId) closeSideChat();
+    }, [removedChatId, sideChatId, closeSideChat]);
     // "Open in side chat" on a sidebar row.
     useEffect(() => {
         if (!sideChatRequest) return;

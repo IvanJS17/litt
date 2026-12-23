@@ -187,4 +187,11 @@ describe("TextToolMarkupFilter", () => {
         expect(filter.feed("A normal answer.")).toBe("A normal answer.");
         expect(filter.flush()).toBe("");
     });
+
+    it("shows the text before a marker exactly, whatever letters it contains", () => {
+        // "İ" lowercases to two code units: the marker's position must still
+        // be found in the original text, not in a longer lowercased copy.
+        const filter = new TextToolMarkupFilter();
+        expect(filter.feed("İİİ ESTAMBUL <tool_call>{}")).toBe("İİİ ESTAMBUL ");
+    });
 });

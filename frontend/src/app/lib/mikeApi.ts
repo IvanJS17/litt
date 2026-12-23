@@ -42,8 +42,10 @@ import { isPanelDocument } from "@/app/components/shared/types";
 import { authenticatedFetch } from "@/app/lib/authEvents";
 import { noticeStorageAlmostFull } from "@/app/lib/storageSpaceNotice";
 import { notifyTabularReviewsChanged } from "@/app/lib/tabularReviewChanges";
+import { notifyProjectsChanged } from "@/app/lib/projectChanges";
 import type { RouterProfileLists } from "@mike/client";
 import { reportedUpstreamMessage } from "@mike/client";
+import { toApiKeyUsage, type ApiKeyUsage } from "@/app/lib/apiKeyUsage";
 import {
     reportApiFailure,
     reportGatewayLimit,
@@ -410,12 +412,23 @@ async function apiBlobRequest(operation: Operation, path: string, post?: { body:
         throw await toApiError(response, path, post ? "POST" : "GET", operation);
     }
 
-    const disposition = response.headers.get("content-disposition") ?? "";
-    const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
     return {
         blob: await response.blob(),
-        filename: filenameMatch?.[1] ?? null,
+        filename: dispositionFilename(response.headers.get("content-disposition") ?? ""),
     };
+}
+
+/** `filename*` (RFC 5987) keeps the accents; `filename` is its ASCII fallback. */
+function dispositionFilename(disposition: string): string | null {
+    const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+    if (encoded) {
+        try {
+            return decodeURIComponent(encoded.trim());
+        } catch {
+            // Not valid percent-encoding: the plain name below.
+        }
+    }
+    return disposition.match(/filename="?([^";]+)"?/i)?.[1] ?? null;
 }
 
 async function toApiError(
@@ -715,7 +728,7 @@ export async function createProject(
     visibility?: ContentVisibility,
     donna_enabled?: boolean,
 ): Promise<Project> {
-    return apiRequest<Project>("projects.manage", "/projects", {
+    const project = await apiRequest<Project>("projects.manage", "/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -728,6 +741,8 @@ export async function createProject(
             donna_enabled,
         }),
     });
+    notifyProjectsChanged();
+    return project;
 }
 
 /**
@@ -764,10 +779,44 @@ export async function deleteAllChats(workspace?: string): Promise<void> {
     });
 }
 
-export async function deleteAllProjects(workspace?: string): Promise<void> {
-    return apiRequest<void>("projects.manage", workspacePath("/user/projects", workspace), {
-        method: "DELETE",
-    });
+/**
+ * What a «Borrar todo» left alone: the server answers 204 when nothing stayed
+ * and `{ kept }` when something did (a matter closed to its creator, a skill
+ * shared with the firm, anything AI evidence refers to).
+ */
+export type BulkDeleteResult = { kept: number };
+
+async function bulkDelete(
+    operation: string,
+    path: string,
+    workspace?: string,
+): Promise<BulkDeleteResult> {
+    const body = await apiRequest<{ kept?: unknown } | undefined>(
+        operation,
+        workspacePath(path, workspace),
+        { method: "DELETE" },
+    );
+    return { kept: typeof body?.kept === "number" ? body.kept : 0 };
+}
+
+export async function deleteAllProjects(
+    workspace?: string,
+): Promise<BulkDeleteResult> {
+    const result = await bulkDelete("projects.manage", "/user/projects", workspace);
+    notifyProjectsChanged();
+    return result;
+}
+
+export function deleteAllLibrary(workspace?: string): Promise<BulkDeleteResult> {
+    return bulkDelete("documents.directory", "/user/library", workspace);
+}
+
+export function deleteAllPlaybooks(workspace?: string): Promise<BulkDeleteResult> {
+    return bulkDelete("playbooks.save", "/user/playbooks", workspace);
+}
+
+export function deleteAllSkills(workspace?: string): Promise<BulkDeleteResult> {
+    return bulkDelete("skills.run", "/user/skills", workspace);
 }
 
 export async function deleteAllTabularReviews(
@@ -906,7 +955,12 @@ export type UserExportType =
     | "tabular-reviews"
     | "audit-csv"
     | "documents-zip"
-    | "memory-zip";
+    | "memory-zip"
+    | "projects"
+    | "library"
+    | "playbooks"
+    | "skills"
+    | "everything";
 
 export type UserExportStatus =
     | { status: "pending" }
@@ -1904,11 +1958,13 @@ export async function updateProject(
         donna_enabled?: boolean;
     },
 ): Promise<Project> {
-    return apiRequest<Project>("projects.manage", `/projects/${projectId}`, {
+    const project = await apiRequest<Project>("projects.manage", `/projects/${projectId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
     });
+    notifyProjectsChanged();
+    return project;
 }
 
 /** Someone an asunto can be handed to, or who carries it now. */
@@ -1956,6 +2012,7 @@ export async function changeProjectCarrier(
 
 export async function deleteProject(projectId: string): Promise<void> {
     await withStepUp(() => apiRequest("projects.manage", `/projects/${projectId}`, { method: "DELETE" }));
+    notifyProjectsChanged();
 }
 
 /**
@@ -2778,6 +2835,30 @@ export async function setOrgPersonalApiKeysAllowed(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ capability, allowed }),
     });
+}
+
+/**
+ * The use of AI keys over a range of days: the caller's own (no organization),
+ * or a firm's use of its own keys, member by member, for its owners and
+ * administrators. No range is the current calendar month.
+ */
+export async function getApiKeyUsage(
+    params: { orgId?: string | null; from?: string; to?: string },
+    signal?: AbortSignal,
+): Promise<ApiKeyUsage> {
+    const qs = new URLSearchParams();
+    if (params.orgId) qs.set("org_id", params.orgId);
+    if (params.from) qs.set("from", params.from);
+    if (params.to) qs.set("to", params.to);
+    const query = qs.toString();
+    const wire = await apiRequest<unknown>(
+        "usage.read",
+        query ? `/usage?${query}` : "/usage",
+        { signal },
+    );
+    const usage = toApiKeyUsage(wire);
+    if (!usage) throw new Error("The usage answer has an unexpected shape.");
+    return usage;
 }
 
 /** Each member's jobs this month on the firm's key and monthly limit; owners and admins read it. */
@@ -4942,6 +5023,8 @@ export async function cleanCopyDocument(
  * interface turns into a sentence. Never compare translated labels.
  */
 export interface ScanReadingState {
+    /** The version this state is about (the document's current one). */
+    version_id: string;
     applicable: boolean;
     status: "none" | "processing" | "ready" | "failed";
     error_code: string | null;
@@ -4950,7 +5033,12 @@ export interface ScanReadingState {
     needs_reading: boolean;
     page_count: number | null;
     textless_page_count: number | null;
-    auto_max_pages: number;
+    /** The service's estimate while a reading runs, whole percent; null when it gives none. */
+    progress: number | null;
+    /** The reading kept the words with their boxes (older readings did not). */
+    has_words: boolean;
+    /** Opening the document starts a reading by itself (none yet, or one without boxes, and a key and edit rights). */
+    auto_start: boolean;
     estimated_cost_usd: number | null;
     credits: number | null;
 }
@@ -4966,12 +5054,169 @@ export async function getScanReading(
     );
 }
 
-/** Start reading a document's scanned pages (202). 409 `ocr_key_missing` without a usable key. */
-export async function startScanReading(documentId: string): Promise<ScanReadingState> {
+/**
+ * Start reading a document's scanned pages (202). 409 `ocr_key_missing` without a usable key.
+ * `auto` is the document being opened: the server starts a reading only when none was ever
+ * made (or the one made kept no word boxes) and otherwise answers with the state, never an error.
+ */
+export async function startScanReading(
+    documentId: string,
+    options?: { auto?: boolean },
+): Promise<ScanReadingState> {
     return apiRequest(
         "documents.ocr_start",
         `/single-documents/${encodeURIComponent(documentId)}/ocr`,
-        { method: "POST" },
+        options?.auto
+            ? {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ auto: true }),
+              }
+            : { method: "POST" },
+    );
+}
+
+/**
+ * The summary of a document version (docs/document-summary.md). `status` and `blocked` are machine states the
+ * interface turns into sentences; every quote in `content` was found in the document's text by the server.
+ */
+export interface SummaryCitation {
+    page: number | null;
+    quote: string;
+}
+export type SummaryKeyField =
+    | "instrument" | "date" | "notary" | "party" | "object" | "amount"
+    // Read only by LandingAI Extract, in deeds.
+    | "volume" | "state" | "act" | "company" | "capital" | "address" | "folio";
+export interface SummaryKeyDatum {
+    field: SummaryKeyField;
+    label: string | null;
+    status: "found" | "absent" | "unconfirmed";
+    value: string | null;
+    citation: SummaryCitation | null;
+}
+export interface SummaryContent {
+    /** LandingAI Extract on a deed: its values are `key_data` (done), or they are the model's (failed). */
+    extract?: { status: "done" | "failed" };
+    about: { text: string; citations: SummaryCitation[] }[];
+    key_data: SummaryKeyDatum[];
+    points: { section: string | null; title: string; text: string; citations: SummaryCitation[] }[];
+    truncated: { last_page: number | null } | null;
+}
+export interface SummaryRecord {
+    content: SummaryContent;
+    model: string | null;
+    key_source: "user" | "org" | "env" | null;
+    generated_at: string | null;
+    version_id: string;
+    version_number: number | null;
+}
+export type SummaryBlocked =
+    | "model_required"
+    | "key_required"
+    | "no_permission"
+    | "training_held"
+    | "not_supported"
+    | "scan_key_required"
+    | "scan_not_started"
+    | "scan_failed"
+    | "firm_limit";
+export interface DocumentSummaryState {
+    version_id: string;
+    version_number: number | null;
+    status: "none" | "waiting_scan" | "generating" | "ready" | "failed";
+    blocked: SummaryBlocked | null;
+    can_generate: boolean;
+    error_kind: string | null;
+    summary: SummaryRecord | null;
+    previous: SummaryRecord | null;
+    scan_progress: number | null;
+    page_count: number | null;
+}
+
+const SUMMARY_STATUSES = ["none", "waiting_scan", "generating", "ready", "failed"];
+
+function checkedSummaryState(state: DocumentSummaryState | null): DocumentSummaryState {
+    const content = (record: SummaryRecord | null | undefined) =>
+        record == null || (["about", "key_data", "points"] as const).every((part) => Array.isArray(record.content?.[part]));
+    if (
+        !state ||
+        typeof state.version_id !== "string" ||
+        !SUMMARY_STATUSES.includes(state.status) ||
+        !content(state.summary) ||
+        !content(state.previous) ||
+        (state.status === "ready" && !state.summary)
+    )
+        throw new Error("Malformed document summary response");
+    return state;
+}
+
+/** The state of a version's summary (the current version by default). Starts nothing. */
+export async function getDocumentSummary(
+    documentId: string,
+    versionId?: string | null,
+    signal?: AbortSignal,
+): Promise<DocumentSummaryState> {
+    const qs = versionId ? `?version_id=${encodeURIComponent(versionId)}` : "";
+    return checkedSummaryState(
+        await apiRequest<DocumentSummaryState | null>(
+            "documents.summary_state",
+            `/single-documents/${encodeURIComponent(documentId)}/summary${qs}`,
+            { signal },
+        ),
+    );
+}
+
+/**
+ * Start the summary (202). `auto` is the document being opened: the server starts it only when none was ever started
+ * for these bytes and otherwise answers with the state. Without `auto` it is «Volver a generar»: it replaces the summary
+ * and needs the right to edit the document (403).
+ */
+export async function startDocumentSummary(
+    documentId: string,
+    options: { auto?: boolean; versionId?: string | null } = {},
+): Promise<DocumentSummaryState> {
+    return checkedSummaryState(
+        await apiRequest<DocumentSummaryState | null>(
+            "documents.summary_start",
+            `/single-documents/${encodeURIComponent(documentId)}/summary`,
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    ...(options.auto ? { auto: true } : {}),
+                    ...(options.versionId ? { version_id: options.versionId } : {}),
+                }),
+            },
+        ),
+    );
+}
+
+/** The ready summary of a version as its own PDF, in the interface's language. */
+export async function downloadDocumentSummaryPdf(
+    documentId: string,
+    versionId: string,
+    locale: string,
+): Promise<{ blob: Blob; filename: string | null }> {
+    const qs = new URLSearchParams({ version_id: versionId, locale }).toString();
+    return apiBlobRequest("documents.summary_state", `/single-documents/${encodeURIComponent(documentId)}/summary/pdf?${qs}`);
+}
+
+/** One word of a scanned page: [xmin, ymin, xmax, ymax, text], boxes as fractions of the page (0 to 1). */
+export type ScanWord = [number, number, number, number, string];
+export type ScanWordsPage = { page: number; words: ScanWord[] };
+
+/** The words of a version's scan reading with their boxes, for the viewer's selectable text layer; `pages` is null while there are none. */
+export async function getScanWords(
+    documentId: string,
+    versionId?: string | null,
+    signal?: AbortSignal,
+): Promise<{ version_id: string; pages: ScanWordsPage[] | null }> {
+    const qs = versionId ? `?version_id=${encodeURIComponent(versionId)}` : "";
+    return apiRequest(
+        "documents.ocr_words",
+        `/single-documents/${encodeURIComponent(documentId)}/ocr/words${qs}`,
+        { signal },
     );
 }
 

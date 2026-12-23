@@ -94,7 +94,7 @@ function world() {
       { org_id: ORG, user_id: COLLEAGUE, role: "member" },
     ],
     projects: [{ id: PROJECT, user_id: COLLEAGUE, org_id: ORG, visibility: "organization", archived_at: null }],
-    skills: [{ id: SKILL, user_id: COLLEAGUE, org_id: ORG, visibility: "organization", type: "assistant", archived_at: null }],
+    skills: [{ id: SKILL, user_id: COLLEAGUE, org_id: ORG, visibility: "private", type: "assistant", archived_at: null }],
     documents: [
       { id: DOCUMENT, user_id: ALICE, project_id: PROJECT, org_id: ORG, skill_id: null, current_version_id: VERSION, archived_at: null },
     ],
@@ -103,7 +103,7 @@ function world() {
     ],
     matters: [],
     project_org_access_overrides: [],
-    skill_org_access_overrides: [],
+    skill_org_access_overrides: [{ skill_id: SKILL, org_id: ORG, user_id: ALICE, role: "editor" }],
     upload_sessions: [],
     upload_session_files: [],
     upload_processing_jobs: [],

@@ -145,6 +145,8 @@ export interface Document {
   page_count: number | null;
   /** PDF pages without a text layer; null for non-PDFs and unmeasured versions. */
   textless_page_count?: number | null;
+  /** "processing" while a scan reading of the current version runs (the list row says so). */
+  scan_reading?: "processing" | null;
   structure_tree: StructureNode[] | null;
   status: "pending" | "processing" | "ready" | "error";
   created_at: string | null;
@@ -775,6 +777,8 @@ export interface TabularReview {
   created_at: string;
   updated_at: string;
   document_count?: number;
+  /** Detail endpoint: documents in the review the caller cannot open. */
+  hidden_document_count?: number;
 }
 
 export interface TabularCell {
@@ -857,6 +861,8 @@ export interface Skill {
   created_at: string;
   shared_by_name?: string | null;
   allow_edit?: boolean;
+  /** Publishing or unpublishing is the creator's or a firm owner's call. */
+  allow_publish?: boolean;
   is_owner?: boolean;
   access_role?: "owner" | "editor" | "viewer";
   open_source_submission?: SkillOpenSourceSubmission | null;

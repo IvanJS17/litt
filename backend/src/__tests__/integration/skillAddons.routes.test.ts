@@ -618,7 +618,7 @@ it("answers a presentation over the conversion bound with the convert code, and 
           storage_path: "mike-workflows/c0a7a1e1-0000-4000-8000-000000000001/deck.pptx",
         }),
   );
-  headFile.mockResolvedValue({ size: 25 * 1024 * 1024 + 1, etag: null, contentType: null });
+  headFile.mockResolvedValue({ size: 50 * 1024 * 1024 + 1, etag: null, contentType: null });
   reportError.mockClear();
 
   const response = await request(app).get(

@@ -58,7 +58,7 @@ export async function planConnectorToolCall(
 }
 
 export const APPROVAL_UNAVAILABLE_MESSAGE =
-  'This connector asks for permission before write actions, and approvals are only available in the LiTT assistant. Tell the user to run this from the LiTT assistant, or to turn off "Ask for permission for write actions" for this connector in Settings → Connectors.';
+  "This action needs the person's permission, and approvals are only available in the LiTT assistant. Tell the user to run this from the LiTT assistant.";
 
 function isApprovalItem(
   item: AskInputsEvent["items"][number],

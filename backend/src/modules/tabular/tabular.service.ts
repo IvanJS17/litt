@@ -6,6 +6,7 @@
 // only here.
 
 export { loadReviewRow } from "./tabular.rows";
+export { createTextQuoteCheck } from "./tabular.citationSupport";
 export { extractRowColumns, finalizeCell } from "./tabular.extractRow";
 export {
     finishGenerationIfIdle,

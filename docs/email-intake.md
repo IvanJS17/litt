@@ -138,8 +138,8 @@ Gmail clients, the webhooks, the reply path.
 
 ## Library
 
-`imapflow` 2.12.2 (MIT, published 2026-11-20) for the IMAP client and
-`mailparser` 3.15.0 (MIT, published 2026-11-20) for the MIME parse. Both are
+`imapflow` 2.15.0 (MIT, published 2026-12-14) for the IMAP client and
+`mailparser` 3.15.5 (MIT, published 2026-12-13) for the MIME parse. Both are
 pinned exactly; each version and all new transitive packages were published more
 than seven days before they were added. `imapflow` is created with
 `logger: false`, so nothing of the session is logged.
@@ -240,13 +240,14 @@ than seven days before they were added. `imapflow` is created with
    The person the request is made for (the lawyer who accepted, or the rule's
    creator) must **still be an owner or editor of a private retainer matter** at
    that moment, or the message goes back to the inbox with a reason. The message
-   is read from the mailbox (never beyond 20 MB), decoded by the **isolated parser
+   is read from the mailbox (never beyond 50 MB), decoded by the **isolated parser
    process** (`mailParse` operation; `mailparser` never runs in the API process),
    and becomes:
    - a **draft request** (type "other", complexity "standard", received, nobody
      assigned, titled with the subject; event `created` with `channel: email`);
    - the text as a Markdown note (`source: email_intake`) and each attachment of
-     an allowed type (`ALLOWED_DOCUMENT_TYPES`; at most 10 of 15 MB; names made
+     an allowed type (`ALLOWED_DOCUMENT_TYPES`; at most 10, each as large as the message allows, which is within the
+     50 MB a non-PDF document may have; names made
      safe; a `.docx` that is not a Word package is left out, as an upload of it
      would be refused) as documents of the matter, each asking the firm's storage
      limit (`requireStorageRoom`, inside `storeDerivedDocument`); a file that does
@@ -326,10 +327,11 @@ text.
 
 ## Limits
 
-2 minutes between polls; 100 headers per poll; 20 MB per message; 10 attachments
-of 15 MB; 50,000 characters of text; 100 rules per firm; 200 messages listed.
+2 minutes between polls; 100 headers per poll; 50 MB per message (the whole RFC 822 source, so
+base64 attachments add up to about 36 MB of files; the sender's provider sets its own limit, not LiTT); 10 attachments; 50,000 characters of text; 100 rules per firm; 200 messages listed.
 Memory is bounded: a poll holds header data only, and one message source is held
-at a time.
+at a time. A message over 25 MB is read only while no other large file is being read
+(`docs/document-ocr.md`): otherwise its delivery is deferred 30 s before it is downloaded.
 
 ## Egress and safety
 

@@ -1,17 +1,19 @@
 // A member's monthly limit on jobs that run with the firm's model key.
 //
 // A job is one assistant answer in a conversation, one skill run, one
-// playbook review run or one tabular run. Each job start that runs on the
+// playbook review run, one tabular run or one document summary. Each job start that runs on the
 // firm's key calls `reserveFirmKeyJob` once, before anything is written or
 // sent: the member's month is counted and checked in one database step
 // (`public.reserve_firm_key_job`). A job on the person's own key or on the
 // deployment's key never reaches it. Work is never moved to another key.
 
 import type { UserApiKeys } from "./llm";
+import { log } from "./log";
 import { providerForModel } from "./llm/models";
 import { configuredModelKeySource, getConfiguredModel, keySourceFor } from "./llm/registry";
 import { monthWindow } from "./mexicoCityMonth";
 import { keyProviderFor } from "./modelKeyProvider";
+import { safeError } from "./safeError";
 import type { Db } from "./supabase";
 
 export const FIRM_KEY_LIMIT_CODE = "firm_key_monthly_limit";
@@ -34,12 +36,36 @@ export class FirmKeyRefusedError extends Error {
 }
 
 // "workflow" is the stored value of firm_key_job_reservations.kind (an insert-only table): it keeps the name its rows were written with.
-export type FirmKeyJobKind = "chat" | "workflow" | "playbook_review" | "tabular_run";
+export type FirmKeyJobKind = "chat" | "workflow" | "playbook_review" | "tabular_run" | "document_summary";
 
 export type FirmKeyJobReservation =
   | { ok: true }
   | { ok: false; status: 409; code: typeof FIRM_KEY_LIMIT_CODE; detail: string }
   | { ok: false; status: 403; code?: undefined; detail: string };
+
+// The job references this process took a place for and has not given back: only
+// those are asked to be given back, so a job on another key costs nothing. The
+// oldest is forgotten past the cap (its place then simply stays counted).
+const takenRefs = new Set<string>();
+const TAKEN_REFS_MAX = 10_000;
+
+/**
+ * Give back the place a job took, because it failed before any model was
+ * called: trying again after the failure is then counted once. `jobRef` is
+ * the reference the place was taken under; a job that took none (another key,
+ * a refusal) is left as it is. Never call it for a continuation, whose
+ * reference is the one of a job that already ran. Call it in the process that
+ * took the place. Never throws: a place that cannot be given back stays counted.
+ */
+export async function releaseFirmKeyJob(db: Db, args: { userId: string; jobRef: string }): Promise<void> {
+  if (!takenRefs.delete(args.jobRef)) return;
+  try {
+    const { error } = await db.rpc("release_firm_key_job", { p_user_id: args.userId, p_job_ref: args.jobRef });
+    if (error) throw error;
+  } catch (error) {
+    log.warn("firm-key", "could not give back a job's place", safeError(error));
+  }
+}
 
 /** The firm a credential reference names (`org:<firmId>:...`), or null for any other key. */
 export function firmOfCredentialRef(credentialRef: string | null | undefined): string | null {
@@ -77,7 +103,11 @@ export async function reserveFirmKeyJob(
     return { ok: false, status: 403, detail: NOT_A_MEMBER_DETAIL };
   }
   if (error) throw error;
-  if (data === "ok") return { ok: true };
+  if (data === "ok") {
+    takenRefs.add(args.jobRef);
+    if (takenRefs.size > TAKEN_REFS_MAX) takenRefs.delete(takenRefs.values().next().value as string);
+    return { ok: true };
+  }
   if (data === "limit") return { ok: false, status: 409, code: FIRM_KEY_LIMIT_CODE, detail: FIRM_KEY_LIMIT_DETAIL };
   throw new Error("reserve_firm_key_job returned an unexpected answer");
 }

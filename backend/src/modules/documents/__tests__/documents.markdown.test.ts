@@ -240,7 +240,7 @@ describe("saveMarkdownEdit", () => {
   it("refuses text over the size cap and text that is not valid UTF-8", async () => {
     allow();
     const big = await save(scriptedDb([{ table: "document_versions", data: mdVersion }]).db, {
-      text: "a".repeat(100 * 1024 * 1024 + 1),
+      text: "a".repeat(200 * 1024 * 1024 + 1),
     });
     expect(big).toMatchObject({ ok: false, kind: "validation", code: "upload_file_too_large" });
     const lone = await save(scriptedDb([{ table: "document_versions", data: mdVersion }]).db, { text: "ok \ud800 x" });

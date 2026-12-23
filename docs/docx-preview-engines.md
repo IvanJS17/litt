@@ -174,6 +174,56 @@ and deletion belong to separate review items, a native text selection spans both
 parts, including the unchanged text between them. Dismissing LiTT's edit card
 clears its highlight while preserving a subsequent user selection or activation.
 
+## PowerPoint viewer
+
+`PptxView` opens a `.pptx` in the browser with EigenPal's PPTX editor
+(`@pptx-editor.dev/core` and `@pptx-editor.dev/react`, pinned to 0.9.1,
+Apache-2.0, compatible with AGPL-3.0-only). It is read-only: no toolbar, no
+canvas menu, and the slide rail keeps only Hide and Show thumbnails. The deck's
+speaker notes are shown and cannot be typed into.
+
+- **Bytes.** The deck reaches the browser only through the document's own
+  authorized `GET /single-documents/:id/file` route (`useFetchDocxBytes`), the
+  same route `DocxView` uses. No new route and no public URL.
+- **Parsing.** It runs in the page, never on the server, and the library is loaded
+  with `next/dynamic` (`ssr: false`), so it is not in the server bundle.
+- **No outside requests, no scripts.** The editor draws slides as DOM and SVG
+  from the file's own parts. A picture the file links from another site is not
+  fetched (a grey box is drawn), one click on a hyperlink opens a read-only panel
+  with the address (the same kind of panel as `.docx-hyperlink-popup` in the Word
+  viewer) and the viewer goes there only when the reader clicks the link in that
+  panel, and text such as `<script>` is shown as text.
+  `frontend/src/__tests__/docxEditorNetwork.test.ts` fails if a release of the
+  packages starts to name a CDN or font service. The editor falls back to
+  its own English for any key LiTT does not give it, so the catalog carries the
+  library's whole message set except the namespaces of controls the viewer
+  never shows (the toolbar and ribbon, which are not mounted; the canvas, slide
+  rail and section menus, which are turned off with `contextMenu={false}` and
+  `popups={{ railContextMenu: false, sectionContextMenu: false }}`; the dialogs,
+  side panel, comments and selection pane that only open from those):
+  `documents.viewers.pptx.library.*`, es-MX and en-US, 381 keys. What the
+  viewer does show of the editor's chrome is the slide rail, the view switch and
+  zoom pill over the slide, the read-only notice, the notes, the find
+  bar and the link panel; `EigenpalPptxRailMenu.test.tsx` right-clicks a thumbnail
+  of the real editor and fails if a menu opens. `EigenpalPptxLocale.test.tsx` reads the pinned library's `en.json` and
+  fails if one of those keys is missing from the locale LiTT passes, or if an
+  es-MX value equals the English one without being on its short allow-list
+  (names, `.pptx`, `{percent}%`), so a library upgrade that adds a message
+  fails the test instead of showing English. On a phone the
+  finger pans a zoomed slide (`EigenpalPptxRenderer.module.css`).
+- **Size.** A deck larger than 50 MiB is not downloaded whole: its
+  `Content-Length`, or the stream once it passes 50 MiB when none is declared,
+  stops the read before the file is buffered (`useFetchDocxBytes`, `maxBytes`,
+  opt-in; `DocxView` does not pass it).
+- **Fallback.** A deck larger than 50 MiB, or one the editor refuses or fails
+  on, shows the PDF rendition the server still makes (`PdfView`), as before.
+- **Where.** The assistant and project panels (`DocumentContent`), the side
+  panel of the document list (`DocumentSidePanel`, except for a catalog document
+  read through its display URL), the tabular-review panel and playbook runs.
+  Skill add-on previews keep the PDF. The server still converts `.pptx` and
+  `.docx` for the PDF rendition (citations, assistant text, the Word add-in and
+  the fallback above); removing that is the second step of the intake topic.
+
 ## Try the editor without backend services
 
 From this checkout, using a supported Node runtime (verification used Node 24):

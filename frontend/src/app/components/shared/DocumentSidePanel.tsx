@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { AppTranslate } from "@/i18n/Translate";
 import { formatNumericDateTime, formatShortDateTime } from "@/app/lib/dateText";
@@ -23,11 +23,12 @@ import { FileTypeIcon } from "@/app/components/shared/FileTypeIcon";
 import { DocumentPaneTitle } from "@/app/components/shared/DocumentPaneTitle";
 import { PdfView } from "@/app/components/shared/views/PdfView";
 import { DocxView } from "@/app/components/shared/views/DocxView";
+import { PptxView } from "@/app/components/shared/views/PptxView";
 import { SpreadsheetView } from "@/app/components/shared/views/SpreadsheetView";
 import { VersionCompareModal } from "@/app/components/versions/VersionCompareModal";
 import { MarkdownView } from "@/app/components/shared/views/MarkdownView";
 import { MediaView } from "@/app/components/shared/views/MediaView";
-import { CloseButton, PillButtonUI, TextButtonUI } from "@mike/ui";
+import { CloseButton, PillButtonUI, TabPillButtonUI, TextButtonUI } from "@mike/ui";
 import type { Document } from "@/app/components/shared/types";
 import type { DocumentVersion } from "@/app/lib/mikeApi";
 import { cn } from "@/app/lib/utils";
@@ -52,6 +53,11 @@ import { isTrainingHeld, TrainingHeldNoteUI } from "@mike/ui";
 import { TrainingVersionStatus } from "./TrainingVersionStatus";
 import { DocumentAuthorshipPanel } from "./DocumentAuthorshipPanel";
 import { formatBytes } from "@/app/components/projects/ProjectPageParts";
+import { CitationQuotesSection } from "@/app/components/assistant/CitationQuotesSection";
+import { DocumentSummaryPanel } from "./DocumentSummaryPanel";
+import { DocumentSummaryMenu } from "./DocumentSummaryMenu";
+import { useDocumentSummary } from "@/app/hooks/useDocumentSummary";
+import { indexSummaryCitations } from "@/app/lib/documentSummaryCitations";
 
 const MIN_DOC_COLUMN_WIDTH = 420;
 const DEFAULT_DOC_COLUMN_WIDTH = 620;
@@ -107,6 +113,21 @@ interface DocumentSidePanelProps {
     /** "Separar expediente" created new documents beside this one; reload the list that shows them. */
     onSplitCreated?: (result: DocumentSplitCreateResult) => void;
 }
+
+/** The tab the person used last (the summary or the details), kept in this browser. */
+const PANEL_TAB_KEY = "litt.documentPanelTab";
+type PanelTab = "summary" | "details";
+
+function readStoredTab(): PanelTab {
+    try {
+        return window.localStorage.getItem(PANEL_TAB_KEY) === "details" ? "details" : "summary";
+    } catch {
+        return "summary";
+    }
+}
+
+/** What a summary can be made of: the types the viewer reads as text (a sheet, a picture or a voice note has no prose). */
+const SUMMARY_VIEW_TYPES = ["pdf", "docx", "presentation", "markdown"];
 
 /**
  * No version picked means the document as it stands. A picked version is the
@@ -171,6 +192,7 @@ export function DocumentSidePanel({
     );
     const [compareOpen, setCompareOpen] = useState(false);
     const [splitOpen, setSplitOpen] = useState(false);
+    const [splitReading, setSplitReading] = useState<"none" | "processing" | "ready" | "failed">("none");
     const [deletingDocument, setDeletingDocument] = useState(false);
     const [confirmDeleteDocumentOpen, setConfirmDeleteDocumentOpen] =
         useState(false);
@@ -184,9 +206,12 @@ export function DocumentSidePanel({
         DEFAULT_DOC_COLUMN_WIDTH + RESIZER_WIDTH + DEFAULT_DATA_COLUMN_WIDTH,
     );
     const [isMobile, setIsMobile] = useState(false);
-    const [mobilePane, setMobilePane] = useState<"document" | "details">(
+    const [mobilePane, setMobilePane] = useState<"document" | "summary" | "details">(
         "document",
     );
+    const [tab, setTab] = useState<PanelTab>(readStoredTab);
+    // The citation of the summary shown in the viewer (its position in the summary's one list), or none.
+    const [activeCitation, setActiveCitation] = useState<number | null>(null);
     const panelRef = useRef<HTMLDivElement>(null);
     // Menus and popups opened from the panel portal outside its DOM, but their
     // events still propagate through the panel's React tree.
@@ -233,7 +258,44 @@ export function DocumentSidePanel({
         setReplaceFile(null);
         setReplaceConfirmOpen(false);
         setMobilePane("document");
+        setActiveCitation(null);
     }, [doc?.id, versionId, currentVersionId]);
+
+    // The summary of the version on show. Opening the document's current version starts its summary (once, on the
+    // server); the hook sits above the early return below so it runs whatever tab is on show.
+    const summaryVersion =
+        versions.find((version) => version.id === versionId) ??
+        versions.find((version) => version.id === currentVersionId) ??
+        null;
+    const summaryVersionId = summaryVersion?.id ?? versionId ?? null;
+    const summaryViewType = doc
+        ? resolveDocumentViewType({
+              filename: summaryVersion?.filename?.trim() || doc.filename,
+              fileType: summaryVersion ? fileTypeForVersion(summaryVersion, doc.file_type) : doc.file_type,
+          })
+        : null;
+    const summaryAvailable =
+        !!doc && !readOnly && !displayUrl && !!summaryViewType && SUMMARY_VIEW_TYPES.includes(summaryViewType);
+    const summary = useDocumentSummary({
+        documentId: doc?.id ?? "",
+        versionId: summaryVersionId,
+        isCurrent: isCurrentVersion(summaryVersionId, currentVersionId),
+        enabled: mounted && summaryAvailable,
+    });
+    const summaryRecord = summary.state?.summary ?? null;
+    const summaryIndex = useMemo(
+        () => (summaryRecord ? indexSummaryCitations(summaryRecord.content) : null),
+        [summaryRecord],
+    );
+    const summaryStamp = summaryRecord?.generated_at ?? null;
+    useEffect(() => setActiveCitation(null), [summaryStamp]);
+    const showSummary = summaryAvailable && (isMobile ? mobilePane === "summary" : tab === "summary");
+    // At 390 the summary and the document take turns: the column keeps how far it was read.
+    const summaryScroll = useRef<HTMLDivElement>(null);
+    const summaryScrolled = useRef(0);
+    useEffect(() => {
+        if (showSummary && summaryScroll.current) summaryScroll.current.scrollTop = summaryScrolled.current;
+    }, [showSummary]);
 
     useEffect(() => {
         if (!mounted || !doc) return;
@@ -362,6 +424,32 @@ export function DocumentSidePanel({
               : ".docx,.doc";
     const ownerLabel =
         doc.owner_display_name?.trim() || doc.owner_email?.trim() || "—";
+
+    const activeQuote = activeCitation !== null ? summaryIndex?.list[activeCitation] ?? null : null;
+    const viewerQuotes = activeQuote
+        ? [{ page: activeQuote.page ?? undefined, quote: activeQuote.quote }]
+        : undefined;
+
+    function chooseTab(next: PanelTab) {
+        setTab(next);
+        if (isMobile) setMobilePane(next);
+        try {
+            window.localStorage.setItem(PANEL_TAB_KEY, next);
+        } catch {
+            // The choice is only not remembered.
+        }
+    }
+
+    function selectCitation(position: number) {
+        setActiveCitation(position);
+        // At 390 the viewer is another pane: tapping a citation goes to the document.
+        if (isMobile) setMobilePane("document");
+    }
+
+    function stepCitation(delta: -1 | 1) {
+        const total = summaryIndex?.list.length ?? 0;
+        setActiveCitation((current) => (current === null || total === 0 ? current : Math.min(total - 1, Math.max(0, current + delta))));
+    }
 
     async function handleSaveName() {
         if (!selectedVersionId) return;
@@ -623,9 +711,23 @@ export function DocumentSidePanel({
                         >
                             {t("shared.documentSidePanel.document")}
                         </button>
+                        {summaryAvailable && (
+                            <button
+                                type="button"
+                                onClick={() => chooseTab("summary")}
+                                className={cn(
+                                    "h-6 rounded-full px-2 text-2xs font-medium transition-colors",
+                                    mobilePane === "summary"
+                                        ? `${LIQUID_GLASS_SUBTLE_CLASS} text-gray-900`
+                                        : "text-gray-500 hover:text-gray-800",
+                                )}
+                            >
+                                {t("shared.documentSidePanel.summary.tab")}
+                            </button>
+                        )}
                         <button
                             type="button"
-                            onClick={() => setMobilePane("details")}
+                            onClick={() => (summaryAvailable ? chooseTab("details") : setMobilePane("details"))}
                             className={cn(
                                 "h-6 rounded-full px-2 text-2xs font-medium transition-colors",
                                 mobilePane === "details"
@@ -675,6 +777,26 @@ export function DocumentSidePanel({
                         />
                     )}
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                        {/* The citation of the summary: in the flow above the page, never over the highlighted text. It sits inside the viewer's column so the title stays the first row of the grid. */}
+                        {activeQuote && summaryIndex && (
+                            <div className="shrink-0">
+                                <CitationQuotesSection
+                                    quotes={summaryIndex.list.map((citation, position) => ({
+                                        id: `summary:${position}`,
+                                        quote: citation.quote,
+                                        quoteLabel: citation.page
+                                            ? t("assistant.citationQuotesSection.pageNumber", { page: citation.page })
+                                            : null,
+                                    }))}
+                                    currentIndex={activeCitation ?? 0}
+                                    activeQuoteId={`summary:${activeCitation}`}
+                                    citationRef={(activeCitation ?? 0) + 1}
+                                    onStep={stepCitation}
+                                    onSelect={(_, position) => setActiveCitation(position)}
+                                    onClose={() => setActiveCitation(null)}
+                                />
+                            </div>
+                        )}
                         {selectedViewType === "spreadsheet" ? (
                             <SpreadsheetView
                                 rounded="top-right"
@@ -717,6 +839,19 @@ export function DocumentSidePanel({
                                 documentId={doc.id}
                                 versionId={selectedVersionId}
                                 displayUrl={displayUrl}
+                                quotes={viewerQuotes}
+                            />
+                        ) : selectedViewType === "presentation" && !displayUrl ? (
+                            // A deck is drawn from its own bytes. A catalog
+                            // document read through its display URL keeps
+                            // the PDF that URL serves.
+                            <PptxView
+                                rounded="top-right"
+                                filename={selectedFilename}
+                                key={`${selectedVersionId ?? "current"}:${selectedUploadedAt ?? ""}:${selectedSizeBytes ?? ""}`}
+                                documentId={doc.id}
+                                versionId={selectedVersionId}
+                                quotes={viewerQuotes}
                             />
                         ) : (
                             <PdfView
@@ -727,6 +862,8 @@ export function DocumentSidePanel({
                                     version_id: selectedVersionId,
                                 }}
                                 displayUrl={displayUrl}
+                                quotes={viewerQuotes}
+                                quoteFocusKey={activeCitation ?? undefined}
                             />
                         )}
                     </div>
@@ -744,9 +881,60 @@ export function DocumentSidePanel({
                 <aside
                     className={cn(
                         "mt-2 mr-3 ml-5 min-h-0 flex-col md:col-start-3 md:row-start-2 md:mt-0",
-                        mobilePane === "details" ? "flex" : "hidden md:flex",
+                        mobilePane === "details" || mobilePane === "summary" ? "flex" : "hidden md:flex",
                     )}
                 >
+                    {summaryAvailable && (
+                        <div className={cn("mb-3 flex shrink-0 items-center justify-between gap-2", !showSummary && "max-md:hidden")}>
+                            <div role="group" aria-label={t("shared.documentSidePanel.summary.tabs")} className="flex items-center gap-1 max-md:hidden">
+                                <TabPillButtonUI surface="plain" active={tab === "summary"} onClick={() => chooseTab("summary")}>
+                                    {t("shared.documentSidePanel.summary.tab")}
+                                </TabPillButtonUI>
+                                <TabPillButtonUI surface="plain" active={tab === "details"} onClick={() => chooseTab("details")}>
+                                    {t("shared.documentSidePanel.details")}
+                                </TabPillButtonUI>
+                            </div>
+                            {summaryRecord && (
+                                <p className="text-xs text-gray-500 md:hidden">
+                                    {t("shared.documentSidePanel.summary.mobileLabel", { version: summaryRecord.version_number ?? "—" })}
+                                </p>
+                            )}
+                            {showSummary && (
+                                <div className="ml-auto">
+                                    <DocumentSummaryMenu
+                                        documentId={doc.id}
+                                        record={summaryRecord}
+                                        canGenerate={summary.state?.can_generate === true}
+                                        busy={summary.busy}
+                                        onRegenerate={() => void summary.generate()}
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    )}
+                    {summaryAvailable && (
+                        <div
+                            ref={summaryScroll}
+                            onScroll={(event) => {
+                                if (showSummary) summaryScrolled.current = event.currentTarget.scrollTop;
+                            }}
+                            className={cn("min-h-0 flex-1 overflow-y-auto pb-3 pr-1", !showSummary && "hidden")}
+                        >
+                            <DocumentSummaryPanel
+                                state={summary.state}
+                                loadFailed={summary.loadFailed}
+                                busy={summary.busy}
+                                isCurrentVersion={isCurrentVersion(selectedVersionId, currentVersionId)}
+                                index={summaryIndex}
+                                activeCitation={activeCitation}
+                                onSelectCitation={selectCitation}
+                                onGenerate={() => void summary.generate()}
+                                onReload={summary.reload}
+                            />
+                        </div>
+                    )}
+                    {/* Kept mounted behind the summary: the reading of a scan and its status live here. */}
+                    <div className={cn("flex min-h-0 flex-1 flex-col", showSummary && "hidden")}>
                     <div className="mb-4 shrink-0">
                         <div className="mb-3 text-xs font-medium text-gray-900">
                             {t("shared.documentSidePanel.name")}
@@ -894,7 +1082,10 @@ export function DocumentSidePanel({
                                     // user's own, never a skill's or a library template.
                                     onSplit={
                                         !doc.skill_id && (doc.library_kind ?? "file") === "file"
-                                            ? () => setSplitOpen(true)
+                                            ? (status) => {
+                                                  setSplitReading(status);
+                                                  setSplitOpen(true);
+                                              }
                                             : undefined
                                     }
                                 />
@@ -1234,10 +1425,11 @@ export function DocumentSidePanel({
                             </>
                         )}
                     </div>
+                    </div>
                 </aside>
             </div>
             <SplitDocumentModal
-                request={splitOpen ? { documentId, filename: activeDoc.filename } : null}
+                request={splitOpen ? { documentId, filename: activeDoc.filename, scanReading: splitReading } : null}
                 onClose={() => setSplitOpen(false)}
                 onCreated={(result) => {
                     setSplitOpen(false);
@@ -1383,7 +1575,9 @@ function versionFilenameFor(
 function fileTypeForVersion(version: DocumentVersion, fallback: string | null) {
     const name = version.filename?.trim().toLowerCase() ?? "";
     if (name.endsWith(".pdf")) return "pdf";
-    if (name.endsWith(".doc") || name.endsWith(".docx")) return "docx";
+    if (name.endsWith(".docx")) return "docx";
+    // Not "docx": a legacy .doc is shown as its PDF rendition.
+    if (name.endsWith(".doc")) return "doc";
     if (name.endsWith(".md") || name.endsWith(".markdown")) return "md";
     return fallback;
 }

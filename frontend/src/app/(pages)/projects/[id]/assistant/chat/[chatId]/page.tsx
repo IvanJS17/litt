@@ -445,7 +445,11 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         activeTab?.annotation?.kind === "citation"
             ? activeTab.annotation.citation
             : null;
-    const { chats, setSideChatId } = useChatHistoryContext();
+    const { chats, setSideChatId, removedChatId } = useChatHistoryContext();
+    // A chat deleted from the sidebar while it is the side one: close its panel.
+    useEffect(() => {
+        if (removedChatId && removedChatId === sideChatId) closeSideChat();
+    }, [removedChatId, sideChatId, closeSideChat]);
     // The sidebar treats a chat on screen as read, in either panel.
     useEffect(() => {
         setSideChatId(sideChatId || null);

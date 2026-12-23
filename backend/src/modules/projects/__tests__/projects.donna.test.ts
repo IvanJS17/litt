@@ -96,7 +96,8 @@ describe("changing the switch", () => {
 });
 
 describe("the switch leaves an audit record", () => {
-    const events = () => tables.audit_events ?? [];
+    // The switch's own records; a created project also writes project.created.
+    const events = () => (tables.audit_events ?? []).filter((e) => e.action === "project.donna_switch.changed");
 
     it("writes one event with who, firm, project, old and new value when the stored value changes", async () => {
         await updateProject(db, { projectId: PROJECT, userId: "u1", userEmail: "u1@example.test", body: { donna_enabled: false } });

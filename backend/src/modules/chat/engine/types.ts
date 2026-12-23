@@ -43,6 +43,8 @@ export type SkillStore = Map<
   {
     title: string;
     skill_md: string;
+    /** Only a private skill whose instructions are its creator's own, run by that creator, keeps the user's own trust. */
+    privateToUser?: boolean;
     listed?: boolean;
     assets?: {
       asset_id: string;
@@ -51,7 +53,12 @@ export type SkillStore = Map<
       storage_path: string;
     }[];
   }
->;
+> & {
+  /** The skill the person selected: checked even when another tool is called first. */
+  selectedSkillId?: string;
+  /** Shared across every batch and delegated call in one answer. */
+  sharedSkillUsed?: boolean;
+};
 
 export type DocIndex = Record<
   string,

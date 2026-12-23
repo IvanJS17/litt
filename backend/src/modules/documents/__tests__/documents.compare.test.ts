@@ -42,6 +42,7 @@ vi.mock("../../../lib/extraction/isolated", async (original) => {
 });
 
 import { ConversionError } from "../../../lib/convert";
+import { tryClaimLargeFile } from "../../../lib/extraction/largeFile";
 import { EXTRACTION_OPS } from "../../../lib/extraction/ops";
 import { ExtractionBusyError, ExtractionLimitError } from "../../../lib/extraction/isolated";
 import { COMPARE_MAX_SOURCE_BYTES, comparedFilename, compareDocuments } from "../documents.compare";
@@ -234,6 +235,20 @@ describe("limits and failures", () => {
     const lying = seed({ otherExtra: { size_bytes: 10 }, otherBytes: Buffer.alloc(COMPARE_MAX_SOURCE_BYTES + 1) });
     expect(await run(lying.db as never)).toMatchObject({ ok: false, code: "compare_source_too_large" });
     expect(mocks.uploadFile).not.toHaveBeenCalled();
+  });
+
+  it("says busy without reading either file while another large one is being read", async () => {
+    const big = { size_bytes: 20 * 1024 * 1024 };
+    const fake = seed({ baseExtra: big, otherExtra: big });
+    const reads = vi.spyOn(mocks.files, "get");
+    const release = tryClaimLargeFile()!;
+    try {
+      expect(await run(fake.db as never)).toMatchObject({ ok: false, kind: "unavailable", code: "compare_unavailable" });
+      expect(reads).not.toHaveBeenCalled();
+    } finally {
+      release();
+      reads.mockRestore();
+    }
   });
 
   it("answers 404 when a stored file is gone", async () => {

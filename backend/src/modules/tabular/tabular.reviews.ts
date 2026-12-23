@@ -545,7 +545,12 @@ export async function listTabularReviews(
         user_id?: string | null;
         owner_display_name?: string | null;
         owner_profile_photo?: string | null;
+        document_ids?: unknown;
     }[];
+    // The list only needs `document_count`; the RPC's raw `document_ids` are
+    // not filtered by what the caller can read (a shared-review viewer), so
+    // they never leave this function.
+    for (const review of reviews) delete review.document_ids;
     // Both review lists show a Creator column with each creator's name and photo.
     const profileByUserId = await loadCreatorProfiles(db, reviews);
     for (const review of reviews) {
@@ -903,6 +908,12 @@ export async function getTabularReviewDetail(
         return internalFailure(error);
     }
     const docIds = allDocIds.filter((id) => readableDocumentIds.has(id));
+    // Only how many: the reader learns that the review holds documents they
+    // cannot open, never which. Counted from row sources, which a deleted
+    // document leaves, rather than document_ids, which keeps it.
+    const hiddenDocumentCount = new Set(
+        allRowDocIds.filter((id) => !readableDocumentIds.has(id)),
+    ).size;
     const docs: {
         id: string;
         current_version_id?: string | null;
@@ -926,9 +937,14 @@ export async function getTabularReviewDetail(
         data: {
             review: {
                 ...clientReview,
+                // Only the ids this reader can open; the rest is the count.
+                ...(Array.isArray(clientReview.document_ids)
+                    ? { document_ids: docIds }
+                    : {}),
                 is_owner: access.isCreator,
                 access_role: access.projectRole,
                 is_running: isReviewGenerationRunning(review),
+                hidden_document_count: hiddenDocumentCount,
             },
             cell_revision: snapshot.cell_revision,
             ...(snapshot.removed_cell_ids ? { removed_cell_ids: snapshot.removed_cell_ids } : {}),
@@ -1382,6 +1398,17 @@ export async function updateTabularReview(
         } catch (error) {
             return internalFailure(error);
         }
+    }
+
+    // No PATCH field is viewer-editable, and the raw updated row carries the
+    // unfiltered document_ids: refuse before any write.
+    // Placed after the per-field gates so each keeps its own message; an
+    // empty body is the only case that reaches it.
+    if (!can(access.projectRole, "content.edit")) {
+        return failure(
+            "forbidden",
+            "Only a review editor can change review settings",
+        );
     }
 
     const { data: updatedReview, error: updateError } = await db

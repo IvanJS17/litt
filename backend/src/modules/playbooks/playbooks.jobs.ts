@@ -8,6 +8,7 @@
 // with a guard on the row still running (see runPlaybookReview and
 // compilePlaybookImport), so two claims of one job cannot both record one.
 
+import { releaseFirmKeyJob, reserveIfFirmKey } from "../../lib/firmKeyJobs";
 import { deleteFile, downloadFile } from "../../lib/storage";
 import { currentConfirmedEmail } from "../../lib/confirmedEmail";
 import { safeError } from "../../lib/safeError";
@@ -242,6 +243,19 @@ export async function handlePlaybookReview(db: Db, job: DbJob): Promise<void> {
   const row = await claimRow(db, "playbook_runs", queued.runId, job);
   if (!row) return;
   const input = await actingNow(db, { ...queued, userId: String(row.user_id) });
+  // The worker takes the run's place itself, under the run's id: it is never
+  // counted twice, and the release of an enqueue whose answer was lost can no
+  // longer leave a review that reaches the model uncounted.
+  const reserved = await reserveIfFirmKey(db, {
+    userId: input.userId,
+    credentialRef: row.credential_ref as string | null,
+    kind: "playbook_review",
+    jobRef: input.runId,
+  });
+  if (!reserved.ok) {
+    await markFailed(db, "playbook_runs", input.runId, reserved.detail);
+    return;
+  }
   // Re-run from the row: the rules snapshot (content_json), model, mode, and
   // scope were fixed when the review was requested.
   await untilRecorded(db, "playbook_runs", input.runId, () =>
@@ -562,14 +576,20 @@ export async function queuePlaybookReview(args: PlaybookReviewRequest) {
     expectedVersion: work.expectedVersion,
     authorization: work.authorization ?? null,
   };
-  await dispatch(
-    db,
-    PLAYBOOK_REVIEW_JOB,
-    playbookReviewJobKey(work.runId),
-    input,
-    handlePlaybookReview,
-    markPlaybookReviewJobFailed,
-  );
+  try {
+    await dispatch(
+      db,
+      PLAYBOOK_REVIEW_JOB,
+      playbookReviewJobKey(work.runId),
+      input,
+      handlePlaybookReview,
+      markPlaybookReviewJobFailed,
+    );
+  } catch (error) {
+    // Never queued: the run takes no place in the member's month.
+    await releaseFirmKeyJob(db, { userId: work.userId, jobRef: work.runId });
+    throw error;
+  }
   return run;
 }
 

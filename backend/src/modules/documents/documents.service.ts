@@ -129,6 +129,8 @@ export { getDocumentStatuses } from "./documents.status";
 
 export {
     getScanReadingState,
+    getScanWords,
+    awaitScanReading,
     requestScanReading,
     queueScanReadingOnUpload,
     handleDocumentOcr,

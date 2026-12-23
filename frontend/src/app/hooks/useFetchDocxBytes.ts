@@ -49,6 +49,49 @@ function cacheKey(
     return `${documentId}:${versionId ?? ""}:${JSON.stringify([refetchKey, sourceUrl])}`;
 }
 
+/** The reply is larger than the caller said it would open; nothing was buffered. */
+export class FetchTooLargeError extends Error {
+    constructor(readonly limit: number) {
+        super(`Larger than ${limit} bytes`);
+        this.name = "FetchTooLargeError";
+    }
+}
+
+/**
+ * Reads a reply's body, giving up as soon as it is known to be larger than
+ * `maxBytes`: by its declared length before any byte is read, and, when no length
+ * is declared, as the stream passes the limit. The rest is not downloaded.
+ */
+async function readBodyWithin(response: Response, maxBytes: number): Promise<ArrayBuffer> {
+    const declared = Number(response.headers.get("content-length"));
+    const tooLarge = async () => {
+        await Promise.allSettled([response.body?.cancel()]);
+        throw new FetchTooLargeError(maxBytes);
+    };
+    if (Number.isFinite(declared) && declared > maxBytes) return tooLarge();
+    if (!response.body) return response.arrayBuffer();
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+            await Promise.allSettled([reader.cancel()]);
+            throw new FetchTooLargeError(maxBytes);
+        }
+        chunks.push(value);
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+        out.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return out.buffer;
+}
+
 /**
  * Fetch a document's raw source bytes from /file (used for .docx and
  * spreadsheets), optionally targeting a specific version. Results are cached so the DocxView can re-render
@@ -60,6 +103,8 @@ export function useFetchDocxBytes(
     refetchKey?: number | string,
     sourceUrl?: string | null,
     cacheBytes = true,
+    /** Opt-in: a reply larger than this is not downloaded whole and ends as an error. */
+    maxBytes?: number,
 ): FetchDocxResult {
     const t = useTranslations();
     const initialKey =
@@ -108,7 +153,7 @@ export function useFetchDocxBytes(
                     signal: cacheBytes ? undefined : controller.signal,
                 });
                 if (!bin.ok) throw new Error(`HTTP ${bin.status}`);
-                const buf = await bin.arrayBuffer();
+                const buf = maxBytes === undefined ? await bin.arrayBuffer() : await readBodyWithin(bin, maxBytes);
                 if (cacheBytes && generation === (generations.get(documentId) ?? 0)) retainBytes(key, buf);
                 return buf;
             })();
@@ -136,7 +181,7 @@ export function useFetchDocxBytes(
             cancelled = true;
             if (!cacheBytes) controller.abort();
         };
-    }, [documentId, versionId, refetchKey, sourceUrl, cacheBytes, t]);
+    }, [documentId, versionId, refetchKey, sourceUrl, cacheBytes, maxBytes, t]);
 
     return { bytes, loading, error };
 }

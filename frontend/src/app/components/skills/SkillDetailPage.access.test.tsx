@@ -120,6 +120,23 @@ describe("SkillDetailPage access mutations", () => {
         });
     }
 
+    it("shows a skill published to the whole firm read-only to a member who may not change it", async () => {
+        vi.mocked(getSkill).mockResolvedValue({
+            ...skill,
+            is_owner: false,
+            access_role: "editor",
+            allow_edit: false,
+            org_id: "org-1",
+        } as Skill);
+        render(<SkillDetailPage id="skill-1" skillType="assistant" />);
+
+        expect(
+            await screen.findByText(
+                "Only the creator or a firm owner can change a skill published to the whole firm. You can use it.",
+            ),
+        ).toBeInTheDocument();
+    });
+
     it("does not report a role change as failed when only the re-read fails", async () => {
         const user = userEvent.setup();
         vi.mocked(listSkillShares).mockRejectedValue(

@@ -11,7 +11,7 @@ import {
     contentTypeForDocumentType,
     decodeMarkdownBytes,
     isMarkdownDocumentType,
-    MAX_DOCUMENT_UPLOAD_BYTES,
+    maxBytesForDocumentType,
 } from "../../lib/documentTypes";
 import {
     requireStorageRoom,
@@ -105,7 +105,7 @@ export async function saveMarkdownEdit(
         );
 
     const bytes = Buffer.from(text, "utf8");
-    if (bytes.byteLength > MAX_DOCUMENT_UPLOAD_BYTES)
+    if (bytes.byteLength > maxBytesForDocumentType("md"))
         return failure(
             "validation",
             "The document is larger than the upload limit.",

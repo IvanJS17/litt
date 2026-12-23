@@ -294,6 +294,7 @@ describe("finishTrainingTurn", () => {
             model: "m",
             apiKeys: undefined,
             answerUnverified: false,
+            usage: null,
         });
     });
 

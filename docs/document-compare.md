@@ -91,11 +91,17 @@ only when it is more than seven days old. LiTT moved to 17.1.0 in the pull
 request that replaces Dependabot #525 (17.2.0, published 2026-12-12, waits its
 seven days). The counts in `docxCompare.test.ts` are the 17.1.0 column.
 
-- **Bounds:** each source is capped at 25 MB (as a conversion); the two travel
-  to the parser as one buffer (≤ 50 MB, under the parser's 150 MB input cap);
+- **Bounds:** each source is capped at 50 MB (as a conversion); the two travel
+  to the parser as one buffer (≤ 100 MB, under the parser's 200 MB input cap);
   the redline that comes back is capped at 64 MB (binary results have their
   own cap, `EXTRACTION_MAX_BINARY_BYTES`); the parser's time and memory limits
   apply as for any op, and it is retired after an error or a deadline.
+- **One large pair at a time:** when the two files together are over 25 MB the
+  comparison takes the large-file claim (`docs/document-ocr.md`) before reading
+  either; if another large file is being read it answers
+  `compare_unavailable` («busy, try again») and holds nothing. At worst the API
+  holds both sources and the packed pair (about 200 MB) beside a parser child
+  with the pair (100 MB) and the engine.
 - **Memory budget:** the parser's default (`EXTRACTION_MAX_MEMORY_MB`, 1024)
   is enough; it was **not** raised. Measured peaks of a comparison: 357-389 MB
   resident in the review's runs through the real parser process (prlimit as in
@@ -111,9 +117,9 @@ seven days). The counts in `docxCompare.test.ts` are the 17.1.0 column.
   (`--wasm-max-mem-pages`), and a comparison peaks at about 1.96-1.99 GB of
   address space (compiled server, Node 22). Budgets well below the default
   fail (`compare_source_too_large`). The
-  parser runs inside the backend container, whose limit is 1024 MB in
+  parser runs inside the backend container, whose limit is 1536 MB in
   production (`deploy/prod/compose.yaml`) to leave room next to the API
-  (~330 MB).
+  (~600 MB).
 - **Time:** first comparison in a fresh parser, about 3 s on a loaded machine
   (process start + WASM load); the next ones in the same warm parser, 0.6–0.9 s.
   The parser stays warm for 60 s idle.

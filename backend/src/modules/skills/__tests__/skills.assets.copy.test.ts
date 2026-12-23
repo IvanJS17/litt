@@ -226,6 +226,16 @@ describe("copying documents into skill assets asks the storage space", () => {
     expect(mocks.copyFile).not.toHaveBeenCalled();
     expect(fake.calls.some((c) => c.op === "insert" || c.op === "rpc")).toBe(false);
   });
+  it("attaches nothing and queues the copied objects for cleanup when edit rights end mid-batch", async () => {
+    mocks.skillAccess
+      .mockResolvedValueOnce({ allowEdit: true, skill: { org_id: "org", type: "assistant" } })
+      .mockResolvedValueOnce({ allowEdit: false, skill: { org_id: "org", type: "assistant" } });
+    const fake = scriptedDb([...reads(), { table: "db_jobs", op: "insert" }]);
+    expect(await copyDocumentsToSkillAssets(fake.db, params)).toEqual({ ok: false, kind: "not_editable" });
+    expect(mocks.copyFile).toHaveBeenCalledOnce();
+    expect(fake.calls.some((c) => c.table === "db_jobs" && c.op === "insert")).toBe(true);
+    expect(fake.calls.some((c) => c.table === "documents" && c.op === "insert")).toBe(false);
+  });
   it("copies in the store: the source object is not downloaded", async () => {
     const fake = scriptedDb([
       ...reads(),

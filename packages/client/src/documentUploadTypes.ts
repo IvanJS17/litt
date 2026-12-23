@@ -25,6 +25,21 @@ export const MEDIA_DOCUMENT_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "ogg", "
 /** What a matter's file picker offers: the document types and the pictures and recordings. */
 export const MATTER_DOCUMENT_ACCEPT = [...SUPPORTED_DOCUMENT_EXTENSIONS, ...MEDIA_DOCUMENT_EXTENSIONS].map((extension) => `.${extension}`).join(",");
 
+const MIB = 1024 * 1024;
+/**
+ * The most bytes a new file may have, by its type. The server's rule (`maxBytesForDocumentType`) is the authoritative
+ * one; a test keeps these numbers in step with it.
+ */
+export const UPLOAD_CAPS_MB = { pdf: 200, office: 50, image: 20, audio: 25 } as const;
+
+export function maxUploadBytes(filename: string): number {
+  const extension = filename.split(".").pop()?.toLowerCase() ?? "";
+  if (extension === "pdf") return UPLOAD_CAPS_MB.pdf * MIB;
+  if (["jpg", "jpeg", "png", "webp"].includes(extension)) return UPLOAD_CAPS_MB.image * MIB;
+  if (["ogg", "opus", "m4a", "mp3", "wav"].includes(extension)) return UPLOAD_CAPS_MB.audio * MIB;
+  return UPLOAD_CAPS_MB.office * MIB;
+}
+
 /** The value for an `<input type="file" accept>` attribute. */
 export const SUPPORTED_DOCUMENT_ACCEPT = SUPPORTED_DOCUMENT_EXTENSIONS.map(
   (extension) => `.${extension}`,
