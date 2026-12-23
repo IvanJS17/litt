@@ -208,11 +208,14 @@ write in the matter; if not, the batch waits (and is deleted if the group is una
    xlsx, xlsm, xls, pptx, ppt, md) is downloaded at once (WhatsApp's copy does not wait) and stored through the
    documents module (`storeWhatsappFile`: the storage limit is asked first, rule 15; source `whatsapp`; folder
    «WhatsApp»). It is **not** stored, and the conversation says so with the reason (`[archivo no guardado: x (tipo de
-   archivo no permitido)]`), when: the type is not allowed, it is over **20 MB** (also asked of the library, so it is
-   not even downloaded), its first bytes do not fit its type, it cannot be downloaded, the group already stored 40
+   archivo no permitido)]`), when: the type is not allowed, it is over the limit of its type (a PDF **200 MB**; Word, Excel, PowerPoint and Markdown **50 MB**; a picture
+   20 MB; a recording 25 MB; also asked of the library, so it is not even downloaded), its first bytes do not fit its type, it cannot be downloaded, the group already stored 40
    files in 24 h, the storage is full, or the person cannot write in the matter. **No antivirus** (owner decision
    pending; the status quo, option A): allowed types, a size limit, a signature check, no execution, and a stored file is
    read only by the isolated extraction process like any upload.
+   A file is streamed from WhatsApp to a temporary file on the worker's disk. Up to 25 MiB it is then read into memory;
+   over that it is never held whole: it is checked, hashed and uploaded to storage from disk (`storeDerivedDocument`), and
+   the temporary file is removed.
 2. **Batch.** A group's waiting messages close as one batch after **10 minutes without a new message** or at **30
    messages**. Closing writes the lines (`**14:05 · Nombre**` and the text) to the day's conversation document as
    **its next version** (one version per batch, never per message; a new document if the day has none, the person

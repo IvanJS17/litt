@@ -1328,7 +1328,7 @@
     "upload": {
       "batchTooLarge": "Un lote de subida debe pesar {size} GB o menos.",
       "documentTooLarge": "{count, plural, one {{names} es demasiado grande o complejo para procesarse.} other {{names} son demasiado grandes o complejos para procesarse.}}",
-      "fileTooLarge": "Cada archivo debe pesar {size} MB o menos.",
+      "fileTooLarge": "Un archivo pesa demasiado. Máximo por archivo: PDF {pdf} MB; Word, Excel, PowerPoint y texto {office} MB; imágenes {image} MB; audio {audio} MB.",
       "filesFailed": "No se pudo subir {names}. Inténtalo de nuevo.",
       "invalidDocx": "{count, plural, one {{names} no es un archivo DOCX válido.} other {{names} no son archivos DOCX válidos.}}",
       "invalidMarkdown": "{count, plural, one {{names} no es un archivo de texto UTF-8 válido.} other {{names} no son archivos de texto UTF-8 válidos.}}",
@@ -2554,6 +2554,7 @@
       "refreshGoogleConnector": "actualizar el conector de Google",
       "loadYourPupils": "cargar a tus aprendices",
       "downloadThisVersion": "descargar esta versión",
+      "downloadTheSummaryPdf": "descargar el resumen en PDF",
       "loadTheComparison": "cargar la comparación",
       "checkYourSession": "comprobar tu sesión",
       "loadYourProfile": "cargar tu perfil",
@@ -3653,7 +3654,7 @@
           "heading": "Qué pasa al aceptar",
           "items": {
             "i1": "Se crea una solicitud nueva en el asunto, en estado Recibida, con el asunto del correo como título, tipo «Otra», complejidad Estándar y sin responsable.",
-            "i2": "El texto del correo y los adjuntos de tipos permitidos (hasta 10, de 15 MB cada uno) se guardan como documentos del asunto y quedan como la ronda 1 de la solicitud.",
+            "i2": "El texto del correo y los adjuntos de tipos permitidos (hasta 10; el correo completo, de hasta 50 MB) se guardan como documentos del asunto y quedan como la ronda 1 de la solicitud.",
             "i3": "Donna la lee como a cualquier solicitud nueva y propone tipo, complejidad, urgencia y quién podría llevarla. Tú decides.",
             "i4": "Si algo falla al pasarlo al asunto, el correo vuelve a la lista con el motivo."
           }
@@ -8961,7 +8962,9 @@
           "copy": "Copiar resumen",
           "copied": "Resumen copiado",
           "regenerate": "Volver a generar",
-          "regenerateNote": "Usa tu llave otra vez y reemplaza el resumen para todos los que abran esta versión."
+          "regenerateNote": "Usa tu llave otra vez y reemplaza el resumen para todos los que abran esta versión.",
+          "downloadPdf": "Descargar resumen en PDF",
+          "downloadingPdf": "Preparando el PDF…"
         },
         "loading": "Cargando el resumen…",
         "generating": "Generando el resumen…",
@@ -9031,7 +9034,14 @@
           "notary": "Notario",
           "party": "Parte",
           "object": "Objeto o inmueble",
-          "amount": "Precio o monto"
+          "amount": "Precio o monto",
+          "volume": "Volumen o libro",
+          "state": "Entidad",
+          "act": "Acto",
+          "company": "Denominación social",
+          "capital": "Capital social",
+          "address": "Domicilio social",
+          "folio": "Folio"
         },
         "absent": "No aparece en el documento",
         "unconfirmed": "No se pudo confirmar en el documento",
@@ -9059,6 +9069,21 @@
         },
         "firmLimit": {
           "title": "Llegaste al límite mensual"
+        },
+        "extract": {
+          "source": "Datos clave: LandingAI Extract.",
+          "failed": "No se pudo usar LandingAI Extract: estos datos clave son del modelo. «Volver a generar» lo intenta otra vez y puede cobrar de nuevo."
+        },
+        "pdf": {
+          "title": "Resumen de documento",
+          "document": "Documento: {name}",
+          "version": "Versión {version} · resumen generado el {date}",
+          "model": "Redactado con {model}.",
+          "about": "De qué trata",
+          "verify": "Verifica cada dato en la página citada",
+          "disclaimer": "Este resumen lo redactó un modelo de IA en LiTT. No forma parte del documento ni lo sustituye.",
+          "pageOf": "Página {page} de {total}",
+          "filename": "Resumen - {name}"
         }
       },
       "theNewVersionCouldNotBe": "No se pudo subir la nueva versión. Inténtalo de nuevo.",

@@ -7,7 +7,8 @@ import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { createServerSupabase } from "../../lib/supabase";
 import { setOperation } from "../../lib/observability/report";
 import { sendServiceFailure } from "../../lib/serviceResult";
-import { getDocumentSummary, requestDocumentSummary } from "./summaries.service";
+import { buildContentDisposition } from "../../lib/storage";
+import { getDocumentSummary, getDocumentSummaryPdf, requestDocumentSummary } from "./summaries.service";
 
 export const summariesRouter = Router();
 
@@ -51,6 +52,28 @@ summariesRouter.post(
         if (!result.ok) return void sendServiceFailure(res, result);
         res.setHeader("Cache-Control", "no-store");
         res.status(202).json(result.data);
+    }),
+);
+
+// GET /single-documents/:documentId/summary/pdf?version_id=&locale=
+// The ready summary as its own PDF. Same read check as the summary itself.
+summariesRouter.get(
+    "/:documentId/summary/pdf",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+        setOperation("documents.summary_pdf");
+        const result = await getDocumentSummaryPdf(createServerSupabase(), {
+            documentId: req.params.documentId,
+            versionId: versionIdOf(req.query.version_id),
+            locale: req.query.locale,
+            userId: res.locals.userId as string,
+            userEmail: res.locals.userEmail as string | undefined,
+        });
+        if (!result.ok) return void sendServiceFailure(res, result);
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", buildContentDisposition("attachment", result.data.filename));
+        res.send(result.data.bytes);
     }),
 );
 

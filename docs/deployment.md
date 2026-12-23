@@ -504,7 +504,7 @@ the conversion with LibreOffice or the Drive reader, which still try the reader 
 | Parser time | `EXTRACTION_TIMEOUT_MS=180000`, capped at 300000 |
 | Writable data, including native buffers | `EXTRACTION_MAX_MEMORY_MB=1024` MiB |
 | Virtual address space | Data budget + 2048 MiB for runtime reservations (address space, not RAM; `--data` and the cgroup stay the real cap). Each WebAssembly memory reserves at most the data budget (`--wasm-max-mem-pages`) |
-| Source / returned text | 150 MiB / 16 MiB |
+| Source / returned text | 200 MiB / 16 MiB |
 
 The JS heap keeps the configured memory budget (1024 MiB by default); glibc uses two malloc arenas to
 avoid excessive virtual reservations. OS limits apply **per process**, including
@@ -833,8 +833,10 @@ failed is not a refusal: the worker retries the job and the HTTP steps answer a
 server error. A retried job never rewrites the owner or placement of a
 document row an earlier attempt created.
 
-Upload sessions accept at most 50 supported files, 100 MB per file, and 2 GB
-in total. Users may run multiple independent upload sessions concurrently and,
+Upload sessions accept at most 50 supported files and 2 GB in total. The limit
+per file is by type: PDF 200 MB; Word, Excel, PowerPoint and Markdown 50 MB;
+pictures 20 MB; recordings 25 MB (`maxBytesForDocumentType`; the database checks
+only the largest, 200 MiB, and the app enforces the rest). Users may run multiple independent upload sessions concurrently and,
 by default, may create at most 50 sessions per hour. Upload-session mutation,
 polling, and hourly creation limits can be overridden with the
 `RATE_LIMIT_UPLOAD_SESSION_*` environment variables documented in

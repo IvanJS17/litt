@@ -1611,7 +1611,7 @@ create table if not exists public.upload_session_files (
   constraint upload_session_files_content_type_check
     check (length(content_type) between 1 and 255),
   constraint upload_session_files_size_check
-    check (expected_size_bytes between 1 and 104857600),
+    check (expected_size_bytes between 1 and 209715200),
   constraint upload_session_files_observed_size_check
     check (observed_size_bytes is null or observed_size_bytes >= 0),
   constraint upload_session_files_status_check
@@ -4122,7 +4122,7 @@ begin
        or length(file_row.filename) not between 1 and 255
        or file_row.file_type not in ('pdf', 'docx', 'doc', 'xlsx', 'xlsm', 'xls', 'pptx', 'ppt', 'md', 'jpg', 'jpeg', 'png', 'webp', 'ogg', 'opus', 'm4a', 'mp3', 'wav')
        or length(file_row.content_type) not between 1 and 255
-       or file_row.expected_size_bytes not between 1 and 104857600
+       or file_row.expected_size_bytes not between 1 and 209715200
        or length(file_row.staging_storage_path) < 1
        or length(file_row.sealed_storage_path) < 1
   ) then
@@ -30307,6 +30307,7 @@ insert into public.schema_migrations (filename) values
   ('20261222_01_litt_document_summaries.sql'),
   ('20261222_02_litt_document_summary_firm_limit.sql'),
   ('20261222_03_litt_ocr_stale_floor.sql'),
+  ('20261222_04_litt_upload_200mib.sql'),
   ('20261222_05_litt_firm_key_job_release.sql'),
   ('20261222_06_litt_api_key_usage_credits.sql'),
   ('20261222_07_litt_firm_key_job_release_lock.sql')

@@ -10,7 +10,7 @@ Every change to a stored `.docx` runs in the isolated parser process, as one
 op, `docxEdit` (`backend/src/lib/docxEdit.ts`, registered in
 `lib/extraction/ops.ts`). It gets the stored bytes and a validated request and
 returns new bytes plus a summary of what was applied and what was skipped. It
-has the parser's limits (150 MB in, 64 MB out, time and memory per
+has the parser's limits (200 MB in, 64 MB out, time and memory per
 `EXTRACTION_*`), and its process ends with the request's slot (rule 5).
 
 | Piece | Where | Runs in |

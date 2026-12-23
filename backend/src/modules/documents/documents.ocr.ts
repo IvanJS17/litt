@@ -10,6 +10,7 @@ import { NonRetryableJobError } from "../../lib/dbq/runner";
 import { DbJobDeferredError, type DbJob } from "../../lib/dbq/types";
 import { loadActiveVersion, type ActiveVersion } from "../../lib/documentVersions";
 import { ExtractionBusyError, withBackgroundExtraction } from "../../lib/extraction/isolated";
+import { isLargeFile, tryClaimLargeFile, withLargeClaim } from "../../lib/extraction/largeFile";
 import { resolveScanKey } from "../../lib/ocr/key";
 import { recordLandingAiUsage } from "../../lib/ocr/usage";
 import { OcrError, parsePdfWithLandingAi, LANDINGAI_MODEL, type OcrErrorCode } from "../../lib/ocr/landingai";
@@ -29,16 +30,9 @@ export const OCR_KEY_MISSING_CODE = "ocr_key_missing";
 export const OCR_NOT_SUPPORTED_CODE: OcrErrorCode = "ocr_not_supported";
 export const OCR_TOO_LARGE_CODE: OcrErrorCode = "ocr_too_large";
 export const DOCUMENT_OCR_JOB = "document.ocr";
-/**
- * A reading of a file this big holds its bytes in this process (download, the
- * parser child's copy, the streamed send): one at a time, or API + parser children
- * overrun the backend's 1 GiB (measured 884 MiB for one 100 MiB reading, 1051 MiB
- * for two). 25 MiB: below it the peak stays near the baseline, so small readings
- * keep running in parallel.
- */
-export const OCR_LARGE_READING_BYTES = 25 * 1024 * 1024;
+// A reading of a large file holds its bytes in this process (download, the parser child's copy, the streamed send):
+// one large file at a time (lib/extraction/largeFile.ts), while small readings keep running in parallel.
 const OCR_LARGE_RETRY_MS = 15_000;
-let largeReadingActive = false;
 
 /** A retry after a timeout can bill the same pages twice, so one is all a job gets. */
 const OCR_MAX_ATTEMPTS = 2;
@@ -284,7 +278,7 @@ export async function getScanWords(
 
 /**
  * After an upload: read the scan by itself when a key is available, however many
- * pages it has and however large the file (an upload is at most 100 MiB). Never throws and never
+ * pages it has and however large the file (an upload is at most 200 MiB). Never throws and never
  * blocks the upload; whatever it skips, opening the document tries again.
  */
 export async function queueScanReadingOnUpload(
@@ -399,18 +393,14 @@ export async function handleDocumentOcr(db: Db, job: DbJob): Promise<void> {
   // job that was claimed late or twice: the person's "Volver a intentar" puts the row back in
   // "processing" before it queues the job. A "ready" one only has the merge left: never pay twice.
   if (existing.status !== "processing" && existing.status !== "ready") return;
-  // The check and the claim happen with no await between them, so two jobs never both pass.
   // A queued one is deferred (no attempt used, nothing counted against the reading's total
   // time; its row stays "processing") and tries again shortly. A size that is not known counts as large.
-  const large = version.size_bytes == null || !(Number(version.size_bytes) <= OCR_LARGE_READING_BYTES);
-  if (large) {
-    if (largeReadingActive) throw new DbJobDeferredError(new Date(Date.now() + OCR_LARGE_RETRY_MS).toISOString(), "ocr_large_reading_busy");
-    largeReadingActive = true;
-  }
+  const release = isLargeFile(version.size_bytes) ? tryClaimLargeFile() : undefined;
+  if (release === null) throw new DbJobDeferredError(new Date(Date.now() + OCR_LARGE_RETRY_MS).toISOString(), "ocr_large_reading_busy");
   // The claim covers every step that holds the file's bytes: the scan, the polling (the bytes stay
   // referenced until the reading returns) and the merge, which downloads the file again.
-  // Released once, in finally, never another job's.
-  try {
+  // Released once, when this ends, never another job's.
+  const finished = await withLargeClaim(release, async () => {
     if (existing.status === "processing") {
       const key = await resolveScanKey(db, userId, orgId);
       if (key === null) {
@@ -462,9 +452,9 @@ export async function handleDocumentOcr(db: Db, job: DbJob): Promise<void> {
       }
     }
     await publishReading(db, { versionId, revision, storage_path: version.storage_path, content_sha256: version.content_sha256 ?? null });
-  } finally {
-    if (large) largeReadingActive = false;
-  }
+    return true;
+  });
+  if (!finished) return;
   // A summary the person asked for by opening this scan was waiting for its text (docs/document-summary.md).
   await continueSummaryAfterScan(db, versionId);
 }

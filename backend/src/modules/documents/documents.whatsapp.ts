@@ -10,6 +10,7 @@ import { contentSha256, loadActiveVersion } from "../../lib/documentVersions";
 import { can } from "../../lib/permissions";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import { decodeMarkdownBytes } from "../../lib/documentTypes";
+import type { LocalFile } from "../../lib/localFile";
 import { deleteFileBestEffort, downloadFile, storageEnabled, uploadFile, versionStorageKey } from "../../lib/storage";
 import { requireStorageRoom, StorageQuotaExceededError, STORAGE_QUOTA_EXCEEDED_CODE, STORAGE_QUOTA_EXCEEDED_DETAIL } from "../../lib/storageQuota";
 import { namesInContainer, storeDerivedDocument } from "./documents.convert";
@@ -58,7 +59,7 @@ export async function whatsappFolder(db: Db, args: { projectId: string; userId: 
 /** A file a group sent, stored exactly as received as a NEW document in the folder «WhatsApp». */
 export async function storeWhatsappFile(
     db: Db,
-    args: Writer & { filename: string; bytes: Buffer; fileType: string; alsoTaken?: ReadonlySet<string> },
+    args: Writer & { filename: string; bytes: Buffer | LocalFile; fileType: string; alsoTaken?: ReadonlySet<string> },
 ): Promise<ServiceResult<WhatsappDocument>> {
     if (!storageEnabled) return failure("unavailable", "File storage is not available right now.");
     const allowed = await mayWrite(db, args);

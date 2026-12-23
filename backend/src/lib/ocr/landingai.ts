@@ -23,7 +23,7 @@ export const LANDINGAI_MODEL = "dpt-3-pro-20261111";
 export const LANDINGAI_SERVICE_TIER = "standard";
 /**
  * What an async Parse Job takes: 1 GiB per PDF (https://docs.landing.ai/dpt3/rate-limits),
- * far over the 100 MiB an upload accepts, so any stored PDF is readable. The 50 MiB
+ * far over the 200 MiB an upload accepts, so any stored PDF is readable. The 50 MiB
  * limit in those docs is the synchronous endpoint's; this client only uses jobs.
  */
 export const LANDINGAI_ASYNC_MAX_BYTES = 1024 * 1024 * 1024;
@@ -116,7 +116,7 @@ function failedJobError(code: unknown): OcrError {
 
 /**
  * A multipart/form-data body that streams the PDF in 1 MiB views of the bytes the
- * caller already holds. `FormData` + `Blob` would copy a 100 MiB file twice or more
+ * caller already holds. `FormData` + `Blob` would copy a large file twice or more
  * (measured: about 375 MiB of extra RSS for 90 MiB; streaming adds about 15 MiB).
  * Field values are fixed ASCII strings and the file name is ours.
  */
@@ -166,6 +166,8 @@ export async function landingAiRequest(
     init: RequestInit,
     signal: AbortSignal,
     timeoutMs: number = REQUEST_TIMEOUT_MS,
+    /** A bound on the answer's size, read before it is parsed (Extract; docs/document-summary.md). */
+    maxBytes?: number,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
     let response: Response;
     try {
@@ -185,13 +187,33 @@ export async function landingAiRequest(
         throw statusError(response.status);
     }
     try {
-        return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+        const parsed = maxBytes === undefined ? await response.json() : JSON.parse(await boundedBody(response, maxBytes));
+        return { status: response.status, body: parsed as Record<string, unknown> };
     } catch {
         // The service answered 2xx: it took the request. A body that cannot be read must never lead to a re-send.
         const unreadable = new OcrError("ocr_unavailable");
         unreadable.submitted = true;
         throw unreadable;
     }
+}
+
+/** The body as text, never more than `maxBytes`: past that the rest is not read and the call fails. */
+async function boundedBody(response: Response, maxBytes: number): Promise<string> {
+    const reader = response.body?.getReader();
+    if (!reader) return "";
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > maxBytes) {
+            await reader.cancel().catch(() => undefined);
+            throw new Error("response_too_large");
+        }
+        chunks.push(value);
+    }
+    return Buffer.concat(chunks).toString("utf8");
 }
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>

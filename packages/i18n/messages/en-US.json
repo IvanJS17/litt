@@ -1328,7 +1328,7 @@
     "upload": {
       "batchTooLarge": "An upload batch must be {size} GB or smaller.",
       "documentTooLarge": "{count, plural, one {{names} is too large or complex to process.} other {{names} are too large or complex to process.}}",
-      "fileTooLarge": "Each uploaded file must be {size} MB or smaller.",
+      "fileTooLarge": "A file is too large. The most per file: PDF {pdf} MB; Word, Excel, PowerPoint and text {office} MB; images {image} MB; audio {audio} MB.",
       "filesFailed": "{names} could not be uploaded. Please try again.",
       "invalidDocx": "{count, plural, one {{names} is not a valid DOCX file.} other {{names} are not valid DOCX files.}}",
       "invalidMarkdown": "{count, plural, one {{names} is not a valid UTF-8 text file.} other {{names} are not valid UTF-8 text files.}}",
@@ -2554,6 +2554,7 @@
       "refreshGoogleConnector": "refresh the Google connector",
       "loadYourPupils": "load your pupils",
       "downloadThisVersion": "download this version",
+      "downloadTheSummaryPdf": "download the summary as a PDF",
       "loadTheComparison": "load the comparison",
       "checkYourSession": "check your session",
       "loadYourProfile": "load your profile",
@@ -3653,7 +3654,7 @@
           "heading": "What happens when you accept",
           "items": {
             "i1": "A new request is created in the matter, in the Received state, titled with the email’s subject, of type “Other”, with Standard complexity and nobody assigned.",
-            "i2": "The email’s text and its attachments of allowed types (up to 10, of 15 MB each) are saved as documents of the matter and become round 1 of the request.",
+            "i2": "The email’s text and its attachments of allowed types (up to 10; the whole email up to 50 MB) are saved as documents of the matter and become round 1 of the request.",
             "i3": "Donna reads it like any new request and proposes its type, complexity, urgency and who could take it. You decide.",
             "i4": "If moving it to the matter fails, the email goes back to the list with the reason."
           }
@@ -8961,7 +8962,9 @@
           "copy": "Copy summary",
           "copied": "Summary copied",
           "regenerate": "Generate again",
-          "regenerateNote": "Uses your key again and replaces the summary for everyone who opens this version."
+          "regenerateNote": "Uses your key again and replaces the summary for everyone who opens this version.",
+          "downloadPdf": "Download summary as PDF",
+          "downloadingPdf": "Preparing the PDF…"
         },
         "loading": "Loading the summary…",
         "generating": "Generating the summary…",
@@ -9031,7 +9034,14 @@
           "notary": "Notary",
           "party": "Party",
           "object": "Subject matter",
-          "amount": "Price or amount"
+          "amount": "Price or amount",
+          "volume": "Volume or book",
+          "state": "State",
+          "act": "Act",
+          "company": "Company name",
+          "capital": "Share capital",
+          "address": "Registered address",
+          "folio": "Registry number"
         },
         "absent": "Not in the document",
         "unconfirmed": "Could not be confirmed in the document",
@@ -9059,6 +9069,21 @@
         },
         "firmLimit": {
           "title": "Monthly limit reached"
+        },
+        "extract": {
+          "source": "Key data: LandingAI Extract.",
+          "failed": "LandingAI Extract could not be used: this key data comes from the model. “Generate again” tries once more and may charge again."
+        },
+        "pdf": {
+          "title": "Document summary",
+          "document": "Document: {name}",
+          "version": "Version {version} · summary generated on {date}",
+          "model": "Written with {model}.",
+          "about": "What it is about",
+          "verify": "Check every fact on the cited page",
+          "disclaimer": "An AI model in LiTT wrote this summary. It is not part of the document and does not replace it.",
+          "pageOf": "Page {page} of {total}",
+          "filename": "Summary - {name}"
         }
       },
       "theNewVersionCouldNotBe": "The new version could not be uploaded. Try again.",

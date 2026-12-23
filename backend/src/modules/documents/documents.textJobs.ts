@@ -1,6 +1,7 @@
 // documentJobs — implementation behind the module facade.
 import { downloadFile, extractedTextKey, uploadFile } from "../../lib/storage";
 import { requiresLibreOfficeTextExtraction } from "../../lib/documentTypes";
+import { isLargeFile, tryClaimLargeFile, withLargeClaim } from "../../lib/extraction/largeFile";
 import { withBackgroundExtraction, ExtractionBusyError, ExtractionLimitError } from "../../lib/extraction/isolated";
 import { NonRetryableJobError } from "../../lib/dbq/runner";
 import { DbJobDeferredError, type Db, type DbJob } from "../../lib/dbq/types";
@@ -40,48 +41,53 @@ export async function handleDocumentPrecomputeText(
 
   try {
     await withBackgroundExtraction({ waitMs: 60_000 }, async (extract) => {
-      const isCurrent = async () => {
+      const loadCurrent = async () => {
         const { data, error } = await db
           .from("document_versions")
-          .select("id")
+          .select("id, size_bytes")
           .eq("id", versionId)
           .eq("storage_path", storagePath)
           .is("deleted_at", null)
           .maybeSingle();
         if (error) throw error;
-        return !!data;
+        return data as { size_bytes?: number | null } | null;
       };
       const retireCache = () =>
         enqueueDbJob(db, {
           kind: "document.cleanup",
           payload: { versionId, keys: [extractedTextKey(versionId)] },
         });
-      if (!(await isCurrent())) {
+      const version = await loadCurrent();
+      if (!version) {
         await retireCache();
         return;
       }
-
-      const raw = await downloadFile(storagePath);
-      if (!raw) {
-        // Storage may simply be lagging; a genuinely deleted source runs the
-        // attempt budget out and then stops, which is the right end state.
-        throw new Error(
-          `[document.precompute_text] source unavailable: ${storagePath}`,
+      // One large file at a time (lib/extraction/largeFile.ts): a busy one is deferred before anything is downloaded.
+      const release = isLargeFile(version.size_bytes) ? tryClaimLargeFile() : undefined;
+      if (release === null) throw new ExtractionBusyError();
+      await withLargeClaim(release, async () => {
+        const raw = await downloadFile(storagePath);
+        if (!raw) {
+          // Storage may simply be lagging; a genuinely deleted source runs the
+          // attempt budget out and then stops, which is the right end state.
+          throw new Error(
+            `[document.precompute_text] source unavailable: ${storagePath}`,
+          );
+        }
+        const text = await extract("legacyOfficeText", raw);
+        const body = Buffer.from(text, "utf8");
+        await uploadFile(
+          extractedTextKey(versionId),
+          body.buffer.slice(
+            body.byteOffset,
+            body.byteOffset + body.byteLength,
+          ) as ArrayBuffer,
+          "text/plain; charset=utf-8",
         );
-      }
-      const text = await extract("legacyOfficeText", raw);
-      const body = Buffer.from(text, "utf8");
-      await uploadFile(
-        extractedTextKey(versionId),
-        body.buffer.slice(
-          body.byteOffset,
-          body.byteOffset + body.byteLength,
-        ) as ArrayBuffer,
-        "text/plain; charset=utf-8",
-      );
-      // Replacement/deletion during conversion invalidates the just-written
-      // cache. The cleanup handler waits for this running claim to finish.
-      if (!(await isCurrent())) await retireCache();
+        // Replacement/deletion during conversion invalidates the just-written
+        // cache. The cleanup handler waits for this running claim to finish.
+        if (!(await loadCurrent())) await retireCache();
+      });
     });
   } catch (error) {
     if (error instanceof ExtractionBusyError) throw new DbJobDeferredError(new Date(Date.now() + 30_000).toISOString(), "document_extraction_busy");

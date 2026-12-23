@@ -825,7 +825,7 @@ export async function updateImportAttempt(
 }
 
 /** Playbooks are prose; anything this large is not one. */
-export const MAX_PLAYBOOK_IMPORT_BYTES = 25 * 1024 * 1024;
+export const MAX_PLAYBOOK_IMPORT_BYTES = 50 * 1024 * 1024;
 
 export const PLAYBOOK_IMPORT_CONTENT_TYPES = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

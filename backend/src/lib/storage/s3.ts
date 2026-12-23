@@ -25,8 +25,25 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import type { StorageAdapter } from "./adapter";
 import { storageReadTimeoutMs } from "./timeouts";
+import { isLargeFile } from "../extraction/largeFile";
 
 const GetObjectCommand = (S3Commands as any).GetObjectCommand;
+
+// A large object is read into one buffer of its own size: transformToByteArray keeps every piece and then joins them,
+// twice the file in memory.
+async function readWhole(body: any, length: number | undefined): Promise<ArrayBuffer> {
+  if (length === undefined || !isLargeFile(length) || typeof body[Symbol.asyncIterator] !== "function") {
+    return (await body.transformToByteArray()).buffer as ArrayBuffer;
+  }
+  const bytes = new Uint8Array(length);
+  let at = 0;
+  for await (const chunk of body as AsyncIterable<Uint8Array>) {
+    bytes.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  if (at !== length) throw new Error("storage_read_incomplete");
+  return bytes.buffer;
+}
 
 // The SDK defaults to computing a CRC32 checksum for every PutObject. When a
 // request is only presigned, that checksum is computed over the *empty*
@@ -164,8 +181,7 @@ export function createS3StorageAdapter(): StorageAdapter {
       const stop = () => response.Body.destroy?.(abortSignal.reason);
       abortSignal.addEventListener("abort", stop, { once: true });
       try {
-        const bytes = await response.Body.transformToByteArray();
-        return bytes.buffer as ArrayBuffer;
+        return await readWhole(response.Body, response.ContentLength);
       } finally {
         abortSignal.removeEventListener("abort", stop);
       }

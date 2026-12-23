@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Document } from "@/app/components/shared/types";
-import { startDocumentSummary } from "@/app/lib/mikeApi";
+import { downloadDocumentSummaryPdf, startDocumentSummary } from "@/app/lib/mikeApi";
+import { downloadBlob } from "@/app/lib/downloadDocument";
+import { notifyError } from "@/app/lib/userFacingError";
 import { DocumentSidePanel } from "./DocumentSidePanel";
 import { state } from "./__fixtures__/documentSummary";
 
@@ -16,7 +18,14 @@ vi.mock("@/app/lib/mikeApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/app/lib/mikeApi")>()),
     startDocumentSummary: vi.fn(),
     getDocumentSummary: vi.fn(),
+    downloadDocumentSummaryPdf: vi.fn(),
     getScanReading: vi.fn(async () => new Promise(() => undefined)),
+}));
+
+vi.mock("@/app/lib/downloadDocument", () => ({ downloadBlob: vi.fn() }));
+vi.mock("@/app/lib/userFacingError", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/app/lib/userFacingError")>()),
+    notifyError: vi.fn(),
 }));
 
 const doc: Document = {
@@ -74,5 +83,43 @@ describe("the summary in the document panel", () => {
         expect(pdf.props).toHaveBeenLastCalledWith(expect.objectContaining({ quotes: [{ page: 1, quote: "Escritura pública número 4,872" }] }));
         fireEvent.click(screen.getAllByRole("button", { name: "Details" })[0]);
         expect(window.localStorage.getItem("litt.documentPanelTab")).toBe("details");
+    });
+
+    it("downloads the summary as its own PDF from the menu, and says LandingAI Extract read the key data", async () => {
+        const record = state().summary!;
+        vi.mocked(startDocumentSummary).mockResolvedValue(state({ summary: { ...record, content: { ...record.content, extract: { status: "done" } } } }));
+        const blob = new Blob(["%PDF"]);
+        vi.mocked(downloadDocumentSummaryPdf).mockResolvedValue({ blob, filename: "Summary - escritura.pdf" });
+        open();
+        await screen.findByText("Key data: LandingAI Extract.");
+        fireEvent.pointerDown(screen.getByRole("button", { name: "Summary options" }), { button: 0, ctrlKey: false });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Download summary as PDF" }));
+        await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(blob, "Summary - escritura.pdf"));
+        expect(downloadDocumentSummaryPdf).toHaveBeenCalledWith("doc-1", "v1", "en-US");
+    });
+
+    it("says the PDF is being prepared, asks for it once, and says what failed", async () => {
+        vi.mocked(startDocumentSummary).mockResolvedValue(state());
+        let fail!: (error: Error) => void;
+        vi.mocked(downloadDocumentSummaryPdf).mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
+        open();
+        await screen.findByText(/Sale deed of a house\./);
+        const trigger = screen.getByRole("button", { name: "Summary options" });
+        const menu = () => fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+
+        menu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Download summary as PDF" }));
+        await waitFor(() => expect(trigger).toHaveAttribute("aria-busy", "true"));
+        expect(trigger.querySelector(".animate-spin")).not.toBeNull();
+        menu();
+        const item = await screen.findByRole("menuitem", { name: "Preparing the PDF…" });
+        expect(item).toHaveAttribute("aria-disabled", "true");
+        fireEvent.click(item);
+        expect(downloadDocumentSummaryPdf).toHaveBeenCalledTimes(1);
+
+        const error = new Error("busy");
+        await act(async () => fail(error));
+        expect(notifyError).toHaveBeenCalledWith(error, { action: "download the summary as a PDF" });
+        expect(trigger).toHaveAttribute("aria-busy", "false");
     });
 });

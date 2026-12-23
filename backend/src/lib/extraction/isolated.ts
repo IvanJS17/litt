@@ -10,6 +10,7 @@ import type { OcrFill } from "../ocr/pages";
 import { admission, type AdmissionOptions } from "./admission";
 import { EXTRACTION_MAX_BYTES, ExtractionLimitError, extractionIsolated, extractionLauncher, extractionMemoryMb, extractionTimeoutMs } from "./limits";
 import { asExtractionFailure, extractionFailureFromWire, type ExtractionFailureWire } from "./failure";
+import { claimLargeFile, holdsLargeClaim, isLargeFile, withLargeClaim } from "./largeFile";
 import { AppError } from "../appError";
 import { childProcessEnv } from "../childEnv";
 import { LIFELINE_ENV } from "./lifeline";
@@ -193,8 +194,37 @@ async function startParser(): Promise<Parser> {
   return p;
 }
 
+/** The piece a large file is sent in: one message would be serialized whole, a second copy of it in this process. */
+const PARSER_CHUNK_BYTES = 8 * 1024 * 1024;
+
+function sendRequest(child: ChildProcess, request: Record<string, unknown>, bytes: ArrayBuffer, done: (error: Error | null) => void): void {
+  if (!isLargeFile(bytes.byteLength)) { child.send({ ...request, bytes }, done); return; }
+  let at = 0;
+  const next = (error: Error | null) => {
+    if (error || at >= bytes.byteLength) { done(error); return; }
+    const chunk = new Uint8Array(bytes, at, Math.min(PARSER_CHUNK_BYTES, bytes.byteLength - at));
+    at += chunk.byteLength;
+    child.send({ chunk }, next);
+  };
+  child.send({ ...request, byteLength: bytes.byteLength }, next);
+}
+
 async function extractInChild<K extends ExtractionOp>(op: K, bytes: ArrayBuffer, options: ExtractOptions = {}): Promise<Result<K>> {
-  if (bytes.byteLength > EXTRACTION_MAX_BYTES) throw new ExtractionLimitError("source exceeds 150 MB");
+  // One large file in the parsers at a time, whatever the thread; a caller that already holds the claim goes through.
+  return inLargeClaim(bytes, () => parseInChild(op, bytes, options));
+}
+
+/**
+ * Takes the large-file claim for these bytes unless the caller holds it. The queued callers take it BEFORE the parser
+ * slot: whoever holds the claim may be waiting for that slot.
+ */
+async function inLargeClaim<T>(bytes: ArrayBuffer, work: () => Promise<T>): Promise<T> {
+  if (!isLargeFile(bytes.byteLength) || holdsLargeClaim()) return work();
+  return withLargeClaim(await claimLargeFile(extractionTimeoutMs()), work);
+}
+
+async function parseInChild<K extends ExtractionOp>(op: K, bytes: ArrayBuffer, options: ExtractOptions): Promise<Result<K>> {
+  if (bytes.byteLength > EXTRACTION_MAX_BYTES) throw new ExtractionLimitError("source exceeds 200 MB");
   if (!extractionIsolated()) {
     const { EXTRACTION_OPS } = await import("./ops.js");
     try {
@@ -233,7 +263,8 @@ async function extractInChild<K extends ExtractionOp>(op: K, bytes: ArrayBuffer,
     const onMessage = (message: Reply) => {
       if (failure) return;
       reply = message;
-      if (!reply.ok || ++p.files >= RECYCLE_AFTER_FILES) { void retire(p); return; }
+      // A parser that read a large file ends at once: its memory goes back before the next large one.
+      if (!reply.ok || ++p.files >= RECYCLE_AFTER_FILES || isLargeFile(bytes.byteLength)) { void retire(p); return; }
       cleanup();
       p.idle = setTimeout(() => { void retire(p); }, IDLE_SHUTDOWN_MS);
       p.idle.unref();
@@ -286,7 +317,7 @@ async function extractInChild<K extends ExtractionOp>(op: K, bytes: ArrayBuffer,
         conclude(null);
       });
     };
-    const send = () => child.send({ op, bytes, fileType: options.fileType ?? "", ocr: options.ocr, args: options.args }, (error) => {
+    const send = () => sendRequest(child, { op, fileType: options.fileType ?? "", ocr: options.ocr, args: options.args }, bytes, (error) => {
       if (error && !reply && !failure) onError(error);
     });
     child.stderr?.on("data", onDiagnostics);
@@ -317,7 +348,7 @@ export function withExtractionSlot<T>(
 }
 
 function queuedExtraction<K extends ExtractionOp>(op: K, bytes: ArrayBuffer, options?: ExtractOptions): Promise<Result<K>> {
-  return withExtractionSlot<Result<K>>({ interactive: true }, (extract) => extract(op, bytes, options));
+  return inLargeClaim(bytes, () => withExtractionSlot<Result<K>>({ interactive: true }, (extract) => extract(op, bytes, options)));
 }
 
 /** Background I/O cannot block interactive parsing or fill its admission queue. */
@@ -329,7 +360,7 @@ export function withBackgroundExtraction<T>(
   return backgroundAdmission(options, () => {
     const waitMs = options.waitMs === undefined ? undefined : Math.max(0, options.waitMs - (Date.now() - started));
     const extract: ExtractInSlot = (op, bytes, parseOptions) =>
-      withExtractionSlot({ waitMs }, (parse) => parse(op, bytes, parseOptions));
+      inLargeClaim(bytes, () => withExtractionSlot({ waitMs }, (parse) => parse(op, bytes, parseOptions)));
     return work(extract);
   });
 }

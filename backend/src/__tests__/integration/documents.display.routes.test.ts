@@ -211,7 +211,7 @@ describe("GET /single-documents/:documentId/display", () => {
     });
 
     it("answers a source over the bound with the convert surface's code, not 500, and reads and converts nothing", async () => {
-        const reads = fakeStore({ "u/Contract.docx": { bytes: Buffer.from("docx bytes"), etag: null, headSize: 25 * 1024 * 1024 + 1 } });
+        const reads = fakeStore({ "u/Contract.docx": { bytes: Buffer.from("docx bytes"), etag: null, headSize: 50 * 1024 * 1024 + 1 } });
         active.current = { ...active.current, pdf_storage_path: null };
         const res = await request(app).get(`/single-documents/${DOC}/display`).set(...AUTH);
         expect(res.status).toBe(400);

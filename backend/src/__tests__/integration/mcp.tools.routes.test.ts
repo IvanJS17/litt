@@ -652,7 +652,7 @@ describe("uploads", () => {
         const badType = await open(token, { filename: "virus.exe" });
         expect(badType.ok).toBe(false);
         expect(badType.data.detail).toMatch(/Unsupported file type: exe/);
-        expect((await open(token, { size_bytes: 101 * 1024 * 1024 })).ok).toBe(false);
+        expect((await open(token, { size_bytes: 201 * 1024 * 1024 })).ok).toBe(false);
         expect((await open(token, { size_bytes: 0 })).ok).toBe(false);
         expect((await open(token, { filename: "a/b.pdf" })).ok).toBe(false);
         expect((await open(token, { folder_id: "dddddddd-0000-4000-8000-0000000000ff" })).code).toBe("not_found");
