@@ -32,3 +32,15 @@ afterEach(() => configureClientLocale(SOURCE_LOCALE, SOURCE_MESSAGES));
 if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
     Element.prototype.scrollIntoView = () => {};
 }
+
+// jsdom has `matchMedia` since 31.1 and answers that motion is welcome, so a dismissed notice stayed for its fade-out
+// (useExitingList). Nothing animates here: tests run as a person with «Reduce motion». A test of the fade says otherwise.
+if (typeof window !== "undefined" && window.matchMedia) {
+    const matchMedia = window.matchMedia.bind(window);
+    window.matchMedia = (query) => {
+        const list = matchMedia(query);
+        if (query.includes("prefers-reduced-motion"))
+            Object.defineProperty(list, "matches", { value: !query.includes("no-preference") });
+        return list;
+    };
+}

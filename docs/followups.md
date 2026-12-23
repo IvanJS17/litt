@@ -807,9 +807,6 @@ Also: the plural guard covers only «times», «veces» and «marked turns» (#1
 - `docxodus` is at 17.2.0 (2026-12-23; same redlines as 17.1.0, `document-compare.md`, «Moving the engine»).
   17.3.0 (2026-12-20) is not seven days old yet.
 
-- `jsdom` stays at 31.0.1 in `frontend` (2026-12-22): with 31.3.0 ten tests of the toast column fail
-  (`packages/ui/src/ToastUI.test.tsx`, `components/ui/toast.test.tsx`, `contexts/AuthContext.outage.test.tsx`: a
-  dismissed toast stays in the document). Lift it when those files pass on a newer `jsdom`.
 - `@docx-editor.dev/core`, `fonts` and `react` stay at 2.43.0 in `frontend` (2026-12-22): with 2.45.1
   `src/__tests__/docxEditorNetwork.test.ts` finds `@docx-editor.dev/fonts` code that can fetch from a font service.
   Lift it in a change of its own that reads those chunks and keeps the editor without network requests.

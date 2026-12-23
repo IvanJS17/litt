@@ -2,6 +2,7 @@ import { act, render, screen, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     MAX_VISIBLE_TOASTS,
+    NOTICE_EXIT_MS,
     focusToast,
     ToastViewportUI,
     clearToasts,
@@ -103,6 +104,17 @@ describe("ToastUI", () => {
             vi.advanceTimersByTime(10_100);
         });
         expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("keeps a dismissed notice for its fade-out when motion is welcome, then removes it", () => {
+        vi.stubGlobal("matchMedia", () => ({ matches: true }));
+        render(<ToastViewportUI />);
+        act(() => { showToast({ tone: "info", title: "Notice", message: "Fading" }); });
+        fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
+        expect(screen.getByTestId("toast")).toHaveTextContent("Fading");
+        act(() => { vi.advanceTimersByTime(NOTICE_EXIT_MS); });
+        expect(screen.queryByTestId("toast")).toBeNull();
+        vi.unstubAllGlobals();
     });
 
     it("pauses the timer while hovered", () => {
