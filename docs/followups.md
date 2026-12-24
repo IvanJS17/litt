@@ -9,6 +9,24 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Connected apps (MCP v2, layer 1c: new versions, labels, the matter's index) (2026-12-24)
+
+**Open:**
+
+- the web does not show a version's label, who made it or the connected application (a design pass when layer 1
+  closes);
+- `via_client_id` is recorded only for uploaded files: what LiTT writes during a connected application's call (edits,
+  conversions, comparisons, notes) carries none (layer 2, which needs to know which connection proposed each change);
+- no label at upload time, no structured «sent to» or «sent on» fields (layer 4, counterparty version), no count of
+  changes and comments when an upload ends, no replacement of a version, no filling of older rows;
+- a replacement of a version's file keeps the `created_by` and `via_client_id` recorded when the version was created;
+- the matter's index is not rewritten for a document that arrives by e-mail or WhatsApp, is made by LiTT's assistant,
+  by a split (`create_split_documents` from a connected application included) or by a web action other than an upload;
+- refreshes started by uploads are put in turn inside one worker process only: two processes, or an upload and a tool,
+  ending at the same moment on a matter that has no index yet can each create one;
+- the index is written in the uploader's name, so a pasante's upload makes a sealed index version, and later rewrites
+  made from it stay held until a mentor approves one (organizing already did this; uploads now reach it too).
+
 ## Connected apps (MCP v2, layer 1b: paragraphs, outline, comparing versions) (2026-12-24)
 
 **Open:**

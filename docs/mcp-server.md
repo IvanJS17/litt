@@ -209,7 +209,7 @@ new write tool that is neither heavy nor listed as a light write):
 | --- | --- |
 | `background` (the work outlives the call; the slot stays until it ends) | `run_playbook_review`, `run_tabular_review`, `start_chat`, `send_chat_message`, `start_project_chat`, `send_project_chat_message`, `send_tabular_chat_message`, `run_skill`, `run_quick_action`, `read_scanned_document`, `create_playbook_draft`, `import_playbook` |
 | `sync` (the work is the call; the slot is released when the handler settles, whether it succeeds, fails or aborts) | `compare_documents`, `convert_document`, `propose_case_file_split`, `create_split_documents` |
-| light (no slot) | every read, and `create_matter`, `create_note_document`, `edit_document`, `resolve_document_changes`, `create_folder`, `move_documents`, `rename_document`, `apply_organization`, `undo_last_organization`, `export_document` (one stored file, at most 5 MB, read and handed back), `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
+| light (no slot) | every read, and `create_matter`, `create_note_document`, `edit_document`, `resolve_document_changes`, `set_document_version_label`, `create_folder`, `move_documents`, `rename_document`, `apply_organization`, `undo_last_organization`, `export_document` (one stored file, at most 5 MB, read and handed back), `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
 
 A background tool tells the wrapper its job is running with
 `call.heavy.hold(probe)`; the probe reads state that already exists: the chat,
@@ -266,12 +266,13 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `list_matter_documents` | `litt.read` | read-only | Documents and sub-folders of one folder level, with current version, status, `has_scan_pages`, `training_held`. Cursor pagination. |
 | `search_documents` | `litt.read` | read-only, strict audit | Literal phrase search in the stored text of a matter, one document or the person's library; located excerpts (version id and character offsets). |
 | `read_document` | `litt.read` | read-only, strict audit | A window of a version's stored text (`offset`, `limit_chars` ≤ 60 000, default 30 000) with `next_offset` and `total_chars`. With `view` (`final`, `original`, `marked`), `from_paragraph` or `to_paragraph`, a Word version by numbered paragraph; see «Reading by paragraph». |
-| `list_document_versions` | `litt.read` | read-only | Versions of a document: number, source, size, `training_held`. |
+| `list_document_versions` | `litt.read` | read-only | Versions of a document: number, source, size, `training_held`, `label`, `created_by` (the person's name, as on their tracked changes) and `via_app` (the connected application the uploaded file arrived through). See «Uploading a new version and labelling versions». |
 | `create_matter` | `litt.write` | additive (`destructiveHint: false`), strict audit | Creates an empty matter with `createProject`, the service behind `POST /projects`: `name` (required, ≤ 300), optional `workspace` (default: the connection's), `matter_number` (the web's `cm_number`, ≤ 100), `practice` (≤ 100) and `visibility` (`private` default, or `organization`, firms only). Returns `id`, `name`, `matter_number`, `practice`, `workspace`, `visibility` and `url` to open it. Membership of the firm, Personal closed to managed accounts and who may open a matter to the firm are the web's rules. |
 | `create_note_document` | `litt.write` | additive, strict audit | Creates a NEW Markdown document (`.md`, version 1, `source = 'generated'`) at the top level of a matter from `title` (≤ 120 characters, becomes the file name; a taken name gets ` (2)`…) and `markdown` (≤ 100 000 characters, stored byte for byte). `createNoteDocument` in the documents module: same permission as opening an upload into the matter (edit rights; a viewer gets `forbidden`, anyone who cannot open the matter or whose connection does not cover it gets `not_found`); a pasante's note is sealed like any of their versions. Never changes or deletes a document. Returns `document_id`, `version_id`, `filename`, `matter_id` and `url` (the matter). |
-| `get_upload_status` | `litt.read` | read-only | State of an upload, and the new document's id once it is done. |
-| `request_document_upload` | `litt.write` | additive (`destructiveHint: false`), strict audit | Opens the web's upload session for one file in a matter and returns a one-time signed `PUT` URL. |
-| `complete_document_upload` | `litt.write` | additive, strict audit | After the `PUT`, asks LiTT to seal, verify and process the file. Safe to repeat. |
+| `get_upload_status` | `litt.read` | read-only | State of an upload; once a file is processed, its `document_id`, and `version_id` when it added a version. |
+| `request_document_upload` | `litt.write` | additive (`destructiveHint: false`), strict audit | Opens the web's upload session for one file and returns a one-time signed `PUT` URL: a new document (`matter_id`, `folder_id?`) or a new version of a document (`document_id` and `base_version_id`). |
+| `complete_document_upload` | `litt.write` | additive, strict audit | After the `PUT`, asks LiTT to seal, verify and process the file, of either kind of upload. Safe to repeat. |
+| `set_document_version_label` | `litt.write` | additive (`destructiveHint: false`), idempotent, strict audit | Puts or removes (`label: null`) the one-line label of a version. No new version, no file changed. |
 | `find_playbooks` | `litt.read` | read-only | Ready playbooks the person can use in one workspace (drafts are left out), with `match_score` and `ambiguous`. Cursor pagination. |
 | `get_playbook` | `litt.read` | read-only, strict audit | A playbook's rules (ids and names) and its content, a window at a time, as untrusted data. `origin` is `own`, `firm` or `shared`; for `shared` (another account's playbook shared with the person) `shared_by` is that account's display name, cut to one short line, or null. |
 | `run_playbook_review` | `litt.run` | additive, strict audit | **Mode A.** LiTT reviews one document against one ready playbook with the person's own governed AI route (`queuePlaybookReview`, the web's engine). Waits up to ~45 s (`LITT_MCP_RUN_WAIT_MS`), else answers `status: running` + `poll_after_s`. Tracked changes only with `apply_tracked_changes: true` (Word files). |
@@ -550,13 +551,13 @@ web's own manifest validation (types, size by type: PDF 200 MB, Word, Excel, Pow
 20 MB, recordings 25 MB; destination authorization) and returns
 the signed storage URL; the client sends the file with `PUT` (from its code
 sandbox, or the person's browser), then `complete_document_upload`; the upload
-worker creates the document through the documents module. Claude needs «code
+worker creates the document or the version through the documents module. Claude needs «code
 execution» enabled and the LiTT domain allowed in its capabilities (not yet tried
 with a real Claude). No base64 upload yet.
 
 **Audit.** Each call writes `mcp_tool_calls` (no arguments, no content). Tools that
 take document text out (`read_document`, `get_document_outline`, `search_documents`) or add content (the
-upload tools, `create_matter`, `create_note_document`) also write `audit_events` (`surface = 'mcp'`, with the matter or
+upload tools, `set_document_version_label`, `create_matter`, `create_note_document`) also write `audit_events` (`surface = 'mcp'`, with the matter or
 document id the call was authorised to act on, never a name or text) before running. `create_matter` writes a second row,
 `mcp.create_matter.created`, with the new matter's id (best effort: the matter already exists). Document text additionally
 writes `mcp.client_ai_egress` (document, version, characters, client) before it is
@@ -755,7 +756,35 @@ revisions another author left inside the file (a counterparty's redline) are nev
   apprentice, annotations, audit), `documents.editResolution.test.ts` (the batch: one version, stale version,
   changes no longer pending or in the file, viewer, stranger), `documents.edits.test.ts` (the web accept: new
   version, old one untouched, `resolved_by` / `resolved_via`), `wordChat.routes.test.ts` (Word records who and
-  where), `mcp.catalog.test.ts` (classification, 79 tools, no delete or download tool).
+  where), `mcp.catalog.test.ts` (classification, 80 tools, no delete or download tool).
+
+### Uploading a new version and labelling versions
+
+`request_document_upload` takes `matter_id` (a new document, `folder_id` optional) or `document_id` with
+`base_version_id` (a new version); anything else is `invalid_arguments`. For a new version the workspace is resolved
+with `edit_document`'s function (`editorWorkspace`: outside the connection, not openable or in the Papelera is
+`not_found`; a person in any training stage is `training_stage_refused`), the base must be able to leave LiTT
+(`requireReleasable`, also `edit_document`'s: `training_approval_required`), and the uploads module then asks edit
+rights (`forbidden`) and that the base is the current version (`document_version_conflict`, no session). The base is
+asked again when the version is written, under the document lock: a document that changed meanwhile ends the file in
+`document_changed` and writes nothing.
+
+The version is an ordinary upload (`source = 'user_upload'`, any type a new version takes in the web app, sealed by the
+existing rules). In the uploads module `base_version_id` means a save of the web editor (`user_edit`, Word only) only
+when no connected application opened the session (`isEditorSave`). The application is the connection's `client_id`,
+given by the server (never a field of the manifest), kept on the session (`upload_sessions.via_client_id`) and copied
+to the version (`document_versions.via_client_id`), for new documents and new versions alike; nothing LiTT itself
+writes during a call records one. `complete_document_upload` and `get_upload_status` find a new version's session
+through its document.
+
+`set_document_version_label` resolves the workspace like `edit_document` and asks `content.edit` (`setVersionLabel`,
+documents module). A label is one line of 1 to 120 characters without spaces at either end or control characters, on
+any version that is not deleted.
+
+`list_document_versions` gives per version `label`, `created_by` (the author's name from their profile, else their
+e-mail address; null when not recorded or the account is gone; recorded for authored versions, not for copies) and
+`via_app` (the name the application is registered with; «a connected application» once the registration was removed;
+null when the file did not come through one). Versions older than migration `20261224_02` have all three empty.
 
 ### Exporting one document (`mcp.tools.exportDocument.ts`)
 
@@ -992,7 +1021,9 @@ Audited without content (`mcp_tool_calls`, an `audit_events` row `client_mcp.sen
 `mcp_oauth_clients`, `mcp_oauth_requests`, `mcp_grants`, `mcp_oauth_codes`,
 `mcp_oauth_tokens`, `mcp_oauth_audit` (migration
 `20261116_20_litt_mcp_oauth.sql`), and `mcp_tool_calls` (migration
-`20261116_40_litt_mcp_tool_calls.sql`). C7-6 (`20261214_02_litt_client_mcp.sql`) lets `mcp_grants` be held by a client account and adds `client_account_id` to the two insert-only tables. `chats` gets `origin`, `origin_grant_id` and
+`20261116_40_litt_mcp_tool_calls.sql`). `upload_sessions.via_client_id` and `document_versions.label`, `created_by`
+and `via_client_id` come with `20261224_02_litt_version_label_and_origin.sql`; `via_client_id` has no foreign key, like
+`mcp_tool_calls.client_id`. C7-6 (`20261214_02_litt_client_mcp.sql`) lets `mcp_grants` be held by a client account and adds `client_account_id` to the two insert-only tables. `chats` gets `origin`, `origin_grant_id` and
 `origin_label` (migration `20261117_10_litt_chat_origin.sql`; the grant link is
 `on delete set null`, so conversations outlive the connection). Row-level security is on with no policy and
 anon/authenticated have no privileges: only the backend's service role reaches
