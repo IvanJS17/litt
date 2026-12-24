@@ -1057,10 +1057,10 @@ describe("a retainer's requests from a connected application", () => {
         expect((await request(app).get(`${path}/${requestId}`)).status).toBe(200);
         expect((await callTool(viewer, "get_retainer_request", { matter_id: PROJECT_PRIVATE, request_id: requestId })).ok).toBe(true);
         expect((await request(app).post(`${path}/${requestId}/members`).send({ user_id: PEOPLE.admin.id, confirm: true })).status).toBe(403);
-        for (const [name, args] of writes(requestId)) {
-            if (name === "decide_triage_item") continue;
-            expect((await callTool(viewer, name, { matter_id: PROJECT_PRIVATE, ...args })).code, name).toBe("matter_write_required");
-        }
+        for (const [name, args] of writes(requestId)) expect((await callTool(viewer, name, { matter_id: PROJECT_PRIVATE, ...args })).code, name).toBe("matter_write_required");
+        // Refused before the address is looked up: whether it exists is not said.
+        const unknown = await callTool(viewer, "add_matter_member", { matter_id: PROJECT_PRIVATE, request_id: requestId, email: "nadie@firm.example" });
+        expect(unknown.code).toBe("matter_write_required");
 
         as("outsider");
         const outsider = await connect({ workspaces: [ORG2], scopes: ["litt.read", "litt.write"] });
