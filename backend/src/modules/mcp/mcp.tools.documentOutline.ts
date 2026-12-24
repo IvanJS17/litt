@@ -13,7 +13,7 @@ import { paragraphLine } from "../../lib/docxEditInput";
 import { readDocumentParagraphs } from "../documents/documents.service";
 import { defineMcpTool, mcpText } from "./mcp.tools";
 import { emailOf, refuse } from "./mcp.tools.documentOps";
-import { paragraphOutOfRange, recordEgressOrFail } from "./mcp.tools.documents";
+import { markedOnlyFields, paragraphOutOfRange, recordEgressOrFail } from "./mcp.tools.documents";
 import { documentWorkspace, idSchema, untrusted, UNTRUSTED_NOTICE } from "./mcp.toolkit";
 
 /** The most document text (lines, headers and footers) one reply carries. */
@@ -23,7 +23,7 @@ export const getDocumentOutlineTool = defineMcpTool({
     name: "get_document_outline",
     title: "See a document's outline",
     description:
-        "The index of a Word (.docx) document version (the current one unless version_id is given): how many paragraphs, tables, comments and tracked changes the file has, and one line per paragraph that has text: [n · list number] (level of a heading, in table, has changes) and its first 80 characters. Use the numbers with read_document (from_paragraph, to_paragraph) and with edit_document, on the same version_id. The first reply also gives the text of the headers and footers, which have no number and cannot be edited from here. Up to 40 000 characters per reply; continue with from_paragraph set to next_paragraph until it is null. Same access as reading the document.",
+        "The index of a Word (.docx) document version (the current one unless version_id is given): how many paragraphs, tables, comments and tracked changes the file has, and one line per paragraph that has text: [n · list number] (level of a heading, in table, has changes, has text only in view marked) and the first 80 characters of its final text. Text moved with tracked changes, or inside a link or a control, is only in view marked of read_document: such a paragraph says so even with no other text, and marked_only_paragraphs counts them. Use the numbers with read_document (from_paragraph, to_paragraph) and with edit_document, on the same version_id. The first reply also gives all the text of the headers and footers that is not deleted, which has no number and cannot be edited from here. Up to 40 000 characters per reply; continue with from_paragraph set to next_paragraph until it is null. Same access as reading the document.",
     inputSchema: z.object({
         document_id: idSchema("document_id"),
         version_id: idSchema("version_id").optional().describe("Defaults to the document's current version."),
@@ -65,6 +65,7 @@ export const getDocumentOutlineTool = defineMcpTool({
             tracked_insertions: read.insertions,
             tracked_deletions: read.deletions,
             next_paragraph: read.next,
+            ...markedOnlyFields(read),
             content: content ? untrusted(content) : null,
             headers_and_footers: parts ? untrusted(parts) : null,
             ...(read.headersAndFootersCut ? { headers_and_footers_cut: true } : {}),

@@ -76,6 +76,8 @@ export interface ReadParagraph {
     changed: boolean;
     /** The whole paragraph is a tracked insertion or deletion. */
     mark: "inserted" | "deleted" | null;
+    /** Has text that only the marked view shows (moved, or inside a link or a control). */
+    markedOnly: boolean;
 }
 
 export interface ParagraphsRead {
@@ -86,6 +88,8 @@ export interface ParagraphsRead {
     next: number | null;
     /** The paragraph whose text is longer than the answer may be, and was cut. */
     cut: number | null;
+    /** How many paragraphs of the whole document have marked-only text, and the first of their numbers. */
+    markedOnly?: { count: number; numbers: number[] };
     /** Only for the index. `headersAndFooters` comes with its first page. */
     tables?: number;
     comments?: number;
@@ -99,7 +103,7 @@ export interface ParagraphsRead {
 export function paragraphLine(p: ReadParagraph, facts: boolean): string {
     const head = `[${p.number}${p.mark ? ` ${p.mark}` : ""}${p.label ? ` · ${p.label}` : ""}]`;
     const said = facts
-        ? [p.level ? `level ${p.level}` : "", p.inTable ? "in table" : "", p.changed ? "has changes" : ""].filter(Boolean)
+        ? [p.level ? `level ${p.level}` : "", p.inTable ? "in table" : "", p.changed ? "has changes" : "", p.markedOnly ? "has text only in view marked" : ""].filter(Boolean)
         : [];
     return `${head}${said.length ? ` (${said.join(", ")})` : ""} ${p.text}`;
 }

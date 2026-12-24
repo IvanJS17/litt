@@ -300,6 +300,20 @@ const paragraphNumberSchema = z.number().int().min(1).max(100_000_000);
 export const paragraphOutOfRange = (count: number) =>
     new McpToolError("invalid_arguments", `Paragraph numbers run from 1 to ${count} in this version.`);
 
+/**
+ * What a numbered answer says, outside the untrusted block, when the version has
+ * text only the marked view shows. The notice promises nothing about operations.
+ */
+export const markedOnlyFields = (read: { markedOnly?: { count: number; numbers: number[] } }) =>
+    read.markedOnly
+        ? {
+              marked_only_paragraphs: read.markedOnly.count,
+              marked_only_paragraph_numbers: read.markedOnly.numbers,
+              marked_only_notice:
+                  'Some text of this version is shown only in view "marked": text moved with tracked changes, and text inside a link or a control. Views final and original leave it out, and the find of a substitution does not reach it.',
+          }
+        : {};
+
 /** read_document with view, from_paragraph or to_paragraph: a Word version, one line per paragraph. */
 async function readByParagraph(
     call: McpCall,
@@ -332,6 +346,7 @@ async function readByParagraph(
         paragraph_count: read.paragraphCount,
         next_paragraph: read.next,
         ...(read.cut === null ? {} : { cut_paragraph: read.cut, cut_notice: `Paragraph ${read.cut} is longer than limit_chars and is shown only in part.` }),
+        ...markedOnlyFields(read),
         content: untrusted(content),
         notice: UNTRUSTED_NOTICE,
     });
@@ -341,7 +356,7 @@ export const readDocument = defineMcpTool({
     name: "read_document",
     title: "Read a document",
     description:
-        "Reads the stored text of one document version (the current one unless version_id is given), a window at a time. Offsets count Unicode characters, so a passage can be cited as version_id plus start and end offset; continue with next_offset until it is null. A Word (.docx) document can also be read BY PARAGRAPH: give view, from_paragraph or to_paragraph, and each line is [n] text, or [n · label] text where Word shows a list number (the label is not part of the text). Paragraph numbers belong to that version_id; edit_document takes them with it as base_version_id. Empty paragraphs are not written and keep their numbers. view: \"final\" (default) is the text with tracked insertions and without deletions, the one find searches; \"original\" the other way round; \"marked\" both, as {--deleted--} and {++inserted++} (document text is not escaped, so copy find from final). A wholly inserted or deleted paragraph says [n inserted] or [n deleted]. Moved text is in no view. Comments and notes are not included. Continue with next_paragraph until it is null.",
+        "Reads the stored text of one document version (the current one unless version_id is given), a window at a time. Offsets count Unicode characters, so a passage can be cited as version_id plus start and end offset; continue with next_offset until it is null. A Word (.docx) document can also be read BY PARAGRAPH: give view, from_paragraph or to_paragraph, and each line is [n] text, or [n · label] text where Word shows a list number (the label is not part of the text). Paragraph numbers belong to that version_id; edit_document takes them with it as base_version_id. Empty paragraphs are not written and keep their numbers. view: \"final\" (default) is the text with tracked insertions and without deletions, the one find searches; \"original\" the other way round; \"marked\" both, as {--deleted--} and {++inserted++}, a replacement old first (document text is not escaped, so copy find from final). Only \"marked\" shows text moved with tracked changes, as {moved from here: …} and {moved to here: …}, and text inside a link or a control, as {inside a link or control: …}, with its own changes marked inside; find does not reach any of it, and marked_only_paragraphs says how many paragraphs of the version have such text. A wholly inserted or deleted paragraph says [n inserted] or [n deleted]. Comments and notes are not included. Continue with next_paragraph until it is null.",
     inputSchema: z.object({
         document_id: idSchema("document_id"),
         version_id: idSchema("version_id").optional().describe("Defaults to the document's current version."),

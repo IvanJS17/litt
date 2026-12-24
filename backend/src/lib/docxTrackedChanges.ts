@@ -291,28 +291,47 @@ function flattenParagraph(paraChildren: XNode[]): Flattened {
     return { paraText, runs, breaks };
 }
 
-/** A stretch of a paragraph's text: untouched, inserted by a tracked change, or deleted by one. */
-export type ParagraphPiece = { kind: "same" | "ins" | "del"; text: string };
+/**
+ * A stretch of a paragraph's text. `body` is what `flattenParagraph`, and so the
+ * matcher, can see; the other zones are text it does not read.
+ */
+export type ParagraphPiece = {
+    zone: "body" | "movedFrom" | "movedTo" | "enclosed";
+    /** Under a tracked insertion, a tracked deletion, or both. */
+    ins: boolean;
+    del: boolean;
+    text: string;
+};
 
 /**
- * A paragraph's text with its tracked changes told apart, in order, under the
- * rules of `flattenParagraph` about what is text: without the deleted pieces it
- * is the accepted view, without the inserted ones it is the original. Moved
- * text (w:moveFrom, w:moveTo) is in neither.
+ * A paragraph's text, in file order, with its zones and tracked changes told
+ * apart. The body pieces without the deleted ones are the accepted view, without
+ * the inserted ones the original. Text under w:moveFrom or w:moveTo, and under
+ * anything else that wraps runs (a link, a content control, a field, a smart
+ * tag, custom XML), is outside the body. Runs are not entered.
  */
 export function paragraphPieces(paraChildren: XNode[]): ParagraphPiece[] {
     const pieces: ParagraphPiece[] = [];
-    const run = (rEl: XNode, kind: ParagraphPiece["kind"]) => {
-        for (const rk of elChildren(rEl)) {
-            if (elName(rk) === (kind === "del" ? "w:delText" : "w:t")) pieces.push({ kind, text: getTextContent(rk) });
+    type Wrapped = Exclude<ParagraphPiece["zone"], "body"> | null;
+    const walk = (nodes: XNode[], wrapped: Wrapped, ins: boolean, del: boolean, depth: number) => {
+        for (const node of nodes) {
+            const name = elName(node);
+            if (name === "w:r") {
+                // The matcher reads the paragraph's own runs and those directly in w:ins or w:del.
+                const zone = wrapped ?? (depth > 1 && !(ins && del) ? "enclosed" : "body");
+                for (const rk of elChildren(node)) {
+                    const kind = elName(rk);
+                    if (zone === "body" ? kind === (del ? "w:delText" : "w:t") : kind === "w:t" || kind === "w:delText")
+                        pieces.push({ zone, ins, del, text: getTextContent(rk) });
+                }
+            } else if (name) {
+                const moved = name === "w:moveFrom" ? "movedFrom" : name === "w:moveTo" ? "movedTo" : null;
+                const tracked = name === "w:ins" || name === "w:del";
+                walk(elChildren(node), moved ?? (tracked ? wrapped : (wrapped ?? "enclosed")), ins || name === "w:ins", del || name === "w:del", depth + 1);
+            }
         }
     };
-    for (const child of paraChildren) {
-        const name = elName(child);
-        if (name === "w:r") run(child, "same");
-        else if (name === "w:ins" || name === "w:del")
-            for (const inner of elChildren(child)) if (elName(inner) === "w:r") run(inner, name === "w:ins" ? "ins" : "del");
-    }
+    walk(paraChildren, null, false, false, 0);
     return pieces;
 }
 

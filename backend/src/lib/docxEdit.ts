@@ -153,7 +153,9 @@ function applyFormats(session: Session, formats: FormatEditInput[], summary: Doc
     });
 }
 
-const BODY_CHILD_PATH = /^\/\*\[1\]\/\*\[1\]\/\*\[(\d+)\]$/;
+// A paragraph three levels down is a child of w:body, wherever the body is in the document
+// (a page colour, w:background, comes before it). The capture is its position among the body's children.
+const BODY_CHILD_PATH = /^\/\*\[1\]\/\*\[\d+\]\/\*\[(\d+)\]$/;
 const PARAGRAPH_KINDS = new Set(["p", "li", "h"]);
 
 /** The engine's paragraph anchors of the body part, by their element path. */
@@ -358,20 +360,64 @@ async function exportFile(input: Uint8Array, args: Extract<DocxEditArgs, { kind:
     return { summary: { ...summary, exported: counts }, bytes: worded.bytes };
 }
 
-/** A paragraph's text in one view; in «marked», what was deleted and inserted stands in its place. */
-function viewText(pieces: ParagraphPiece[], view: ParagraphView): string {
-    if (view !== "marked") {
-        const out = view === "final" ? "del" : "ins";
-        return pieces.filter((p) => p.kind !== out).map((p) => p.text).join("");
-    }
-    // Adjacent pieces of one kind read as one mark.
+const ZONE_MARKS = { movedFrom: "moved from here", movedTo: "moved to here", enclosed: "inside a link or control" } as const;
+
+/** The pieces of one zone, each change marked; a replacement is written old first. */
+function markedSpans(pieces: ParagraphPiece[]): string {
+    // Adjacent pieces with the same change read as one mark.
     const spans: ParagraphPiece[] = [];
     for (const piece of pieces) {
         const last = spans[spans.length - 1];
-        if (last && last.kind === piece.kind) last.text += piece.text;
-        else if (piece.text) spans.push({ ...piece });
+        if (last && last.ins === piece.ins && last.del === piece.del) last.text += piece.text;
+        else spans.push({ ...piece });
     }
-    return spans.map((s) => (s.kind === "del" ? `{--${s.text}--}` : s.kind === "ins" ? `{++${s.text}++}` : s.text)).join("");
+    for (let i = 1; i < spans.length; i++) {
+        const [first, second] = [spans[i - 1], spans[i]];
+        if (first.ins && !first.del && second.del && !second.ins) {
+            spans.splice(i - 1, 2, second, first);
+            i++;
+        }
+    }
+    return spans
+        .map((s) => {
+            const struck = s.del ? `{--${s.text}--}` : s.text;
+            return s.ins ? `{++${struck}++}` : struck;
+        })
+        .join("");
+}
+
+/**
+ * A paragraph's text in one view. «final» and «original» are the body zone only;
+ * «marked» has every zone, each change in its place.
+ */
+function viewText(pieces: ParagraphPiece[], view: ParagraphView): string {
+    if (view !== "marked") {
+        return pieces.filter((p) => p.zone === "body" && !(view === "final" ? p.del : p.ins)).map((p) => p.text).join("");
+    }
+    const written = pieces.filter((p) => p.text);
+    let out = "";
+    for (let i = 0; i < written.length; ) {
+        const { zone } = written[i];
+        let end = i + 1;
+        while (end < written.length && written[end].zone === zone) end++;
+        const text = markedSpans(written.slice(i, end));
+        out += zone === "body" ? text : `{${ZONE_MARKS[zone]}: ${text}}`;
+        i = end;
+    }
+    return out;
+}
+
+/** Has text that only the marked view shows. */
+const hasMarkedOnlyText = (pieces: ParagraphPiece[]): boolean => pieces.some((p) => p.zone !== "body" && p.text.trim() !== "");
+
+/** The first `max` UTF-16 units of `text`, never half a character. */
+function wholeCharacters(text: string, max: number): string {
+    let out = "";
+    for (const character of text) {
+        if (out.length + character.length > max) break;
+        out += character;
+    }
+    return out;
 }
 
 const childNamed = (node: XNode, name: string): XNode | undefined => elChildren(node).find((c) => elName(c) === name);
@@ -410,6 +456,8 @@ async function styleOutlineLevels(zip: JSZip): Promise<Map<string, string>> {
 const MAX_HEADER_FOOTER_CHARS = 10_000;
 /** How much of each paragraph the index shows. */
 const OUTLINE_PARAGRAPH_CHARS = 80;
+/** How many numbers of paragraphs with marked-only text an answer names. */
+const MARKED_ONLY_NUMBERS = 50;
 
 /** The header and footer parts that carry text, headers first. */
 async function headersAndFooters(zip: JSZip): Promise<{ found: NonNullable<ParagraphsRead["headersAndFooters"]>; cut: boolean }> {
@@ -429,13 +477,14 @@ async function headersAndFooters(zip: JSZip): Promise<{ found: NonNullable<Parag
             continue;
         }
         const root = (createParser().parse(xml) as XNode[]).find((n) => elName(n) === (kind === "header" ? "w:hdr" : "w:ftr"));
+        // Nothing here is edited from a connection: all the text that is not deleted, of every zone.
         const text = paragraphsIn(root ? elChildren(root) : [], "")
-            .map((p) => viewText(paragraphPieces(elChildren(p.node)), "final"))
+            .map((p) => paragraphPieces(elChildren(p.node)).filter((piece) => !piece.del).map((piece) => piece.text).join(""))
             .filter((line) => line.trim())
             .join("\n");
         if (!text) continue;
         if (text.length > room) cut = true;
-        if (room > 0) found.push({ kind, text: text.slice(0, room) });
+        if (room > 0) found.push({ kind, text: wholeCharacters(text, room) });
         room -= Math.min(room, text.length);
     }
     return { found, cut };
@@ -452,6 +501,9 @@ async function readParagraphs(input: Uint8Array, args: Extract<DocxEditArgs, { k
     const first = args.from ?? 1;
     const last = Math.min(args.to ?? walked.length, walked.length);
     const read: ParagraphsRead = { paragraphs: [], paragraphCount: walked.length, next: null, cut: null };
+    // Of the whole document, not of the page asked for: nothing is left out of the other views unsaid.
+    const markedOnly = walked.flatMap((p, index) => (hasMarkedOnlyText(paragraphPieces(elChildren(p.node))) ? [index + 1] : []));
+    if (markedOnly.length) read.markedOnly = { count: markedOnly.length, numbers: markedOnly.slice(0, MARKED_ONLY_NUMBERS) };
     let used = 0;
     if (args.outline) {
         const inventory = await inspectDocx(Buffer.from(input));
@@ -498,8 +550,10 @@ async function readParagraphs(input: Uint8Array, args: Extract<DocxEditArgs, { k
             const { node, path, inTable } = walked[number - 1];
             const children = elChildren(node);
             const pieces = paragraphPieces(children);
+            const outside = hasMarkedOnlyText(pieces);
             let text = viewText(pieces, args.view);
-            if (!text.trim()) continue;
+            // The index lists a paragraph whose text only the marked view shows, and says so.
+            if (!text.trim() && !(args.outline && outside)) continue;
             if (args.outline) {
                 const points = Array.from(text);
                 if (points.length > OUTLINE_PARAGRAPH_CHARS) text = `${points.slice(0, OUTLINE_PARAGRAPH_CHARS).join("")}…`;
@@ -511,8 +565,12 @@ async function readParagraphs(input: Uint8Array, args: Extract<DocxEditArgs, { k
                 text,
                 level: headingLevel(node, styles),
                 inTable,
-                changed: !!mark || pieces.some((p) => p.kind !== "same") || children.some((c) => elName(c) === "w:moveFrom" || elName(c) === "w:moveTo"),
+                changed:
+                    !!mark ||
+                    pieces.some((p) => p.ins || p.del || p.zone === "movedFrom" || p.zone === "movedTo") ||
+                    children.some((c) => elName(c) === "w:moveFrom" || elName(c) === "w:moveTo"),
                 mark: mark === "w:ins" ? "inserted" : mark === "w:del" ? "deleted" : null,
+                markedOnly: outside,
             };
             const size = paragraphLine(paragraph, !!args.outline).length + 1;
             if (used + size > args.maxChars) {
@@ -522,7 +580,7 @@ async function readParagraphs(input: Uint8Array, args: Extract<DocxEditArgs, { k
                 }
                 // Longer than a whole answer by itself: it is cut, and said so.
                 const room = Math.max(0, args.maxChars - used - (size - paragraph.text.length));
-                read.paragraphs.push({ ...paragraph, text: Array.from(paragraph.text.slice(0, room)).join("") });
+                read.paragraphs.push({ ...paragraph, text: wholeCharacters(paragraph.text, room) });
                 read.cut = number;
                 if (number < walked.length) read.next = number + 1;
                 break;
