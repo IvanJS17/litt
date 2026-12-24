@@ -27,5 +27,8 @@ describe("batched PDF quote search", () => {
         // Cut by the end of the page: what there is of it. A clause that only starts alike: nothing.
         expect(locatePdfQuoteSegment(`x${quote.slice(0, 40)}`, quote)).toEqual({ at: 1, length: 40 });
         expect(locatePdfQuoteSegment(`${quote.slice(0, 32)}zzz`, quote.repeat(2))).toBeNull();
+        // The page may end within its first words, but a letter or two in common is nothing.
+        expect(locatePdfQuoteSegment(`x${quote.slice(0, 15)}`, quote)).toEqual({ at: 1, length: 15 });
+        expect(locatePdfQuoteSegment(`x${quote.slice(0, 5)}`, quote)).toBeNull();
     });
 });

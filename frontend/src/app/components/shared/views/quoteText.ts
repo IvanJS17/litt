@@ -1,19 +1,32 @@
 /** A stretch of one of the texts a quote was looked for in, in UTF-16 offsets. */
 export type QuotePiece = { part: number; start: number; end: number };
 
-const fold = (char: string) => char.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** What a character is compared by: "" when `keep` leaves it out. A document repeats few characters, so each is worked out once. */
+function folder(keep: RegExp) {
+    const known = new Map<string, string>();
+    return (char: string) => {
+        let folded = known.get(char);
+        if (folded === undefined) {
+            folded = keep.test(char) ? char.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase() : "";
+            known.set(char, folded);
+        }
+        return folded;
+    };
+}
 
 /** The characters of `parts` that `keep` accepts, folded, each with the place it came from. */
-function reduce(parts: readonly string[], keep: RegExp) {
+function reduce(parts: readonly string[], fold: (char: string) => string) {
     const units: string[] = [];
     const places: QuotePiece[] = [];
     parts.forEach((text, part) => {
         let start = 0;
         for (const char of text) {
             const end = start + char.length;
-            if (keep.test(char)) for (const unit of fold(char).split("")) {
-                units.push(unit);
-                places.push({ part, start, end });
+            const folded = fold(char);
+            if (folded) {
+                const place = { part, start, end };
+                units.push(folded);
+                for (let unit = 0; unit < folded.length; unit++) places.push(place);
             }
             start = end;
         }
@@ -21,8 +34,8 @@ function reduce(parts: readonly string[], keep: RegExp) {
     return { text: units.join(""), places };
 }
 
-const WRITTEN = /\S/u;
-const WORDS = /[\p{L}\p{N}]/u;
+const WRITTEN = folder(/\S/u);
+const WORDS = folder(/[\p{L}\p{N}]/u);
 /** Below this, letters and digits alone could match something else ("1.5" and "15"). */
 const MIN_WORDS_LENGTH = 12;
 

@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Editor } from "@docx-editor.dev/core/contracts/editor";
-import { findDocxQuote, findDocxQuoteComment } from "./docxQuoteSelection";
+import { findDocxQuote, findDocxQuoteComment, isDocxCommentQuote } from "./docxQuoteSelection";
 
 const row = ["P1 — Critical", "Complete loss of service; major business impact", "15 minutes", "4 hours"];
 
@@ -54,6 +56,7 @@ describe("findDocxQuote", () => {
     it("prefers the whole quote to an earlier text that starts like it, and marks nothing for a part of it", () => {
         expect(findDocxQuote(editorOf([row[0], "Other terms", ...row]), row.join("\n"))?.[0].blockId).toBe("p2");
         expect(findDocxQuote(editorOf([row[0], row[1], row[2], "8 hours"]), row.join("\n"))).toBeNull();
+        expect(findDocxQuote(editorOf([row[0], row[1], "Unrelated text", row[2], row[3]]), row.join("\n"))).toBeNull();
         expect(findDocxQuote(editorOf(row), " \n ")).toBeNull();
     });
 });
@@ -71,5 +74,12 @@ describe("findDocxQuoteComment", () => {
         expect(findDocxQuoteComment(editor, "Comentario: ¿Quién firma por el arrendador?")).toBe("c1");
         expect(findDocxQuoteComment(editor, "Falta el anexo B")).toBe("c1");
         expect(findDocxQuoteComment(editor, "Falta el anexo C")).toBeNull();
+    });
+
+    it("knows the labels the server writes around a comment", () => {
+        const server = readFileSync(path.join(__dirname, "../../../../../../backend/src/lib/docxNotes.ts"), "utf8");
+        for (const label of ["Comentario: ${", "Respuesta de ${", "Texto comentado: «${"]) expect(server).toContain(label);
+        expect(["Comentario: Falta", "  Respuesta de Ana (2026-12-01): Falta", "Falta"].map(isDocxCommentQuote)).toEqual([true, true, false]);
+        expect(findDocxQuote(editorOf(["Firma el arrendador hoy"]), "Texto comentado: «el arrendador»")).toEqual([{ blockId: "p0", start: 6, length: 13 }]);
     });
 });
