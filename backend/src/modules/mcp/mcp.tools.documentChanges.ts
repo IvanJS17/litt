@@ -2,9 +2,11 @@
 // application (design: "work from Claude as in LiTT").
 //
 // - edit_document: the same engine as LiTT's own assistant (`edit_document` in
-//   the chat). Substitutions become tracked changes in a NEW version; the text
-//   is not final until someone accepts. All or nothing, and `dry_run` writes
-//   nothing.
+//   the chat). Substitutions and whole-paragraph inserts and deletes become
+//   tracked changes in a NEW version; the text is not final until someone
+//   accepts. Word comments are added, replied to and resolved in that same
+//   version (they are not changes). All or nothing, and `dry_run` writes
+//   nothing. A pasante's unapproved version is neither written nor simulated.
 // - list_document_changes: the pending changes of the current version, with
 //   the full text and reason of each, as marked untrusted data.
 // - resolve_document_changes: accept or reject changes. Two steps inside the
@@ -25,6 +27,17 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { loadActiveVersion } from "../../lib/documentVersions";
+import { COMMENT_AUDIENCES } from "../../lib/docxAudience";
+import {
+    MAX_COMMENT_CHARS,
+    MAX_COMMENT_EDITS,
+    MAX_PARAGRAPH_CHARS,
+    MAX_PARAGRAPH_EDITS,
+    validateCommentOperation,
+    validateParagraphEdit,
+    type CommentEditInput,
+    type ParagraphEditInput,
+} from "../../lib/docxEditInput";
 import { DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import { reportError } from "../../lib/observability/report";
 import { isUuid } from "../../lib/uuid";
@@ -33,6 +46,7 @@ import { assertVersionReleasable } from "../../lib/trainingRelease";
 import { TRAINING_APPROVAL_REQUIRED_CODE } from "../../lib/httpError";
 import {
     applyTrackedEditsToDocument,
+    isChangeInstant,
     listPendingChanges,
     resolveChanges,
     VERSION_CHANGED_CODE,
@@ -132,16 +146,21 @@ function listedLine(number: number, change: Listed): string {
     return `${number}. [${change.edit_id}] ${parts.join(", ") || "(no text)"}`;
 }
 
-/** Every edit that could not be applied, once each, with its reason in bounded words. */
-function refusedEdits(failed: readonly { index: number; reason: string }[], asked: number): string {
-    const reasons = new Map<number, string>();
-    for (const f of failed) if (!reasons.has(f.index)) reasons.set(f.index, f.reason.slice(0, MAX_REFUSAL_REASON_CHARS));
-    const list = [...reasons].map(([index, reason]) => ` edits[${index}]: ${reason}`).join("");
+type Refused = { list: string; index: number; reason: string };
+
+/** Every item that could not be applied, once each, with its list, its position and its reason in bounded words. */
+function refusedEdits(failed: readonly Refused[], asked: number): string {
+    const reasons = new Map<string, string>();
+    for (const f of failed) {
+        const name = `${f.list}[${f.index}]`;
+        if (!reasons.has(name)) reasons.set(name, f.reason.slice(0, MAX_REFUSAL_REASON_CHARS));
+    }
+    const list = [...reasons].map(([name, reason]) => ` ${name}: ${reason}`).join("");
     return `${reasons.size} of ${asked} edit(s) could not be applied, so nothing was written.${list}`;
 }
 
 /** A refusal of the edit writer, as this connection says it. */
-function refuseEdit(result: { error: string; code?: string; failed?: { index: number; reason: string }[] }, asked: number): never {
+function refuseEdit(result: { error: string; code?: string; failed?: Refused[] }, asked: number): never {
     switch (result.code) {
         case "not_found":
             throw notFound("The document");
@@ -159,7 +178,7 @@ function refuseEdit(result: { error: string; code?: string; failed?: { index: nu
             throw new McpToolError(
                 "edit_not_applied",
                 result.failed?.length ? refusedEdits(result.failed, asked) : result.error,
-                "Check that the document is a Word file and that each find text, with its context, appears exactly once (or set occurrence). dry_run: true checks every edit without writing.",
+                "Check that the document is a Word file and that each find, anchor or paragraph text appears exactly once (or set occurrence). dry_run: true checks every item without writing.",
             );
     }
 }
@@ -203,12 +222,15 @@ async function requireReleasable(call: McpCall, documentId: string, versionId: s
 // edit_document
 // ---------------------------------------------------------------------------
 
+const REASON_DESCRIPTION =
+    "A short reason, shown on the change in LiTT. An export with reasons (export_document) writes it in the margin of the Word file: start it with [Interno] to keep it inside the firm, or [Cliente] for the firm and the client.";
+
 const editSchema = z.object({
     find: z.string().min(1).max(2000).describe("Exact text to replace. As short as possible: just the words or characters that change."),
     replace: z.string().max(5000).describe("The new text. Empty means delete."),
     context_before: z.string().max(500).describe("About 40 characters right before `find`, to locate it without doubt."),
     context_after: z.string().max(500).describe("About 40 characters right after `find`."),
-    reason: z.string().max(300).optional().describe("A short reason, shown on the change in LiTT."),
+    reason: z.string().max(300).optional().describe(REASON_DESCRIPTION),
     occurrence: z
         .union([z.number().int().min(1), z.literal("all")])
         .optional()
@@ -217,16 +239,61 @@ const editSchema = z.object({
         ),
 });
 
+const paragraphEditSchema = z.strictObject({
+    op: z.enum(["insert_after", "insert_before", "delete"]),
+    anchor: z.string().max(400).optional().describe("Inserts: text that finds ONE paragraph of the body; the new paragraph goes next to it."),
+    text: z.string().max(MAX_PARAGRAPH_CHARS).optional().describe("Inserts: the words of the new paragraph. One paragraph, no line breaks, no typed number."),
+    like: z.string().max(400).optional().describe("Inserts: text that finds ONE paragraph whose style, numbering and format the new one takes (default: the anchor's)."),
+    paragraph: z.string().max(400).optional().describe("delete: text that finds the ONE paragraph to delete."),
+    reason: z.string().max(300).optional().describe(REASON_DESCRIPTION),
+});
+
+const audienceSchema = z
+    .enum(COMMENT_AUDIENCES)
+    .describe("Who the comment is for: internal (the firm only), client (firm and client) or counterparty (anyone who receives the file). internal and client write a visible mark at the start of the comment.");
+const commentTextSchema = z.string().min(1).max(MAX_COMMENT_CHARS).describe("Plain text of the comment. Do not type the mark: audience writes it.");
+const commentIdSchema = z.string().max(12).describe("The id of the comment, as list_document_comments gives it for base_version_id.");
+
+const commentEditSchema = z.discriminatedUnion("op", [
+    z.strictObject({
+        op: z.literal("add"),
+        anchor: z.string().min(1).max(400).describe("Text that occurs once, in ONE paragraph: the comment is attached to it."),
+        text: commentTextSchema,
+        audience: audienceSchema,
+    }),
+    z.strictObject({ op: z.literal("reply"), comment_id: commentIdSchema, text: commentTextSchema, audience: audienceSchema }),
+    z.strictObject({ op: z.literal("resolve"), comment_id: commentIdSchema }),
+]);
+
+/** The items of one list the validator accepts, with their positions in the call, and the refused ones. */
+function validated<T>(
+    list: string,
+    items: readonly unknown[],
+    check: (raw: unknown) => { ok: true; edit: T } | { ok: false; reason: string },
+): { edits: T[]; positions: number[]; refused: Refused[] } {
+    const out = { edits: [] as T[], positions: [] as number[], refused: [] as Refused[] };
+    items.forEach((raw, index) => {
+        const checked = check(raw);
+        if (checked.ok) {
+            out.edits.push(checked.edit);
+            out.positions.push(index);
+        } else out.refused.push({ list, index, reason: checked.reason });
+    });
+    return out;
+}
+
 export const editDocumentTool = defineMcpTool({
     name: "edit_document",
     title: "Edit a Word document with tracked changes",
     description:
-        "Proposes edits to a Word (.docx) document as TRACKED CHANGES, the same way LiTT's own assistant does: each edit is a minimal substitution of the exact words that change (never a whole paragraph), anchored with the text before and after it; the marks cover whole words and figures. All or nothing: if any edit cannot be applied, nothing is written and every one that failed is named. occurrence picks one of several appearances, or all of them; dry_run: true writes nothing and shows what each edit would strike and insert. The result is a NEW version of the document; the previous version stays. The text is not final until the changes are accepted: use list_document_changes and resolve_document_changes. Read the document first with read_document and pass its version_id as base_version_id: if the document changed since, nothing is written. Needs the permission to edit the document in LiTT.",
+        "Proposes edits to a Word (.docx) document as TRACKED CHANGES, the same way LiTT's own assistant does, and writes its Word comments. edits: each one a minimal substitution of the exact words that change (never a whole paragraph), anchored with the text before and after it; the marks cover whole words and figures. paragraph_edits: insert or delete a whole paragraph, keeping the numbering. comment_edits: add a comment, reply to one or resolve its thread, saying who each new text is for. A call brings at least one item of the three lists. All or nothing: if any item cannot be applied, nothing is written and every one that failed is named with its list and position. occurrence picks one of several appearances of a find, or all of them; dry_run: true writes nothing and says what would happen. The result is a NEW version of the document; the previous version stays. Changes are not final until they are accepted: use list_document_changes and resolve_document_changes. Comments are not changes: nothing to accept or reject. Read the document first with read_document and pass its version_id as base_version_id: if the document changed since, nothing is written. Needs the permission to edit the document in LiTT.",
     inputSchema: z.object({
         document_id: idSchema("document_id"),
         base_version_id: idSchema("base_version_id").describe("The version_id you read; the edits are made on that version and refused if the document has moved on."),
-        edits: z.array(editSchema).min(1).max(MAX_EDITS_PER_CALL).describe("The substitutions, in document order."),
-        dry_run: z.boolean().optional().describe("true: write nothing; answer whether each edit is located, how many places match, and the text it would strike and insert."),
+        edits: z.array(editSchema).max(MAX_EDITS_PER_CALL).optional().describe("The substitutions, in document order."),
+        paragraph_edits: z.array(paragraphEditSchema).max(MAX_PARAGRAPH_EDITS).optional().describe("Whole paragraphs inserted or deleted, each a tracked change."),
+        comment_edits: z.array(commentEditSchema).max(MAX_COMMENT_EDITS).optional().describe("Word comments to add, replies and threads to resolve."),
+        dry_run: z.boolean().optional().describe("true: write nothing; answer for each item whether it can be applied and, for substitutions, the text it would strike and insert."),
     }),
     scope: "litt.write",
     lane: "write",
@@ -245,19 +312,46 @@ export const editDocumentTool = defineMcpTool({
                 "This document changed after you read it. Nothing was written.",
                 "Read the document again with read_document and call edit_document with the new version_id.",
             );
+        // Before anything else, a write included: even how many places match says something about the text.
+        await requireReleasable(call, args.document_id, args.base_version_id);
+        const substitutions = args.edits ?? [];
+        const asked = substitutions.length + (args.paragraph_edits?.length ?? 0) + (args.comment_edits?.length ?? 0);
+        if (asked === 0)
+            throw new McpToolError("invalid_arguments", "Give at least one item in edits, paragraph_edits or comment_edits.");
+        const paragraphs = validated<ParagraphEditInput>("paragraph_edits", args.paragraph_edits ?? [], validateParagraphEdit);
+        const comments = validated<CommentEditInput>("comment_edits", args.comment_edits ?? [], validateCommentOperation);
+        const invalid = [...paragraphs.refused, ...comments.refused];
         const params = {
             documentId: args.document_id,
             userId: call.principal.userId,
             userEmail: await emailOf(call),
-            edits: args.edits,
+            edits: substitutions,
+            paragraphs: paragraphs.edits,
+            comments: comments.edits,
             db: call.db,
             expectedVersionId: args.base_version_id,
         };
-        if (args.dry_run) {
-            // Checked first: even how many places match says something about the text.
-            await requireReleasable(call, args.document_id, args.base_version_id);
+        // A position among the items that passed the validator, back to the position in the call.
+        const inCall = (list: typeof paragraphs | typeof comments, errors: { index: number; reason: string }[]) =>
+            errors.map((e) => ({ index: list.positions[e.index], reason: e.reason }));
+        // With an item already refused nothing can be written: the rest is only tried, to name every one that fails.
+        if (args.dry_run || invalid.length) {
             const tried = await applyTrackedEditsToDocument({ ...params, simulate: true });
-            if (!tried.ok) refuseEdit(tried, args.edits.length);
+            if (!tried.ok) refuseEdit(tried, asked);
+            const failed: Refused[] = [
+                ...invalid,
+                ...inCall(paragraphs, tried.paragraph_errors).map((e) => ({ list: "paragraph_edits", ...e })),
+                ...inCall(comments, tried.comment_errors).map((e) => ({ list: "comment_edits", ...e })),
+            ];
+            if (!args.dry_run)
+                refuseEdit(
+                    {
+                        error: "",
+                        code: "edit_not_applied",
+                        failed: [...tried.simulated.filter((e) => !e.located).map((e) => ({ list: "edits", index: e.index, reason: e.reasons[0] })), ...failed],
+                    },
+                    asked,
+                );
             const lines: string[] = [];
             let characters = 0;
             let notShown = 0;
@@ -273,6 +367,12 @@ export const editDocumentTool = defineMcpTool({
                 }
             // Record what leaves before it leaves.
             if (lines.length) await recordEgressOrFail(call, args.document_id, args.base_version_id, characters);
+            // Paragraphs and comments answer only that they can be applied, or why not: no document text.
+            const answers = (list: string, count: number) =>
+                Array.from({ length: count }, (_, index) => {
+                    const refusal = failed.find((f) => f.list === list && f.index === index);
+                    return { index, applicable: !refusal, ...(refusal ? { reason: refusal.reason.slice(0, MAX_REFUSAL_REASON_CHARS) } : {}) };
+                });
             return mcpText({
                 dry_run: true,
                 nothing_written: true,
@@ -285,26 +385,46 @@ export const editDocumentTool = defineMcpTool({
                     changes: edit.changes.length,
                     ...(edit.located ? {} : { reason: edit.reasons[0].slice(0, MAX_REFUSAL_REASON_CHARS) }),
                 })),
+                ...(args.paragraph_edits ? { paragraph_edits: answers("paragraph_edits", args.paragraph_edits.length) } : {}),
+                ...(args.comment_edits ? { comment_edits: answers("comment_edits", args.comment_edits.length) } : {}),
                 content: lines.length ? untrusted(lines.join("\n")) : null,
                 ...(notShown ? { changes_not_shown: notShown } : {}),
                 notice: UNTRUSTED_NOTICE,
-                next_step: tried.simulated.every((edit) => edit.located)
+                next_step: tried.simulated.every((edit) => edit.located) && failed.length === 0
                     ? "Call edit_document again without dry_run to propose these changes."
-                    : "Fix the edits that were not located: without dry_run, one of them stops the whole call.",
+                    : "Fix the items that cannot be applied: without dry_run, one of them stops the whole call.",
             });
         }
         const result = await applyTrackedEditsToDocument({ ...params, allOrNothing: true });
-        if (!result.ok) refuseEdit(result, args.edits.length);
+        if (!result.ok)
+            refuseEdit(
+                {
+                    ...result,
+                    failed: result.failed?.map((f) => ({
+                        ...f,
+                        index: f.list === "paragraph_edits" ? paragraphs.positions[f.index] : f.list === "comment_edits" ? comments.positions[f.index] : f.index,
+                    })),
+                },
+                asked,
+            );
+        const changes = result.annotations.length;
+        const written = result.comments.length;
         return mcpText({
             document_id: args.document_id,
             previous_version_id: args.base_version_id,
             version_id: result.version_id,
             version_number: result.version_number,
-            applied: result.annotations.length,
+            applied: changes,
             changes: result.annotations.map((a, i) => ({ number: i + 1, edit_id: a.edit_id, reason: a.reason ?? null })),
+            ...(written ? { comment_edits_applied: written } : {}),
             training_held: result.training_held,
-            summary: `${result.annotations.length} tracked change(s) proposed in version ${result.version_number}. The text is not final until they are accepted.`,
-            next_step: "Show the person what changed. To accept or reject, call list_document_changes and then resolve_document_changes.",
+            summary: [
+                changes ? `${changes} tracked change(s) proposed in version ${result.version_number}. The text is not final until they are accepted.` : "",
+                written ? `${written} comment operation(s) written in version ${result.version_number}. Comments are not changes: there is nothing to accept or reject.` : "",
+            ].filter(Boolean).join(" "),
+            next_step: changes
+                ? "Show the person what changed. To accept or reject, call list_document_changes and then resolve_document_changes."
+                : "Show the person what was written; list_document_comments reads the comments of the new version.",
             url: documentUrl(typeof doc.project_id === "string" ? doc.project_id : null),
         });
     },
@@ -317,17 +437,6 @@ export const editDocumentTool = defineMcpTool({
 // The cursor names the last change shown, not a position: changes decided between two pages move positions.
 type ChangesCursor = { after: { createdAt: string; id: string }; shown: number };
 
-/** A timestamp with its zone, as the database writes it. */
-const CURSOR_TIME = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
-
-/** An instant that exists: `2026-02-30` has the shape and the database would fail on it. */
-function isInstant(value: string): boolean {
-    const day = CURSOR_TIME.exec(value)?.[1];
-    if (!day || Number.isNaN(Date.parse(value))) return false;
-    const midnight = new Date(`${day}T00:00:00Z`);
-    return !Number.isNaN(midnight.getTime()) && midnight.toISOString().startsWith(day);
-}
-
 const encodeChangesCursor = (createdAt: string, id: string, shown: number): string =>
     Buffer.from(JSON.stringify({ c: createdAt, i: id, n: shown }), "utf8").toString("base64url");
 
@@ -337,7 +446,7 @@ function decodeChangesCursor(cursor: string | undefined): ChangesCursor | null {
     try {
         const { c, i, n } = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as { c?: unknown; i?: unknown; n?: unknown };
         if (
-            typeof c === "string" && isInstant(c) &&
+            typeof c === "string" && isChangeInstant(c) &&
             typeof i === "string" && isUuid(i) &&
             typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 100_000
         )
