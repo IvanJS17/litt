@@ -4,41 +4,65 @@
 > not the project roadmap or source of truth. Dated history up to 2026-11-19 (deploy `20261119c`) is in
 > [`PROJECT_STATUS_HISTORY.md`](PROJECT_STATUS_HISTORY.md).
 
-**Last reconciled:** 2026-12-23<br>
+**Last reconciled:** 2026-12-24<br>
 **Repository:** `IvanJS17/litt` (standalone since 2026-10-23; previously the GitHub fork `IvanJS17/mike`)<br>
 **Upstream:** `Open-Legal-Products/mike` (fetch-only; pin and intake in [`UPSTREAM_POLICY.md`](UPSTREAM_POLICY.md))
 
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261223a`, tag `prod-20261223a`, commit `b80e52ba4` (full SHA
-  `b80e52ba404b46e705be334cf60c7baf9679d660`, the merge of #657: the held-back dependency updates). Previous
-  deploy: `20261222h` (`276e20a1f`, the merge of #655). This entry and the list below come from the deploy tags
-  (`git tag -l 'prod-*'`) and the merge history of `main`; the server was not read for this reconciliation.
-- **Since `20261214c` (in a deploy tag up to `20261223a`):**
-  - `20261214d` and `20261214e`: #597, the closing proof of the client layer (C7-7); #607, group 1 of the
-    2026-12-14 upstream intake.
-  - `20261215a` to `20261215j`: LibreOffice with a closed profile and the importer chosen by the file's bytes
-    (#609); error reports to LiTT's own Sentry project, off without a DSN (#612); MCP Tasks (#613) and MCP
-    Skills (#615); workflows are now called skills (#614); the onboarding «Agrega un proveedor» step (#616);
-    Terms and Notice of 2026-12-15, which name Sentry (#618) and the connected AI apps (#622); accessibility and
-    design review fixes (#619, #620); cleanup and pending items (#621, #623). #608 (weekly Dependabot batches)
-    and #617 (`AGENTS.md`) change no running code.
-  - `20261218a`: automatic scan reading with a selectable text layer (#625); a Vite advisory (#626).
-  - `20261221a` to `20261221c`: the 2026-12-21 upstream intake (#631, #632, #636, #637, #638, #639: security
-    ports, who may change a firm's published skills, screen fixes, a Debian 13 image base, PowerPoint read in the
-    browser, export and delete by function with «Descargar todo»); in-viewer search and text selection on scanned
-    pages (#633); review follow-ups (#635); CI notes (#630).
-  - `20261222a` to `20261222h`: use of AI keys (#641); review follow-ups and a flaky test (#642, #643); the
-    «Resumen» tab (#644), then LandingAI Extract for deeds and the summary as a PDF (#647); every accepted scanned
-    PDF is read (#645); PDFs up to 200 MiB and Office/Markdown up to 50 MiB (#646, #652); dependency advisories (#649); the firm-key limit
-    decisions and LandingAI credits in the use of AI keys (#648); «Resumen» in the IDE and «Editar en el IDE»
-    (#653); the phone tab bar (#655).
-  - `20261223a`: busy sources are «not checked» and one heavy job runs at a time (#654); the personal chat's panel
-    edits what the server allows and Office conversions wait before reading the source (#656); held-back
-    dependencies, without `baileys` 7.2 (#657).
+- **Deploy:** `20261223b`, tag `prod-20261223b`, commit `db4667345` (full SHA
+  `db46673454dafdee2fdd95d3c56eb93307baa0f2`, the merge of #659), deployed on 2026-12-23. Previous deploy:
+  `20261223a` (`b80e52ba4`), whose images stay on the server for a rollback. Checked on the server on 2026-12-24: the
+  public health address, `RELEASE_SHA` and the running images give that commit.
+- **Merged and not deployed (2026-12-24, `main` at `af5851d7a`):** #661, large files wait before their download and a
+  summary never stays «generating»; #662, dependency updates without `baileys` 7.2; #663, review notes for #661;
+  #664, a playbook import reads its file in the isolated parser; #665, the phone's back gesture from an add-on pack.
+  None has a migration.
+- **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
+  contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
+  production health address.
+  - `20261214d` (`77ee54834`, 2026-12-14): #597, the closing proof of the client layer (C7-7).
+  - `20261214e` (`085db6bc5`, 2026-12-14): #607, group 1 of the 2026-12-14 upstream intake.
+  - `20261215a` (`4e9cf7437`, 2026-12-15): #608, weekly Dependabot batches (no running code); #609, LibreOffice with a
+    closed profile and the importer chosen by the file's bytes.
+  - `20261215b` (`b95800e2c`, 2026-12-15): #612, error reports to LiTT's own Sentry project, off without a DSN.
+  - `20261215c` (`ab376cf61`, 2026-12-15): #613, MCP Tasks.
+  - `20261215d` (`ed425ced8`, 2026-12-15, with migrations): #614, workflows are now called skills.
+  - `20261215e` (`ebfc2598a`, 2026-12-15): #615, MCP Skills.
+  - `20261215f` (`7f48bd20b`, 2026-12-15): #616, the onboarding «Agrega un proveedor» step; #617, `AGENTS.md` (no
+    running code); #618, Terms and Notice of 2026-12-15, which name Sentry.
+  - `20261215g` (`ba8c2e9dd`, 2026-12-15): #619, accessibility fixes (focus ring, menu and composer names).
+  - `20261215h` (`51194c795`, 2026-12-15): #620, design review fixes.
+  - `20261215i` (`2c7ba369e`, 2026-12-15): #621, review notes and two flaky tests; #622, the Terms and Notice name the
+    connected AI apps.
+  - `20261215j` (`2d75290ca`, 2026-12-16): #623, pending items (skill display names, the mailbox flag, TD-050).
+  - `20261218a` (`502bc65f0`, 2026-12-18, with a migration): #625, automatic scan reading with a selectable text layer;
+    #626, a Vite advisory.
+  - `20261221a` (`6904024e9`, 2026-12-21, with a migration): from the 2026-12-21 upstream intake, #631, security ports,
+    and #632, who may change a firm's published skills; #633, in-viewer search and text selection on scanned pages;
+    #630, CI notes.
+  - `20261221b` (`76d061c50`, 2026-12-21): from the same intake, #636, screen fixes, #637, a Debian 13 image base and Node
+    22.24 as the minimum, and #639, export and delete by function with «Descargar todo»; #635, review notes.
+  - `20261221c` (`332ff6c94`, 2026-12-21): #638, PowerPoint read in the browser (same intake).
+  - `20261222a` (`6a4328bbe`, 2026-12-22, with a migration): #641, use of AI keys.
+  - `20261222b` (`4777c2c72`, 2026-12-22): #642, review notes for #636 and #637.
+  - `20261222c` (`845524f45`, 2026-12-22, with migrations): #643, a flaky test; #644, the «Resumen» tab.
+  - `20261222d` (`27e416e1f`, 2026-12-22, with a migration): #645, every accepted scanned PDF is read.
+  - `20261222e` (`e009959cc`, 2026-12-22, with a migration): #646, PDFs up to 200 MiB and Office/Markdown up to 50 MiB;
+    #647, LandingAI Extract for deeds and the summary as a PDF; #649, dependency advisories.
+  - `20261222f` (`ba45fd98f`, 2026-12-22, with migrations): #648, the firm-key limit decisions and LandingAI credits in the
+    use of AI keys.
+  - `20261222g` (`5575e2292`, 2026-12-22): #652, large files take their turn before the download; #653, «Resumen» in the
+    IDE and «Editar en el IDE».
+  - `20261222h` (`276e20a1f`, 2026-12-22): #655, the phone tab bar, gestures and transitions.
+  - `20261223a` (`b80e52ba4`, 2026-12-23): #654, busy sources are «not checked» and one heavy job runs at a time; #656, the
+    personal chat's panel edits what the server allows and Office conversions wait before reading the source; #657,
+    held-back dependencies, without `baileys` 7.2.
+  - `20261223b` (`db4667345`, 2026-12-23): #660, security and operations debts (TD-034, TD-037 and part of TD-039);
+    #659, review notes and this file.
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
-  `main`, and `main` is production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
+  `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
   #518); the LiTT MCP server (S1 to S5 and the trash, #463, #472, #473, #512 to #516); Formación (#474 to #511,
   #523 to #534); the WhatsApp channel (link #535, assignment #538, messages to Donna #541, pictures and voice
