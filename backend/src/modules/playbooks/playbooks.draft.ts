@@ -68,6 +68,7 @@ import {
   playbookSourceFileType,
 } from "./playbooks.sources";
 import { DbJobDeferredError } from "../../lib/dbq/types";
+import { withLargeFileTurn } from "../../lib/extraction/largeFile";
 import { ExtractionBusyError } from "../../lib/extraction/limits";
 import { isStagedPlaybookImportKey } from "./playbooks.staging";
 import { provenanceCounts } from "./playbooks.starter";
@@ -710,12 +711,12 @@ export async function readDraftSource(
   attachment: DraftAttachment,
   label: string,
 ): Promise<DraftSource> {
-  let bytes: ArrayBuffer | null;
   let filename = attachment.filename;
+  let source: { key: string; size: number | undefined };
   if ("storageKey" in attachment) {
     if (!isStagedPlaybookImportKey(work.userId, attachment.storageKey))
       throw new PlaybookRequestError("Sube el adjunto antes de enviarlo.");
-    bytes = await downloadFile(attachment.storageKey);
+    source = { key: attachment.storageKey, size: (await headFile(attachment.storageKey))?.size };
   } else {
     // Checked again: access to a document can be lost while a job waits.
     const document = await playbookImportDocument(
@@ -725,16 +726,19 @@ export async function readDraftSource(
       attachment.documentId,
     );
     filename = document.filename;
-    bytes = await downloadFile(document.storagePath);
+    source = { key: document.storagePath, size: document.size };
   }
-  if (!bytes) throw new PlaybookRequestError(`No se pudo leer el adjunto ${label}.`);
-  if (bytes.byteLength > MAX_PLAYBOOK_IMPORT_BYTES)
-    throw new PlaybookRequestError(`El adjunto ${label} es demasiado grande.`);
   const fileType = playbookSourceFileType(filename);
   if (!fileType) throw new PlaybookRequestError("Adjunta archivos .docx o .pdf.");
-  let extracted: string;
+  let read: { bytes: ArrayBuffer; text: string };
   try {
-    extracted = await extractPlaybookSourceText(fileType, bytes);
+    read = await withLargeFileTurn(source.size, async () => {
+      const bytes = await downloadFile(source.key);
+      if (!bytes) throw new PlaybookRequestError(`No se pudo leer el adjunto ${label}.`);
+      if (bytes.byteLength > MAX_PLAYBOOK_IMPORT_BYTES)
+        throw new PlaybookRequestError(`El adjunto ${label} es demasiado grande.`);
+      return { bytes, text: await extractPlaybookSourceText(fileType, bytes) };
+    });
   } catch (error) {
     // A busy parser says nothing about the file: run the job again later
     // instead of failing the draft as if the file were bad.
@@ -745,6 +749,7 @@ export async function readDraftSource(
       );
     throw error;
   }
+  const { bytes, text: extracted } = read;
   if (!extracted.trim())
     throw new PlaybookRequestError(
       `El adjunto ${label} no tiene texto legible. Si es un PDF escaneado, necesita OCR antes de adjuntarlo.`,

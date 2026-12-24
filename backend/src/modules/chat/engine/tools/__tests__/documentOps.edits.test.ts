@@ -315,7 +315,10 @@ describe("assistant document-edit lifecycle", () => {
   });
 
   it("reports a failed storage read and returns the existing edit failure without writing", async () => {
-    const fake = scriptedDb([{ table: "documents", data: { id: "doc", user_id: "u", project_id: null } }]);
+    const fake = scriptedDb([
+      { table: "documents", data: { id: "doc", user_id: "u", project_id: null } },
+      { table: "user_profiles", data: { display_name: "Author" } },
+    ]);
     const cause = new Error("private storage details");
     mocks.downloadFile.mockRejectedValueOnce(cause);
     await expect(run(fake.db)).resolves.toEqual({ ok: false, error: "Could not load document bytes." });

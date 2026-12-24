@@ -9,11 +9,12 @@ import type { DocumentConversionResult } from "@mike/contracts";
 import { cleanCopyBytes } from "../../lib/docxEditClient";
 import { loadActiveVersion } from "../../lib/documentVersions";
 import { ExtractionBusyError, ExtractionLimitError } from "../../lib/extraction/isolated";
+import { withLargeFileTurn } from "../../lib/extraction/largeFile";
 import { logError } from "../../lib/log";
 import { readAnnexLocale, type MethodologyLocale } from "../../lib/methodology/locale";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import { safeError } from "../../lib/safeError";
-import { failure, internalFailure, type ServiceResult } from "../../lib/serviceResult";
+import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import { downloadFile } from "../../lib/storage";
 import { assertVersionReleasable } from "../../lib/trainingRelease";
 import { ensureDocumentAccess } from "./documents.access";
@@ -66,18 +67,19 @@ export async function makeCleanCopy(
         return failure("validation", "A clean copy needs a Word document.", CLEAN_COPY_NOT_SUPPORTED_CODE);
     if ((version.size_bytes ?? 0) > CONVERT_MAX_SOURCE_BYTES) return tooLarge();
 
-    let raw: ArrayBuffer | null;
+    let cleaned: ServiceResult<Awaited<ReturnType<typeof cleanCopyBytes>>>;
     try {
-        raw = await downloadFile(version.storage_path);
-    } catch (error) {
-        return internalFailure(error);
-    }
-    if (!raw) return failure("not_found", "Document bytes not available");
-    if (raw.byteLength > CONVERT_MAX_SOURCE_BYTES) return tooLarge();
-
-    let clean: Awaited<ReturnType<typeof cleanCopyBytes>>;
-    try {
-        clean = await cleanCopyBytes(Buffer.from(raw), comments);
+        cleaned = await withLargeFileTurn(version.size_bytes, async () => {
+            let raw: ArrayBuffer | null;
+            try {
+                raw = await downloadFile(version.storage_path);
+            } catch (error) {
+                return internalFailure(error);
+            }
+            if (!raw) return failure("not_found", "Document bytes not available");
+            if (raw.byteLength > CONVERT_MAX_SOURCE_BYTES) return tooLarge();
+            return ok(await cleanCopyBytes(Buffer.from(raw), comments));
+        });
     } catch (error) {
         logError("document-clean-copy", safeError(error));
         if (error instanceof ExtractionLimitError) return tooLarge();
@@ -85,6 +87,8 @@ export async function makeCleanCopy(
             return failure("unavailable", "Clean copy is busy. Try again in a moment.", CLEAN_COPY_UNAVAILABLE_CODE);
         return failure("validation", "This document could not be cleaned.", CLEAN_COPY_UNREADABLE_CODE);
     }
+    if (!cleaned.ok) return cleaned;
+    const clean = cleaned.data;
     if (clean.tooLarge) return tooLarge();
 
     let filename: string;

@@ -11,6 +11,8 @@
 import { ensureDocAccess } from "../../lib/access";
 import { resolveTrackedChange } from "../../lib/docxEditClient";
 import { loadActiveVersion } from "../../lib/documentVersions";
+import { withLargeFileTurn } from "../../lib/extraction/largeFile";
+import { ExtractionBusyError } from "../../lib/extraction/limits";
 import { downloadFile } from "../../lib/storage";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import { failure, type ServiceResult } from "../../lib/serviceResult";
@@ -175,14 +177,20 @@ export async function resolveChanges(
     if (found.length !== editIds.length || found.some((r) => r.status !== "pending"))
         return failure("conflict", "Some of these changes were already decided or no longer exist.", CHANGES_CHANGED_CODE);
 
-    const raw = await downloadFile(active.storage_path);
-    if (!raw) return failure("unavailable", "The document could not be loaded");
     // ONE pass over the file with every id of every change (a paragraph insert carries its mark and its
     // words, a substitution its deletion and insertion). The op says which ids it found: each change must
     // have at least one of its own, or it is not decided the way it was shown.
     const wIdsOf = (row: (typeof found)[number]) =>
         [row.del_w_id, row.ins_w_id].filter((v): v is string => typeof v === "string" && v.length > 0);
-    const step = await resolveTrackedChange(Buffer.from(raw), [...new Set(found.flatMap(wIdsOf))], mode);
+    const step = await withLargeFileTurn(active.size_bytes, async () => {
+        const raw = await downloadFile(active.storage_path);
+        return raw && resolveTrackedChange(Buffer.from(raw), [...new Set(found.flatMap(wIdsOf))], mode);
+    }).catch((error: unknown) => {
+        if (error instanceof ExtractionBusyError) return "busy" as const;
+        throw error;
+    });
+    if (step === "busy") return failure("unavailable", "Editing is busy. Try again in a moment.");
+    if (!step) return failure("unavailable", "The document could not be loaded");
     if (step.tooLarge) return failure("unprocessable", "The document is too large to edit here.", "document_too_large");
     const seen = new Set(step.foundIds);
     if (!step.found || found.some((row) => !wIdsOf(row).some((id) => seen.has(id))))

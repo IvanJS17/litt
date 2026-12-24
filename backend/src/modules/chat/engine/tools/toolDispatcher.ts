@@ -64,7 +64,7 @@ import {
   createDocLabelResolver,
 } from "../types";
 import { downloadFile, downloadFileIfAvailable, headFile, storageKey, uploadFile } from "../../../../lib/storage";
-import { convertedPdfKey, docxToPdf } from "../../../../lib/convert";
+import { convertedPdfKey } from "../../../../lib/convert";
 import { ExtractionBusyError } from "../../../../lib/extraction/limits";
 import { enqueueConversion } from "../../../../lib/queue/conversionQueue";
 import {
@@ -1788,33 +1788,11 @@ export async function runToolCalls(
               );
               continue;
             }
-            // Only reached when the source has no rendition to copy — the one
-            // branch of replicate that pays for LibreOffice, so it's the branch
-            // the conversion queue takes over when the flag is on: copies are
-            // inserted without a rendition and a per-copy job fills it in.
-            let deferCopyConversion = false;
-            if (!pdfBytes && sourceInfo.file_type.toLowerCase() === "pdf") {
-              pdfBytes = raw;
-            } else if (!pdfBytes && shouldConvertToPdf(sourceInfo.file_type)) {
-              if (process.env.ASYNC_DOCUMENT_CONVERSION === "true") {
-                deferCopyConversion = true;
-              } else {
-                try {
-                  const converted = await docxToPdf(Buffer.from(raw));
-                  pdfBytes = converted.buffer.slice(
-                    converted.byteOffset,
-                    converted.byteOffset + converted.byteLength,
-                  ) as ArrayBuffer;
-                } catch (conversionError) {
-                  // A busy converter is retry-later: the queue fills it in.
-                  if (conversionError instanceof ExtractionBusyError) deferCopyConversion = true;
-                  devLog(
-                    `[replicate_document] Office→PDF conversion failed for ${sourceFilename}:`,
-                    conversionError,
-                  );
-                }
-              }
-            }
+            if (!pdfBytes && sourceInfo.file_type.toLowerCase() === "pdf") pdfBytes = raw;
+            // An Office source with no rendition to copy: the copies are
+            // inserted without one and the conversion queue fills each in, so
+            // the source is not kept in memory for LibreOffice's turn.
+            const queueRenditions = !pdfBytes && shouldConvertToPdf(sourceInfo.file_type);
             // Build N filenames. With count=1 keep the
             // pre-existing "(copy)" suffix; with count>1 use
             // numbered "(1)", "(2)" suffixes.
@@ -1982,13 +1960,12 @@ export async function runToolCalls(
                   const newKey = newKeys[idx];
                   const versionId = versionByDocId.get(d.id);
                   if (!versionId || !linkedDocIds.has(d.id)) continue;
-                  if (deferCopyConversion) {
-                    // Rendition rides the queue (deduped on convert:<versionId>,
-                    // retried with backoff). finalizeDocumentStatus: false —
-                    // the copy was inserted "ready" and stays usable from its
-                    // raw bytes; a rendition failure must not flip it to
-                    // "error". Enqueue failure degrades to today's
-                    // conversion-failure behavior: a copy with no rendition.
+                  if (queueRenditions) {
+                    // Deduped on convert:<versionId>, retried with backoff.
+                    // finalizeDocumentStatus: false — the copy was inserted
+                    // "ready" and stays usable from its raw bytes; a rendition
+                    // failure must not flip it to "error". When the job cannot
+                    // be queued, the preview is converted when it is opened.
                     try {
                       await enqueueConversion({
                         documentId: d.id,

@@ -1,12 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// replicate_document is a chat-tool LibreOffice call site: when the copied
-// source has no PDF rendition, the sync path converts inline on the request
-// thread. These tests pin the ASYNC_DOCUMENT_CONVERSION contract there:
-//   - flag off → inline docxToPdf, one shared rendition uploaded per copy,
-//     no queue involved (the historical behavior)
-//   - flag on  → no LibreOffice in-band; copies are inserted without a
-//     rendition and one conversion job per copy fills it in
+// replicate_document, when the copied source has no PDF rendition: the copies
+// are inserted without one, no LibreOffice runs in the turn, and one conversion
+// job per copy fills it in.
 
 const { downloadFile, headFile, uploadFile, docxToPdf, enqueueConversion, loadActiveVersion, space } = vi.hoisted(
     () => ({
@@ -67,7 +63,6 @@ vi.mock("../../../../lib/downloadTokens", async (importOriginal) => {
     };
 });
 
-import { ExtractionBusyError } from "../../../../lib/extraction/limits";
 // These tests are about what replication copies; whether the person may read the
 // source and add the copies is asked of the database (liveTurnAuthority.test.ts).
 vi.mock("../tools/documentOps", async (importOriginal) => ({
@@ -213,10 +208,6 @@ beforeEach(() => {
     enqueueConversion.mockResolvedValue({});
 });
 
-afterEach(() => {
-    delete process.env.ASYNC_DOCUMENT_CONVERSION;
-});
-
 describe("replicate_document rendition path", () => {
     it("does not read a source whose size the store does not state", async () => {
         headFile.mockResolvedValue({ size: 0, sizeStated: false });
@@ -230,30 +221,7 @@ describe("replicate_document rendition path", () => {
         expect(versionRows).toHaveLength(0);
     });
 
-    it("flag off: converts inline once and stores a rendition per copy", async () => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "false";
-        const { db, versionRows } = replicationDb();
-
-        await replicate(db, {});
-
-        expect(docxToPdf).toHaveBeenCalledTimes(1);
-        expect(enqueueConversion).not.toHaveBeenCalled();
-        expect(versionRows[0][0].pdf_storage_path).toMatch(/^converted-pdfs\//);
-    });
-
-    it("flag off: a busy converter queues one conversion job per copy instead of leaving them rendition-less", async () => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "false";
-        docxToPdf.mockRejectedValue(new ExtractionBusyError());
-        const { db, versionRows } = replicationDb();
-
-        await replicate(db, {}, 2);
-
-        expect(versionRows[0].map((r) => r.pdf_storage_path)).toEqual([null, null]);
-        expect(enqueueConversion).toHaveBeenCalledTimes(2);
-    });
-
-    it("flag on: no in-band LibreOffice; one conversion job per copy", async () => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+    it("no in-band LibreOffice; one conversion job per copy", async () => {
         const { db, versionRows } = replicationDb();
 
         await replicate(db, {}, 2);
@@ -283,8 +251,7 @@ describe("replicate_document rendition path", () => {
         }
     });
 
-    it("flag on: a failed enqueue still returns usable copies (no rendition)", async () => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+    it("a failed enqueue still returns usable copies (no rendition)", async () => {
         enqueueConversion.mockRejectedValue(new Error("redis down"));
         const { db } = replicationDb();
         const index: DocIndex = {};
@@ -303,7 +270,6 @@ describe("replicate_document rendition path", () => {
         ["a pasante's skill-asset source keeps its author", [{ training_author_user_id: "pasante-1", training_stage: "pasante" }]],
         ["an unsealed source stays unsealed", [UNSEALED]],
     ])("%s", async (_name, sealRows) => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
         const { db, versionRows, sealReads } = replicationDb(sealRows);
 
         await replicate(db, {});
@@ -319,7 +285,6 @@ describe("replicate_document rendition path", () => {
     });
 
     it("a pasante's source document version keeps its author, read by version id", async () => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
         loadActiveVersion.mockResolvedValue({
             id: "source-version",
             storage_path: "documents/source.docx",
@@ -338,7 +303,6 @@ describe("replicate_document rendition path", () => {
     // A5: outside a project the copy takes the conversation's organization;
     // with none, nobody could approve a pasante's copy, so none is made.
     it("refuses a pasante's copy in a chat without an organization", async () => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
         const { db, versionRows } = replicationDb([
             { training_author_user_id: "pasante-1", training_stage: "pasante" },
         ]);
@@ -394,7 +358,6 @@ describe("replicate_document names the space its copies fill", () => {
 
 describe("replicate_document keeps the name it stores within the length a rename allows", () => {
     it("shortens a long requested name to 200 characters in all, keeping its beginning and the source's extension", async () => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
         const { db, versionRows } = replicationDb();
 
         await replicate(db, {}, undefined, "org", null, `${"n".repeat(500)}.docx`);
@@ -403,7 +366,6 @@ describe("replicate_document keeps the name it stores within the length a rename
     });
 
     it("a long requested name whose own extension lies past the limit keeps its beginning and the source's extension", async () => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
         const { db, versionRows } = replicationDb();
 
         await replicate(db, {}, undefined, "org", null, `${"n".repeat(190)}.v2.final.docx`);
@@ -412,7 +374,6 @@ describe("replicate_document keeps the name it stores within the length a rename
     });
 
     it("a copy that keeps the source's own name is stored under it whatever its length, as before", async () => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
         const stem = "s".repeat(225);
         loadActiveVersion.mockResolvedValue({ id: "source-version", storage_path: "documents/source.docx", pdf_storage_path: null });
         const index = { [SOURCE_LABEL]: { document_id: "source-doc", filename: `${stem}.docx` } };
@@ -425,7 +386,6 @@ describe("replicate_document keeps the name it stores within the length a rename
     });
 
     it("a name that fits is stored as requested", async () => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
         const { db, versionRows } = replicationDb();
 
         await replicate(db, {}, undefined, "org", null, "Client precedent v2.docx");
@@ -438,7 +398,6 @@ describe("replicate_document keeps the name it stores within the length a rename
     const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
     it("a long requested name with several copies keeps every stored name within 200 characters, numbered", async () => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
         const { db, versionRows } = replicationDb();
 
         await replicate(db, {}, 3, "org", null, `${"n".repeat(500)}.docx`);
@@ -447,7 +406,6 @@ describe("replicate_document keeps the name it stores within the length a rename
     });
 
     it("a source extension of 250 characters leaves a name within 200 that keeps the beginning of the requested one", async () => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
         const { db, versionRows } = replicationDb();
 
         await replicate(db, {}, 3, "org", null, "Client precedent.docx", `Precedent.${"e".repeat(250)}`);
@@ -458,7 +416,6 @@ describe("replicate_document keeps the name it stores within the length a rename
     });
 
     it("an emoji at the cut is kept whole or left out, and the name stays within 200 characters", async () => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
         const { db, versionRows } = replicationDb();
 
         await replicate(db, {}, undefined, "org", null, `${"n".repeat(194)}😀tail.docx`);
@@ -472,7 +429,6 @@ describe("replicate_document keeps the name it stores within the length a rename
     });
 
     it("counts characters, not UTF-16 units: a requested name of 195 emoji and the extension is stored as written", async () => {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
         const { db, versionRows } = replicationDb();
 
         await replicate(db, {}, undefined, "org", null, `${"😀".repeat(195)}.docx`);
@@ -487,7 +443,6 @@ describe("replicate_document never stores an empty name", () => {
     const nothingBeforeTheExtension = [".docx", "   .docx", " . ", ".", "..", "  .docx  "];
 
     async function namesFor(count: number, newFilename: string | null, sourceFilename: string) {
-        process.env.ASYNC_DOCUMENT_CONVERSION = "true";
         loadActiveVersion.mockResolvedValue({ id: "source-version", storage_path: "documents/source.docx", pdf_storage_path: null });
         const index = { [SOURCE_LABEL]: { document_id: "source-doc", filename: sourceFilename } };
         const { db, versionRows } = replicationDb();

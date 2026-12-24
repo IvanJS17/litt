@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { ExtractionBusyError, runIsolatedExtraction, stopExtractionProcess } from "../isolated";
-import { claimLargeFile, holdsLargeClaim, LARGE_FILE_BYTES, tryClaimLargeFile, withLargeClaim } from "../largeFile";
+import { claimLargeFile, holdsLargeClaim, LARGE_FILE_BYTES, tryClaimLargeFile, withLargeClaim, withLargeFileTurn } from "../largeFile";
 
 afterAll(() => stopExtractionProcess());
 
@@ -25,6 +25,20 @@ describe("a large file", () => {
     await expect(claimLargeFile(0)).rejects.toBeInstanceOf(ExtractionBusyError);
     release();
     (await claimLargeFile(0))();
+  });
+
+  it("is not downloaded until its turn comes; a smaller one does not wait", async () => {
+    const release = tryClaimLargeFile()!;
+    const download = vi.fn(async () => holdsLargeClaim());
+    await expect(withLargeFileTurn(LARGE_FILE_BYTES + 1, download, 0)).rejects.toBeInstanceOf(ExtractionBusyError);
+    expect(download).not.toHaveBeenCalled();
+    await expect(withLargeFileTurn(LARGE_FILE_BYTES, download, 0)).resolves.toBe(false);
+
+    const turn = withLargeFileTurn(LARGE_FILE_BYTES + 1, download);
+    expect(download).toHaveBeenCalledTimes(1);
+    release();
+    await expect(turn).resolves.toBe(true);
+    tryClaimLargeFile()!();
   });
 
   it("makes a small parse that runs LibreOffice wait too", async () => {

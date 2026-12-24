@@ -10,6 +10,8 @@ import {
     StorageQuotaExceededError,
 } from "../../lib/storageQuota";
 import { resolveTrackedChange } from "../../lib/docxEditClient";
+import { withLargeFileTurn } from "../../lib/extraction/largeFile";
+import { ExtractionBusyError } from "../../lib/extraction/limits";
 import { buildDownloadUrl } from "../../lib/downloadTokens";
 import { isVersionHeld } from "../../lib/trainingRelease";
 import { contentSha256, loadActiveVersion } from "../../lib/documentVersions";
@@ -39,6 +41,12 @@ type ResolveEditResult =
 // (the same shape as Kubernetes client-go's retry.DefaultRetry).
 const RESOLVE_ATTEMPTS = 5;
 const RETRY_PAUSE_MS = 15;
+const EDITING_BUSY = {
+    ok: false,
+    status: 503,
+    code: "edit_unavailable",
+    detail: "Editing is busy. Try again in a moment.",
+} as const;
 const VERSION_CONFLICT = {
     ok: false,
     status: 409,
@@ -167,20 +175,22 @@ async function resolveEditOnce(
     });
     if (!active || !latestPath) return { ok: false, detail: "No file to edit" };
 
-    const raw = await downloadFile(latestPath);
-    devLog(`[edit-resolution] downloaded bytes`, {
-        byteLength: raw?.byteLength ?? 0,
-    });
-    if (!raw) return { ok: false, detail: "Document bytes not available" };
-
     const wIds = [edit.del_w_id, edit.ins_w_id].filter(
         (v): v is string => typeof v === "string" && v.length > 0,
     );
-    const { bytes: resolvedBytes, found, tooLarge } = await resolveTrackedChange(
-        Buffer.from(raw),
-        wIds,
-        mode,
-    );
+    const resolved = await withLargeFileTurn(active.size_bytes, async () => {
+        const raw = await downloadFile(latestPath);
+        devLog(`[edit-resolution] downloaded bytes`, {
+            byteLength: raw?.byteLength ?? 0,
+        });
+        return raw && resolveTrackedChange(Buffer.from(raw), wIds, mode);
+    }).catch((error: unknown) => {
+        if (error instanceof ExtractionBusyError) return "busy" as const;
+        throw error;
+    });
+    if (resolved === "busy") return EDITING_BUSY;
+    if (!resolved) return { ok: false, detail: "Document bytes not available" };
+    const { bytes: resolvedBytes, found, tooLarge } = resolved;
     if (tooLarge)
         return { ok: false, status: 413, detail: "The document is too large to edit here." };
     devLog(`[edit-resolution] resolveTrackedChange result`, {

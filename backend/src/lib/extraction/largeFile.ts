@@ -4,7 +4,7 @@
 // worker threads (index.ts hands each thread the same memory), so it has no database and no queue.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { threadId, workerData } from "node:worker_threads";
-import { ExtractionBusyError } from "./limits";
+import { ExtractionBusyError, extractionTimeoutMs } from "./limits";
 
 /** A file over this is large: at this size and under it, the peak stays near the baseline. */
 export const LARGE_FILE_BYTES = 25 * 1024 * 1024;
@@ -66,6 +66,20 @@ export async function withLargeClaim<T>(release: (() => void) | null | undefined
 
 export function holdsLargeClaim(): boolean {
   return held.getStore()?.live === true;
+}
+
+/**
+ * For a source still to be read whose caller can wait: `work` (download it, then parse it) runs once a large file's
+ * turn comes, so its bytes are not in memory while it waits. A smaller file does not wait. The turn is taken here,
+ * before the parser's request slot (withExtractionRequest), as every claim is.
+ */
+export async function withLargeFileTurn<T>(
+  size: number | string | null | undefined,
+  work: () => Promise<T>,
+  waitMs = extractionTimeoutMs(),
+): Promise<T> {
+  if (!isLargeFile(size) || holdsLargeClaim()) return work();
+  return withLargeClaim(await claimLargeFile(waitMs), work);
 }
 
 /**

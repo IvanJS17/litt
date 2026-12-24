@@ -5,6 +5,7 @@ import { can, ensureDocAccess } from "../../lib/access";
 import { AppError } from "../../lib/appError";
 import { applyTrackedEdits, type EditInput } from "../../lib/docxEditClient";
 import { contentSha256 } from "../../lib/documentVersions";
+import { withLargeFileTurn } from "../../lib/extraction/largeFile";
 import { requireStorageRoom } from "../../lib/storageQuota";
 import { deleteFileBestEffort, downloadFile, uploadFile } from "../../lib/storage";
 import type { Db } from "../../lib/supabase";
@@ -92,18 +93,20 @@ export async function prepareDocumentReviewEdits(db: Db, args: {
   if (!access.ok || !can(access.projectRole, "content.edit")) return null;
   if (doc.current_version_id !== args.expectedVersion.id) return null;
   const { data: source, error: sourceError } = await db.from("document_versions")
-    .select("id, document_id, storage_path, filename")
+    .select("id, document_id, storage_path, filename, size_bytes")
     .eq("id", args.expectedVersion.id).eq("document_id", args.documentId)
     .is("deleted_at", null).maybeSingle();
   if (sourceError) throw sourceError;
   if (!source || source.storage_path !== args.expectedVersion.storagePath) return null;
-  const raw = await downloadFile(source.storage_path);
-  if (!raw) throw new Error("Review document bytes unavailable");
   const { data: profile, error: profileError } = await db.from("user_profiles")
     .select("display_name, email").eq("user_id", args.userId).maybeSingle();
   if (profileError) throw profileError;
-  const edited = await applyTrackedEdits(Buffer.from(raw), args.edits.map(({ edit }) => edit), {
-    author: profileAttributionName(profile, "LiTT"),
+  const edited = await withLargeFileTurn(source.size_bytes, async () => {
+    const raw = await downloadFile(source.storage_path);
+    if (!raw) throw new Error("Review document bytes unavailable");
+    return applyTrackedEdits(Buffer.from(raw), args.edits.map(({ edit }) => edit), {
+      author: profileAttributionName(profile, "LiTT"),
+    });
   });
   if (!edited.changes.length) return null;
   const failed = new Set(edited.errors.map(({ index }) => index));
