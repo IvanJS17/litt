@@ -2,8 +2,8 @@
 // application (design: "work from Claude as in LiTT").
 //
 // - edit_document: the same engine as LiTT's own assistant (`edit_document` in
-//   the chat). Substitutions and whole-paragraph inserts and deletes become
-//   tracked changes in a NEW version; the text is not final until someone
+//   the chat). Substitutions, whole-paragraph inserts and deletes and table-row
+//   inserts and deletes become tracked changes in a NEW version; the text is not final until someone
 //   accepts. Word comments are added, replied to and resolved in that same
 //   version (they are not changes). All or nothing, and `dry_run` writes
 //   nothing. A pasante's unapproved version is neither written nor simulated.
@@ -33,10 +33,14 @@ import {
     MAX_COMMENT_EDITS,
     MAX_PARAGRAPH_CHARS,
     MAX_PARAGRAPH_EDITS,
+    MAX_ROW_CELLS,
+    MAX_ROW_EDITS,
     validateCommentOperation,
     validateParagraphEdit,
+    validateRowEdit,
     type CommentEditInput,
     type ParagraphEditInput,
+    type RowEditInput,
 } from "../../lib/docxEditInput";
 import { DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import { reportError } from "../../lib/observability/report";
@@ -257,6 +261,13 @@ const paragraphEditSchema = z.strictObject({
     reason: z.string().max(300).optional().describe(REASON_DESCRIPTION),
 });
 
+const rowEditSchema = z.strictObject({
+    op: z.enum(["insert_after", "insert_before", "delete"]),
+    paragraph: z.number().int().min(1).describe("The number (in base_version_id) of a paragraph that is in the row: the row to delete, or the one the new row goes next to. In a table inside a cell, the inner table's row."),
+    cells: z.array(z.string().max(MAX_PARAGRAPH_CHARS)).max(MAX_ROW_CELLS).optional().describe("Inserts: the texts of the new row's cells, left to right, one line each. Missing ones stay empty; at least one has text; not more texts than the row has cells."),
+    reason: z.string().max(300).optional().describe(REASON_DESCRIPTION),
+});
+
 const audienceSchema = z
     .enum(COMMENT_AUDIENCES)
     .describe("Who the comment is for: internal (the firm only), client (firm and client) or counterparty (anyone who receives the file). internal and client write a visible mark at the start of the comment.");
@@ -296,12 +307,13 @@ export const editDocumentTool = defineMcpTool({
     name: "edit_document",
     title: "Edit a Word document with tracked changes",
     description:
-        "Proposes edits to a Word (.docx) document as TRACKED CHANGES, the same way LiTT's own assistant does, and writes its Word comments. edits: each one a minimal substitution of the exact words that change (never a whole paragraph), anchored with the text before and after it; the marks cover whole words and figures. paragraph_edits: insert or delete a whole paragraph, keeping the numbering. comment_edits: add a comment, reply to one or resolve its thread, saying who each new text is for. A call brings at least one item of the three lists. All or nothing: if any item cannot be applied, nothing is written and every one that failed is named with its list and position. occurrence picks one of several appearances of a find, or all of them. Where a text repeats, name the paragraph by the number read_document (by paragraph) or get_document_outline gave for base_version_id: edits[].paragraph, anchor, like or paragraph in paragraph_edits, comment_edits[].paragraph. Every number of a call is one of base_version_id, whatever the call inserts or deletes. dry_run: true writes nothing and says what would happen. The result is a NEW version of the document; the previous version stays. Changes are not final until they are accepted: use list_document_changes and resolve_document_changes. Comments are not changes: nothing to accept or reject. Read the document first with read_document and pass its version_id as base_version_id: if the document changed since, nothing is written. Needs the permission to edit the document in LiTT.",
+        "Proposes edits to a Word (.docx) document as TRACKED CHANGES, the same way LiTT's own assistant does, and writes its Word comments. edits: each one a minimal substitution of the exact words that change (never a whole paragraph), anchored with the text before and after it; the marks cover whole words and figures. paragraph_edits: insert or delete a whole paragraph, keeping the numbering. row_edits: delete a table row, or insert one next to it, naming the row by the number of a paragraph in it; the new row has the cells and the format of that one. A row that is already a pending inserted or deleted row is decided first, and a table is never left without rows. comment_edits: add a comment, reply to one or resolve its thread, saying who each new text is for. A call brings at least one item of the four lists. All or nothing: if any item cannot be applied, nothing is written and every one that failed is named with its list and position. occurrence picks one of several appearances of a find, or all of them. Where a text repeats, name the paragraph by the number read_document (by paragraph) or get_document_outline gave for base_version_id: edits[].paragraph, anchor, like or paragraph in paragraph_edits, row_edits[].paragraph, comment_edits[].paragraph. Every number of a call is one of base_version_id, whatever the call inserts or deletes. dry_run: true writes nothing and says what would happen. The result is a NEW version of the document; the previous version stays. Changes are not final until they are accepted: use list_document_changes and resolve_document_changes. Comments are not changes: nothing to accept or reject. Read the document first with read_document and pass its version_id as base_version_id: if the document changed since, nothing is written. Needs the permission to edit the document in LiTT.",
     inputSchema: z.object({
         document_id: idSchema("document_id"),
         base_version_id: idSchema("base_version_id").describe("The version_id you read; the edits are made on that version and refused if the document has moved on."),
         edits: z.array(editSchema).max(MAX_EDITS_PER_CALL).optional().describe("The substitutions, in document order."),
         paragraph_edits: z.array(paragraphEditSchema).max(MAX_PARAGRAPH_EDITS).optional().describe("Whole paragraphs inserted or deleted, each a tracked change."),
+        row_edits: z.array(rowEditSchema).max(MAX_ROW_EDITS).optional().describe("Table rows inserted or deleted, each a tracked change."),
         comment_edits: z.array(commentEditSchema).max(MAX_COMMENT_EDITS).optional().describe("Word comments to add, replies and threads to resolve."),
         dry_run: z.boolean().optional().describe("true: write nothing; answer for each item whether it can be applied and, for substitutions, the text it would strike and insert."),
     }),
@@ -325,24 +337,26 @@ export const editDocumentTool = defineMcpTool({
         // Before anything else, a write included: even how many places match says something about the text.
         await requireReleasable(call, args.document_id, args.base_version_id);
         const substitutions = args.edits ?? [];
-        const asked = substitutions.length + (args.paragraph_edits?.length ?? 0) + (args.comment_edits?.length ?? 0);
+        const asked = substitutions.length + (args.paragraph_edits?.length ?? 0) + (args.row_edits?.length ?? 0) + (args.comment_edits?.length ?? 0);
         if (asked === 0)
-            throw new McpToolError("invalid_arguments", "Give at least one item in edits, paragraph_edits or comment_edits.");
+            throw new McpToolError("invalid_arguments", "Give at least one item in edits, paragraph_edits, row_edits or comment_edits.");
         const paragraphs = validated<ParagraphEditInput>("paragraph_edits", args.paragraph_edits ?? [], (raw) => validateParagraphEdit(raw, { byNumber: true }));
+        const rows = validated<RowEditInput>("row_edits", args.row_edits ?? [], validateRowEdit);
         const comments = validated<CommentEditInput>("comment_edits", args.comment_edits ?? [], validateCommentOperation);
-        const invalid = [...paragraphs.refused, ...comments.refused];
+        const invalid = [...paragraphs.refused, ...rows.refused, ...comments.refused];
         const params = {
             documentId: args.document_id,
             userId: call.principal.userId,
             userEmail: await emailOf(call),
             edits: substitutions,
             paragraphs: paragraphs.edits,
+            rows: rows.edits,
             comments: comments.edits,
             db: call.db,
             expectedVersionId: args.base_version_id,
         };
         // A position among the items that passed the validator, back to the position in the call.
-        const inCall = (list: typeof paragraphs | typeof comments, errors: { index: number; reason: string }[]) =>
+        const inCall = (list: { positions: number[] }, errors: { index: number; reason: string }[]) =>
             errors.map((e) => ({ index: list.positions[e.index], reason: e.reason }));
         // With an item already refused nothing can be written: the rest is only tried, to name every one that fails.
         if (args.dry_run || invalid.length) {
@@ -351,6 +365,7 @@ export const editDocumentTool = defineMcpTool({
             const failed: Refused[] = [
                 ...invalid,
                 ...inCall(paragraphs, tried.paragraph_errors).map((e) => ({ list: "paragraph_edits", ...e })),
+                ...inCall(rows, tried.row_errors).map((e) => ({ list: "row_edits", ...e })),
                 ...inCall(comments, tried.comment_errors).map((e) => ({ list: "comment_edits", ...e })),
             ];
             if (!args.dry_run)
@@ -396,6 +411,7 @@ export const editDocumentTool = defineMcpTool({
                     ...(edit.located ? {} : { reason: edit.reasons[0].slice(0, MAX_REFUSAL_REASON_CHARS) }),
                 })),
                 ...(args.paragraph_edits ? { paragraph_edits: answers("paragraph_edits", args.paragraph_edits.length) } : {}),
+                ...(args.row_edits ? { row_edits: answers("row_edits", args.row_edits.length) } : {}),
                 ...(args.comment_edits ? { comment_edits: answers("comment_edits", args.comment_edits.length) } : {}),
                 content: lines.length ? untrusted(lines.join("\n")) : null,
                 ...(notShown ? { changes_not_shown: notShown } : {}),
@@ -406,13 +422,14 @@ export const editDocumentTool = defineMcpTool({
             });
         }
         const result = await applyTrackedEditsToDocument({ ...params, allOrNothing: true });
+        const listed: Record<string, { positions: number[] }> = { paragraph_edits: paragraphs, row_edits: rows, comment_edits: comments };
         if (!result.ok)
             refuseEdit(
                 {
                     ...result,
                     failed: result.failed?.map((f) => ({
                         ...f,
-                        index: f.list === "paragraph_edits" ? paragraphs.positions[f.index] : f.list === "comment_edits" ? comments.positions[f.index] : f.index,
+                        index: listed[f.list]?.positions[f.index] ?? f.index,
                     })),
                 },
                 asked,
@@ -699,6 +716,7 @@ export const resolveDocumentChangesTool = defineMcpTool({
                 fromVersionId: done.from_version_id,
                 versionId: done.version_id,
                 editIds: done.resolved_edit_ids,
+                closedEditIds: done.closed_edit_ids,
             });
         } catch (error) {
             // The decision is made and recorded on its rows; the strict row of this call already names it.
@@ -717,7 +735,7 @@ export const resolveDocumentChangesTool = defineMcpTool({
             summary: [
                 `${done.resolved_edit_ids.length} change(s) ${args.action === "accept" ? "accepted" : "rejected"} in version ${done.version_number}. The version with the tracked changes was kept.`,
                 done.closed_edit_ids.length
-                    ? `${done.closed_edit_ids.length} other change(s) were inside a paragraph this removed, so they were closed as rejected.`
+                    ? `${done.closed_edit_ids.length} other change(s) were inside a paragraph or a table row this removed, so they were closed as rejected.`
                     : "",
             ].filter(Boolean).join(" "),
         });

@@ -7,12 +7,12 @@
 import { runIsolatedExtraction } from "./extraction/isolated";
 import type { UiLocale } from "@mike/contracts";
 import type { CommentAudience } from "./docxAudience";
-import { unpackEditResult, type AppliedComment, type AppliedParagraph, type CommentEditInput, type DocxEditArgs, type DocxEditSummary, type ExportChange, type ExportCounts, type FormatEditInput, type ParagraphEditInput, type ParagraphsRead, type ParagraphsRequest } from "./docxEditInput";
+import { unpackEditResult, type AppliedComment, type AppliedParagraph, type CommentEditInput, type DocxEditArgs, type DocxEditSummary, type ExportChange, type ExportCounts, type FormatEditInput, type ParagraphEditInput, type ParagraphsRead, type ParagraphsRequest, type AppliedRow, type RowEditInput } from "./docxEditInput";
 import type { DocxComment } from "./docxNotes";
 import type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
 
 export type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
-export type { AppliedComment, AppliedParagraph, CommentEditInput, ExportChange, ExportCounts, FormatEditInput, ParagraphEditInput } from "./docxEditInput";
+export type { AppliedComment, AppliedParagraph, AppliedRow, CommentEditInput, ExportChange, ExportCounts, FormatEditInput, ParagraphEditInput, RowEditInput } from "./docxEditInput";
 export type { DocxComment } from "./docxNotes";
 
 const asArrayBuffer = (bytes: Buffer): ArrayBuffer =>
@@ -35,16 +35,19 @@ export interface ApplyTrackedEditsResult {
     /** Paragraphs inserted or deleted (tracked as w:ins / w:del, paragraph mark included). */
     paragraphs: AppliedParagraph[];
     paragraphErrors: { index: number; reason: string }[];
+    /** Table rows inserted or deleted (tracked: row mark, paragraph marks and text). */
+    rows: AppliedRow[];
+    rowErrors: { index: number; reason: string }[];
     /** Native Word comments written (not tracked changes). */
     comments: AppliedComment[];
     commentErrors: { index: number; reason: string }[];
 }
 
-/** Tracked substitutions, then native comments, tracked paragraph inserts/deletes and format changes, in one pass of the parser process. */
+/** Tracked substitutions, then native comments, format changes and tracked paragraph and table-row inserts/deletes, in one pass of the parser process. */
 export async function applyTrackedEdits(
     bytes: Buffer,
     edits: EditInput[],
-    opts?: { author?: string; formats?: FormatEditInput[]; paragraphs?: ParagraphEditInput[]; comments?: CommentEditInput[]; commentLocale?: UiLocale },
+    opts?: { author?: string; formats?: FormatEditInput[]; paragraphs?: ParagraphEditInput[]; rows?: RowEditInput[]; comments?: CommentEditInput[]; commentLocale?: UiLocale },
 ): Promise<ApplyTrackedEditsResult> {
     const { summary, bytes: out } = await runEdit(bytes, {
         kind: "edit",
@@ -52,10 +55,11 @@ export async function applyTrackedEdits(
         edits,
         formats: opts?.formats ?? [],
         paragraphs: opts?.paragraphs ?? [],
+        rows: opts?.rows ?? [],
         comments: opts?.comments ?? [],
         commentLocale: opts?.commentLocale,
     });
-    return { bytes: out, changes: summary.changes, errors: summary.errors, matches: summary.matches ?? [], formats: summary.formats, formatErrors: summary.formatErrors, paragraphs: summary.paragraphs ?? [], paragraphErrors: summary.paragraphErrors ?? [], comments: summary.comments ?? [], commentErrors: summary.commentErrors ?? [] };
+    return { bytes: out, changes: summary.changes, errors: summary.errors, matches: summary.matches ?? [], formats: summary.formats, formatErrors: summary.formatErrors, paragraphs: summary.paragraphs ?? [], paragraphErrors: summary.paragraphErrors ?? [], rows: summary.rows ?? [], rowErrors: summary.rowErrors ?? [], comments: summary.comments ?? [], commentErrors: summary.commentErrors ?? [] };
 }
 
 export async function resolveTrackedChange(

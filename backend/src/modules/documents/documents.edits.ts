@@ -24,6 +24,7 @@ import { isVersionConflict } from "./documents.markdown";
 // devLog comes from lib/chat/types (a leaf file — importing the whole chat
 // barrel here just for a logger would be a heavy dependency edge).
 import { devLog } from "../../lib/log";
+import { reportError } from "../../lib/observability/report";
 
 // ---------------------------------------------------------------------------
 // The other pending changes of a document, for a decision
@@ -47,19 +48,22 @@ export async function otherPendingChanges(db: Db, documentId: string, decidedEdi
 }
 
 /**
- * Closes as rejected the other pending changes whose marks all left the file with a paragraph the
- * decision removed (their text no longer exists), with that decision's person, channel and version.
- * A change with a mark still in the file stays pending.
+ * Closes as rejected the other pending changes whose marks all left the file with a paragraph or a table
+ * row the decision removed (their text no longer exists), with that decision's person, channel and version.
+ * A change with a mark still in the file stays pending. Answers the ids it closed.
+ *
+ * The decision is already written when this runs: a failure to close is reported here and answers an
+ * empty list, so the decision is not said to have failed.
  */
 export async function closeRemovedChanges(
     db: Db,
     params: { documentId: string; others: ChangeMarks[]; removedIds: readonly string[]; userId: string; via: ResolveVia; versionId: string },
-): Promise<{ closedIds: string[]; error: unknown }> {
+): Promise<string[]> {
     const gone = new Set(params.removedIds);
     const closedIds = params.others
         .filter((row) => wIdsOf(row).length > 0 && wIdsOf(row).every((id) => gone.has(id)))
         .map((row) => row.id);
-    if (closedIds.length === 0) return { closedIds, error: null };
+    if (closedIds.length === 0) return closedIds;
     const { error } = await db
         .from("document_edits")
         .update({
@@ -72,7 +76,9 @@ export async function closeRemovedChanges(
         .eq("document_id", params.documentId)
         .eq("status", "pending")
         .in("id", closedIds);
-    return { closedIds, error };
+    if (!error) return closedIds;
+    reportError(error, { tags: { component: "documents", operation: "documents.close_removed_changes" } });
+    return [];
 }
 
 // ---------------------------------------------------------------------------
@@ -320,7 +326,7 @@ async function resolveEditOnce(
         statusErr,
     });
     const closed = await closeRemovedChanges(db, { documentId, others, removedIds, userId, via, versionId: resultVersionId });
-    devLog(`[edit-resolution] closed with a removed paragraph`, closed);
+    devLog(`[edit-resolution] closed with a removed paragraph or row`, closed);
     const { count: remainingPending } = await db
         .from("document_edits")
         .select("id", { count: "exact", head: true })

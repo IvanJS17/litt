@@ -2059,7 +2059,7 @@ describe("deciding a proposed paragraph decides only what is its own", () => {
         const done = await decide(token, "reject", [paragraph]);
 
         expect(done).toMatchObject({ decided: 1, closed_edit_ids: [inside], remaining_pending: 0 });
-        expect(done.summary).toContain("1 other change(s) were inside a paragraph this removed, so they were closed as rejected.");
+        expect(done.summary).toContain("1 other change(s) were inside a paragraph or a table row this removed, so they were closed as rejected.");
         expect(await lines(token, "marked")).toEqual([FIRST, LAST]);
         expect(row(inside)).toMatchObject({ status: "rejected", resolved_by: PEOPLE.owner.id, resolved_via: "mcp", resolved_version_id: row(paragraph).resolved_version_id });
     });
@@ -2135,5 +2135,187 @@ describe("deciding a proposed paragraph decides only what is its own", () => {
 
         expect(await lines(token, "marked")).toEqual([FIRST, LAST]);
         expect(row(removedInside)).toMatchObject({ status: "rejected", resolved_via: "web", resolved_version_id: "new-version" });
+    });
+
+    describe("table rows", () => {
+        const tc = (...inner: string[]) => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${inner.join("")}</w:tc>`;
+        const tr = (...cells: string[]) => `<w:tr>${cells.join("")}</w:tr>`;
+        const texts = (...words: string[]) => tr(...words.map((word) => tc(para(run(word)))));
+        const tbl = (...rows: string[]) =>
+            `<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>${rows.join("")}</w:tbl>`;
+        /** Paragraphs 1 to 8: «Antes.», the cells of three rows from 2 to 7, «Después.». */
+        const PLAIN = para(run("Antes.")) + tbl(texts("Concepto", "Monto"), texts("Anticipo", "100"), texts("Saldo", "200")) + para(run("Después."));
+        const BASE_LINES = ["Antes.", "Concepto", "Monto", "Anticipo", "100", "Saldo", "200", "Después."];
+        const BOTH = { row_edits: [{ op: "delete", paragraph: 4 }, { op: "insert_after", paragraph: 7, cells: ["Total *neto*", "300"] }] };
+
+        const current = () => h.bytes.get("p/1")!;
+        /** Every element of the current file named `name`, at any depth. */
+        function elements(name: string): XNode[] {
+            const out: XNode[] = [];
+            const visit = (node: XNode) => {
+                if (elName(node) === name) out.push(node);
+                elChildren(node).forEach(visit);
+            };
+            (createParser().parse(xml) as XNode[]).forEach(visit);
+            return out;
+        }
+        let xml = "";
+        async function open() {
+            xml = await (await JSZip.loadAsync(current())).file("word/document.xml")!.async("string");
+        }
+        /** The ids of the row marks of this kind in the current file. */
+        const rowMarkIds = (kind: "w:ins" | "w:del") =>
+            elements("w:trPr").flatMap((trPr) => elChildren(trPr).filter((c) => elName(c) === kind).map((c) => String((c as { ":@"?: Record<string, string> })[":@"]?.["@_w:id"])));
+        const cellsWithoutParagraph = () => elements("w:tc").filter((cell) => !elChildren(cell).some((c) => elName(c) === "w:p"));
+        const trackedMarks = () => extractTrackedChangeIds(current());
+
+        async function twoRowChanges() {
+            store(await rawWord(PLAIN));
+            const token = await connectAs("owner", "Ana Prueba");
+            const out = await callTool(token, "edit_document", { ...onPublic, ...BOTH });
+            expect(out.ok, out.raw).toBe(true);
+            publish();
+            return { token, ids: (out.data.changes as { edit_id: string }[]).map((c) => c.edit_id) };
+        }
+
+        it("deletes a row and inserts another by paragraph number, one change each with its row mark's id, and accepting both leaves those rows", async () => {
+            store(await rawWord(PLAIN));
+            const token = await connectAs("owner", "Ana Prueba");
+
+            const tried = await callTool(token, "edit_document", { ...onPublic, ...BOTH, dry_run: true });
+            expect(tried.data.row_edits).toEqual([{ index: 0, applicable: true }, { index: 1, applicable: true }]);
+            expect(h.written).toEqual([]);
+
+            const out = await callTool(token, "edit_document", { ...onPublic, ...BOTH });
+            expect(out.ok, out.raw).toBe(true);
+            publish();
+            await open();
+
+            const [removed, added] = tables().document_edits;
+            expect(tables().document_edits).toHaveLength(2);
+            expect(removed).toMatchObject({ del_w_id: rowMarkIds("w:del")[0], ins_w_id: null, deleted_text: "Anticipo | 100", inserted_text: "" });
+            expect(added).toMatchObject({ ins_w_id: rowMarkIds("w:ins")[0], del_w_id: null, deleted_text: "", inserted_text: "Total *neto* | 300" });
+            const listed = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC });
+            expect(listed.data.content).toContain("delete «Anticipo | 100»");
+            expect(listed.data.content).toContain("insert «Total *neto* | 300»");
+            expect(await lines(token, "marked")).toEqual(["Antes.", "Concepto", "Monto", "{--Anticipo--}", "{--100--}", "Saldo", "200", "{++Total *neto*++}", "{++300++}", "Después."]);
+
+            await decide(token, "accept", [removed.id as string, added.id as string]);
+            await open();
+
+            expect(await lines(token, "marked")).toEqual(["Antes.", "Concepto", "Monto", "Saldo", "200", "Total *neto*", "300", "Después."]);
+            expect(elements("w:tr")).toHaveLength(3);
+            expect(cellsWithoutParagraph()).toEqual([]);
+            expect(await trackedMarks()).toEqual([]);
+        });
+
+        it("rejecting both row changes leaves the table as it was, with no mark", async () => {
+            const { token, ids } = await twoRowChanges();
+
+            await decide(token, "reject", ids);
+            await open();
+
+            expect(await lines(token, "marked")).toEqual(BASE_LINES);
+            expect(elements("w:tr")).toHaveLength(3);
+            expect(cellsWithoutParagraph()).toEqual([]);
+            expect(await trackedMarks()).toEqual([]);
+        });
+
+        it("refuses, writing nothing, each row it cannot change and says why", async () => {
+            const marked = '<w:trPr><w:ins w:id="7" w:author="Parte B" w:date="2026-01-01T00:00:00Z"/></w:trPr>';
+            const merged = (property: string, ...words: string[]) =>
+                `<w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>${property}</w:tcPr>${para(run(words[0]))}</w:tc>${tc(para(run(words[1])))}</w:tr>`;
+            store(await rawWord(
+                para(run("Antes.")) +
+                tbl(texts("Concepto", "Monto"), texts("Anticipo", "100"), `<w:tr>${marked}${tc(para(run("Marcada")))}${tc(para(run("x")))}</w:tr>`) +
+                para(run("Entre tablas.")) +
+                tbl(texts("Sola", "fila")) +
+                para(run("Entre tablas, otra vez.")) +
+                tbl(merged('<w:vMerge w:val="restart"/>', "Combinada", "1"), merged("<w:vMerge/>", "sigue", "2")) +
+                para(run("Después.")),
+            ));
+            const token = await connectAs("owner", "Ana Prueba");
+            const substitution = { edits: [{ ...substitute("100", "150", "", ""), paragraph: 5 }] };
+            const removal = { op: "delete", paragraph: 4 };
+
+            const out = await callTool(token, "edit_document", {
+                ...onPublic,
+                ...substitution,
+                row_edits: [
+                    { op: "delete", paragraph: 1 },
+                    { op: "delete", paragraph: 6 },
+                    { op: "delete", paragraph: 9 },
+                    { op: "insert_after", paragraph: 2, cells: ["a", "b", "c"] },
+                    { op: "insert_after", paragraph: 2, cells: ["", " "] },
+                    { op: "delete", paragraph: 12 },
+                    removal,
+                    { op: "delete", paragraph: 2 },
+                    { op: "delete", paragraph: 3 },
+                ],
+            });
+
+            expect(out.code).toBe("edit_not_applied");
+            for (const refusal of [
+                "row_edits[0]: paragraph 1 is not in a table",
+                "row_edits[1]: That row is already a pending inserted or deleted row.",
+                "row_edits[2]: The table would be left without rows",
+                "row_edits[3]: The row has 2 cell(s)",
+                "row_edits[4]: cells must have text for at least one cell",
+                "row_edits[5]: The row could not be deleted: DeleteTableRow across a vertical-merge restart",
+                "row_edits[6]: The row holds a pending insertion by the same author",
+                "row_edits[8]: This call already deletes that row.",
+            ])
+                expect(out.data.detail).toContain(refusal);
+            expect(out.data.detail).not.toContain("row_edits[7]");
+            expect(h.written).toEqual([]);
+            expect(tables().document_edits).toEqual([]);
+
+            // The same with the insertion proposed by an earlier call.
+            await propose(token, substitution);
+            const later = await callTool(token, "edit_document", { ...onPublic, row_edits: [removal] });
+
+            expect(later.data.detail).toContain("row_edits[0]: The row holds a pending insertion by the same author");
+            expect(h.written).toHaveLength(1);
+            expect(tables().document_edits).toHaveLength(1);
+        });
+
+        it("deletes the row of the inner table for a paragraph of a table inside a cell", async () => {
+            const inner = tbl(texts("dentro 1", "dentro 2"), texts("dentro 3", "dentro 4"));
+            store(await rawWord(tbl(texts("Concepto", "Monto"), tr(tc(para(run("fuera")), inner, para()), tc(para(run("y"))))) + para(run("Después."))));
+            const token = await connectAs("owner", "Ana Prueba");
+
+            const change = await propose(token, { row_edits: [{ op: "delete", paragraph: 6 }] });
+
+            expect(row(change).deleted_text).toBe("dentro 3 | dentro 4");
+            expect(await lines(token, "marked")).toEqual(["Concepto", "Monto", "fuera", "dentro 1", "dentro 2", "{--dentro 3--}", "{--dentro 4--}", "y", "Después."]);
+            await decide(token, "accept", [change]);
+            expect(await lines(token, "marked")).toEqual(["Concepto", "Monto", "fuera", "dentro 1", "dentro 2", "y", "Después."]);
+        });
+
+        it("keeps a substitution inside an inserted row when the row is accepted, and closes it, saying so in the answer and the audit, when the row is rejected", async () => {
+            const proposed = async () => {
+                store(await rawWord(PLAIN));
+                const added = await propose(token, { row_edits: [{ op: "insert_after", paragraph: 7, cells: ["Total", "El total es de 300 pesos."] }] });
+                const inside = await propose(token, { edits: [{ ...substitute("300", "350", "de ", " pesos"), paragraph: 9 }] });
+                return [added, inside];
+            };
+            const audited = () => (audits().filter((a) => a.action === "mcp.document_changes_resolved").at(-1)!.detail as Record<string, unknown>);
+            const token = await connectAs("owner", "Ana Prueba");
+
+            const [kept, keptInside] = await proposed();
+            expect(await decide(token, "accept", [kept])).not.toHaveProperty("closed_edit_ids");
+
+            expect(await lines(token, "marked")).toContain("El total es de {--300--}{++350++} pesos.");
+            expect(row(keptInside).status).toBe("pending");
+            expect(audited()).toMatchObject({ edit_ids: [kept], closed_edit_ids: [] });
+
+            const [removed, removedInside] = await proposed();
+            const done = await decide(token, "reject", [removed]);
+
+            expect(done).toMatchObject({ decided: 1, closed_edit_ids: [removedInside], remaining_pending: 0 });
+            expect(done.summary).toContain("1 other change(s) were inside a paragraph or a table row this removed, so they were closed as rejected.");
+            expect(audited()).toMatchObject({ edit_ids: [removed], closed_edit_ids: [removedInside] });
+            expect(await lines(token, "marked")).toEqual(BASE_LINES);
+        });
     });
 });

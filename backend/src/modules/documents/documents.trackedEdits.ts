@@ -6,7 +6,7 @@
 import crypto from "node:crypto";
 import type { EditAnnotation } from "@mike/contracts";
 import { can, ensureDocAccess } from "../../lib/access";
-import { applyTrackedEdits, type CommentEditInput, type EditInput, type FormatEditInput, type ParagraphEditInput } from "../../lib/docxEditClient";
+import { applyTrackedEdits, type CommentEditInput, type EditInput, type FormatEditInput, type ParagraphEditInput, type RowEditInput } from "../../lib/docxEditClient";
 import { contentSha256, loadActiveVersion } from "../../lib/documentVersions";
 import { buildDownloadUrl } from "../../lib/downloadTokens";
 import { isVersionHeld } from "../../lib/trainingRelease";
@@ -68,7 +68,7 @@ export type SimulatedEdit = {
 };
 
 /** The list of the call an edit came in: what a refusal names it with. */
-export type EditList = "edits" | "format_edits" | "paragraph_edits" | "comment_edits";
+export type EditList = "edits" | "format_edits" | "paragraph_edits" | "row_edits" | "comment_edits";
 export type RefusedEdit = { list: EditList; index: number; reason: string };
 
 type EditRefusal = {
@@ -93,6 +93,8 @@ type EditParams = {
   formats?: FormatEditInput[];
   /** Tracked whole-paragraph inserts and deletes (numbering kept), validated by the caller. */
   paragraphs?: ParagraphEditInput[];
+  /** Tracked table-row inserts and deletes, validated by the caller. */
+  rows?: RowEditInput[];
   /** Operations on the file's native Word comments (add, reply, resolve), validated by the caller. */
   comments?: CommentEditInput[];
   db: Db;
@@ -144,6 +146,8 @@ type AppliedEdits = {
       format_errors: { index: number; reason: string }[];
       /** Paragraphs inserted or deleted, tracked in the file; each one is also an annotation. */
       paragraph_errors: { index: number; reason: string }[];
+      /** Table rows inserted or deleted are annotations too. */
+      row_errors: { index: number; reason: string }[];
       /** Comments written (native Word comments: no accept/reject), and the ones refused with their reason. */
       comments: { index: number; op?: "add" | "reply" | "resolve"; anchor: string; comment_id?: string; text: string; author: string }[];
       comment_errors: { index: number; reason: string }[];
@@ -155,6 +159,7 @@ type Simulation = {
   ok: true;
   simulated: SimulatedEdit[];
   paragraph_errors: { index: number; reason: string }[];
+  row_errors: { index: number; reason: string }[];
   comment_errors: { index: number; reason: string }[];
 };
 
@@ -236,7 +241,7 @@ export async function applyTrackedEditsToDocument(
         return null;
       });
       // The file is opened in the isolated parser process, never here.
-      return raw && applyTrackedEdits(Buffer.from(raw), edits, { author, formats: params.formats, paragraphs: params.paragraphs, comments: params.comments, commentLocale });
+      return raw && applyTrackedEdits(Buffer.from(raw), edits, { author, formats: params.formats, paragraphs: params.paragraphs, rows: params.rows, comments: params.comments, commentLocale });
     });
   } catch (error) {
     if (error instanceof ExtractionLimitError) return { ok: false, error: "The document is too large to edit here." };
@@ -246,7 +251,7 @@ export async function applyTrackedEditsToDocument(
     return { ok: false, error: "The document could not be edited." };
   }
   if (!applied) return { ok: false, error: "Could not load document bytes." };
-  const { bytes: editedBytes, changes: textChanges, errors, matches = [], formats, formatErrors, paragraphs = [], paragraphErrors = [], comments = [], commentErrors = [] } = applied;
+  const { bytes: editedBytes, changes: textChanges, errors, matches = [], formats, formatErrors, paragraphs = [], paragraphErrors = [], rows = [], rowErrors = [], comments = [], commentErrors = [] } = applied;
   // Both answers leave before anything is asked of the store or written.
   if (params.simulate) {
     return {
@@ -264,6 +269,7 @@ export async function applyTrackedEditsToDocument(
         };
       }),
       paragraph_errors: paragraphErrors,
+      row_errors: rowErrors,
       comment_errors: commentErrors,
     };
   }
@@ -273,12 +279,13 @@ export async function applyTrackedEditsToDocument(
     ...named("edits", errors),
     ...named("format_edits", formatErrors),
     ...named("paragraph_edits", paragraphErrors),
+    ...named("row_edits", rowErrors),
     ...named("comment_edits", commentErrors),
   ];
   if (params.allOrNothing && failed.length > 0)
     return { ok: false, code: "edit_not_applied", error: failed[0].reason, failed };
-  // A paragraph insert or delete is one pending change like a substitution: its id is the one of the paragraph mark.
-  const changes = [...textChanges, ...paragraphs];
+  // A paragraph or table-row insert or delete is one pending change like a substitution: its id is the one of its mark.
+  const changes = [...textChanges, ...paragraphs, ...rows];
 
   if (changes.length === 0 && formats.length === 0 && comments.length === 0) {
     return {
@@ -287,6 +294,7 @@ export async function applyTrackedEditsToDocument(
         errors[0]?.reason ??
         formatErrors[0]?.reason ??
         paragraphErrors[0]?.reason ??
+        rowErrors[0]?.reason ??
         commentErrors[0]?.reason ??
         "No edits could be applied. Refine context_before/context_after and retry.",
     };
@@ -523,6 +531,7 @@ export async function applyTrackedEditsToDocument(
     formats,
     format_errors: formatErrors,
     paragraph_errors: paragraphErrors,
+    row_errors: rowErrors,
     comments,
     comment_errors: commentErrors,
     previous_version_id: reuseVersion?.previousVersionId ?? activeVersion.id,

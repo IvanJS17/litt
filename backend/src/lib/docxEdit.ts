@@ -9,7 +9,8 @@
 //             running inside the parser), tracked format changes (docxodus:
 //             w:rPrChange / w:pPrChange, author fixed by the caller) and tracked
 //             whole-paragraph inserts and deletes (docxodus + docxParagraphEdits:
-//             the new paragraph takes its neighbour's numbering and format).
+//             the new paragraph takes its neighbour's numbering and format) and
+//             tracked table-row inserts and deletes (the same way, cell by cell).
 //   comment   native Word comments by the assistant (docxCommentEdits: plain text, «Name (LiTT)»).
 //   resolve   accept or reject single tracked changes by their w:id.
 //   cleanCopy every tracked change accepted; comments kept or removed.
@@ -39,8 +40,10 @@ import {
     paragraphMark,
     paragraphPieces,
     paragraphsIn,
+    partsOf,
     readZipTextBounded,
     resolveTrackedChange,
+    rowMarks,
     type ParagraphPiece,
     type WalkedParagraph,
     type XNode,
@@ -63,6 +66,7 @@ import {
     type ParagraphsRead,
     type ParagraphView,
     type ReadParagraph,
+    type RowEditInput,
 } from "./docxEditInput";
 import { inspectDocx, MAX_PART_BYTES } from "./docxInventory";
 import { readDocxComments } from "./docxNotes";
@@ -73,7 +77,7 @@ import { addCommentTokens, finishCommentTexts, paragraphOwnText, threadRoot, typ
 
 // ---- inside the parser process ----
 
-const emptySummary = (kind: DocxEditArgs["kind"]): DocxEditSummary => ({ kind, changes: [], errors: [], formats: [], formatErrors: [], paragraphs: [], paragraphErrors: [], comments: [], commentErrors: [] });
+const emptySummary = (kind: DocxEditArgs["kind"]): DocxEditSummary => ({ kind, changes: [], errors: [], formats: [], formatErrors: [], paragraphs: [], paragraphErrors: [], rows: [], rowErrors: [], comments: [], commentErrors: [] });
 
 /** The package and its word/document.xml; `xml` is null past the editable size (read in a bounded way; never a whole inflate). */
 async function readBody(bytes: Uint8Array): Promise<{ zip: JSZip; xml: string | null }> {
@@ -85,10 +89,10 @@ async function readBody(bytes: Uint8Array): Promise<{ zip: JSZip; xml: string | 
 
 const bodyIsEditable = async (bytes: Uint8Array): Promise<boolean> => (await readBody(bytes)).xml !== null;
 
-/** The body of a document.xml: its element path, and its paragraphs by number (the position in the list, from 1). */
-function walkBody(xml: string): { path: string | null; paragraphs: WalkedParagraph[] } {
+/** The body of a document.xml: its element path and children, and its paragraphs by number (the position in the list, from 1). */
+function walkBody(xml: string): { path: string | null; children: XNode[]; paragraphs: WalkedParagraph[] } {
     const body = bodyOf(createParser().parse(xml) as XNode[]);
-    return body ? { path: body.path, paragraphs: paragraphsIn(body.children, body.path) } : { path: null, paragraphs: [] };
+    return body ? { path: body.path, children: body.children, paragraphs: paragraphsIn(body.children, body.path) } : { path: null, children: [], paragraphs: [] };
 }
 
 type Session = ReturnType<Awaited<ReturnType<typeof loadEngine>>["openDocxSession"]>;
@@ -220,6 +224,18 @@ function holdsInsertionBy(node: XNode, author: string): boolean {
     return (elName(node) === "w:ins" && elAttrs(node)["@_w:author"] === author) || elChildren(node).some((child) => holdsInsertionBy(child, author));
 }
 
+/** The id of the mark of this element and kind among a revision's constituent keys. */
+function markIdIn(keys: readonly string[], element: "ParaMark" | "RowMark", kind: "ins" | "del"): string | null {
+    for (const key of keys) {
+        // «kind=ParaMark:<namespace>:<ins|del>:<id>», read by splitting (no backtracking pattern).
+        if (!key.startsWith(`kind=${element}:`)) continue;
+        const parts = key.split(":");
+        const id = parts[parts.length - 1];
+        if (parts[parts.length - 2] === kind && /^\d+$/.test(id)) return id;
+    }
+    return null;
+}
+
 /**
  * The id of the paragraph mark of this kind the last operation recorded, from the revisions that are new
  * since `before`. A paragraph already proposed by another carries that mark too: its id is not this one.
@@ -228,17 +244,14 @@ function newParagraphMarkId(session: Session, before: Set<string>, anchorId: str
     for (const revision of session.listRevisions()) {
         if (before.has(revision.id)) continue;
         if (revision.anchorId !== anchorId && !revision.affectedAnchors.some((a) => a.id === anchorId)) continue;
-        for (const key of revision.constituentKeys) {
-            // «kind=ParaMark:<namespace>:<ins|del>:<id>», read by splitting (no backtracking pattern).
-            if (!key.startsWith("kind=ParaMark:")) continue;
-            const parts = key.split(":");
-            const id = parts[parts.length - 1];
-            const element = parts[parts.length - 2];
-            if (element === kind && /^\d+$/.test(id)) return id;
-        }
+        const id = markIdIn(revision.constituentKeys, "ParaMark", kind);
+        if (id) return id;
     }
     return null;
 }
+
+/** Every constituent of every revision in the session, by key. */
+const revisionKeys = (session: Session): string[] => session.listRevisions().flatMap((r) => r.constituentKeys);
 
 function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary: DocxEditSummary, numbered: Numbered, body: string | null, read: Map<string, XNode>, author: string): { jobs: InsertedParagraphJob[]; sources: string[] } {
     const jobs: { token: string; text: string; sourceId: string }[] = [];
@@ -302,6 +315,127 @@ function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary:
         else sources.push(job.token);
     }
     return { jobs: finished, sources };
+}
+
+/** The row a numbered paragraph is in (the innermost table's), its table and the paragraph's cell with its path. */
+type RowPlace = { cellPath: string; row: XNode; table: XNode };
+
+/** `path` is the paragraph's element path; `body` and `bodyPath` are the body it was walked from. */
+function rowPlaceOf(body: XNode[], bodyPath: string, path: string): RowPlace | null {
+    let nodes = body;
+    let here = bodyPath;
+    let table: XNode | undefined;
+    let row: XNode | undefined;
+    let place: RowPlace | null = null;
+    for (const step of path.slice(bodyPath.length).split("/").slice(1)) {
+        const at = Number(step.slice(2, -1));
+        const node = nodes.filter((n) => elName(n) !== null && !elName(n)!.startsWith("?"))[at - 1];
+        if (!node) return null;
+        here += `/${step}`;
+        const name = elName(node);
+        if (name === "w:tbl") table = node;
+        else if (name === "w:tr") row = node;
+        else if (name === "w:tc" && row && table) place = { cellPath: here, row, table };
+        nodes = elChildren(node);
+    }
+    return place;
+}
+
+/** What a paragraph shows once every change is accepted, links and controls included. */
+const shownText = (paragraph: XNode): string =>
+    paragraphPieces(elChildren(paragraph))
+        .filter((piece) => !piece.del && piece.zone !== "movedFrom")
+        .map((piece) => piece.text)
+        .join("");
+
+/** A row's text as it is recorded: its cells from left to right, the paragraphs of one cell joined by a space. */
+const rowText = (row: XNode): string =>
+    partsOf(row, "w:tc")
+        .map((cell) => paragraphsIn(elChildren(cell), "").map((p) => shownText(p.node)).filter(Boolean).join(" "))
+        .join(" | ");
+
+const holds = (node: XNode, inner: XNode): boolean => elChildren(node).some((child) => child === inner || holds(child, inner));
+
+/** The engine's anchors of the body part whose ids are of one kind, by their element path. */
+function anchorsOfKind(session: Session, kind: "tc"): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const [id, where] of Object.entries(session.getAnchorLocations(null).locations))
+        if (where?.partUri === MAIN_PART && id.startsWith(`${kind}:`)) out.set(where.elementPath, id);
+    return out;
+}
+
+/**
+ * Tracked table-row inserts and deletes. Every row is located in the file as it was read, with the anchors
+ * the engine gave when the session opened; a refusal writes nothing for its item.
+ */
+function applyRows(session: Session, edits: RowEditInput[], summary: DocxEditSummary, numbered: Numbered, body: ReturnType<typeof walkBody>, author: string): InsertedParagraphJob[] {
+    if (edits.length === 0) return [];
+    const cells = anchorsOfKind(session, "tc");
+    const jobs: InsertedParagraphJob[] = [];
+    const deleted = new Set<XNode>();
+    /** The rows of the file next to which this call has inserted one. */
+    const extended: XNode[] = [];
+    edits.forEach((edit, index) => {
+        const refuse = (reason: string) => summary.rowErrors!.push({ index, reason });
+        const found = numbered(edit.paragraph);
+        if (typeof found === "string") return refuse(found);
+        const paragraph = body.paragraphs[edit.paragraph - 1];
+        const place = rowPlaceOf(body.children, body.path!, paragraph.path);
+        if (!place) return refuse(`paragraph ${edit.paragraph} is not in a table: a row is named by the number of a paragraph that is in it.`);
+        const cell = cells.get(place.cellPath);
+        if (!cell) return refuse(`The row of paragraph ${edit.paragraph} cannot be addressed in this file.`);
+        if (rowMarks(place.row).length)
+            return refuse("That row is already a pending inserted or deleted row. Accept or reject that change first.");
+        const before = new Set(revisionKeys(session));
+        const newRowMark = (kind: "ins" | "del") => markIdIn(revisionKeys(session).filter((key) => !before.has(key)), "RowMark", kind);
+        const why = (done: { error?: { message?: string; code?: string } }) => (done.error ? `: ${done.error.message ?? done.error.code}` : ".");
+        const record = { index, op: edit.op, id: `row-${index}-${Date.now()}`, deletedText: "", insertedText: "", contextBefore: "", contextAfter: "", reason: edit.reason };
+        if (edit.op === "delete") {
+            if (deleted.has(place.row)) return refuse("This call already deletes that row.");
+            // A row this call inserted inside this one is as much a pending insertion as one the file had.
+            if (holdsInsertionBy(place.row, author) || extended.some((row) => holds(place.row, row)))
+                return refuse("The row holds a pending insertion by the same author, and deleting it would erase that change without trace. Accept or reject that change first, then delete the row.");
+            if (partsOf(place.table, "w:tr").every((row) => row === place.row || deleted.has(row) || rowMarks(row).some((mark) => mark.kind === "w:del")))
+                return refuse("The table would be left without rows: a whole table cannot be deleted here.");
+            const done = session.deleteTableRow(cell);
+            if (!done.success) return refuse(`The row could not be deleted${why(done)}`);
+            const markId = newRowMark("del");
+            if (!markId) {
+                session.undo();
+                return refuse("The row deletion could not be recorded as a tracked change, so it was not made.");
+            }
+            deleted.add(place.row);
+            summary.rows!.push({ ...record, delId: markId, deletedText: rowText(place.row) });
+            return;
+        }
+        const done = session.insertTableRow(cell, edit.op === "insert_after" ? "after" : "before");
+        const created = done.created?.map((anchor) => anchor.id) ?? [];
+        if (!done.success || created.length === 0) return refuse(`The row could not be inserted${why(done)}`);
+        // Each operation on the session is one step to undo.
+        let steps = 1;
+        const takeBack = (reason: string) => {
+            while (steps-- > 0) session.undo();
+            refuse(reason);
+        };
+        if (edit.cells.length > created.length) return takeBack(`The row has ${created.length} cell(s): cells takes at most that many texts.`);
+        const markId = newRowMark("ins");
+        if (!markId) return takeBack("The row insertion could not be recorded as a tracked change, so it was not made.");
+        const where = session.getAnchorLocations(created).locations;
+        created.sort((a, b) => where[a]!.elementPath.localeCompare(where[b]!.elementPath, "en", { numeric: true }));
+        const models = partsOf(place.row, "w:tc");
+        const own: InsertedParagraphJob[] = [];
+        for (const [at, target] of created.entries()) {
+            const token = `LITTROW${index}C${at}X${Math.random().toString(36).slice(2, 10)}`;
+            const written = session.replaceCellContent(target, token);
+            if (!written.success) return takeBack(`The new row could not be filled${why(written)}`);
+            steps++;
+            own.push({ token, text: edit.cells[at] ?? "", source: models[at] && partsOf(models[at], "w:p")[0] });
+        }
+        jobs.push(...own);
+        extended.push(place.row);
+        summary.rows!.push({ ...record, insId: markId, insertedText: edit.cells.join(" | "), contextBefore: shownText(paragraph.node).slice(0, 80) });
+    });
+    return jobs;
 }
 
 /** A file the ops below produced is refused unless it is a Word package LiTT accepts. */
@@ -662,20 +796,23 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
             bytes = done.bytes;
         }
         const paragraphs = args.paragraphs ?? [];
+        const rows = args.rows ?? [];
         const comments = args.comments ?? [];
-        if (args.formats.length || paragraphs.length || comments.length) {
+        if (args.formats.length || paragraphs.length || rows.length || comments.length) {
             const { xml } = await readBody(bytes);
             if (xml === null) {
                 summary.tooLarge = true;
                 summary.formatErrors = args.formats.map((_, index) => ({ index, reason: DOCUMENT_TOO_LARGE_TO_EDIT }));
                 summary.paragraphErrors = paragraphs.map((_, index) => ({ index, reason: DOCUMENT_TOO_LARGE_TO_EDIT }));
+                summary.rowErrors = rows.map((_, index) => ({ index, reason: DOCUMENT_TOO_LARGE_TO_EDIT }));
                 summary.commentErrors = comments.map((_, index) => ({ index, reason: DOCUMENT_TOO_LARGE_TO_EDIT }));
             } else {
                 const { openDocxSession } = await loadEngine();
                 const session = openDocxSession(bytes);
                 // The substitutions above add and remove no paragraph: the numbers are those of the file read.
-                const body = paragraphs.length || comments.length ? walkBody(xml) : { path: null, paragraphs: [] };
+                const body = paragraphs.length || rows.length || comments.length ? walkBody(xml) : { path: null, children: [], paragraphs: [] };
                 let jobs: InsertedParagraphJob[] = [];
+                let rowJobs: InsertedParagraphJob[] = [];
                 let commentJobs: CommentJob[] = [];
                 try {
                     // Only a mode of 1 records changes: 0 and 2 write directly, silently.
@@ -689,28 +826,29 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
                     commentJobs = addCommentTokens(session, comments, args.author, args.commentLocale ?? "es-MX", summary.comments!, summary.commentErrors!, numbered);
                     applyFormats(session, args.formats, summary);
                     jobs = applyParagraphs(session, paragraphs, summary, numbered, body.path, read, args.author).jobs;
-                    if (summary.formats.length || summary.paragraphs!.length || summary.comments!.length) bytes = session.save();
+                    rowJobs = applyRows(session, rows, summary, numbered, body, args.author);
+                    if (summary.formats.length || summary.paragraphs!.length || summary.rows!.length || summary.comments!.length) bytes = session.save();
                 } finally {
                     session.close();
                 }
                 if (jobs.length !== summary.paragraphs!.filter((p) => p.op !== "delete").length)
                     throw new Error("paragraph_source_unlocated: an inserted paragraph could not be completed");
-                const finished = await finishInsertedParagraphs(bytes, jobs);
+                const finished = await finishInsertedParagraphs(bytes, [...jobs, ...rowJobs]);
                 if (finished.failed.length) throw new Error("paragraph_insert_incomplete: an inserted paragraph could not be completed");
                 bytes = finished.bytes;
                 const worded = await finishCommentTexts(bytes, commentJobs);
                 if (worded.failed.length) throw new Error("comment_incomplete: a comment could not be completed");
                 bytes = worded.bytes;
-                // Every id each added or removed paragraph carries, for whoever looks for it in the editor.
-                const marks = summary.paragraphs!.map((p) => p.insId ?? p.delId).filter((id): id is string => !!id);
-                const all = await paragraphRevisionIds(bytes, marks);
-                for (const paragraph of summary.paragraphs!) {
-                    const ids = all[paragraph.insId ?? paragraph.delId ?? ""];
-                    if (ids?.length) paragraph.wIds = ids;
+                // The ids each added or removed paragraph or row carries, for whoever looks for it in the editor.
+                const whole = [...summary.paragraphs!, ...summary.rows!];
+                const all = await paragraphRevisionIds(bytes, whole.map((c) => c.insId ?? c.delId).filter((id): id is string => !!id));
+                for (const change of whole) {
+                    const ids = all[change.insId ?? change.delId ?? ""];
+                    if (ids?.length) change.wIds = ids;
                 }
             }
         }
-        return packEditResult(summary, summary.changes.length || summary.formats.length || summary.paragraphs!.length || summary.comments!.length ? bytes : new Uint8Array(input));
+        return packEditResult(summary, summary.changes.length || summary.formats.length || summary.paragraphs!.length || summary.rows!.length || summary.comments!.length ? bytes : new Uint8Array(input));
     }
     // cleanCopy
     const summary = emptySummary("cleanCopy");
