@@ -136,7 +136,10 @@ async function routeOrBlock(db: Db, target: Target, userId: string): Promise<{ r
     const orgId = target.doc.org_id;
     const selected = await validateSelectedModel(await savedTabularModel(db, userId, orgId), userId, db, orgId);
     if (!selected.ok) return { blocked: selected.body.code === "missing_api_key" ? "key_required" : "model_required" };
-    return { route: { model: selected.model, key_source: usageKeySource(selected.model, selected.apiKeys) } };
+    const key_source = usageKeySource(selected.model, selected.apiKeys);
+    // Owner decision of 2026-12-22: the person's key or the firm's pays a summary, never the installation's.
+    if (key_source === "env") return { blocked: "key_required" };
+    return { route: { model: selected.model, key_source } };
 }
 
 function recordOf(row: Row, version: { id: string; version_number: number | null }): SummaryRecord | null {
@@ -502,7 +505,9 @@ export async function handleDocumentSummary(db: Db, job: DbJob): Promise<void> {
     // key would pay, the work is refused and never moved (AGENTS rule 7).
     const selected = await validateSelectedModel(row.model, userId, db, orgId);
     if (!selected.ok) return fail(selected.body.code === "missing_api_key" ? KIND_KEY_REQUIRED : KIND_MODEL_REQUIRED);
-    if (usageKeySource(selected.model, selected.apiKeys) !== row.key_source) return fail(KIND_NOT_STARTED);
+    const keySource = usageKeySource(selected.model, selected.apiKeys);
+    if (keySource === "env") return fail(KIND_KEY_REQUIRED);
+    if (keySource !== row.key_source) return fail(KIND_NOT_STARTED);
 
     let text: string;
     try {

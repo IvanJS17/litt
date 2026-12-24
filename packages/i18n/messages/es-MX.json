@@ -1211,6 +1211,7 @@
         "downloadSelectedFiles": "descargar los archivos seleccionados",
         "downloadThisDocument": "descargar este documento",
         "downloadVersion": "descargar esta versión",
+        "importWhatsappChat": "importar este chat",
         "loadVersionHistory": "cargar el historial de versiones",
         "moveDocs": "{count, plural, one {mover el documento} other {mover esos documentos}}",
         "moveDocsOutOfFolder": "{count, plural, one {mover el documento fuera de su carpeta} other {mover esos documentos fuera de sus carpetas}}",
@@ -1277,7 +1278,8 @@
         "notSavedAsVersion": "No se pudo guardar este documento como una nueva versión.",
         "selectedNotDownloaded": "No se pudieron descargar los archivos y carpetas seleccionados.",
         "uploadLimit": "Puedes subir hasta {max} documentos compatibles a la vez. No se subió nada.",
-        "versionNotUploaded": "No se pudo subir esta versión. Inténtalo de nuevo."
+        "versionNotUploaded": "No se pudo subir esta versión. Inténtalo de nuevo.",
+        "whatsappNotRead": "No se pudo leer este chat. Elige el archivo que hace WhatsApp con «Exportar chat» (.zip o .txt). Si trae muchos archivos, expórtalo sin ellos."
       },
       "expandName": "Expandir {name}",
       "extensionChange": "Las extensiones de archivo no se pueden cambiar aquí.",
@@ -2969,7 +2971,8 @@
       "openGuide": "Ver la guía",
       "navLabel": "Ayuda",
       "hintLegalSources": "Tu despacho encendió ContextLex MX. Conecta tu cuenta para que el asistente pueda citar leyes y jurisprudencia.",
-      "hintRetainerReport": "El Word para el cliente solo lleva resultados. Los conteos internos por tipo, complejidad y nivel están en Panel."
+      "hintRetainerReport": "El Word para el cliente solo lleva resultados. Los conteos internos por tipo, complejidad y nivel están en Panel.",
+      "downloadWordAddin": "Descargar el archivo del complemento"
     },
     "chat": {
       "title": "Asistente",
@@ -3013,7 +3016,8 @@
             "i2": "Sube los archivos del asunto para que LiTT extraiga su capa de texto e indexe su contenido.",
             "i3": "Abre el visor para comparar versiones, editar en línea con el asistente o iniciar revisiones.",
             "i4": "Al aceptar o rechazar cambios marcados, LiTT crea una versión nueva y conserva la que los tenía, para que puedas comparar las dos.",
-            "i5": "Al eliminar un documento de un asunto va a la papelera del asunto: lo restauras con un clic y nada se borra solo. Eliminarlo definitivamente se hace desde la papelera."
+            "i5": "Al eliminar un documento de un asunto va a la papelera del asunto: lo restauras con un clic y nada se borra solo. Eliminarlo definitivamente se hace desde la papelera.",
+            "i6": "Para guardar una conversación de WhatsApp, expórtala en tu teléfono con «Exportar chat» y entra a Subir › Importar chat de WhatsApp. Queda en su propia carpeta: la conversación como documento y sus archivos aparte, hasta 500. Las fotos y notas de voz se leen con la llave de tu despacho, como cualquier otra que subas; los videos no se guardan."
           }
         }
       }
@@ -3612,6 +3616,54 @@
         "s5": {
           "heading": "Qué no hace",
           "body": "No es asesoría legal: es soporte para revisión. No consulta ContextLex MX si tu despacho no lo encendió o si no conectaste tu cuenta. Si ContextLex MX falla, la respuesta lleva el aviso «no verificado: falla de ContextLex MX», y el modelo no lo puede quitar."
+        }
+      }
+    },
+    "word_addin": {
+      "title": "Complemento de Word",
+      "summary": "LiTT dentro de Microsoft Word: preguntas al asistente sobre el documento que tienes abierto y decides, uno por uno, los cambios que propone.",
+      "sections": {
+        "s1": {
+          "heading": "Úsalo cuando",
+          "body": "Trabajas el documento en Word y no quieres salir de ahí para consultar al asistente, usar una skill o revisar cambios."
+        },
+        "s2": {
+          "heading": "Para todo el despacho (Windows, Mac y navegador)",
+          "body": "Lo hace una sola vez quien administra Microsoft 365 en tu despacho.",
+          "items": {
+            "i1": "Descarga el archivo del complemento con el enlace de arriba.",
+            "i2": "En el centro de administración de Microsoft 365, entra a Configuración › Aplicaciones integradas › Cargar aplicaciones personalizadas.",
+            "i3": "Elige el tipo «Complemento de Office» y sube el archivo.",
+            "i4": "Escoge quién lo recibe: todo el despacho, algunas personas o solo tú. Puede tardar hasta 24 horas en aparecerles en Word.",
+            "i5": "Pide una suscripción de empresa de Microsoft 365 u Office 365 que incluya correo de Exchange."
+          }
+        },
+        "s3": {
+          "heading": "Solo para ti, en Word para el navegador",
+          "items": {
+            "i1": "Descarga el archivo del complemento y abre un documento en Word para el navegador.",
+            "i2": "Entra a Inicio › Complementos › Más configuración › Cargar mi complemento y sube el archivo.",
+            "i3": "Queda guardado en ese navegador: si borras sus datos o usas otro, se sube de nuevo."
+          }
+        },
+        "s4": {
+          "heading": "Solo para ti, en Mac",
+          "items": {
+            "i1": "Descarga el archivo del complemento.",
+            "i2": "En Finder, oprime Cmd + Shift + G y abre ~/Library/Containers/com.microsoft.Word/Data/Documents. Copia el archivo en la carpeta wef; si no existe, créala.",
+            "i3": "Cierra Word y vuelve a abrirlo. El complemento está en Inicio › Complementos."
+          }
+        },
+        "s5": {
+          "heading": "Cómo empezar",
+          "items": {
+            "i1": "Abre LiTT desde la pestaña Inicio de Word e inicia sesión con tu cuenta de siempre.",
+            "i2": "En los ajustes del panel elige tu espacio: personal o el de tu despacho. Cada chat se queda en el espacio donde empezó."
+          }
+        },
+        "s6": {
+          "heading": "Qué no hace",
+          "body": "No funciona en el teléfono y no lo hemos probado en el iPad; ahí tampoco llega con la instalación para todo el despacho. Word para Windows no tiene la opción de subir el archivo: el complemento llega cuando lo instala quien administra Microsoft 365."
         }
       }
     },
@@ -9159,7 +9211,8 @@
       "savedDocuments": "Documentos guardados",
       "upload": "Subir",
       "uploadDocuments": "Subir documentos",
-      "uploadFolder": "Subir carpeta"
+      "uploadFolder": "Subir carpeta",
+      "importWhatsapp": "Importar chat de WhatsApp"
     },
     "documentVersionPicker": {
       "chooseDocumentVersion": "Elige la versión del documento",

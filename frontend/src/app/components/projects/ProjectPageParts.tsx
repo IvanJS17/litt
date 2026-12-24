@@ -437,6 +437,7 @@ export function ProjectPageHeader({
     onSavedFiles,
     onUploadFiles,
     onUploadFolder,
+    onImportWhatsapp,
     documentFolderBreadcrumbs,
 }: {
     project: Project | null;
@@ -475,6 +476,7 @@ export function ProjectPageHeader({
     onSavedFiles?: (() => void) | null;
     onUploadFiles?: (() => void) | null;
     onUploadFolder?: (() => void) | null;
+    onImportWhatsapp?: (() => void) | null;
     documentFolderBreadcrumbs?: Array<{
         label: string;
         onClick: () => void;
@@ -490,6 +492,7 @@ export function ProjectPageHeader({
                           onSavedFiles={onSavedFiles ?? null}
                           onUploadFiles={onUploadFiles ?? null}
                           onUploadFolder={onUploadFolder ?? null}
+                          onImportWhatsapp={onImportWhatsapp ?? null}
                       />
                   ),
               }

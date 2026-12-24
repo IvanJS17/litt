@@ -4,41 +4,65 @@
 > not the project roadmap or source of truth. Dated history up to 2026-11-19 (deploy `20261119c`) is in
 > [`PROJECT_STATUS_HISTORY.md`](PROJECT_STATUS_HISTORY.md).
 
-**Last reconciled:** 2026-12-23<br>
+**Last reconciled:** 2026-12-24<br>
 **Repository:** `IvanJS17/litt` (standalone since 2026-10-23; previously the GitHub fork `IvanJS17/mike`)<br>
 **Upstream:** `Open-Legal-Products/mike` (fetch-only; pin and intake in [`UPSTREAM_POLICY.md`](UPSTREAM_POLICY.md))
 
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261223a`, tag `prod-20261223a`, commit `b80e52ba4` (full SHA
-  `b80e52ba404b46e705be334cf60c7baf9679d660`, the merge of #657: the held-back dependency updates). Previous
-  deploy: `20261222h` (`276e20a1f`, the merge of #655). This entry and the list below come from the deploy tags
-  (`git tag -l 'prod-*'`) and the merge history of `main`; the server was not read for this reconciliation.
-- **Since `20261214c` (in a deploy tag up to `20261223a`):**
-  - `20261214d` and `20261214e`: #597, the closing proof of the client layer (C7-7); #607, group 1 of the
-    2026-12-14 upstream intake.
-  - `20261215a` to `20261215j`: LibreOffice with a closed profile and the importer chosen by the file's bytes
-    (#609); error reports to LiTT's own Sentry project, off without a DSN (#612); MCP Tasks (#613) and MCP
-    Skills (#615); workflows are now called skills (#614); the onboarding «Agrega un proveedor» step (#616);
-    Terms and Notice of 2026-12-15, which name Sentry (#618) and the connected AI apps (#622); accessibility and
-    design review fixes (#619, #620); cleanup and pending items (#621, #623). #608 (weekly Dependabot batches)
-    and #617 (`AGENTS.md`) change no running code.
-  - `20261218a`: automatic scan reading with a selectable text layer (#625); a Vite advisory (#626).
-  - `20261221a` to `20261221c`: the 2026-12-21 upstream intake (#631, #632, #636, #637, #638, #639: security
-    ports, who may change a firm's published skills, screen fixes, a Debian 13 image base, PowerPoint read in the
-    browser, export and delete by function with «Descargar todo»); in-viewer search and text selection on scanned
-    pages (#633); review follow-ups (#635); CI notes (#630).
-  - `20261222a` to `20261222h`: use of AI keys (#641); review follow-ups and a flaky test (#642, #643); the
-    «Resumen» tab (#644), then LandingAI Extract for deeds and the summary as a PDF (#647); every accepted scanned
-    PDF is read (#645); PDFs up to 200 MiB and Office/Markdown up to 50 MiB (#646, #652); dependency advisories (#649); the firm-key limit
-    decisions and LandingAI credits in the use of AI keys (#648); «Resumen» in the IDE and «Editar en el IDE»
-    (#653); the phone tab bar (#655).
-  - `20261223a`: busy sources are «not checked» and one heavy job runs at a time (#654); the personal chat's panel
-    edits what the server allows and Office conversions wait before reading the source (#656); held-back
-    dependencies, without `baileys` 7.2 (#657).
+- **Deploy:** `20261223b`, tag `prod-20261223b`, commit `db4667345` (full SHA
+  `db46673454dafdee2fdd95d3c56eb93307baa0f2`, the merge of #659), deployed on 2026-12-23. Previous deploy:
+  `20261223a` (`b80e52ba4`), whose images stay on the server for a rollback. Checked on the server on 2026-12-24: the
+  public health address, `RELEASE_SHA` and the running images give that commit.
+- **Merged and not deployed (2026-12-24, `main` at `af5851d7a`):** #661, large files wait before their download and a
+  summary never stays «generating»; #662, dependency updates without `baileys` 7.2; #663, review notes for #661;
+  #664, a playbook import reads its file in the isolated parser; #665, the phone's back gesture from an add-on pack.
+  None has a migration.
+- **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
+  contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
+  production health address.
+  - `20261214d` (`77ee54834`, 2026-12-14): #597, the closing proof of the client layer (C7-7).
+  - `20261214e` (`085db6bc5`, 2026-12-14): #607, group 1 of the 2026-12-14 upstream intake.
+  - `20261215a` (`4e9cf7437`, 2026-12-15): #608, weekly Dependabot batches (no running code); #609, LibreOffice with a
+    closed profile and the importer chosen by the file's bytes.
+  - `20261215b` (`b95800e2c`, 2026-12-15): #612, error reports to LiTT's own Sentry project, off without a DSN.
+  - `20261215c` (`ab376cf61`, 2026-12-15): #613, MCP Tasks.
+  - `20261215d` (`ed425ced8`, 2026-12-15, with migrations): #614, workflows are now called skills.
+  - `20261215e` (`ebfc2598a`, 2026-12-15): #615, MCP Skills.
+  - `20261215f` (`7f48bd20b`, 2026-12-15): #616, the onboarding «Agrega un proveedor» step; #617, `AGENTS.md` (no
+    running code); #618, Terms and Notice of 2026-12-15, which name Sentry.
+  - `20261215g` (`ba8c2e9dd`, 2026-12-15): #619, accessibility fixes (focus ring, menu and composer names).
+  - `20261215h` (`51194c795`, 2026-12-15): #620, design review fixes.
+  - `20261215i` (`2c7ba369e`, 2026-12-15): #621, review notes and two flaky tests; #622, the Terms and Notice name the
+    connected AI apps.
+  - `20261215j` (`2d75290ca`, 2026-12-16): #623, pending items (skill display names, the mailbox flag, TD-050).
+  - `20261218a` (`502bc65f0`, 2026-12-18, with a migration): #625, automatic scan reading with a selectable text layer;
+    #626, a Vite advisory.
+  - `20261221a` (`6904024e9`, 2026-12-21, with a migration): from the 2026-12-21 upstream intake, #631, security ports,
+    and #632, who may change a firm's published skills; #633, in-viewer search and text selection on scanned pages;
+    #630, CI notes.
+  - `20261221b` (`76d061c50`, 2026-12-21): from the same intake, #636, screen fixes, #637, a Debian 13 image base and Node
+    22.24 as the minimum, and #639, export and delete by function with «Descargar todo»; #635, review notes.
+  - `20261221c` (`332ff6c94`, 2026-12-21): #638, PowerPoint read in the browser (same intake).
+  - `20261222a` (`6a4328bbe`, 2026-12-22, with a migration): #641, use of AI keys.
+  - `20261222b` (`4777c2c72`, 2026-12-22): #642, review notes for #636 and #637.
+  - `20261222c` (`845524f45`, 2026-12-22, with migrations): #643, a flaky test; #644, the «Resumen» tab.
+  - `20261222d` (`27e416e1f`, 2026-12-22, with a migration): #645, every accepted scanned PDF is read.
+  - `20261222e` (`e009959cc`, 2026-12-22, with a migration): #646, PDFs up to 200 MiB and Office/Markdown up to 50 MiB;
+    #647, LandingAI Extract for deeds and the summary as a PDF; #649, dependency advisories.
+  - `20261222f` (`ba45fd98f`, 2026-12-22, with migrations): #648, the firm-key limit decisions and LandingAI credits in the
+    use of AI keys.
+  - `20261222g` (`5575e2292`, 2026-12-22): #652, large files take their turn before the download; #653, «Resumen» in the
+    IDE and «Editar en el IDE».
+  - `20261222h` (`276e20a1f`, 2026-12-22): #655, the phone tab bar, gestures and transitions.
+  - `20261223a` (`b80e52ba4`, 2026-12-23): #654, busy sources are «not checked» and one heavy job runs at a time; #656, the
+    personal chat's panel edits what the server allows and Office conversions wait before reading the source; #657,
+    held-back dependencies, without `baileys` 7.2.
+  - `20261223b` (`db4667345`, 2026-12-23): #660, security and operations debts (TD-034, TD-037 and part of TD-039);
+    #659, review notes and this file.
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
-  `main`, and `main` is production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
+  `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
   #518); the LiTT MCP server (S1 to S5 and the trash, #463, #472, #473, #512 to #516); Formación (#474 to #511,
   #523 to #534); the WhatsApp channel (link #535, assignment #538, messages to Donna #541, pictures and voice
@@ -286,8 +310,8 @@
 | --- | --- | --- |
 | Firm tenancy, matters, training, playbooks, document conversion and comparison | on | Layers 1 to 4. See [`training.md`](training.md), [`playbooks.md`](playbooks.md), [`document-conversion.md`](document-conversion.md), [`document-compare.md`](document-compare.md). |
 | Scan reading (OCR) | on, optional | LandingAI with the person's or the firm's own key; no platform key. Automatic on upload or first opening, with no page limit, a selectable text layer and search inside the viewer (#625, #633, #645). Also an MCP tool, `read_scanned_document`, since `20261119e` (#262). [`document-ocr.md`](document-ocr.md), [`mcp-server.md`](mcp-server.md) |
-| Split a case file | on | Layer 7. A browser run with a real case file is not done. Also MCP tools `propose_case_file_split` and `create_split_documents` since `20261119e` (#262). [`document-split.md`](document-split.md), [`mcp-server.md`](mcp-server.md) |
-| Citation support check (TypeSafe Jev, silent) | on (`LITT_CITATION_CHECK=enabled`) | Web chat, project chats, Word cloud chat, tabular cells and tabular chat, playbook drafts. Each person can opt out. The lawyer sees no result. Legal wording for cells and drafts is not yet confirmed (TD-047). [`citation-support-check.md`](citation-support-check.md) |
+| Split a case file | on | Layer 7. It has not been used in production yet (2026-12-23). Also MCP tools `propose_case_file_split` and `create_split_documents` since `20261119e` (#262). [`document-split.md`](document-split.md), [`mcp-server.md`](mcp-server.md) |
+| Citation support check (TypeSafe Jev, silent) | on (`LITT_CITATION_CHECK=enabled`) | Web chat, project chats, Word cloud chat, tabular cells and tabular chat, playbook drafts. Each person can opt out. The lawyer sees no result. The privacy notice names cells and playbook drafts since the 2026-11-16 version. [`citation-support-check.md`](citation-support-check.md) |
 | Client profile (with assisted extraction and batch review), matter requests, deadline radar, obligation rules, retainer report | on (no flag) | Client profile and radar since the 2026-11-16 release; assisted extraction, obligation rules and retainer report in `20261117d`; batch review of proposed facts in `20261118c` (#251). AI rule suggestions since `20261119b` (#258), new-rule proposals from a law text since `20261119e` (#261), and suggestions from all documents with yes/no questions since `20261119g` (#271). [`client-profile.md`](client-profile.md), [`matter-requests.md`](matter-requests.md), [`deadline-radar.md`](deadline-radar.md), [`obligation-rules.md`](obligation-rules.md), [`retainer-report.md`](retainer-report.md) |
 | Request triage (Donna triage) | on (no flag) | Jev classifies each new request and the firm's AI drafts, since `20261119h` (#275); playbooks linked to request types since `20261119g` (#270); a daily cap per person and the run reservation since `20261125a` (#319). Per-project switch `donna_enabled`, on by default. [`request-triage.md`](request-triage.md) |
 | Model choice before a chat; model and reasoning guide in the selector | on (no flag) | Since `20261117g` (#240). The guide is checked against the providers' official model pages. Anthropic liveness, the previous-model notice and GLM reasoning levels since `20261117h` (#242). The Word add-in chooses a model before a chat since `20261119e` (#260). |
@@ -296,13 +320,13 @@
 | Current Terms required by the server | on | Since `20261128a` (#370): a signed-in request or a connected-application tool call, prompt or resource read from a person who has not accepted the current version is refused (its handshake and tool list still answer), except the routes listed in `backend/src/lib/termsGate.ts`. [`backend-architecture.md`](backend-architecture.md) |
 | Firm profile, settings map, managed accounts, text size, Light/Dark/Auto theme | on | [`firm-profile.md`](firm-profile.md), [`settings-map.md`](settings-map.md), [`managed-accounts.md`](managed-accounts.md), [`design-system.md`](design-system.md) |
 | Notion and Airtable connectors (per person and per workspace) | on | Suggested one-click MCP presets. No firm-shared connector. [`connectors.md`](connectors.md) |
-| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **Real Claude/ChatGPT test pending** (owner account, login and a tool call not yet run). [`mcp-server.md`](mcp-server.md) |
+| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
 | Chat subagents, web search | on (compose default `enabled`) | [`subagents.md`](subagents.md), [`web-search.md`](web-search.md) |
 | Account links (sign-up confirmation, e-mail change, password recovery) | on | Work in any browser since `20261118a` (#247) and `20261118c` (#249). |
 | Connected apps (Settings) | on | Redesigned in `20261118d` (#252); review notes in `20261118e` (#254). |
 | Public landing | on | Formación (layers 1 to 4, including the gym) and the guides inside the app since `20261118e` (#253). The home, privacy and terms pages are indexable and the other pages are noindex since `20261124a` (#276, #277). |
-| WhatsApp link (a firm's own number as a linked device; groups assigned to a matter) | merged (#535, #538); **switch state: see the server** (`WHATSAPP_ENABLED` and the compose profile; the repository default is `false`) | Link by QR in Ajustes del despacho › WhatsApp, status and alerts, group list and assignment, in-app guide. A real test with a phone is not done. [`whatsapp.md`](whatsapp.md) |
-| WhatsApp → Donna (W-3: messages and files of assigned groups) | merged (#541, #543); **switch state: see the server**, it needs the link | Assigning a group is the acceptance. In an iguala each petition becomes a Donna request (counts toward the cap); in any other matter files are saved as documents. [`whatsapp.md`](whatsapp.md) |
+| WhatsApp link (a firm's own number as a linked device; groups assigned to a matter) | merged (#535, #538); **switch state: see the server** (`WHATSAPP_ENABLED` and the compose profile; the repository default is `false`) | Link by QR in Ajustes del despacho › WhatsApp, status and alerts, group list and assignment, in-app guide. On in production: a firm's phone is linked since 2026-12-08 and one group is assigned since 2026-12-09. [`whatsapp.md`](whatsapp.md) |
+| WhatsApp → Donna (W-3: messages and files of assigned groups) | merged (#541, #543); on with the link | Untested in production: it waits for the assigned group's first message (2026-12-23). Assigning a group is the acceptance. In an iguala each petition becomes a Donna request (counts toward the cap); in any other matter files are saved as documents. [`whatsapp.md`](whatsapp.md) |
 | WhatsApp → Donna, pictures and voice notes (layer 5, point 4) | merged (#546); **switch state: see the server** | Pictures are read by the firm's Donna model on the firm's key when it reads images, else «imagen sin leer»; voice notes are transcribed with the firm's OpenAI, Mistral or Groq key, else «nota de voz sin transcribir». Never a platform key. Audited as `llm.egress`, 200 reads a firm a day; the worker's memory is 768m for HEIC. [`media.md`](media.md) |
 | Google Drive, Gmail, Calendar | **off** | No Google OAuth client exists; the owner postponed Google work. [`google-workspace.md`](google-workspace.md) |
 | Microsoft 365 and Dropbox connectors | not built | Announced as in design. No code. |
@@ -346,15 +370,12 @@ The authoritative list is [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md) (debt with ex
 criteria) and [`followups.md`](followups.md) (technical follow-ups). The ones that
 matter now:
 
-- Owner pass in a real browser of the Word viewer and editing (right-click Accept/Reject, the viewing to editing lock,
-  repainting, a save in flight, Tab after Esc, the rails): never done in a browser; it can only be done in the
-  preview. Word editing is documented in [`document-editing.md`](document-editing.md); the design
-  rules in [`design-system.md`](design-system.md).
-- Owner confirmation of the legal wording that covers citation checks on tabular
-  cells and playbook drafts (TD-047). Those checks are already live.
-- Real end-to-end test of the MCP server with Claude and ChatGPT, run by the owner
-  (`LITT_MCP_SERVER=enabled` since 2026-11-17, host `https://mcp.litt.asteroitt.com`):
-  login and a tool call not yet run. Mode B's run record does not name the reviewed version (TD-049).
+- The connected applications' mode B run record does not name the reviewed version (TD-049).
+- Checked on 2026-12-23 against the production database, and no longer open: Claude connected and in use, Word files
+  edited and saved in the browser (230 saved versions on 19 documents since 2026-11-18), and sign-up confirmation by
+  e-mail. The owner approved the prototype of the phone navigation on an iPhone on 2026-12-17; #655 published it.
+- Still to run for the first time in production: a message in an assigned WhatsApp group, the Word add-in inside Word,
+  «Separar expediente», and the published phone navigation on an iPhone.
 - Legal sources through MCP (experimental, off by default): ContextLex MX is connected since
   2026-12-03/04 as a per-person OAuth connector (each person signs in with their own account,
   each firm pays its own, LiTT holds no key), with a switch per workspace, a closed read-only
@@ -365,9 +386,8 @@ matter now:
   closed «¿le afecta?», the screen with its routes (N4) and the per-iguala counts (N5) are built; off by
   default, and nothing has run against the real service. Legal Data Hunter comes later on the same registry.
 - Closed: the latent `waitFor` pattern of `WorkspaceContext.test.tsx` (`:433` in `84c9f044e`; the three neighbouring reads of `latest` in the pending-items PR).
-- PostgREST memory grows slowly; contained by a 256 MiB limit with no swap (TD-048). Measured 2026-12-12: `litt-rest`
-  60 MiB of 256 MiB, but it restarts with each deploy, so growth over several days was not observed. Next
-  measurement: after a weekend without a deploy.
+- PostgREST memory grows slowly; contained by a 256 MiB limit with no swap (TD-048). `litt-rest` measured 60 MiB on
+  2026-12-12 and 147 MiB on 2026-12-23, 13 days after its start and with no restart in between.
 - Dependency advisories: `scripts/audit-allowlist.json` is empty, so the `dependency-audit` job accepts no
   exception (#410; no picomatch entry remains to review).
 - Flaky tests (TD-050): #403 (2026-11-30) made `processLimits.test.ts`,
@@ -378,15 +398,11 @@ matter now:
   `isolated.test.ts` cases have their own 60 s limit). Still open: the process-limit test that cannot tell a kill
   without escalation from one with it, the single unrecorded failure of `adoptLedgerFailClosedSigpipe.test.ts`, and
   (f), the keyboard case of `guides.test.tsx` and `toolCallParsing.linear.test.ts` (no failure seen).
-- Dependabot (2026-12-23): four pull requests are open (#599, #603, #604, #658) and one alert, «low» (`koa`,
+- Dependabot (2026-12-23): no pull request is open (#662 took #658 and closed the rest) and one alert is, «low» (`koa`,
   `frontend/package-lock.json`). `baileys` stays at 7.1.0 (`followups.md`, «Held-back dependencies»).
-- Owner check after `20261201d`, not yet run: sign in, upload a Word file, open a chat that reads a long
-  document, write into an existing conversation from a connected app, print an open Word file, and open the
-  panel inside Word.
 - Connector icon in Claude's connector list: it comes from the root domain's favicon, and
   `asteroitt.com` has none there, so a letter is shown. Open.
-- Google: create the OAuth client and verify scopes before enabling any Google service.
-- Not run yet: a browser flow of «Separar expediente» with a real case file.
+- Google: postponed by the owner (2026-11-16). It needs an OAuth client and its scopes verified first.
 - Open follow-ups from the 2026-11-20 to 2026-12-01 work are in `followups.md`, «Current open items
   (2026-12-01)».
 - Upstream: the pin is `9e28a807e` (cycle 14; cycle 15 ported 7 commits by hand and moved no pin,
@@ -418,8 +434,6 @@ matter now:
     `HTTP_REQUEST_TIMEOUT_MS`, `HTTP_KEEP_ALIVE_TIMEOUT_MS`, `HTTP_MAX_CONNECTIONS`); answers that go through the
     sign-in check carry `Cache-Control: no-store`; a failed read of a firm role fails instead of answering «no
     role», and a malformed id in the organization routes answers «not found».
-- Owner-only checks: real iPhone test of the mobile menu; Word add-in install on
-  Microsoft 365.
 - Owner or legal decisions: legal review of the English names of the obligation rules; the
   1,400-character context cap of the citation check ([`citation-support-check.md`](citation-support-check.md)).
 

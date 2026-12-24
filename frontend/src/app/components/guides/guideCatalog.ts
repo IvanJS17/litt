@@ -18,6 +18,7 @@ export const FEATURE_GUIDE_IDS = [
     "donna_retainer_report",
     "training",
     "connected_apps_mcp",
+    "word_addin",
     "model_selector",
 ] as const;
 

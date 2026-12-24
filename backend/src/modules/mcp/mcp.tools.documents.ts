@@ -229,6 +229,7 @@ export const searchDocuments = defineMcpTool({
         });
         if (!found.ok) {
             if (found.kind === "validation") throw new McpToolError("invalid_arguments", found.detail);
+            if (found.kind === "unavailable") throw new McpToolError("unavailable", found.detail, "Try again in a moment.");
             throw serviceFailure("search documents", found.kind === "error" ? found.error : found.detail);
         }
         // A pasante's unapproved draft may not leave LiTT, in a search result either.

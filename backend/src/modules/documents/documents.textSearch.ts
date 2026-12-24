@@ -21,11 +21,38 @@ export type DocumentTextSearch = {
 };
 
 // How many searches may run at once: a search holds a database connection until it ends.
-// Counted in this process, per person and for everybody together.
+// Counted in this process, per person and for everybody together. An assistant asks for several at
+// once, so one past the limit waits for a place and is refused only when none frees up in time.
 const SEARCHES_PER_PERSON = 2;
 const SEARCHES_IN_TOTAL = 6;
+export const SEARCH_WAIT_MS = 10_000;
 const searchesRunning = new Map<string, number>();
 let searchesRunningTotal = 0;
+const searchesWaiting = new Set<() => void>();
+
+async function takeSearchPlace(userId: string): Promise<boolean> {
+  const deadline = Date.now() + SEARCH_WAIT_MS;
+  while (searchesRunningTotal >= SEARCHES_IN_TOTAL || (searchesRunning.get(userId) ?? 0) >= SEARCHES_PER_PERSON) {
+    const left = deadline - Date.now();
+    if (left <= 0) return false;
+    await new Promise<void>((resolve) => {
+      const wake = () => { clearTimeout(timer); searchesWaiting.delete(wake); resolve(); };
+      const timer = setTimeout(wake, left);
+      searchesWaiting.add(wake);
+    });
+  }
+  searchesRunningTotal += 1;
+  searchesRunning.set(userId, (searchesRunning.get(userId) ?? 0) + 1);
+  return true;
+}
+
+function freeSearchPlace(userId: string): void {
+  searchesRunningTotal -= 1;
+  const left = (searchesRunning.get(userId) ?? 1) - 1;
+  if (left > 0) searchesRunning.set(userId, left); else searchesRunning.delete(userId);
+  for (const wake of [...searchesWaiting]) wake();
+}
+
 const INCOMPLETE_NOTICE = "The search stopped on its time budget before every document was checked, so the absence of a match is not conclusive. Try a more specific phrase or a narrower scope.";
 
 /** Validate search bounds and query only text visible to the server-supplied actor. */
@@ -47,11 +74,8 @@ export async function findDocumentText(db: Db, args: {
     || [args.projectId, args.documentId, args.versionId].some((id) => id != null && !UUID.test(id))) {
     return failure("validation", "Choose a scope and a phrase of 2–500 characters, with a limit of 1–20.");
   }
-  if (searchesRunningTotal >= SEARCHES_IN_TOTAL || (searchesRunning.get(args.userId) ?? 0) >= SEARCHES_PER_PERSON) {
+  if (!(await takeSearchPlace(args.userId)))
     return failure("unavailable", "Document search is busy. Try again in a moment.");
-  }
-  searchesRunningTotal += 1;
-  searchesRunning.set(args.userId, (searchesRunning.get(args.userId) ?? 0) + 1);
   try {
     const { data, error } = await db.rpc("find_document_text", {
       p_user_id: args.userId, p_user_email: args.userEmail ?? null,
@@ -65,9 +89,7 @@ export async function findDocumentText(db: Db, args: {
     if (found?.coverage?.search_incomplete) found.coverage.incomplete_notice = INCOMPLETE_NOTICE;
     return ok(found);
   } finally {
-    searchesRunningTotal -= 1;
-    const left = (searchesRunning.get(args.userId) ?? 1) - 1;
-    if (left > 0) searchesRunning.set(args.userId, left); else searchesRunning.delete(args.userId);
+    freeSearchPlace(args.userId);
   }
 }
 

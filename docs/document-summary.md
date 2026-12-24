@@ -1,6 +1,6 @@
 # Document summary («Resumen» tab)
 
-**Status:** steps 1, 3 and 4 of 4 (owner approval 2026-12-22; step 2 was a measurement). Migration `20261222_01_litt_document_summaries.sql`. No platform key: the summary runs on the person's own tabular review model and the key their workspace allows.
+**Status:** steps 1, 3 and 4 of 4 (owner approval 2026-12-22; step 2 was a measurement). Migration `20261222_01_litt_document_summaries.sql`. No platform key: the summary runs on the person's own tabular review model and the key their workspace allows; with only the installation's key it does not start (`key_required`).
 
 The document panel has two tabs, **Resumen** and **Detalles** (the last one used is remembered in this browser, `litt.documentPanelTab`; at 390 px the selector reads «Documento | Resumen | Detalles»). **Resumen** shows what the document is, **Datos clave** (for a deed or a contract: instrument number, date, notary, parties with RFC, object or property, price or amount) and **Puntos principales**, always in Spanish, every sentence, datum and point tied to a page. In a Mexican deed, **Datos clave** come from LandingAI Extract when a LandingAI key is available (below). The summary can be downloaded as its own PDF.
 
@@ -29,7 +29,7 @@ The document panel has two tabs, **Resumen** and **Detalles** (the last one used
 2. Reads the version's text, with its `[Page N]` marks (the text index, or the bounded extraction worker if the index has none yet; a `.docx` or `.pptx` file has no page marks; a `.doc` or `.ppt` is read as its PDF conversion, so its citations carry the page of that conversion). **Bound:** at most **600,000 characters** (about 120,000 tokens at five characters per token) are sent, cut before the page that would pass it. Tabular review sends the whole extracted text (bounded only by extraction, 16 MiB); a longer document's summary covers its first pages and the tab says up to which one (`truncated`).
 3. Asks the model (Spanish prompt, `lib/promptFence` around the text, `lib/modelJsonFence` around the answer) for JSON `{about, key_data, points}` where every item carries citations `{page, quote}`.
 4. **Checks every quote against the text it sent**, with the matching a tabular cell's citations get (`createTextQuoteCheck`, from `tabular.citationSupport.ts`, over `createQuoteVerifier`). The stored quote is the document's own words, and the page is where the quote really is. A sentence or point left without a verified citation is dropped. A key datum whose quote is not found is kept as `unconfirmed` **without its value**; one the document does not state is `absent` («No aparece en el documento»). If nothing survives the job fails with `summary_unverified` and shows nothing.
-5. Saves `content`, the model, whose key paid (`user`, `org`, `env`), and the time in `document_version_summaries`.
+5. Saves `content`, the model, whose key paid (`user` or `org`), and the time in `document_version_summaries`.
 
 Usage is recorded by the model call itself under the feature **`document_summary`** («Resúmenes de documentos» in «Uso de mis llaves», [`ai-key-usage.md`](ai-key-usage.md)).
 

@@ -18,6 +18,7 @@ vi.mock("@/app/contexts/AuthContext", () => ({
     useAuth: () => ({ user: { id: auth.userId, email: "abogado@example.test" } }),
 }));
 vi.mock("@/app/lib/mikeApi", () => ({
+    WORD_ADDIN_MANIFEST_URL: "/api/word-chat/manifest",
     getMyTraining: vi.fn(async () => api.memberships),
 }));
 
@@ -111,6 +112,19 @@ describe("GuideTrigger and the guide dialog", () => {
         await user.keyboard("{Escape}");
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         expect(trigger).toHaveFocus();
+    });
+
+    it("the Word add-in's guide, and only that one, offers its file to download", async () => {
+        const user = userEvent.setup();
+        const file = { name: "Download the add-in file" };
+        render(<><GuideTrigger id="word_addin" label="Word" /><GuideTrigger id="chat" label="Chat" /></>);
+        await user.click(screen.getByRole("button", { name: "Word" }));
+        expect(await screen.findByRole("link", file)).toHaveAttribute("href", "/api/word-chat/manifest");
+        await user.keyboard("{Escape}");
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        await user.click(screen.getByRole("button", { name: "Chat" }));
+        await screen.findByRole("dialog");
+        expect(screen.queryByRole("link", file)).toBeNull();
     });
 
     it("«When to use it?» opens the same guide from an empty state", async () => {

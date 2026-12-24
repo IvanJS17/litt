@@ -31,6 +31,7 @@ vi.mock("../../../lib/storage", async (original) => ({
 }));
 
 import { LARGE_FILE_BYTES, tryClaimLargeFile } from "../../../lib/extraction/largeFile";
+import { MAX_WORD_PART_BYTES } from "../../../lib/extraction/playbookStructure";
 import { DbJobDeferredError, type DbJob } from "../../../lib/dbq/types";
 import { processClaimedJob } from "../../../lib/dbq/runner";
 import type { Db } from "../../../lib/supabase";
@@ -709,6 +710,19 @@ describe("the playbook.import job", () => {
 
     await handlePlaybookImport(db, job("playbook.import", importPayload));
     expect(tables.playbook_imports[0]).toMatchObject({ status: "completed" });
+  });
+
+  it("tells the person a Word file whose text is over the bound is too large", async () => {
+    const { db, tables } = database([]);
+    tables.playbook_imports = [importRow()];
+    const zip = new JSZip();
+    zip.file("word/document.xml", `<w:document><w:body>${" ".repeat(MAX_WORD_PART_BYTES + 1)}</w:body></w:document>`);
+    storage.downloadFile.mockResolvedValue(await zip.generateAsync({ type: "arraybuffer", compression: "DEFLATE" }));
+
+    await handlePlaybookImport(db, job("playbook.import", importPayload));
+
+    expect(completeText).not.toHaveBeenCalled();
+    expect(tables.playbook_imports[0]).toMatchObject({ status: "failed", error: "The document is too large to import." });
   });
 
   it("records a failed import with the stage it stopped at", async () => {

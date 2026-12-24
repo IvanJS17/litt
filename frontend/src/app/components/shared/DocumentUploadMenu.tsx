@@ -1,6 +1,6 @@
 "use client";
 
-import { Cloud, FolderUp, Upload } from "lucide-react";
+import { Cloud, FolderUp, MessageSquare, Upload } from "lucide-react";
 import {
     Dropdown,
     DropdownContent,
@@ -15,6 +15,7 @@ interface DocumentUploadMenuProps {
     onSavedFiles?: (() => void) | null;
     onUploadFiles: (() => void) | null;
     onUploadFolder?: (() => void) | null;
+    onImportWhatsapp?: (() => void) | null;
     disabled?: boolean;
     toolbar?: boolean;
 }
@@ -23,13 +24,14 @@ export function DocumentUploadMenu({
     onSavedFiles,
     onUploadFiles,
     onUploadFolder,
+    onImportWhatsapp,
     disabled = false,
     toolbar = false,
 }: DocumentUploadMenuProps) {
     const t = useTranslations();
     const TriggerButton = toolbar ? TabPillButtonUI : HeaderButtonUI;
     const triggerDisabled =
-        disabled || (!onSavedFiles && !onUploadFiles && !onUploadFolder);
+        disabled || (!onSavedFiles && !onUploadFiles && !onUploadFolder && !onImportWhatsapp);
 
     return (
         <Dropdown>
@@ -74,6 +76,16 @@ export function DocumentUploadMenu({
                     >
                         <FolderUp className="mr-2 h-3.5 w-3.5" />
                         {t("shared.documentUploadMenu.uploadFolder")}
+                    </DropdownItem>
+                )}
+                {onImportWhatsapp !== undefined && (
+                    <DropdownItem
+                        disabled={disabled || !onImportWhatsapp}
+                        onSelect={() => onImportWhatsapp?.()}
+                        className="flex items-center px-3 py-2"
+                    >
+                        <MessageSquare className="mr-2 h-3.5 w-3.5" />
+                        {t("shared.documentUploadMenu.importWhatsapp")}
                     </DropdownItem>
                 )}
             </DropdownContent>

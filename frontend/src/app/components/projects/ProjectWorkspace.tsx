@@ -119,7 +119,7 @@ type ProjectWorkspaceValue = {
     createChat: () => void;
     openNewReview: () => void;
     setDocumentUploadHeaderAction: (
-        kind: "savedFiles" | "uploadFiles" | "uploadFolder",
+        kind: "savedFiles" | "uploadFiles" | "uploadFolder" | "importWhatsapp",
         action: (() => void) | null,
     ) => void;
     setDocumentFolderBreadcrumbs: React.Dispatch<
@@ -217,7 +217,8 @@ export function ProjectWorkspaceProvider({
         savedFiles: (() => void) | null;
         uploadFiles: (() => void) | null;
         uploadFolder: (() => void) | null;
-    }>({ savedFiles: null, uploadFiles: null, uploadFolder: null });
+        importWhatsapp: (() => void) | null;
+    }>({ savedFiles: null, uploadFiles: null, uploadFolder: null, importWhatsapp: null });
     const [documentFolderBreadcrumbs, setDocumentFolderBreadcrumbs] = useState<
         Array<{ label: string; onClick: () => void }>
     >([]);
@@ -248,7 +249,7 @@ export function ProjectWorkspaceProvider({
 
     const setDocumentUploadHeaderAction = useCallback(
         (
-            kind: "savedFiles" | "uploadFiles" | "uploadFolder",
+            kind: "savedFiles" | "uploadFiles" | "uploadFolder" | "importWhatsapp",
             action: (() => void) | null,
         ) => {
             setDocumentUploadActions((current) => ({
@@ -685,6 +686,7 @@ export function ProjectWorkspaceProvider({
                         onSavedFiles={documentUploadActions.savedFiles}
                         onUploadFiles={documentUploadActions.uploadFiles}
                         onUploadFolder={documentUploadActions.uploadFolder}
+                        onImportWhatsapp={documentUploadActions.importWhatsapp}
                         documentFolderBreadcrumbs={documentFolderBreadcrumbs}
                     />
 

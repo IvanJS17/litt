@@ -1211,6 +1211,7 @@
         "downloadSelectedFiles": "download the selected files",
         "downloadThisDocument": "download this document",
         "downloadVersion": "download this version",
+        "importWhatsappChat": "import this chat",
         "loadVersionHistory": "load the version history",
         "moveDocs": "{count, plural, one {move the document} other {move those documents}}",
         "moveDocsOutOfFolder": "{count, plural, one {move the document out of its folder} other {move those documents out of their folders}}",
@@ -1277,7 +1278,8 @@
         "notSavedAsVersion": "This document could not be saved as a new version.",
         "selectedNotDownloaded": "The selected files and folders could not be downloaded.",
         "uploadLimit": "You can upload up to {max} supported documents at a time. Nothing was uploaded.",
-        "versionNotUploaded": "This version could not be uploaded. Try again."
+        "versionNotUploaded": "This version could not be uploaded. Try again.",
+        "whatsappNotRead": "This chat could not be read. Choose the file WhatsApp makes with “Export chat” (.zip or .txt). If it carries many files, export it without them."
       },
       "expandName": "Expand {name}",
       "extensionChange": "File extensions cannot be changed here.",
@@ -2969,7 +2971,8 @@
       "openGuide": "Open the guide",
       "navLabel": "Help",
       "hintLegalSources": "Your firm turned on ContextLex MX. Connect your account so the assistant can cite laws and case law.",
-      "hintRetainerReport": "The client’s Word file carries results only. The internal counts by type, complexity and level are in Panel."
+      "hintRetainerReport": "The client’s Word file carries results only. The internal counts by type, complexity and level are in Panel.",
+      "downloadWordAddin": "Download the add-in file"
     },
     "chat": {
       "title": "Assistant",
@@ -3013,7 +3016,8 @@
             "i2": "Upload matter documents for text extraction and search indexing.",
             "i3": "Open the document viewer to compare versions, edit online with the assistant, or run reviews.",
             "i4": "When you accept or reject tracked changes, LiTT creates a new version and keeps the one that carried them, so you can compare the two.",
-            "i5": "Deleting a document from a matter sends it to the matter's Trash (Papelera): restore it with one click, nothing is deleted by itself. Deleting it for good is done from the Trash."
+            "i5": "Deleting a document from a matter sends it to the matter's Trash (Papelera): restore it with one click, nothing is deleted by itself. Deleting it for good is done from the Trash.",
+            "i6": "To keep a WhatsApp conversation, export it on your phone with “Export chat” and go to Upload › Import WhatsApp chat. It gets its own folder: the conversation as a document and its files beside it, up to 500. Pictures and voice notes are read with your firm’s key, like any other you upload; videos are not kept."
           }
         }
       }
@@ -3612,6 +3616,54 @@
         "s5": {
           "heading": "What it does not do",
           "body": "It is not legal advice: it is support for review. It does not query ContextLex MX if your firm has not turned it on or you have not connected your account. If ContextLex MX fails, the answer carries the label “not verified: ContextLex MX failed”, and the model cannot remove it."
+        }
+      }
+    },
+    "word_addin": {
+      "title": "Word add-in",
+      "summary": "LiTT inside Microsoft Word: ask the assistant about the document you have open and decide, one by one, on the changes it proposes.",
+      "sections": {
+        "s1": {
+          "heading": "Use it when",
+          "body": "You work on the document in Word and do not want to leave it to ask the assistant, use a skill or review changes."
+        },
+        "s2": {
+          "heading": "For the whole firm (Windows, Mac and browser)",
+          "body": "Whoever administers Microsoft 365 in your firm does this once.",
+          "items": {
+            "i1": "Download the add-in file with the link above.",
+            "i2": "In the Microsoft 365 admin center, go to Settings › Integrated apps › Upload custom apps.",
+            "i3": "Choose the type “Office Add-in” and upload the file.",
+            "i4": "Choose who gets it: the whole firm, some people or just you. It can take up to 24 hours to appear in their Word.",
+            "i5": "It needs a Microsoft 365 or Office 365 business or enterprise subscription that includes Exchange email."
+          }
+        },
+        "s3": {
+          "heading": "Just for you, in Word for the browser",
+          "items": {
+            "i1": "Download the add-in file and open a document in Word for the browser.",
+            "i2": "Go to Home › Add-ins › More Settings › Upload My Add-in and upload the file.",
+            "i3": "It is kept in that browser: if you clear its data or use another one, upload it again."
+          }
+        },
+        "s4": {
+          "heading": "Just for you, on a Mac",
+          "items": {
+            "i1": "Download the add-in file.",
+            "i2": "In Finder, press Cmd + Shift + G and open ~/Library/Containers/com.microsoft.Word/Data/Documents. Copy the file into the wef folder; create it if it is not there.",
+            "i3": "Quit Word and open it again. The add-in is under Home › Add-ins."
+          }
+        },
+        "s5": {
+          "heading": "How to start",
+          "items": {
+            "i1": "Open LiTT from Word’s Home tab and sign in with your usual account.",
+            "i2": "In the panel’s settings choose your workspace: personal or your firm’s. Each chat stays in the workspace where it started."
+          }
+        },
+        "s6": {
+          "heading": "What it does not do",
+          "body": "It does not work on phones and we have not tested it on the iPad; the installation for the whole firm does not reach it there either. Word for Windows has no option to upload the file: the add-in arrives when whoever administers Microsoft 365 installs it."
         }
       }
     },
@@ -9159,7 +9211,8 @@
       "savedDocuments": "Saved Documents",
       "upload": "Upload",
       "uploadDocuments": "Upload Documents",
-      "uploadFolder": "Upload folder"
+      "uploadFolder": "Upload folder",
+      "importWhatsapp": "Import WhatsApp chat"
     },
     "documentVersionPicker": {
       "chooseDocumentVersion": "Choose document version",
