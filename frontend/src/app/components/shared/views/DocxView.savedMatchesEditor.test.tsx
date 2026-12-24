@@ -105,11 +105,10 @@ const marks = (editor: Editor) =>
 describe("what the op saved is what the editor shows", { timeout: 60_000 }, () => {
     it("substitution: one replace mark by LiTT, the old and the new amount, and the accepted text carries the new amount", async () => {
         const editor = await open("substitution.docx");
-        // One decision by LiTT. The rewriter marks only the digits that differ ("$8,000.00" to
-        // "$9,500.00" is "8,0" to "9,5"), and the editor shows exactly that.
+        // One decision by LiTT, over the whole figure: the rewriter never marks part of one.
         const changes = marks(editor);
         expect(changes).toHaveLength(1);
-        expect(changes[0]).toMatchObject({ revisionKind: "replace", replacedText: "8,0", text: "9,5", author: "LiTT" });
+        expect(changes[0]).toMatchObject({ revisionKind: "replace", replacedText: "$8,000.00", text: "$9,500.00", author: "LiTT" });
         expect(paragraphs(editor).some((t) => t.includes("$9,500.00"))).toBe(true);
         // The other clauses are untouched.
         expect(paragraphs(editor)).toEqual(expect.arrayContaining([B, C]));

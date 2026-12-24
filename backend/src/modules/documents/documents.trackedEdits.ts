@@ -19,6 +19,7 @@ import {
 import { deleteFileBestEffort, downloadFile, uploadFile } from "../../lib/storage";
 import { reportError } from "../../lib/observability/report";
 import type { Db } from "../../lib/supabase";
+import { stripInvalidXmlChars } from "../../lib/xmlText";
 import { profileAttributionName } from "../../lib/userLookup";
 import { ExtractionBusyError, ExtractionLimitError } from "../../lib/extraction/isolated";
 import { withLargeFileTurn } from "../../lib/extraction/largeFile";
@@ -46,7 +47,34 @@ export async function loadCurrentVersionBytes(
   return { bytes: Buffer.from(raw), storage_path: active.storage_path };
 }
 
-export async function applyTrackedEditsToDocument(params: {
+/** The longest reason kept with a change (document_edits.reason), in Unicode characters. */
+export const MAX_EDIT_REASON_CHARS = 2000;
+
+/** A reason as the column holds it: text PostgreSQL accepts, bounded; null when there is none. */
+const storedReason = (reason: string | undefined): string | null => {
+  const clean = stripInvalidXmlChars(String(reason ?? "")).trim();
+  return clean ? Array.from(clean.slice(0, MAX_EDIT_REASON_CHARS * 2)).slice(0, MAX_EDIT_REASON_CHARS).join("") : null;
+};
+
+/** What one text edit would do: nothing has been written. */
+export type SimulatedEdit = {
+  index: number;
+  /** Whether every change it asks for can be made. */
+  located: boolean;
+  matches: number;
+  reasons: string[];
+  changes: { deleted_text: string; inserted_text: string }[];
+};
+
+type EditRefusal = {
+  ok: false;
+  error: string;
+  code?: string;
+  /** With `allOrNothing`: every edit that could not be applied. */
+  failed?: { index: number; reason: string }[];
+};
+
+type EditParams = {
   documentId: string;
   userId: string;
   /**
@@ -90,8 +118,13 @@ export async function applyTrackedEditsToDocument(params: {
    * publishes no new version.
    */
   signal?: AbortSignal;
-}): Promise<
-  | {
+  /** Write nothing unless every edit, of every kind, can be applied. */
+  allOrNothing?: boolean;
+  /** Write nothing: answer what each text edit would do. */
+  simulate?: boolean;
+};
+
+type AppliedEdits = {
       ok: true;
       version_id: string;
       version_number: number;
@@ -111,9 +144,15 @@ export async function applyTrackedEditsToDocument(params: {
       comment_errors: { index: number; reason: string }[];
       /** The version that was current before this turn's first edit (undo target). */
       previous_version_id: string;
-    }
-  | { ok: false; error: string; code?: string }
-> {
+};
+
+export function applyTrackedEditsToDocument(
+  params: EditParams & { simulate: true },
+): Promise<{ ok: true; simulated: SimulatedEdit[] } | EditRefusal>;
+export function applyTrackedEditsToDocument(params: EditParams): Promise<AppliedEdits | EditRefusal>;
+export async function applyTrackedEditsToDocument(
+  params: EditParams,
+): Promise<AppliedEdits | { ok: true; simulated: SimulatedEdit[] } | EditRefusal> {
   const { documentId, userId, userEmail, edits, db, reuseVersion } = params;
 
   const { data: doc } = await db
@@ -191,7 +230,28 @@ export async function applyTrackedEditsToDocument(params: {
     return { ok: false, error: "The document could not be edited." };
   }
   if (!applied) return { ok: false, error: "Could not load document bytes." };
-  const { bytes: editedBytes, changes: textChanges, errors, formats, formatErrors, paragraphs = [], paragraphErrors = [], comments = [], commentErrors = [] } = applied;
+  const { bytes: editedBytes, changes: textChanges, errors, matches = [], formats, formatErrors, paragraphs = [], paragraphErrors = [], comments = [], commentErrors = [] } = applied;
+  // Both answers leave before anything is asked of the store or written.
+  if (params.simulate) {
+    return {
+      ok: true,
+      simulated: edits.map((_, index) => {
+        const reasons = errors.filter((e) => e.index === index).map((e) => e.reason);
+        return {
+          index,
+          located: reasons.length === 0,
+          matches: matches[index] ?? 0,
+          reasons,
+          changes: textChanges
+            .filter((c) => c.editIndex === index)
+            .map((c) => ({ deleted_text: c.deletedText, inserted_text: c.insertedText })),
+        };
+      }),
+    };
+  }
+  const failed = [...errors, ...formatErrors, ...paragraphErrors, ...commentErrors];
+  if (params.allOrNothing && failed.length > 0)
+    return { ok: false, code: "edit_not_applied", error: failed[0].reason, failed };
   // A paragraph insert or delete is one pending change like a substitution: its id is the one of the paragraph mark.
   const changes = [...textChanges, ...paragraphs];
 
@@ -354,6 +414,7 @@ export async function applyTrackedEditsToDocument(params: {
     inserted_text: c.insertedText,
     context_before: c.contextBefore ?? "",
     context_after: c.contextAfter ?? "",
+    reason: storedReason(c.reason),
     status: "pending" as const,
   }));
   const { data: insertedEdits, error: editsErr } = editRows.length === 0

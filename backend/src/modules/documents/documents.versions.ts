@@ -18,6 +18,7 @@ import { isVersionConflict } from "./documents.markdown";
 // former multipart endpoints answer 410.
 
 import { AppError } from "../../lib/appError";
+import { selectInBatches } from "../../lib/batchedQuery";
 import { reportError } from "../../lib/observability/report";
 import {
     downloadFile,
@@ -41,6 +42,22 @@ import { canManageDocument, ensureDocumentAccess } from "./documents.access";
 import { mayApproveTrainingVersion } from "./documents.trainingApproval";
 import { mayViewAuthorship } from "./documents.authorship";
 import { heldVersionIdsOrSealed, type SealStage } from "../../lib/trainingRelease";
+
+// ---------------------------------------------------------------------------
+// Which document a version belongs to
+// ---------------------------------------------------------------------------
+
+/**
+ * The document of each of these versions, deleted versions included; an id
+ * that names no version has no entry. Read only, and no access check: the
+ * caller asks about documents it has already decided the person may see.
+ */
+export async function documentIdsOfVersions(db: Db, versionIds: readonly string[]): Promise<Map<string, string>> {
+    const rows = await selectInBatches<{ id: string; document_id: string }>("documents of versions", versionIds, (batch) =>
+        db.from("document_versions").select("id, document_id").in("id", batch),
+    );
+    return new Map(rows.map((row) => [row.id, row.document_id]));
+}
 
 // ---------------------------------------------------------------------------
 // Versions list

@@ -169,7 +169,7 @@ Result (`@docx-editor.dev/core` 2.40.0): every kind offered matches (eleven of e
 
 | Kind | In the editor |
 |---|---|
-| Tracked substitution | one replace mark by LiTT (the rewriter marks only the digits that differ: `$8,000.00` → `$9,500.00` is `8,0` → `9,5`; the chat card shows the whole figure, see «The assistant's cards»); accepted text has the new amount |
+| Tracked substitution | one replace mark by LiTT over the whole word or figure (`$8,000.00` → `$9,500.00`); accepted text has the new amount |
 | Font family and size | effective Calibri 14 on the paragraph, one `rPrChange` mark listing both; neighbours unchanged |
 | Bold and italic of a range | only that word is bold and italic; one `rPrChange` mark listing both |
 | «Format like» | effective font, size, bold, alignment and line spacing equal the model's; one `rPrChange` and one `pPrChange` mark |
@@ -377,11 +377,9 @@ fails silently.
   refusal or conflict, amber for anything else, never red, never a raw error), and the optimistic
   repaint is reverted. A decision taken in the viewer that could not be recorded is still retried once
   and left to the card's own buttons (the document already shows it).
-- **The card reads the change as a lawyer does** (`lib/editWidening.ts`). A substitution is widened, for
-  the card only, to the whole word or figure around it using `context_before` / `context_after`:
-  «~~$12,500.00~~ → $13,000.00» instead of the viewer's fine marks («3,0» «~~2,5~~»). The punctuation of
-  the sentence around is left out, and a run longer than 60 characters is not widened. The viewer keeps
-  its fine marks.
+- **The change reads as a lawyer does** («~~$12,500.00~~ → $13,000.00»): the server's rewriter widens it,
+  in the file itself, to the whole word or figure (`lib/docxEditDisplay.ts`; see below). The card shows
+  what the server sends (`lib/editWidening.ts`) and works nothing out.
 - **One truth of the version.** After a decision from the card or from the right-click, the viewer's tab
   and header move to the version the route returns (`lib/followDocumentVersion.ts`, through the same
   `requestClose` + `onVersionChange` path as choosing a version), so explorer, tab and header agree. A
@@ -433,13 +431,15 @@ and the same routes as before). Nothing here adds a route, a table or a permissi
 
 ## Review fixes of 2026-12-12 (what the card says and who it says it to)
 
-- **The card shows the whole figure, and the server says which.** The rewriter knows the paragraph's real
-  text around the minimal diff, so it widens a SUBSTITUTION (both texts non-empty) to the whole word or
-  figure there (`lib/docxEditDisplay.ts`, linear, at most 60 characters, without the sentence's
-  punctuation) and the annotation carries `display_deleted` / `display_inserted`. An insertion or a
-  deletion is never widened. These fields are in the stored `doc_edited` event, not a column of
-  `document_edits` (nothing reads them from the table), so there is no migration; an answer from before
-  them shows the plain minimal diff. The frontend (`lib/editWidening.ts`) only chooses between the two.
+- **A tracked substitution covers whole words and figures** (2026-12-24). The rewriter knows the paragraph's
+  real text around the minimal diff, so when an edge of it falls inside a word or figure it widens the CHANGE
+  there (`lib/docxEditDisplay.ts`, linear, at most 60 characters a side, without the sentence's punctuation; a figure
+  includes its currency sign and «%»):
+  the `w:del` / `w:ins` marks, `document_edits.deleted_text` / `inserted_text` and the card say the same.
+  An insertion or deletion of whole words stays pure; one inside a word (`proyecto` → `proyectos`) marks the
+  whole word. A tab, a break, a link or a note reference ends a word, and the rewritten runs keep them.
+  The annotation still carries `display_deleted` / `display_inserted` for a widened change, equal to the
+  change; a stored answer from before this shows what it stored.
 - **The stored event is the live one.** `docEditedEvent(payload)` builds the `doc_edited` event for the stream
   and for the saved message, so a new field (`format_changes`) cannot be dropped from one of them.
 - **The viewer's card uses the same `canEdit`** as the chat's cards and the right-click menu: a reader sees

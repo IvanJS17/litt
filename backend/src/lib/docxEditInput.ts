@@ -86,6 +86,8 @@ export interface DocxEditSummary {
     paragraphs?: AppliedParagraph[];
     paragraphErrors?: { index: number; reason: string }[];
     errors: EditError[];
+    /** Per text edit: how many places its `find` and context matched. */
+    matches?: number[];
     formats: AppliedFormat[];
     formatErrors: { index: number; reason: string }[];
     /** resolve: whether every id was found; too_large: the body is past the editable size. */

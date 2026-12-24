@@ -262,7 +262,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `whoami` | `litt.read` | read-only | Who the connection is, its workspaces and modes. |
 | `list_workspaces` | `litt.read` | read-only | The workspaces of the connection with name, the person's role and mode. |
 | `find_matters` | `litt.read` | read-only | Lists or searches matters in one workspace (default: the connection's), newest activity first, with `match_score` and `ambiguous` when a query is given. Cursor pagination. |
-| `get_matter` | `litt.read` | read-only | One matter: details, role, folders, document count, participants (display name and role only, no addresses). |
+| `get_matter` | `litt.read` | read-only | One matter: details, role, folders, document count (the matter's index is not counted, as in `list_matter_tree`), `index` (`document_id`, `up_to_date`), participants (display name and role only, no addresses). |
 | `list_matter_documents` | `litt.read` | read-only | Documents and sub-folders of one folder level, with current version, status, `has_scan_pages`, `training_held`. Cursor pagination. |
 | `search_documents` | `litt.read` | read-only, strict audit | Literal phrase search in the stored text of a matter, one document or the person's library; located excerpts (version id and character offsets). |
 | `read_document` | `litt.read` | read-only, strict audit | A window of a version's stored text (`offset`, `limit_chars` ≤ 60 000, default 30 000) with `next_offset` and `total_chars`. |
@@ -291,7 +291,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `get_chat_turn` | `litt.chat` | read-only | Polls an answer: `status` (`generating`, `completed`, `needs_input`, `stopped`, `failed`, `interrupted`), the text a window at a time as untrusted data, citations (quotes as untrusted data) and a count of what the assistant did. `wait: true` waits a short while. |
 | `stop_chat_turn` | `litt.chat` | additive, strict audit | Stops an answer being written (same standing as sending); what was written is kept. |
 | `list_chats` | `litt.chat` | read-only | The person's conversations in a workspace (the web's list), with `origin` / `origin_label`; filter by matter or origin. |
-| `get_chat` | `litt.chat` | read-only | A conversation's details and a page of messages (newest page first, cursor for older), as untrusted data; `active_turn` when an answer is being written. |
+| `get_chat` | `litt.chat` | read-only | A conversation's details and a page of messages (newest page first, cursor for older), as untrusted data; `active_turn` when an answer is being written. An answer with stored edits carries `edited_documents` (`document_id`, `version_id` after its last edit, `changes` as counted by its edit cards; a subagent's edits included), even when its text is withheld: the same ids `list_document_versions` gives, never text. A document the person cannot open, one outside the connection's workspaces, a held version and anything past 50 documents is only counted in `edited_documents_withheld`. |
 | `list_retainer_requests` | `litt.read` | read-only | Donna. The requests of one retainer matter (`listMatterRequests`, the web's service), newest received first: title, type, complexity, status, `assignee_level`, dates, `round_count` (never hours). Optional `status` (or `open`), cursor pagination (≤ 50 per page), `total`, `url`. |
 | `get_client_profile` | `litt.read` | read-only, strict audit | Donna. The client profile (`getClientProfile`): **only facts a lawyer confirmed and whose source text is unchanged**, each with its citation (document, version, offsets, quote as untrusted data). Pending, rejected and stale facts are only counted (`pending_count`, `stale_count`): the web lists them all, but a proposal is not yet a fact, and the radar and the report use confirmed facts alone. ≤ 100 facts (`truncated`). Quotes of a held pasante version are withheld; the quotes leaving are recorded as `mcp.client_ai_egress`. |
 | `get_deadline_radar` | `litt.read` | read-only | Donna. With `matter_id`: the open radar items of that matter (`getMatterRadar`): overdue, within `window_days` (1–90, default 30) or to review. Without it: the person's «Hoy» (`getRadarToday`, the web's `/orgs/:orgId/radar/today`) over every firm workspace of the connection (or one `workspace`), at most 30 days ahead like the web. ≤ 100 items (`truncated`). Citations are pointers (document, version, offsets), not text. |
@@ -309,10 +309,10 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `get_case_file_split_state` | `litt.read` | read-only | `getSplitState` (`GET …/split`): pages, characters, **estimated cost**, unread scanned pages, `too_large`, `key_available`, the document types (names). Computed inside LiTT: nothing is sent to LandingAI. A held pasante version is `training_approval_required`, as on the web. |
 | `propose_case_file_split` | `litt.write` | additive, strict audit | `proposeSplit` (`POST …/split`): **sends the document's text to LandingAI** with the person's key and returns the proposed groups `{pages, type, identifier}` (identifier as untrusted data). Stores and creates nothing. **Needs `acknowledge_cost: true`.** `split_needs_scan_reading` while scanned pages are unread; LandingAI's refusals as `ocr_key_invalid` / `ocr_no_credits` / `ocr_unavailable`. One synchronous call (≈9 s for 34 pages, 120 s timeout). |
 | `create_split_documents` | `litt.write` | additive, strict audit | `createSplitDocuments` (`POST …/split/create`, 201): one NEW PDF per confirmed group `{pages, name, type}` in the original's folder (`source = 'split'`, version 1); the original does not change; any reading already paid for is copied at no cost. `version_id` must be the one proposed on: otherwise `document_version_conflict`. `split_invalid_groups` for bad pages, names or types. Nothing is sent. |
-| `edit_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | `applyTrackedEditsToDocument` (the engine of the chat's `edit_document`): minimal substitutions `{find, replace, context_before, context_after, reason?}` (≤ 50) become tracked changes in a NEW version of a Word document; the previous version stays and the text is not final until the changes are accepted. **Needs `base_version_id`** (the version read): another current version is `document_version_conflict`, nothing written. Edit rights (`forbidden`), a stranger or another firm `not_found`, a person in any training stage (pasante or junior) `training_stage_refused`. Returns the new `version_id`, one `edit_id` per change, the edits that could not be located, a summary; no document text. |
-| `list_document_changes` | `litt.read` | read-only, strict audit | The pending changes LiTT recorded for the document (`document_edits`; never the revisions another author left in the Word file): `edit_id`, and the deleted and inserted text (clipped to 200 characters) as one untrusted block, with `can_resolve`. The text that leaves is recorded as egress; a pasante's unapproved version is not listed. |
+| `edit_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | `applyTrackedEditsToDocument` (the engine of the chat's `edit_document`): substitutions `{find, replace, context_before, context_after, reason?, occurrence?}` (≤ 50) become tracked changes over whole words and figures in a NEW version of a Word document; the previous version stays and the text is not final until the changes are accepted. `occurrence` (a number from 1, or `"all"`) picks among several appearances. **All or nothing**: one edit that cannot be applied stops the call (`edit_not_applied`, naming every one that failed) and nothing is written. `dry_run: true` writes nothing and shows what each edit would strike and insert. **Needs `base_version_id`** (the version read): another current version is `document_version_conflict`, nothing written. Edit rights (`forbidden`), a stranger or another firm `not_found`, a person in any training stage (pasante or junior) `training_stage_refused`. Returns the new `version_id`, one `edit_id` per change and a summary; no document text (except in `dry_run`, as untrusted data). See «Proposing changes». |
+| `list_document_changes` | `litt.read` | read-only, strict audit | The pending changes LiTT recorded for the document (`document_edits`; never the revisions another author left in the Word file): `edit_id`, and the whole deleted and inserted text with the reason of each as one untrusted block, at most 40,000 characters of change text (deleted, inserted and reason) per reply (`next_cursor` continues), with `can_resolve`. A change larger than that comes alone, cut, with `clipped: true` and `total_chars`. A cursor that points past the last pending change, because some were decided after it was given, answers an empty page with the current `pending_count`. The text that leaves is recorded as egress; a pasante's unapproved version is not listed. |
 | `resolve_document_changes` | `litt.write` | `destructiveHint: true`, `idempotentHint: true`, strict audit | Accepts or rejects up to 20 pending changes (`edit_ids` or `all: true`) in two steps inside the chat; see «Accepting and rejecting changes». |
-| `list_matter_tree` | `litt.read` | read-only | The matter's folders (id, name, parent, `por_clasificar`) and its documents, 100 per page; see «Organizing a matter's files». |
+| `list_matter_tree` | `litt.read` | read-only | The matter's folders (id, name, parent, `por_clasificar`) and its documents, 100 per page, with `index` (`document_id`, `up_to_date`); see «Organizing a matter's files». |
 | `create_folder` | `litt.write` | additive, strict audit | `createProjectFolder`, the web's rule (`docs.organize`); updates the matter's index. |
 | `move_documents` | `litt.write` | `destructiveHint: false`, strict audit | Up to 20 documents to a folder through the web's move; recorded in the ledger. |
 | `rename_document` | `litt.write` | `destructiveHint: false`, strict audit | One document's name through the web's rename; recorded in the ledger. |
@@ -375,7 +375,10 @@ only if all of those documents lie inside the workspaces it covers; otherwise
 the turn (or the message in a transcript) comes back with
 `code: content_outside_connection` and `withheld_outside_connection: true`, and
 no text, citation or file name. An answer whose documents cannot be identified is
-withheld the same way. This applies to `start_chat`, `send_chat_message`,
+withheld too, with its own reason: `code: content_source_unknown` and
+`withheld_source_unknown: true` (so is a turn whose stored message cannot be
+found). `content_outside_connection` is for a named document that the
+connection does not cover. This applies to `start_chat`, `send_chat_message`,
 `get_chat_turn`, `get_chat`, the project chat tools, `run_skill` and
 `run_quick_action`. What the person typed is not withheld. The documents a
 search returned are recorded with the answer, so a search counts like a read. A
@@ -606,6 +609,28 @@ LiTT's small-size mark, the 16 px variant (`#u16`, the one the SVG shows below 3
 `backend/src/modules/mcp/mcp.icon.ts` (a module, so the build needs no extra file; how to regenerate
 it is in the file's header; `assets/litt-icon-128.png` is the same image). No other mechanism is used.
 
+### Proposing changes (`mcp.tools.documentChanges.ts`)
+
+* **Whole words and figures.** A tracked change never starts or ends inside a word or a figure: the engine
+  widens the minimal difference (`30 de noviembre` → `23 de diciembre`, `proyecto` → `proyectos`), and the
+  file, the stored texts and the card say the same. A figure includes its currency sign and «%». Inserting or deleting whole words stays a pure insertion
+  or deletion. A run longer than 60 characters is not a word and is left as it is.
+* **`occurrence`.** Without it the appearance of `find` (with its context) must be the only one; an ambiguous
+  one says how many there are. With a number from 1 it is that appearance in document order, counting with the
+  context exactly as given; with `"all"` each appearance is its own change, with its own `edit_id` and the same
+  reason. A call that would make more than 200 changes writes nothing and says how many.
+* **All or nothing.** When any edit cannot be located, or overlaps another in the same word, nothing is
+  written (no version, no rows, no stored bytes) and `edit_not_applied` lists every failed edit by its
+  zero-based index with its reason (each reason cut at 300 characters). There is no option to apply a part.
+  The assistant in LiTT and in Word still apply what they find.
+* **`dry_run`.** Writes nothing. Per edit: `located`, `matches`, the number of changes and, as untrusted data,
+  the text that would be struck and inserted (at most 40,000 characters; `changes_not_shown` counts the
+  rest). That text leaves LiTT, so it is recorded as egress first, and a pasante's unapproved version is
+  refused.
+* **The reason is kept** with each change (`document_edits.reason`, at most 2000 characters, migration
+  `20261224_01_litt_document_edit_reason.sql`), for every caller of `applyTrackedEditsToDocument`. A
+  playbook review publishes through its own database function and does not store it there.
+
 ### Accepting and rejecting changes (`mcp.tools.documentChanges.ts`)
 
 `edit_document`, `list_document_changes` and `resolve_document_changes` let the person work on a Word
@@ -620,7 +645,9 @@ revisions another author left inside the file (a counterparty's redline) are nev
   deletes a document, a version or a folder (catalog test). `remove_document` moves a document to the matter's Papelera and deletes nothing (see [matter-papelera.md](matter-papelera.md)).
 * **Two steps, inside the chat.** `resolve_document_changes` called without `confirm` changes nothing: it
   returns the changes it would decide (text clipped to 200 characters, as an untrusted block, up to 20: more are
-  refused as `too_many_changes` so that the person is shown every one) and a `confirm_token`. The tool's
+  refused as `too_many_changes` so that the person is shown every one) and a `confirm_token`. `edit_ids` may
+  name any pending change of the document, on whichever page `list_document_changes` showed it, and `all: true`
+  counts every pending change, not a page of them. The tool's
   description and `next_step` tell the client's AI to show the changes and ask the person; the second call
   carries the token. The token is signed (`mcp.tickets.ts`, kind `edit_resolution`), valid 10 minutes, and bound to
   the person, the connection (grant), the document, the version it was current on, the decision (accept or
@@ -699,6 +726,10 @@ own record (decision Q4 of the plan «Claude como LiTT»).
   shared with the web's download, size), `mcp.catalog.test.ts`.
 
 ### Organizing a matter's files (`mcp.tools.organize.ts`)
+
+`get_matter.document_count` and `list_matter_tree.total_documents` are the same count: the matter's index
+document is not one of them. Both return `index: { document_id, up_to_date }`, where `up_to_date` says whether
+the index was written from the tree as it is now. Reading never rewrites the index.
 
 The same operations the assistant has in a project chat (`chat/engine/tools/organizeTools.ts`), through one
 service (`projects.organize.ts`), so the web chat and a connected application produce the same plan for the same

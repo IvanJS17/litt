@@ -8682,6 +8682,16 @@ $$;
 revoke all on function public.list_org_departure_work(uuid,uuid,integer) from public,anon,authenticated;
 grant execute on function public.list_org_departure_work(uuid,uuid,integer) to service_role;
 
+-- 20261224_01_litt_document_edit_reason: the reason of each tracked change is kept with it
+alter table public.document_edits
+  add column if not exists reason text;
+
+alter table public.document_edits
+  drop constraint if exists document_edits_reason_length_check;
+alter table public.document_edits
+  add constraint document_edits_reason_length_check
+  check (reason is null or char_length(reason) <= 2000);
+
 -- ---------------------------------------------------------------------------
 -- Migration ledger (backend/migrations/20261009_03_schema_migrations.sql)
 -- ---------------------------------------------------------------------------
@@ -30310,5 +30320,6 @@ insert into public.schema_migrations (filename) values
   ('20261222_04_litt_upload_200mib.sql'),
   ('20261222_05_litt_firm_key_job_release.sql'),
   ('20261222_06_litt_api_key_usage_credits.sql'),
-  ('20261222_07_litt_firm_key_job_release_lock.sql')
+  ('20261222_07_litt_firm_key_job_release_lock.sql'),
+  ('20261224_01_litt_document_edit_reason.sql')
 on conflict (filename) do nothing;

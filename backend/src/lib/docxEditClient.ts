@@ -23,6 +23,8 @@ export interface ApplyTrackedEditsResult {
     bytes: Buffer;
     changes: AppliedChange[];
     errors: EditError[];
+    /** Per text edit: how many places its `find` and context matched. */
+    matches: number[];
     /** Format changes made (tracked as w:rPrChange / w:pPrChange). */
     formats: DocxEditSummary["formats"];
     formatErrors: DocxEditSummary["formatErrors"];
@@ -48,7 +50,7 @@ export async function applyTrackedEdits(
         paragraphs: opts?.paragraphs ?? [],
         comments: opts?.comments ?? [],
     });
-    return { bytes: out, changes: summary.changes, errors: summary.errors, formats: summary.formats, formatErrors: summary.formatErrors, paragraphs: summary.paragraphs ?? [], paragraphErrors: summary.paragraphErrors ?? [], comments: summary.comments ?? [], commentErrors: summary.commentErrors ?? [] };
+    return { bytes: out, changes: summary.changes, errors: summary.errors, matches: summary.matches ?? [], formats: summary.formats, formatErrors: summary.formatErrors, paragraphs: summary.paragraphs ?? [], paragraphErrors: summary.paragraphErrors ?? [], comments: summary.comments ?? [], commentErrors: summary.commentErrors ?? [] };
 }
 
 export async function resolveTrackedChange(

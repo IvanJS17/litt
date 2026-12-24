@@ -8,6 +8,7 @@
 import { z } from "zod";
 import {
     createProject,
+    getMatterDocumentSummary,
     getProjectDetail,
     getProjectPeople,
     getProjectsOverview,
@@ -136,7 +137,7 @@ export const getMatter = defineMcpTool({
     name: "get_matter",
     title: "Get a matter",
     description:
-        "Shows one matter: its details, the person's role in it, its folders, how many documents it holds and who works on it (display names and roles). Use list_matter_documents for the documents themselves.",
+        "Shows one matter: its details, the person's role in it, its folders, how many documents it holds (the index LiTT writes for the matter is not counted), the state of that index and who works on it (display names and roles). Use list_matter_documents for the documents themselves.",
     inputSchema: z.object({ matter_id: idSchema("matter_id") }),
     scope: "litt.read",
     lane: "read",
@@ -158,10 +159,14 @@ export const getMatter = defineMcpTool({
             if (people.kind === "db_error") throw serviceFailure("get matter people", people.error);
             throw notFound("The matter");
         }
+        const summary = await getMatterDocumentSummary(call.db, { projectId: args.matter_id, userId, userEmail });
+        if (!summary.ok) {
+            if (summary.kind === "error") throw serviceFailure("count matter documents", summary.error);
+            throw notFound("The matter");
+        }
         const body = detail.body as Record<string, unknown>;
         const roster = people.body as { owner?: PersonRow | null; members?: PersonRow[] };
         const folders = (body.folders as { id: string; name: string; parent_folder_id?: string | null }[]) ?? [];
-        const documents = (body.documents as unknown[]) ?? [];
         return mcpText({
             id: body.id,
             // Names are typed by people: marked as data like any other text from a user.
@@ -176,7 +181,8 @@ export const getMatter = defineMcpTool({
             owner_display_name: body.owner_display_name ?? null,
             created_at: body.created_at ?? null,
             updated_at: body.updated_at ?? null,
-            document_count: documents.length,
+            document_count: summary.data.document_count,
+            index: summary.data.index,
             folders: folders.map((folder) => ({
                 id: folder.id,
                 name: folder.name,

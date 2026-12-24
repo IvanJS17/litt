@@ -28,8 +28,10 @@ export type Release = { ok: true } | { ok: false; reason: "outside_connection" |
 
 /**
  * For each subject, whether what was built from its `sources` may leave: null
- * sources are unknown provenance. Outside the connection is judged before the
- * hold, so a held draft of another workspace is not even named as held.
+ * sources, and a source that names no document, are unknown provenance. Only a
+ * document that is named and not covered is outside the connection. That is
+ * judged before the hold, so a held draft of another workspace is not even
+ * named as held.
  */
 export async function decideReleases(call: McpCall, subjects: readonly (readonly SourceRef[] | null)[]): Promise<Release[]> {
     const outside = await documentsOutsideGrant(
@@ -43,7 +45,8 @@ export async function decideReleases(call: McpCall, subjects: readonly (readonly
         subjects.flatMap((sources) => (covered(sources) ? sources! : [])),
     );
     return subjects.map((sources): Release => {
-        if (!covered(sources)) return { ok: false, reason: "outside_connection" };
+        if (!covered(sources))
+            return { ok: false, reason: sources?.some((s) => s.documentId && outside.has(s.documentId)) ? "outside_connection" : "source_unknown" };
         return sources!.some((source) => held.has(sourceKey(source))) ? { ok: false, reason: "held" } : { ok: true };
     });
 }
@@ -109,7 +112,7 @@ export async function decideReleasesSince(call: McpCall, subjects: readonly (Dat
     const held = await heldSince(call.db, items.map((item) => item.moment));
     const heldSubjects = new Set(items.filter((_, i) => held[i]).map((item) => item.index));
     return subjects.map((subject, index): Release => {
-        if (!covered(subject)) return { ok: false, reason: "outside_connection" };
+        if (!covered(subject)) return { ok: false, reason: subject ? "outside_connection" : "source_unknown" };
         return heldSubjects.has(index) ? { ok: false, reason: "held" } : { ok: true };
     });
 }
@@ -130,7 +133,7 @@ export async function chatReleases(call: McpCall, messages: readonly Row[], want
     const decisions = await decideReleases(call, picked.map((index) => sources[index]));
     const releases = new Map<string, Release>(picked.map((index, i) => [String(messages[index].id), decisions[i]]));
     const stored = new Set(messages.map((message) => String(message.id)));
-    for (const id of wanted) if (!stored.has(id)) releases.set(id, { ok: false, reason: "outside_connection" });
+    for (const id of wanted) if (!stored.has(id)) releases.set(id, { ok: false, reason: "source_unknown" });
     return releases;
 }
 

@@ -60,6 +60,7 @@ export {
 } from "./documents.download";
 
 export {
+    documentIdsOfVersions,
     listVersions,
     createVersionFromDocument,
     renameVersion,

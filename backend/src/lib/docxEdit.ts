@@ -28,7 +28,7 @@ import {
     readZipTextBounded,
     resolveTrackedChange,
 } from "./docxTrackedChanges";
-import { assertXmlSafeArgs, packEditResult, type DocxEditArgs, type DocxEditSummary, type FormatEditInput, type ParagraphEditInput } from "./docxEditInput";
+import { assertXmlSafeArgs, MAX_TEXT_EDITS, packEditResult, type DocxEditArgs, type DocxEditSummary, type FormatEditInput, type ParagraphEditInput } from "./docxEditInput";
 import { finishInsertedParagraphs, paragraphRevisionIds, type InsertedParagraphJob } from "./docxParagraphEdits";
 import { stripInvalidXmlChars } from "./xmlText";
 import { addCommentTokens, finishCommentTexts, type CommentJob } from "./docxCommentEdits";
@@ -216,9 +216,10 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
     if (args.kind === "edit") {
         const summary = emptySummary("edit");
         if (args.edits.length) {
-            const done = await applyTrackedEdits(Buffer.from(bytes), args.edits, { author: args.author });
+            const done = await applyTrackedEdits(Buffer.from(bytes), args.edits, { author: args.author, maxChanges: MAX_TEXT_EDITS });
             summary.changes = done.changes;
             summary.errors = done.errors;
+            summary.matches = done.matches;
             if (done.errors.some((e) => e.reason === DOCUMENT_TOO_LARGE_TO_EDIT)) summary.tooLarge = true;
             bytes = done.bytes;
         }
