@@ -20,7 +20,7 @@ Sections below that say a PR is pending or a test is flaky were written before t
 - the text given for the merged column of a row inserted inside a vertically merged block is written in a
   continuation cell, which Word does not show on its own (read in the file the engine writes, not in Word);
 - the ids a row or paragraph is looked for in the editor by still include the same author's other pending changes
-  inside it (a decision taken inside the viewer not going through the container rule is in the next section).
+  inside it.
 
 **Out of scope:** columns; merging and splitting cells; new tables; deleting a whole table; rows in headers,
 footers and notes; naming a row by its text; a new row with no text; rows from LiTT's assistant; operating on a
