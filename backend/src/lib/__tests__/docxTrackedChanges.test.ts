@@ -348,6 +348,32 @@ describe("tracked changes cover whole words and figures", () => {
         expect(await readDocumentXml(accepted.bytes)).toContain("<w:tab>");
     });
 
+    it("keeps a footnote reference that shares the run with the widened word, once and in place", async () => {
+        const bytes = await makeDocx(
+            '<w:p><w:r><w:t xml:space="preserve">El proyecto</w:t><w:footnoteReference w:id="1"/><w:t xml:space="preserve"> sigue vigente.</w:t></w:r></w:p>',
+        );
+        /** The text as it reads, with «[1]» where the reference sits. */
+        const shown = async (docx: Buffer) =>
+            [...(await readDocumentXml(docx)).matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:footnoteReference /g)].map((m) => m[1] ?? "[1]").join("");
+
+        const result = await applyTrackedEdits(bytes, [{ find: "proyecto", replace: "proyectos", context_before: "El ", context_after: "" }]);
+
+        const ids = result.changes.flatMap((c) => [c.delId!, c.insId!].filter(Boolean));
+        const rejected = await resolveTrackedChange(result.bytes, ids, "reject");
+        const accepted = await resolveTrackedChange(result.bytes, ids, "accept");
+        expect({
+            references: (await readDocumentXml(result.bytes)).split("<w:footnoteReference ").length - 1,
+            rejected: await shown(rejected.bytes),
+            accepted: await shown(accepted.bytes),
+            changes: result.changes.map((c) => [c.deletedText, c.insertedText]),
+        }).toEqual({
+            references: 1,
+            rejected: "El proyecto[1] sigue vigente.",
+            accepted: "El proyectos[1] sigue vigente.",
+            changes: [["proyecto", "proyectos"]],
+        });
+    });
+
     it('changes every appearance with occurrence "all", and only the second with 2', async () => {
         const line = "La Parte A paga en diez días.";
         const bytes = await makeDocx(para(line) + para(line) + para(line));
