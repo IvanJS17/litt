@@ -265,7 +265,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `get_matter` | `litt.read` | read-only | One matter: details, role, folders, document count (the matter's index is not counted, as in `list_matter_tree`), `index` (`document_id`, `up_to_date`), participants (display name and role only, no addresses). |
 | `list_matter_documents` | `litt.read` | read-only | Documents and sub-folders of one folder level, with current version, status, `has_scan_pages`, `training_held`. Cursor pagination. |
 | `search_documents` | `litt.read` | read-only, strict audit | Literal phrase search in the stored text of a matter, one document or the person's library; located excerpts (version id and character offsets). |
-| `read_document` | `litt.read` | read-only, strict audit | A window of a version's stored text (`offset`, `limit_chars` ≤ 60 000, default 30 000) with `next_offset` and `total_chars`. |
+| `read_document` | `litt.read` | read-only, strict audit | A window of a version's stored text (`offset`, `limit_chars` ≤ 60 000, default 30 000) with `next_offset` and `total_chars`. With `view` (`final`, `original`, `marked`), `from_paragraph` or `to_paragraph`, a Word version by numbered paragraph; see «Reading by paragraph». |
 | `list_document_versions` | `litt.read` | read-only | Versions of a document: number, source, size, `training_held`. |
 | `create_matter` | `litt.write` | additive (`destructiveHint: false`), strict audit | Creates an empty matter with `createProject`, the service behind `POST /projects`: `name` (required, ≤ 300), optional `workspace` (default: the connection's), `matter_number` (the web's `cm_number`, ≤ 100), `practice` (≤ 100) and `visibility` (`private` default, or `organization`, firms only). Returns `id`, `name`, `matter_number`, `practice`, `workspace`, `visibility` and `url` to open it. Membership of the firm, Personal closed to managed accounts and who may open a matter to the firm are the web's rules. |
 | `create_note_document` | `litt.write` | additive, strict audit | Creates a NEW Markdown document (`.md`, version 1, `source = 'generated'`) at the top level of a matter from `title` (≤ 120 characters, becomes the file name; a taken name gets ` (2)`…) and `markdown` (≤ 100 000 characters, stored byte for byte). `createNoteDocument` in the documents module: same permission as opening an upload into the matter (edit rights; a viewer gets `forbidden`, anyone who cannot open the matter or whose connection does not cover it gets `not_found`); a pasante's note is sealed like any of their versions. Never changes or deletes a document. Returns `document_id`, `version_id`, `filename`, `matter_id` and `url` (the matter). |
@@ -301,7 +301,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `run_skill` | `litt.run` (+ `litt.chat` for an assistant skill, `litt.write` for a tabular one) | additive, strict audit | **Mode A.** An assistant skill opens a conversation of LiTT's assistant with the skill picked on the message (`lastUser.skill`) and the documents attached, through the chat tools' own turn (`runTurn`): the governed BYOK route is pinned, no fallback, "Tu turno primero" for apprentices; returns `chat_id` / `turn_id`, waits ~45 s, else `status: generating` (follow with `get_chat_turn`). A tabular skill creates a review from the skill's columns over `document_ids` (`createTabularReview`, with the `skill_id`) and starts it (`startTabularGeneration`); returns the review and its progress. Needs the skill usable in the workspace it runs in (`canUseSkillInWorkspace`, as the web's pickers). |
 | `list_quick_actions` | `litt.read` | read-only | The person's own quick actions (`listQuickActions`, the web's `GET /quick-actions`): name, skill, `enabled`, `expects_document`, surface `app` or `word`; the request text as untrusted data. |
 | `run_quick_action` | `litt.run` (+ `litt.chat`) | additive, strict audit | **Mode A.** Runs one of the person's quick actions as `run_skill` does for an assistant skill: the action's own request (plus optional `inputs`) with its skill and an optional `document_id`. An action that is turned off answers `quick_action_disabled`. |
-| `compare_documents` | `litt.write` | additive, strict audit | `compareDocuments`, behind `POST /single-documents/:id/compare`: a NEW Word document with the differences as tracked changes (`source = 'compared'`) next to the original. Both documents must be downloadable by the person (a pasante's unapproved draft is `training_approval_required`), edit rights where the original lives (`forbidden` for a viewer), both Word files in the same matter (`compare_not_supported` otherwise). No model. |
+| `compare_documents` | `litt.write` | additive, strict audit | `compareDocuments`, behind `POST /single-documents/:id/compare`: a NEW Word document with the differences as tracked changes (`source = 'compared'`) next to the original. The original is `document_id` (its current version, or `version_id`); the other side is exactly one of `against_document_id` (another document) or `against_version_id` (another version of the same document, which the web route does not offer; the result is named `<name> v2 vs v5 (cambios).docx`, without the numbers when a version has none). A version of another document is `not_found`, a version against itself `compare_not_supported`. Both sides must be downloadable by the person (a pasante's unapproved draft is `training_approval_required`), edit rights where the original lives (`forbidden` for a viewer), both Word files in the same matter (`compare_not_supported` otherwise). The result is read with `read_document` in view `marked`, where a passage the comparison marks as moved reads as `{moved from here: …}` and `{moved to here: …}`; the `final` and `original` views and the stored text leave it out. No model. |
 | `preview_document_conversion` | `litt.read` | read-only | `previewDocumentConversion` (`GET …/convert/preview`): what converting to `markdown`, `docx` or `pdf` would lose (a code and a sentence each), the counts inside a Word file and the new name. Creates nothing. |
 | `convert_document` | `litt.write` | additive, strict audit | `convertDocument` (`POST …/convert`): a NEW document in the original's matter and folder (`source = 'converted'`); the original does not change. A retained pasante version is `training_approval_required` (409 on the web). No model. |
 | `get_scan_reading_state` | `litt.read` | read-only | `getScanReadingState` (`GET /single-documents/:id/ocr`): whether a PDF has pages without text, the reading's status (`none`, `processing`, `ready`, `failed`), the **estimated cost in USD**, `key_available`, `can_edit`. Sends nothing. Same access as opening the document. |
@@ -309,9 +309,10 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `get_case_file_split_state` | `litt.read` | read-only | `getSplitState` (`GET …/split`): pages, characters, **estimated cost**, unread scanned pages, `too_large`, `key_available`, the document types (names). Computed inside LiTT: nothing is sent to LandingAI. A held pasante version is `training_approval_required`, as on the web. |
 | `propose_case_file_split` | `litt.write` | additive, strict audit | `proposeSplit` (`POST …/split`): **sends the document's text to LandingAI** with the person's key and returns the proposed groups `{pages, type, identifier}` (identifier as untrusted data). Stores and creates nothing. **Needs `acknowledge_cost: true`.** `split_needs_scan_reading` while scanned pages are unread; LandingAI's refusals as `ocr_key_invalid` / `ocr_no_credits` / `ocr_unavailable`. One synchronous call (≈9 s for 34 pages, 120 s timeout). |
 | `create_split_documents` | `litt.write` | additive, strict audit | `createSplitDocuments` (`POST …/split/create`, 201): one NEW PDF per confirmed group `{pages, name, type}` in the original's folder (`source = 'split'`, version 1); the original does not change; any reading already paid for is copied at no cost. `version_id` must be the one proposed on: otherwise `document_version_conflict`. `split_invalid_groups` for bad pages, names or types. Nothing is sent. |
-| `edit_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | `applyTrackedEditsToDocument` (the engine of the chat's `edit_document`), one NEW version of a Word document; the previous version stays. A call brings at least one item of three lists: `edits` (substitutions `{find, replace, context_before, context_after, reason?, occurrence?}`, ≤ 50, tracked over whole words and figures), `paragraph_edits` (≤ 50, the shape the assistant uses: `insert_after` / `insert_before` with `anchor`, `text`, `like?`, or `delete` with `paragraph`; tracked, each a pending change with its `reason`) and `comment_edits` (≤ 30: `add` with `anchor`, `text`, `audience`; `reply` with `comment_id`, `text`, `audience`; `resolve` with `comment_id`). `occurrence` (a number from 1, or `"all"`) picks among several appearances. **All or nothing**: one item that cannot be applied stops the call (`edit_not_applied`, naming every one that failed with its list and position, as `comment_edits[1]`) and nothing is written. `dry_run: true` writes nothing and answers for each item. **Needs `base_version_id`** (the version read): another current version is `document_version_conflict`. A pasante's unapproved version is `training_approval_required`, for a write as for `dry_run`. Edit rights (`forbidden`), a stranger or another firm `not_found`, a person in any training stage (pasante or junior) `training_stage_refused`. No document text in the answer (except the substitutions of `dry_run`, as untrusted data). See «Proposing changes» and «Word comments». |
+| `edit_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | `applyTrackedEditsToDocument` (the engine of the chat's `edit_document`), one NEW version of a Word document; the previous version stays. A call brings at least one item of three lists: `edits` (substitutions `{find, replace, context_before, context_after, reason?, occurrence?, paragraph?}`, ≤ 50, tracked over whole words and figures), `paragraph_edits` (≤ 50: `insert_after` / `insert_before` with `anchor`, `text`, `like?`, or `delete` with `paragraph`; `anchor`, `like` and `paragraph` are text or a paragraph number; tracked, each a pending change with its `reason`) and `comment_edits` (≤ 30: `add` with `anchor`, `text`, `audience`, `paragraph?`; `reply` with `comment_id`, `text`, `audience`; `resolve` with `comment_id`). `occurrence` (a number from 1, or `"all"`) picks among several appearances; `paragraph` names one paragraph by number (see «Reading by paragraph»). **All or nothing**: one item that cannot be applied stops the call (`edit_not_applied`, naming every one that failed with its list and position, as `comment_edits[1]`) and nothing is written. `dry_run: true` writes nothing and answers for each item. **Needs `base_version_id`** (the version read): another current version is `document_version_conflict`. A pasante's unapproved version is `training_approval_required`, for a write as for `dry_run`. Edit rights (`forbidden`), a stranger or another firm `not_found`, a person in any training stage (pasante or junior) `training_stage_refused`. No document text in the answer (except the substitutions of `dry_run`, as untrusted data). See «Proposing changes» and «Word comments». |
 | `list_document_changes` | `litt.read` | read-only, strict audit | The pending changes LiTT recorded for the document (`document_edits`; never the revisions another author left in the Word file): `edit_id`, and the whole deleted and inserted text with the reason of each as one untrusted block, oldest first, at most 50 changes and 40,000 characters of change text (deleted, inserted and reason) per reply, with `can_resolve`. A change larger than that comes alone, cut, with `clipped: true` and `total_chars`. `pending_count` is every pending change of the document, with or without cursor. The cursor names the last change shown (its time and id) and how many were shown, not a position: the next page is the pending changes that follow it, so deciding changes between two pages skips none, and `number` continues across pages. `next_cursor` is given only when a pending change is left after the last one shown. A cursor with nothing left after it answers `shown: 0`, `next_cursor: null` and, while changes are still pending, a `next_step` that says how many and to list again without cursor. A cursor of any other shape is `invalid_cursor`. The text that leaves is recorded as egress; a pasante's unapproved version is not listed. |
 | `list_document_comments` | `litt.read` | read-only, strict audit | The Word comments of a version (the current one by default) in document order: id, author, date, commented text, text, `audience` (`internal`, `client` or null), resolved, and replies; see «Word comments». |
+| `get_document_outline` | `litt.read` | read-only, strict audit | The index of a Word version: `paragraph_count`, tables, comments and tracked changes of the file, one line per paragraph with text (number, list number, heading level, in a table, with changes, first 80 characters) and, in the first reply, the text of its headers and footers; see «Reading by paragraph». |
 | `resolve_document_changes` | `litt.write` | `destructiveHint: true`, `idempotentHint: true`, strict audit | Accepts or rejects up to 20 pending changes (`edit_ids` or `all: true`) in two steps inside the chat; see «Accepting and rejecting changes». |
 | `list_matter_tree` | `litt.read` | read-only | The matter's folders (id, name, parent, `por_clasificar`) and its documents, 100 per page, with `index` (`document_id`, `up_to_date`); see «Organizing a matter's files». |
 | `create_folder` | `litt.write` | additive, strict audit | `createProjectFolder`, the web's rule (`docs.organize`); updates the matter's index. |
@@ -554,7 +555,7 @@ execution» enabled and the LiTT domain allowed in its capabilities (not yet tri
 with a real Claude). No base64 upload yet.
 
 **Audit.** Each call writes `mcp_tool_calls` (no arguments, no content). Tools that
-take document text out (`read_document`, `search_documents`) or add content (the
+take document text out (`read_document`, `get_document_outline`, `search_documents`) or add content (the
 upload tools, `create_matter`, `create_note_document`) also write `audit_events` (`surface = 'mcp'`, with the matter or
 document id the call was authorised to act on, never a name or text) before running. `create_matter` writes a second row,
 `mcp.create_matter.created`, with the new matter's id (best effort: the matter already exists). Document text additionally
@@ -646,15 +647,62 @@ it is in the file's header; `assets/litt-icon-128.png` is the same image). No ot
   comment: its text starts with `[Interno]` or `[Cliente]` (`[Internal]`, `[Client]`), in the language of the
   person's profile, as the clean copy's name; `counterparty` writes none. It counts within the 2,000 characters.
   Reading recognizes both languages in any case, only at the start of the text, so a comment a person typed that
-  way in Word counts the same. `lib/docxAudience.ts` is the one place that writes and reads it.
+  way in Word counts the same. `lib/docxAudience.ts` is the one place that writes and reads it. LiTT's own
+  assistant still writes comments without a mark, which go out to any reader.
 * **Writing.** The author is the person and «(LiTT)»; the text is plain text, never markdown. A reply to a reply
   joins the thread. Resolving marks the whole thread. Comments are not changes: no row, nothing to accept or
-  reject. `comment_id` is the id `list_document_comments` gives for `base_version_id`.
+  reject. `comment_id` is the id `list_document_comments` gives for `base_version_id`. With `paragraph`, an added
+  comment's `anchor` is looked for only in that paragraph and has to occur once there.
 * **Reading.** `list_document_comments` asks the documents module, which opens the file in the isolated parser
   with the reader `read_document` uses (`lib/docxNotes.ts`, at most 500 comments; `truncated` when there are
-  more). Every word a person wrote, names included, comes in one untrusted block of at most 40,000 characters
+  more, or when `word/document.xml` is past the reading limit, so the commented text and the order in the
+  document could not be read). A comment whose Word id is not a number comes with `id` null and cannot be
+  replied to; `resolved` is that of each entry. Every word a person wrote, names included, comes in one untrusted block of at most 40,000 characters
   (and 100 comments) per reply, continued with a cursor bound to the version. What leaves is recorded as egress
   first. A pasante's unapproved version is not listed.
+
+### Reading by paragraph (`mcp.tools.documents.ts`, `mcp.tools.documentOutline.ts`)
+
+* **The number.** A paragraph of a Word file is named by its position, from 1, in the walk of the body that the
+  text reader and the edit matcher already share (`bodyParagraphs`, into tables and content controls). It belongs
+  to ONE version: every answer that gives numbers says which, and every call that takes them reads them on
+  `base_version_id`. For the engine, a number is turned into its anchor by the paragraph's element path when the
+  session opens, before the first operation, so what a call inserts or deletes does not move its other numbers.
+* **Lines.** `[n] text`, or `[n · label] text` when the engine gives the list number Word shows; the label is not
+  part of the text. A wholly inserted or deleted paragraph says `[n inserted]` / `[n deleted]`. Empty paragraphs
+  are not written and keep their numbers.
+* **Zones.** The text of a paragraph is either **body** (what the edit matcher reads: the paragraph's own runs
+  and those directly in `w:ins` or `w:del`), **moved from here** (`w:moveFrom`), **moved to here** (`w:moveTo`) or
+  **inside a link or control** (any other element of the paragraph that wraps runs: a link, an inline content
+  control, a simple field, a smart tag, custom XML). `paragraphPieces` (`lib/docxTrackedChanges.ts`) tells them
+  apart; it does not enter runs.
+* **Views.** `final` (default) is the stored text of today, character for character (what `find` searches), and
+  `original` has the deletions and not the insertions: both are the body zone only. `marked` has every zone in
+  file order: `{--deleted--}` and `{++inserted++}`, and around the other zones `{moved from here: …}`,
+  `{moved to here: …}` and `{inside a link or control: …}`, with the changes marked inside. A replacement is
+  written old first. Removing the other zones and the deletions from `marked` gives `final`; removing them and the
+  insertions gives `original`. Document text is not escaped in `marked`, which is for reading. Comments and notes
+  are not part of a numbered reading; the text of equations and text boxes is in no view.
+* **Marked-only text.** When the version has text outside the body zone (white space alone does not count), every
+  numbered answer of `read_document` (in any view) and every outline says, outside the untrusted block:
+  `marked_only_paragraphs` (how many paragraphs of the whole document), `marked_only_paragraph_numbers` (the
+  first 50) and `marked_only_notice` (that text is only in `marked`, and `find` does not reach it). The notice
+  says nothing about other operations: each one answers with its own reason. Without such text the three fields
+  are absent.
+* **Paging.** By paragraph: `limit_chars` as in the plain reading, `from_paragraph` / `to_paragraph`, and
+  `next_paragraph` (null at the end). A paragraph longer than the limit is cut and named in `cut_paragraph`.
+  `offset` is refused here. A range that does not exist is `invalid_arguments` with the one there is; another file
+  type is `not_a_word_document`.
+* **The outline** carries at most 40,000 characters per reply (headers and footers at most 10,000 of them,
+  `headers_and_footers_cut` when more), paged the same way. A heading level is the `w:outlineLvl` of the
+  paragraph or of its style (not followed through `w:basedOn`). A line shows the start of the `final` text; a
+  paragraph with marked-only text says so and is listed even when its `final` text is empty. Headers and footers
+  have no number and cannot be edited from a connection, so they come with all their text that is not deleted, of
+  every zone and without marks.
+* **Same treatment as the plain reading.** Access, the connection's fence, a pasante's unapproved version, one
+  marked block of untrusted data for everything that comes from the file (list numbers included) and egress
+  recorded before anything is returned. The documents module opens the file only in the isolated parser process
+  (`docxEdit`, kind `paragraphs`), with the size an edit has (`file_too_large` past it).
 
 ### Accepting and rejecting changes (`mcp.tools.documentChanges.ts`)
 
@@ -707,7 +755,7 @@ revisions another author left inside the file (a counterparty's redline) are nev
   apprentice, annotations, audit), `documents.editResolution.test.ts` (the batch: one version, stale version,
   changes no longer pending or in the file, viewer, stranger), `documents.edits.test.ts` (the web accept: new
   version, old one untouched, `resolved_by` / `resolved_via`), `wordChat.routes.test.ts` (Word records who and
-  where), `mcp.catalog.test.ts` (classification, 78 tools, no delete or download tool).
+  where), `mcp.catalog.test.ts` (classification, 79 tools, no delete or download tool).
 
 ### Exporting one document (`mcp.tools.exportDocument.ts`)
 
@@ -981,7 +1029,8 @@ removes its connections and tokens and keeps the history.
 * `backend/src/__tests__/integration/mcp.tools.routes.test.ts` — the real tools
   through `/mcp` JSON-RPC against an in-memory firm (`helpers/mcpToolsWorld.ts`):
   the parity matrix with the web routes, tools/list per scope and annotations,
-  pagination, size caps, untrusted wrapping, training locks, audit rows, uploads.
+  pagination, size caps, untrusted wrapping, training locks, audit rows, uploads, reading and editing a Word
+  file by paragraph, its outline and comparing two versions.
 * `backend/src/__tests__/integration/mcp.tools.playbooksTabular.routes.test.ts` — the playbook
   and tabular tools through `/mcp`: the parity matrix against the playbook and tabular
   routes, mode A start + poll, BYOK fail-closed, mode B tickets and validation,

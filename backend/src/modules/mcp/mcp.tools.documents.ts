@@ -8,6 +8,7 @@
 
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { PARAGRAPH_VIEWS, paragraphLine } from "../../lib/docxEditInput";
 import { loadActiveVersion } from "../../lib/documentVersions";
 import { isVersionHeld, assertVersionReleasable } from "../../lib/trainingRelease";
 import { TRAINING_APPROVAL_REQUIRED_CODE } from "../../lib/httpError";
@@ -18,11 +19,13 @@ import {
     listVersions,
     NOTE_MAX_MARKDOWN_CHARS,
     NOTE_MAX_TITLE_CHARS,
+    readDocumentParagraphs,
     readStoredDocumentText,
 } from "../documents/documents.service";
 import { recordMcpEgress } from "./mcp.calls";
 import { mcpConfig } from "./mcp.config";
 import { defineMcpTool, mcpText, McpToolError, type McpCall } from "./mcp.tools";
+import { refuse } from "./mcp.tools.documentOps";
 import {
     cursorSchema,
     decodeCursor,
@@ -291,15 +294,73 @@ export async function recordEgressOrFail(
     }
 }
 
+const paragraphNumberSchema = z.number().int().min(1).max(100_000_000);
+
+/** A range outside the document's paragraphs, with the range there is. */
+export const paragraphOutOfRange = (count: number) =>
+    new McpToolError("invalid_arguments", `Paragraph numbers run from 1 to ${count} in this version.`);
+
+/**
+ * What a numbered answer says, outside the untrusted block, when the version has
+ * text only the marked view shows. The notice promises nothing about operations.
+ */
+export const markedOnlyFields = (read: { markedOnly?: { count: number; numbers: number[] } }) =>
+    read.markedOnly
+        ? {
+              marked_only_paragraphs: read.markedOnly.count,
+              marked_only_paragraph_numbers: read.markedOnly.numbers,
+              marked_only_notice:
+                  'Some text of this version is shown only in view "marked": text moved with tracked changes, and text inside a link or a control. Views final and original leave it out, and the find of a substitution does not reach it.',
+          }
+        : {};
+
+/** read_document with view, from_paragraph or to_paragraph: a Word version, one line per paragraph. */
+async function readByParagraph(
+    call: McpCall,
+    args: { document_id: string; version_id?: string; view?: (typeof PARAGRAPH_VIEWS)[number]; from_paragraph?: number; to_paragraph?: number; limit_chars?: number },
+) {
+    const view = args.view ?? "final";
+    const result = await readDocumentParagraphs(call.db, {
+        documentId: args.document_id,
+        versionId: args.version_id,
+        userId: call.principal.userId,
+        userEmail: await call.userEmail(),
+        view,
+        from: args.from_paragraph,
+        to: args.to_paragraph,
+        maxChars: args.limit_chars ?? READ_DEFAULT_CHARS,
+    });
+    if (!result.ok) refuse(result, "read document by paragraph");
+    const { read, version_id, version_number, filename } = result.data;
+    if (args.from_paragraph !== undefined && args.from_paragraph > read.paragraphCount) throw paragraphOutOfRange(read.paragraphCount);
+    const content = read.paragraphs.map((p) => paragraphLine(p, false)).join("\n");
+    // Record what leaves before it leaves.
+    await recordEgressOrFail(call, args.document_id, version_id, content.length);
+    return mcpText({
+        document_id: args.document_id,
+        version_id,
+        version_number,
+        filename,
+        file_type: "docx",
+        view,
+        paragraph_count: read.paragraphCount,
+        next_paragraph: read.next,
+        ...(read.cut === null ? {} : { cut_paragraph: read.cut, cut_notice: `Paragraph ${read.cut} is longer than limit_chars and is shown only in part.` }),
+        ...markedOnlyFields(read),
+        content: untrusted(content),
+        notice: UNTRUSTED_NOTICE,
+    });
+}
+
 export const readDocument = defineMcpTool({
     name: "read_document",
     title: "Read a document",
     description:
-        "Reads the stored text of one document version (the current one unless version_id is given), a window at a time. Offsets count Unicode characters, so a passage can be cited as version_id plus start and end offset; continue with next_offset until it is null.",
+        "Reads the stored text of one document version (the current one unless version_id is given), a window at a time. Offsets count Unicode characters, so a passage can be cited as version_id plus start and end offset; continue with next_offset until it is null. A Word (.docx) document can also be read BY PARAGRAPH: give view, from_paragraph or to_paragraph, and each line is [n] text, or [n · label] text where Word shows a list number (the label is not part of the text). Paragraph numbers belong to that version_id; edit_document takes them with it as base_version_id. Empty paragraphs are not written and keep their numbers. view: \"final\" (default) is the text with tracked insertions and without deletions, the one find searches; \"original\" the other way round; \"marked\" both, as {--deleted--} and {++inserted++}, a replacement old first (document text is not escaped, so copy find from final). Only \"marked\" shows text moved with tracked changes, as {moved from here: …} and {moved to here: …}, and text inside a link or a control, as {inside a link or control: …}, with its own changes marked inside; find does not reach any of it, and marked_only_paragraphs says how many paragraphs of the version have such text. A wholly inserted or deleted paragraph says [n inserted] or [n deleted]. Comments and notes are not included. Continue with next_paragraph until it is null.",
     inputSchema: z.object({
         document_id: idSchema("document_id"),
         version_id: idSchema("version_id").optional().describe("Defaults to the document's current version."),
-        offset: z.number().int().min(0).max(100_000_000).optional().describe("First character to return (default 0)."),
+        offset: z.number().int().min(0).max(100_000_000).optional().describe("First character to return (default 0). Not used when reading by paragraph."),
         limit_chars: z
             .number()
             .int()
@@ -307,6 +368,9 @@ export const readDocument = defineMcpTool({
             .max(READ_MAX_CHARS)
             .optional()
             .describe(`How many characters (1-${READ_MAX_CHARS}, default ${READ_DEFAULT_CHARS}).`),
+        view: z.enum(PARAGRAPH_VIEWS).optional().describe("Word only: read by paragraph, in this view of the tracked changes."),
+        from_paragraph: paragraphNumberSchema.optional().describe("Word only: first paragraph to return (default 1)."),
+        to_paragraph: paragraphNumberSchema.optional().describe("Word only: last paragraph to return (default: the last one)."),
     }),
     scope: "litt.read",
     lane: "read",
@@ -316,6 +380,13 @@ export const readDocument = defineMcpTool({
     auditRefs: (args) => ({ documentId: args.document_id, versionId: args.version_id ?? null }),
     resolveWorkspace: (args, call) => documentWorkspace(call, args.document_id),
     handler: async (args, call) => {
+        if (args.view !== undefined || args.from_paragraph !== undefined || args.to_paragraph !== undefined) {
+            if (args.offset !== undefined)
+                throw new McpToolError("invalid_arguments", "offset is not used when reading by paragraph: use from_paragraph.");
+            if (args.to_paragraph !== undefined && args.to_paragraph < (args.from_paragraph ?? 1))
+                throw new McpToolError("invalid_arguments", "to_paragraph must not be before from_paragraph.");
+            return readByParagraph(call, args);
+        }
         const offset = args.offset ?? 0;
         const limit = args.limit_chars ?? READ_DEFAULT_CHARS;
         const { version, stored } = await loadReleasableText(call, args.document_id, args.version_id, { offset, maxChars: limit });

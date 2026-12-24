@@ -1,7 +1,7 @@
-// Compare two Word documents and keep the result as a NEW Word document that
-// shows the differences as tracked changes (a redline). The base document is
-// the original; the other is the negotiated version. Both are read, never
-// written: no new version, same bytes. Same project, folder of the base,
+// Compare two Word documents, or two versions of one, and keep the result as a
+// NEW Word document that shows the differences as tracked changes (a redline).
+// The base is the original; the other is the negotiated version. Both are read,
+// never written: no new version, same bytes. Same project, folder of the base,
 // version 1, `source` 'compared'.
 //
 // Who may compare is who may download BOTH documents (see them and their
@@ -42,17 +42,23 @@ const SUFFIX: Record<MethodologyLocale, string> = { "es-MX": "cambios", "en-US":
 
 const stem = (name: string | null) => (name ?? "").trim().replace(/\.[a-z0-9]{1,6}$/i, "") || "Untitled document";
 
-/** `base vs other (cambios).docx`, then `… (cambios) (2).docx`… until it differs from every name taken. */
+/**
+ * `base vs other (cambios).docx`, or `base v2 vs v5 (cambios).docx` for two
+ * versions of one document (`versions`), then `… (cambios) (2).docx`… until it
+ * differs from every name taken.
+ */
 export function comparedFilename(
     base: string | null,
     other: string | null,
     locale: MethodologyLocale,
     taken: ReadonlySet<string>,
+    versions?: { base: number; other: number },
 ): string {
     const name = (counter: number) => {
         const tail = ` (${SUFFIX[locale]})${counter > 1 ? ` (${counter})` : ""}.docx`;
-        const head = `${stem(base)} vs ${stem(other)}`;
-        return `${head.slice(0, MAX_FILENAME_CHARS - tail.length).trimEnd()}${tail}`;
+        const numbers = versions ? ` v${versions.base} vs v${versions.other}` : "";
+        const head = versions ? stem(base) : `${stem(base)} vs ${stem(other)}`;
+        return `${head.slice(0, MAX_FILENAME_CHARS - tail.length - numbers.length).trimEnd()}${numbers}${tail}`;
     };
     for (let counter = 1; ; counter++) {
         const candidate = name(counter);
@@ -62,12 +68,13 @@ export function comparedFilename(
 
 type Side = { doc: DocRow; version: ActiveVersion; canEdit: boolean };
 
-/** Open a document the way a download does: 404 without access, 409 for an unapproved trainee draft. */
+/** Open a document (its current version unless named) the way a download does: 404 without access, 409 for an unapproved trainee draft. */
 async function openSide(
     db: Db,
     documentId: string,
     userId: string,
     userEmail: string | undefined,
+    versionId?: string,
 ): Promise<ServiceResult<Side>> {
     const access = await ensureDocumentAccess(documentId, userId, userEmail, db, {
         select:
@@ -77,7 +84,8 @@ async function openSide(
         if (access.kind === "error") return internalFailure(access.error);
         return failure("not_found", "Document not found");
     }
-    const version = await loadActiveVersion(documentId, db);
+    // Null too when the version is not this document's.
+    const version = await loadActiveVersion(documentId, db, versionId);
     if (!version) return failure("not_found", "No file available");
     const releasable = await assertVersionReleasable(db, version);
     if (!releasable.ok) return releasable;
@@ -113,25 +121,37 @@ function compareFailure(error: unknown): ServiceResult<never> {
 }
 
 /**
- * Compare the current version of the base document (the original) with the
- * current version of `againstDocumentId` (the negotiated one) into a new Word
- * document with tracked changes. Neither source changes.
+ * Compare a version of the base document (the original; its current one unless
+ * `versionId` names another) with the current version of `againstDocumentId`,
+ * or with `againstVersionId` of the same document, into a new Word document
+ * with tracked changes. Neither source changes.
  */
 export async function compareDocuments(
     db: Db,
-    args: { documentId: string; againstDocumentId: unknown; userId: string; userEmail: string | undefined },
+    args: {
+        documentId: string;
+        againstDocumentId?: unknown;
+        versionId?: string;
+        againstVersionId?: string;
+        userId: string;
+        userEmail: string | undefined;
+    },
 ): Promise<ServiceResult<DocumentCompareResult>> {
-    if (typeof args.againstDocumentId !== "string" || !args.againstDocumentId)
+    const sameDocument = !!args.againstVersionId;
+    const againstId = sameDocument ? args.documentId : args.againstDocumentId;
+    if (typeof againstId !== "string" || !againstId)
         return failure("validation", "against_document_id is required.");
 
-    const base = await openSide(db, args.documentId, args.userId, args.userEmail);
+    const base = await openSide(db, args.documentId, args.userId, args.userEmail, args.versionId);
     if (!base.ok) return base;
-    const other = await openSide(db, args.againstDocumentId, args.userId, args.userEmail);
+    const other = await openSide(db, againstId, args.userId, args.userEmail, args.againstVersionId);
     if (!other.ok) return other;
 
     const { doc } = base.data;
+    // One document is compared only between two of its versions.
+    const withItself = sameDocument ? base.data.version.id === other.data.version.id : againstId === args.documentId;
     if (
-        args.againstDocumentId === args.documentId ||
+        withItself ||
         !isComparableWord(base.data) ||
         !isComparableWord(other.data) ||
         !doc.project_id ||
@@ -146,12 +166,12 @@ export async function compareDocuments(
     const packedSize = sizes.some((size) => size == null) ? null : 4 + sizes[0]! + sizes[1]!;
     const release = isLargeFile(packedSize) ? tryClaimLargeFile() : undefined;
     if (release === null) return busy();
-    return withLargeClaim(release, () => compareAndStore(db, args.userId, base.data, other.data));
+    return withLargeClaim(release, () => compareAndStore(db, args.userId, base.data, other.data, sameDocument));
 }
 
 const busy = () => failure("unavailable", "Comparison is busy. Try again in a moment.", COMPARE_UNAVAILABLE_CODE);
 
-async function compareAndStore(db: Db, userId: string, base: Side, other: Side): Promise<ServiceResult<DocumentCompareResult>> {
+async function compareAndStore(db: Db, userId: string, base: Side, other: Side, sameDocument: boolean): Promise<ServiceResult<DocumentCompareResult>> {
     const { doc } = base;
     const original = await readSide(base.version);
     if (!original.ok) return original;
@@ -166,6 +186,9 @@ async function compareAndStore(db: Db, userId: string, base: Side, other: Side):
             other.version.filename,
             locale,
             await namesInContainer(db, doc, userId),
+            sameDocument && base.version.version_number != null && other.version.version_number != null
+                ? { base: base.version.version_number, other: other.version.version_number }
+                : undefined,
         );
     } catch (error) {
         return internalFailure(error);

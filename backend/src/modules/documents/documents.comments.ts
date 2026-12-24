@@ -42,7 +42,7 @@ export async function listDocumentComments(
         version_number: number | null;
         filename: string | null;
         comments: ListedComment[];
-        /** The file has more comments than are listed. */
+        /** Not all of the file was read: comments missing, or the text they point at and their order. */
         truncated: boolean;
     }>
 > {

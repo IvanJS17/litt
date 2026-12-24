@@ -14,6 +14,8 @@
 //   resolve   accept or reject single tracked changes by their w:id.
 //   cleanCopy every tracked change accepted; comments kept or removed.
 //   comments  the comments of the file as a list (docxNotes), nothing written.
+//   paragraphs  the paragraphs by number, in one view of the tracked changes, or the
+//             index of the document (with headers and footers), nothing written.
 //   export    the file that leaves LiTT: the comments its reader may not see removed, and the
 //             reasons of the pending changes added as comments next to them.
 //
@@ -25,11 +27,23 @@ import JSZip from "jszip";
 import { loadEngine } from "./docxCompare";
 import {
     applyTrackedEdits,
+    bodyOf,
+    bodyParagraphs,
+    createParser,
     DOCUMENT_TOO_LARGE_TO_EDIT,
+    elAttrs,
+    elChildren,
+    elName,
     getZipEntry,
     MAX_EDITABLE_DOCUMENT_XML_BYTES,
+    paragraphMark,
+    paragraphPieces,
+    paragraphsIn,
     readZipTextBounded,
     resolveTrackedChange,
+    type ParagraphPiece,
+    type WalkedParagraph,
+    type XNode,
 } from "./docxTrackedChanges";
 import { commentMarkOf, mayRead, type CommentAudience } from "./docxAudience";
 import {
@@ -38,13 +52,19 @@ import {
     ASSISTANT_COMMENT_INITIALS,
     MAX_TEXT_EDITS,
     packEditResult,
+    paragraphLine,
     type DocxEditArgs,
     type DocxEditSummary,
     type ExportChange,
     type ExportCounts,
     type FormatEditInput,
     type ParagraphEditInput,
+    type ParagraphLocator,
+    type ParagraphsRead,
+    type ParagraphView,
+    type ReadParagraph,
 } from "./docxEditInput";
+import { inspectDocx, MAX_PART_BYTES } from "./docxInventory";
 import { readDocxComments } from "./docxNotes";
 import { validateDocxPackage } from "./docxpackagevalidation";
 import { finishInsertedParagraphs, paragraphRevisionIds, type InsertedParagraphJob } from "./docxParagraphEdits";
@@ -55,12 +75,20 @@ import { addCommentTokens, finishCommentTexts, paragraphOwnText, threadRoot, typ
 
 const emptySummary = (kind: DocxEditArgs["kind"]): DocxEditSummary => ({ kind, changes: [], errors: [], formats: [], formatErrors: [], paragraphs: [], paragraphErrors: [], comments: [], commentErrors: [] });
 
-/** Whether word/document.xml inflates within the editable size (read in a bounded way; never a whole inflate). */
-async function bodyIsEditable(bytes: Uint8Array): Promise<boolean> {
+/** The package and its word/document.xml; `xml` is null past the editable size (read in a bounded way; never a whole inflate). */
+async function readBody(bytes: Uint8Array): Promise<{ zip: JSZip; xml: string | null }> {
     const zip = await JSZip.loadAsync(bytes);
     const entry = getZipEntry(zip, "word/document.xml");
     if (!entry) throw new Error("document.xml missing from docx");
-    return (await readZipTextBounded(entry, MAX_EDITABLE_DOCUMENT_XML_BYTES)) !== null;
+    return { zip, xml: await readZipTextBounded(entry, MAX_EDITABLE_DOCUMENT_XML_BYTES) };
+}
+
+const bodyIsEditable = async (bytes: Uint8Array): Promise<boolean> => (await readBody(bytes)).xml !== null;
+
+/** The body of a document.xml: its element path, and its paragraphs by number (the position in the list, from 1). */
+function walkBody(xml: string): { path: string | null; paragraphs: WalkedParagraph[] } {
+    const body = bodyOf(createParser().parse(xml) as XNode[]);
+    return body ? { path: body.path, paragraphs: paragraphsIn(body.children, body.path) } : { path: null, paragraphs: [] };
 }
 
 type Session = ReturnType<Awaited<ReturnType<typeof loadEngine>>["openDocxSession"]>;
@@ -129,17 +157,59 @@ function applyFormats(session: Session, formats: FormatEditInput[], summary: Doc
     });
 }
 
-const BODY_CHILD_PATH = /^\/\*\[1\]\/\*\[1\]\/\*\[(\d+)\]$/;
+const MAIN_PART = "/word/document.xml";
+const ONE_STEP = /^\/\*\[(\d+)\]$/;
 const PARAGRAPH_KINDS = new Set(["p", "li", "h"]);
 
-/** The one paragraph a text finds, at the top level of the body (not in a table or content control). */
-function onlyBodyParagraph(session: Session, needle: string, what: string): { id: string } | string {
-    const found = onlyAnchor(session, needle, what);
+/**
+ * The position among the body's children of the element an anchor is at; null
+ * when it is not a direct child of the body. The engine's element paths are
+ * relative to their part, and a paragraph of a note or of a comment has one of
+ * the same shape: the part is asked first. Then the path has to be the body's
+ * own (`body`, see `bodyOf`: a page colour puts w:body second) plus one step.
+ */
+function bodyChildIndex(where: { partUri: string; elementPath: string } | null | undefined, body: string | null): number | null {
+    if (!where || body === null || where.partUri !== MAIN_PART || !where.elementPath.startsWith(body)) return null;
+    const step = ONE_STEP.exec(where.elementPath.slice(body.length));
+    return step ? Number(step[1]) : null;
+}
+
+/** The engine's paragraph anchors of the body part, by their element path. */
+function paragraphAnchors(session: Session): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const [id, where] of Object.entries(session.getAnchorLocations(null).locations))
+        if (where?.partUri === MAIN_PART && PARAGRAPH_KINDS.has(id.split(":")[0])) out.set(where.elementPath, id);
+    return out;
+}
+
+type Numbered = (paragraph: number) => { id: string } | string;
+
+/**
+ * Paragraph numbers as anchors, taken before the session's first operation: the
+ * ids keep naming their paragraphs when others are inserted or deleted, so
+ * every number of a call is one of the file as it was read.
+ */
+function numberedParagraphs(session: Session, walked: WalkedParagraph[]): Numbered {
+    const anchors = paragraphAnchors(session);
+    const ids = walked.map((p) => anchors.get(p.path));
+    return (paragraph) => {
+        if (!(paragraph >= 1 && paragraph <= ids.length)) return `paragraph ${paragraph} does not exist: paragraphs run from 1 to ${ids.length}.`;
+        const id = ids[paragraph - 1];
+        return id ? { id } : `paragraph ${paragraph} cannot be addressed by its number in this file: use a piece of its text.`;
+    };
+}
+
+/**
+ * The one paragraph a text or a number names, at the top level of the body: not in a table or a
+ * content control, nor in another part (a note, a comment, a header or a footer). `body` is the body's path.
+ */
+function onlyBodyParagraph(session: Session, locator: ParagraphLocator, what: string, numbered: Numbered, body: string | null): { id: string } | string {
+    const found = typeof locator === "number" ? numbered(locator) : onlyAnchor(session, locator, what);
     if (typeof found === "string") return found;
-    if (!PARAGRAPH_KINDS.has(found.id.split(":")[0])) return `${what} is not a paragraph: "${needle.slice(0, 60)}".`;
-    const where = session.getAnchorLocations([found.id]).locations[found.id];
-    if (!where || !BODY_CHILD_PATH.test(where.elementPath))
-        return `${what} is inside a table or a content control: only paragraphs of the body text can be inserted next to or deleted.`;
+    const named = typeof locator === "number" ? `paragraph ${locator}` : what;
+    if (!PARAGRAPH_KINDS.has(found.id.split(":")[0])) return typeof locator === "number" ? `${named} is not a paragraph.` : `${named} is not a paragraph: "${locator.slice(0, 60)}".`;
+    if (bodyChildIndex(session.getAnchorLocations([found.id]).locations[found.id], body) === null)
+        return `${named} is inside a table or a content control: only paragraphs of the body text can be inserted next to or deleted.`;
     return found;
 }
 
@@ -160,16 +230,16 @@ function newParagraphMarkId(session: Session, before: Set<string>, anchorId: str
     return null;
 }
 
-function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary: DocxEditSummary): { jobs: InsertedParagraphJob[]; sources: string[] } {
+function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary: DocxEditSummary, numbered: Numbered, body: string | null): { jobs: InsertedParagraphJob[]; sources: string[] } {
     const jobs: { token: string; text: string; sourceId: string }[] = [];
     edits.forEach((edit, index) => {
         const refuse = (reason: string) => summary.paragraphErrors!.push({ index, reason });
         const before = new Set(session.listRevisions().map((r) => r.id));
         if (edit.op === "delete") {
-            const target = onlyBodyParagraph(session, edit.paragraph, "paragraph");
+            const target = onlyBodyParagraph(session, edit.paragraph, "paragraph", numbered, body);
             if (typeof target === "string") return refuse(target);
             // The whole text of the paragraph: it is what the change is recorded with.
-            const shown = paragraphOwnText(session.getAnchorInfo(target.id)) ?? edit.paragraph;
+            const shown = paragraphOwnText(session.getAnchorInfo(target.id)) ?? String(edit.paragraph);
             const done = session.deleteBlock(target.id);
             if (!done.success) return refuse(`The paragraph could not be deleted${done.error ? `: ${done.error.message ?? done.error.code}` : "."}`);
             const markId = newParagraphMarkId(session, before, target.id);
@@ -183,11 +253,11 @@ function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary:
             });
             return;
         }
-        const anchor = onlyBodyParagraph(session, edit.anchor, "anchor");
+        const anchor = onlyBodyParagraph(session, edit.anchor, "anchor", numbered, body);
         if (typeof anchor === "string") return refuse(anchor);
         let source = anchor;
         if (edit.like !== undefined) {
-            const model = onlyBodyParagraph(session, edit.like, "the paragraph to look like");
+            const model = onlyBodyParagraph(session, edit.like, "the paragraph to look like", numbered, body);
             if (typeof model === "string") return refuse(model);
             source = model;
         }
@@ -201,9 +271,11 @@ function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary:
             return refuse("The paragraph insertion could not be recorded as a tracked change, so it was not made.");
         }
         jobs.push({ token, text: edit.text, sourceId: source.id });
+        // What the change is shown next to: the words that named the anchor, or the anchor's own.
+        const near = typeof edit.anchor === "number" ? (paragraphOwnText(session.getAnchorInfo(anchor.id)) ?? "") : edit.anchor;
         summary.paragraphs!.push({
             index, op: edit.op, id: `para-${index}-${Date.now()}`, insId: markId,
-            deletedText: "", insertedText: edit.text, contextBefore: edit.anchor.slice(0, 80), contextAfter: "", reason: edit.reason,
+            deletedText: "", insertedText: edit.text, contextBefore: near.slice(0, 80), contextAfter: "", reason: edit.reason,
         });
     });
     // Positions are read once everything is inserted: they are what the saved package has.
@@ -211,8 +283,8 @@ function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary:
     const finished: InsertedParagraphJob[] = [];
     const sources: string[] = [];
     for (const job of jobs) {
-        const m = BODY_CHILD_PATH.exec(locations[job.sourceId]?.elementPath ?? "");
-        if (m) finished.push({ token: job.token, text: job.text, sourceIndex: Number(m[1]) });
+        const sourceIndex = bodyChildIndex(locations[job.sourceId], body);
+        if (sourceIndex !== null) finished.push({ token: job.token, text: job.text, sourceIndex });
         else sources.push(job.token);
     }
     return { jobs: finished, sources };
@@ -306,6 +378,241 @@ async function exportFile(input: Uint8Array, args: Extract<DocxEditArgs, { kind:
     return { summary: { ...summary, exported: counts }, bytes: worded.bytes };
 }
 
+const ZONE_MARKS = { movedFrom: "moved from here", movedTo: "moved to here", enclosed: "inside a link or control" } as const;
+
+/** The pieces of one zone, each change marked; a replacement is written old first. */
+function markedSpans(pieces: ParagraphPiece[]): string {
+    // Adjacent pieces with the same change read as one mark.
+    const spans: ParagraphPiece[] = [];
+    for (const piece of pieces) {
+        const last = spans[spans.length - 1];
+        if (last && last.ins === piece.ins && last.del === piece.del) last.text += piece.text;
+        else spans.push({ ...piece });
+    }
+    for (let i = 1; i < spans.length; i++) {
+        const [first, second] = [spans[i - 1], spans[i]];
+        if (first.ins && !first.del && second.del && !second.ins) {
+            spans.splice(i - 1, 2, second, first);
+            i++;
+        }
+    }
+    return spans
+        .map((s) => {
+            const struck = s.del ? `{--${s.text}--}` : s.text;
+            return s.ins ? `{++${struck}++}` : struck;
+        })
+        .join("");
+}
+
+/**
+ * A paragraph's text in one view. «final» and «original» are the body zone only;
+ * «marked» has every zone, each change in its place.
+ */
+function viewText(pieces: ParagraphPiece[], view: ParagraphView): string {
+    if (view !== "marked") {
+        return pieces.filter((p) => p.zone === "body" && !(view === "final" ? p.del : p.ins)).map((p) => p.text).join("");
+    }
+    const written = pieces.filter((p) => p.text);
+    let out = "";
+    for (let i = 0; i < written.length; ) {
+        const { zone } = written[i];
+        let end = i + 1;
+        while (end < written.length && written[end].zone === zone) end++;
+        const text = markedSpans(written.slice(i, end));
+        out += zone === "body" ? text : `{${ZONE_MARKS[zone]}: ${text}}`;
+        i = end;
+    }
+    return out;
+}
+
+/** Has text that only the marked view shows. */
+const hasMarkedOnlyText = (pieces: ParagraphPiece[]): boolean => pieces.some((p) => p.zone !== "body" && p.text.trim() !== "");
+
+/** The first `max` UTF-16 units of `text`, never half a character. */
+function wholeCharacters(text: string, max: number): string {
+    let out = "";
+    for (const character of text) {
+        if (out.length + character.length > max) break;
+        out += character;
+    }
+    return out;
+}
+
+const childNamed = (node: XNode, name: string): XNode | undefined => elChildren(node).find((c) => elName(c) === name);
+
+/** The w:val of the child `name` of a paragraph's or a style's properties. */
+function propertyValue(holder: XNode, name: string): string | undefined {
+    const pPr = childNamed(holder, "w:pPr");
+    const found = pPr && childNamed(pPr, name);
+    return found ? elAttrs(found)["@_w:val"] : undefined;
+}
+
+/** `w:outlineLvl` of the paragraph, else of its style (without following w:basedOn); 9 is body text. */
+function headingLevel(paragraph: XNode, styles: Map<string, string>): number | null {
+    const own = propertyValue(paragraph, "w:outlineLvl") ?? styles.get(propertyValue(paragraph, "w:pStyle") ?? "");
+    const level = own === undefined ? NaN : Number(own);
+    return Number.isInteger(level) && level >= 0 && level < 9 ? level + 1 : null;
+}
+
+/** The outline level of each style that declares one. */
+async function styleOutlineLevels(zip: JSZip): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    const entry = getZipEntry(zip, "word/styles.xml");
+    const xml = entry ? await readZipTextBounded(entry, MAX_EDITABLE_DOCUMENT_XML_BYTES) : null;
+    if (xml === null) return out;
+    for (const top of createParser().parse(xml) as XNode[]) {
+        if (elName(top) !== "w:styles") continue;
+        for (const style of elChildren(top)) {
+            const level = elName(style) === "w:style" ? propertyValue(style, "w:outlineLvl") : undefined;
+            if (level !== undefined) out.set(elAttrs(style)["@_w:styleId"] ?? "", level);
+        }
+    }
+    return out;
+}
+
+/** The most header and footer text the index carries, within its own cap. */
+const MAX_HEADER_FOOTER_CHARS = 10_000;
+/** How much of each paragraph the index shows. */
+const OUTLINE_PARAGRAPH_CHARS = 80;
+/** How many numbers of paragraphs with marked-only text an answer names. */
+const MARKED_ONLY_NUMBERS = 50;
+
+/** The header and footer parts that carry text, headers first. */
+async function headersAndFooters(zip: JSZip): Promise<{ found: NonNullable<ParagraphsRead["headersAndFooters"]>; cut: boolean }> {
+    const parts = Object.keys(zip.files)
+        .flatMap((name) => {
+            const match = /^word[\/\\](header|footer)\d*\.xml$/.exec(name);
+            return match ? [{ name, kind: match[1] as "header" | "footer" }] : [];
+        })
+        .sort((a, b) => b.kind.localeCompare(a.kind) || a.name.localeCompare(b.name, "en", { numeric: true }));
+    const found: NonNullable<ParagraphsRead["headersAndFooters"]> = [];
+    let room = MAX_HEADER_FOOTER_CHARS;
+    let cut = false;
+    for (const { name, kind } of parts) {
+        const xml = await readZipTextBounded(zip.files[name], MAX_PART_BYTES);
+        if (xml === null) {
+            cut = true;
+            continue;
+        }
+        const root = (createParser().parse(xml) as XNode[]).find((n) => elName(n) === (kind === "header" ? "w:hdr" : "w:ftr"));
+        // Nothing here is edited from a connection: all the text that is not deleted, of every zone.
+        const text = paragraphsIn(root ? elChildren(root) : [], "")
+            .map((p) => paragraphPieces(elChildren(p.node)).filter((piece) => !piece.del).map((piece) => piece.text).join(""))
+            .filter((line) => line.trim())
+            .join("\n");
+        if (!text) continue;
+        if (text.length > room) cut = true;
+        if (room > 0) found.push({ kind, text: wholeCharacters(text, room) });
+        room -= Math.min(room, text.length);
+    }
+    return { found, cut };
+}
+
+/** Paragraphs by number, as many as fit `maxChars` of lines; the file is only read. */
+async function readParagraphs(input: Uint8Array, args: Extract<DocxEditArgs, { kind: "paragraphs" }>): Promise<DocxEditSummary> {
+    const summary = emptySummary("paragraphs");
+    const { zip, xml } = await readBody(input);
+    if (xml === null) return { ...summary, tooLarge: true };
+    const tree = createParser().parse(xml) as XNode[];
+    const walked = bodyParagraphs(tree) ?? [];
+    const styles = await styleOutlineLevels(zip);
+    const first = args.from ?? 1;
+    const last = Math.min(args.to ?? walked.length, walked.length);
+    const read: ParagraphsRead = { paragraphs: [], paragraphCount: walked.length, next: null, cut: null };
+    // Of the whole document, not of the page asked for: nothing is left out of the other views unsaid.
+    const markedOnly = walked.flatMap((p, index) => (hasMarkedOnlyText(paragraphPieces(elChildren(p.node))) ? [index + 1] : []));
+    if (markedOnly.length) read.markedOnly = { count: markedOnly.length, numbers: markedOnly.slice(0, MARKED_ONLY_NUMBERS) };
+    let used = 0;
+    if (args.outline) {
+        const inventory = await inspectDocx(Buffer.from(input));
+        read.comments = inventory.comments;
+        read.insertions = inventory.tracked_insertions;
+        read.deletions = inventory.tracked_deletions;
+        let tables = 0;
+        const count = (node: XNode) => {
+            if (elName(node) === "w:tbl") tables++;
+            for (const child of elChildren(node)) count(child);
+        };
+        tree.forEach(count);
+        read.tables = tables;
+        if (first === 1) {
+            const { found, cut } = await headersAndFooters(zip);
+            read.headersAndFooters = found;
+            read.headersAndFootersCut = cut;
+            used = found.reduce((sum, part) => sum + part.text.length, 0);
+        }
+    }
+
+    // The list numbers come from the engine. A read never fails for a label: without one the paragraph says none.
+    let session: Session | null = null;
+    let anchors = new Map<string, string>();
+    try {
+        const { openDocxSession } = await loadEngine();
+        session = openDocxSession(input);
+        anchors = paragraphAnchors(session);
+    } catch {
+        // No labels for this file.
+    }
+    const labelOf = (path: string): string | null => {
+        const id = anchors.get(path);
+        // A plain paragraph («p») has no number: the engine is asked about list items and headings.
+        if (!session || !id || id.startsWith("p:")) return null;
+        try {
+            return session.getAnchorInfo(id)?.autoNumberPrefix?.replace(/\s+/g, " ").trim() || null;
+        } catch {
+            return null;
+        }
+    };
+    try {
+        for (let number = first; number <= last; number++) {
+            const { node, path, inTable } = walked[number - 1];
+            const children = elChildren(node);
+            const pieces = paragraphPieces(children);
+            const outside = hasMarkedOnlyText(pieces);
+            let text = viewText(pieces, args.view);
+            // The index lists a paragraph whose text only the marked view shows, and says so.
+            if (!text.trim() && !(args.outline && outside)) continue;
+            if (args.outline) {
+                const points = Array.from(text);
+                if (points.length > OUTLINE_PARAGRAPH_CHARS) text = `${points.slice(0, OUTLINE_PARAGRAPH_CHARS).join("")}…`;
+            }
+            const mark = paragraphMark(node)?.kind;
+            const paragraph: ReadParagraph = {
+                number,
+                label: labelOf(path),
+                text,
+                level: headingLevel(node, styles),
+                inTable,
+                changed:
+                    !!mark ||
+                    pieces.some((p) => p.ins || p.del || p.zone === "movedFrom" || p.zone === "movedTo") ||
+                    children.some((c) => elName(c) === "w:moveFrom" || elName(c) === "w:moveTo"),
+                mark: mark === "w:ins" ? "inserted" : mark === "w:del" ? "deleted" : null,
+                markedOnly: outside,
+            };
+            const size = paragraphLine(paragraph, !!args.outline).length + 1;
+            if (used + size > args.maxChars) {
+                if (read.paragraphs.length) {
+                    read.next = number;
+                    break;
+                }
+                // Longer than a whole answer by itself: it is cut, and said so.
+                const room = Math.max(0, args.maxChars - used - (size - paragraph.text.length));
+                read.paragraphs.push({ ...paragraph, text: wholeCharacters(paragraph.text, room) });
+                read.cut = number;
+                if (number < walked.length) read.next = number + 1;
+                break;
+            }
+            used += size;
+            read.paragraphs.push(paragraph);
+        }
+    } finally {
+        session?.close();
+    }
+    if (read.next === null && read.cut === null && last < walked.length) read.next = last + 1;
+    return { ...summary, read };
+}
+
 /** The op: runs only in the parser process. Returns the packed result (see packEditResult). */
 export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Promise<Uint8Array> {
     // The one XML rule for every kind of text (xmlText.ts), before the file is opened.
@@ -322,8 +629,9 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
     }
     if (args.kind === "comments") {
         const read = await readDocxComments(Buffer.from(bytes));
-        return packEditResult({ ...emptySummary("comments"), commentList: read.comments, commentListComplete: read.complete }, new Uint8Array(0));
+        return packEditResult({ ...emptySummary("comments"), commentList: read.comments, commentListComplete: read.complete && read.placed }, new Uint8Array(0));
     }
+    if (args.kind === "paragraphs") return packEditResult(await readParagraphs(bytes, args), new Uint8Array(0));
     if (args.kind === "export") {
         const out = await exportFile(bytes, args);
         return packEditResult(out.summary, out.bytes);
@@ -341,7 +649,8 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
         const paragraphs = args.paragraphs ?? [];
         const comments = args.comments ?? [];
         if (args.formats.length || paragraphs.length || comments.length) {
-            if (!(await bodyIsEditable(bytes))) {
+            const { xml } = await readBody(bytes);
+            if (xml === null) {
                 summary.tooLarge = true;
                 summary.formatErrors = args.formats.map((_, index) => ({ index, reason: DOCUMENT_TOO_LARGE_TO_EDIT }));
                 summary.paragraphErrors = paragraphs.map((_, index) => ({ index, reason: DOCUMENT_TOO_LARGE_TO_EDIT }));
@@ -349,16 +658,19 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
             } else {
                 const { openDocxSession } = await loadEngine();
                 const session = openDocxSession(bytes);
+                // The substitutions above add and remove no paragraph: the numbers are those of the file read.
+                const body = paragraphs.length || comments.length ? walkBody(xml) : { path: null, paragraphs: [] };
                 let jobs: InsertedParagraphJob[] = [];
                 let commentJobs: CommentJob[] = [];
                 try {
                     // Only a mode of 1 records changes: 0 and 2 write directly, silently.
                     session.setRevisionAuthor(args.author);
                     session.setTrackedChanges(1);
+                    const numbered = numberedParagraphs(session, body.paragraphs);
                     // Comments first: they refer to the text the model read, before this call moves anything.
-                    commentJobs = addCommentTokens(session, comments, args.author, args.commentLocale ?? "es-MX", summary.comments!, summary.commentErrors!);
+                    commentJobs = addCommentTokens(session, comments, args.author, args.commentLocale ?? "es-MX", summary.comments!, summary.commentErrors!, numbered);
                     applyFormats(session, args.formats, summary);
-                    jobs = applyParagraphs(session, paragraphs, summary).jobs;
+                    jobs = applyParagraphs(session, paragraphs, summary, numbered, body.path).jobs;
                     if (summary.formats.length || summary.paragraphs!.length || summary.comments!.length) bytes = session.save();
                 } finally {
                     session.close();

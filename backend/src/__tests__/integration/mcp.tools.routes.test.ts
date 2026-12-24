@@ -76,12 +76,15 @@ vi.mock("../../modules/mcp/mcp.catalog.js", async (importOriginal) => {
 });
 
 import JSZip from "jszip";
+import { Document, ExternalHyperlink, Footer, Header, LevelFormat, Packer, Paragraph, Table, TableCell, TableRow, TextRun } from "docx";
 import { app } from "../../app";
-import { applyTrackedEdits, extractDocxBodyText, extractTrackedChangeIds } from "../../lib/docxTrackedChanges";
+import { loadEngine } from "../../lib/docxCompare";
+import { applyTrackedEdits, bodyParagraphs, createParser, elChildren, elName, extractDocxBodyText, extractTrackedChangeIds, type XNode } from "../../lib/docxTrackedChanges";
 import { applyTrackedEdits as applyWordEdits } from "../../lib/docxEditClient";
 import { readDocxComments } from "../../lib/docxNotes";
 import { getMatterTree } from "../../modules/projects/projects.service";
 import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
+import { unwrapUntrusted } from "../../modules/mcp/mcp.toolkit";
 import {
     buildWorld,
     DOC_HELD,
@@ -1348,5 +1351,525 @@ describe("a matter with its index", () => {
         const current = await read();
         expect(current.matter.index).toEqual({ document_id: INDEX, up_to_date: true });
         expect(current.tree.index).toEqual(current.matter.index);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Reading and editing by paragraph number, the outline and two versions
+// ---------------------------------------------------------------------------
+
+/** A Word file with a table, styles with heading levels, a numbered list, a header and a footer. */
+const built = (children: (Paragraph | Table)[], page: { header?: (TextRun | ExternalHyperlink)[]; footer?: string } = {}) =>
+    Packer.toBuffer(
+        new Document({
+            numbering: { config: [{ reference: "n", levels: [{ level: 0, format: LevelFormat.DECIMAL, text: "%1." }] }] },
+            styles: { paragraphStyles: [{ id: "Titulo", name: "Titulo", paragraph: { outlineLevel: 0 } }] },
+            sections: [
+                {
+                    ...(page.header ? { headers: { default: new Header({ children: [new Paragraph({ children: page.header })] }) } } : {}),
+                    ...(page.footer ? { footers: { default: new Footer({ children: [new Paragraph(page.footer)] }) } } : {}),
+                    children,
+                },
+            ],
+        }),
+    );
+const cells = (...texts: string[]) => new Table({ rows: [new TableRow({ children: texts.map((t) => new TableCell({ children: [new Paragraph(t)] })) })] });
+
+/** The lines of a numbered answer: the number, what its head and flags say, and the text. */
+const numberedLines = (content: string) =>
+    unwrapUntrusted(content).split("\n").map((line) => {
+        const [, n, head, text] = /^\[(\d+)([^\]]*)\](?: \([^)]*\))? (.*)$/.exec(line)!;
+        return { n: Number(n), head: head.trim(), text };
+    });
+const bodyLines = async (bytes: Buffer) => (await extractDocxBodyText(bytes)).split("\n");
+/** The new version a write made, and its lines. */
+const writtenLines = () => bodyLines(written());
+
+/** From now on nothing that leaves can be recorded. */
+function egressDown() {
+    const db = h.state!.db as unknown as { from: (table: string) => { insert: (row: Record<string, unknown>) => unknown } };
+    const from = db.from.bind(db);
+    db.from = (table) => {
+        const query = from(table);
+        const insert = query.insert.bind(query);
+        query.insert = (row) => (row.action === "mcp.client_ai_egress" ? Promise.resolve({ error: { message: "down" } }) : insert(row));
+        return query;
+    };
+}
+
+const egress = () => audits().filter((a) => a.action === "mcp.client_ai_egress");
+
+/** The public document with `before` as version 1 and `after` as a later, current version. */
+function twoVersions(before: Buffer, after: Buffer) {
+    // Not `store()`: a comparison's new document takes its version from the world's own writer.
+    h.bytes.set("p/1", before);
+    h.bytes.set("p/1b", after);
+    const first = tables().document_versions.find((v) => v.id === VERSION_PUBLIC)!;
+    const later = { ...first, id: "cccccccc-0000-4000-8000-000000000008", storage_path: "p/1b", version_number: 5 };
+    tables().document_versions.push(later);
+    tables().documents.find((d) => d.id === DOC_PUBLIC)!.current_version_id = later.id;
+    return later;
+}
+
+/** A Word package around this body, written by hand: tracked moves, links and controls as Word writes them. */
+async function rawWord(body: string, beforeBody = "") {
+    const zip = await JSZip.loadAsync(await word([]));
+    zip.file("word/document.xml", `<?xml version="1.0"?><w:document ${W}>${beforeBody}<w:body>${body}</w:body></w:document>`);
+    return zip.generateAsync({ type: "nodebuffer" });
+}
+const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const para = (...inner: string[]) => `<w:p>${inner.join("")}</w:p>`;
+/** A whole Word package written by hand: this body, and a footnote, an endnote and a comment after the separators Word always writes. */
+async function wordWithNotes(body: string) {
+    const type = "application/vnd.openxmlformats-officedocument.wordprocessingml";
+    const relation = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const packaged = "http://schemas.openxmlformats.org/package/2006";
+    const parts = ["footnotes", "endnotes", "comments"];
+    const notes = (tag: string, text: string) =>
+        `<w:${tag}s ${W}>${["separator", "continuationSeparator"].map((kind, at) => `<w:${tag} w:type="${kind}" w:id="${at - 1}"><w:p><w:r><w:${kind}/></w:r></w:p></w:${tag}>`).join("")}<w:${tag} w:id="1">${para(run(text))}</w:${tag}></w:${tag}s>`;
+    const zip = new JSZip();
+    zip.file(
+        "[Content_Types].xml",
+        `<?xml version="1.0"?><Types xmlns="${packaged}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${type}.document.main+xml"/>${parts.map((part) => `<Override PartName="/word/${part}.xml" ContentType="${type}.${part}+xml"/>`).join("")}</Types>`,
+    );
+    zip.file("_rels/.rels", `<?xml version="1.0"?><Relationships xmlns="${packaged}/relationships"><Relationship Id="rId1" Type="${relation}/officeDocument" Target="word/document.xml"/></Relationships>`);
+    zip.file(
+        "word/_rels/document.xml.rels",
+        `<?xml version="1.0"?><Relationships xmlns="${packaged}/relationships">${parts.map((part, at) => `<Relationship Id="rId${at + 1}" Type="${relation}/${part}" Target="${part}.xml"/>`).join("")}</Relationships>`,
+    );
+    zip.file("word/document.xml", `<?xml version="1.0"?><w:document ${W}><w:body>${body}</w:body></w:document>`);
+    zip.file("word/footnotes.xml", `<?xml version="1.0"?>${notes("footnote", "Nota al pie.")}`);
+    zip.file("word/endnotes.xml", `<?xml version="1.0"?>${notes("endnote", "Nota final.")}`);
+    zip.file("word/comments.xml", `<?xml version="1.0"?><w:comments ${W}><w:comment w:id="0" w:author="Revisora Prueba">${para(run("Comentario."))}</w:comment></w:comments>`);
+    return zip.generateAsync({ type: "nodebuffer" });
+}
+const tracked = (tag: "ins" | "del" | "moveFrom" | "moveTo", inner: string) => `<w:${tag} w:id="${tag.length}0" w:author="Ana Prueba">${inner}</w:${tag}>`;
+const struck = (text: string) => tracked("del", `<w:r><w:delText xml:space="preserve">${text}</w:delText></w:r>`);
+const linked = (inner: string) => `<w:hyperlink w:anchor="x">${inner}</w:hyperlink>`;
+const controlled = (inner: string) => `<w:sdt><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+
+const NOTICE =
+    'Some text of this version is shown only in view "marked": text moved with tracked changes, and text inside a link or a control. Views final and original leave it out, and the find of a substitution does not reach it.';
+
+const ZONE_OPENINGS = ["{moved from here: ", "{moved to here: ", "{inside a link or control: "];
+
+/** A marked line without its zones outside the body: each one runs from its opening to the brace that closes it. */
+function withoutZones(text: string): string {
+    let out = "";
+    let at = 0;
+    while (at < text.length) {
+        const opening = ZONE_OPENINGS.find((o) => text.startsWith(o, at));
+        if (!opening) {
+            out += text[at++];
+            continue;
+        }
+        at += opening.length;
+        for (let depth = 1; at < text.length && depth > 0; at++) {
+            if (text[at] === "{") depth++;
+            else if (text[at] === "}") depth--;
+        }
+    }
+    return out;
+}
+
+/** A marked line without the zones outside the body and without one kind of change, the other one unwrapped. */
+const bodyOnly = (text: string, without: "deletions" | "insertions") =>
+    withoutZones(text)
+        .replace(without === "deletions" ? /\{--.*?--\}/g : /\{\+\+.*?\+\+\}/g, "")
+        .replace(without === "deletions" ? /\{\+\+(.*?)\+\+\}/g : /\{--(.*?)--\}/g, "$1");
+
+describe("reading and editing a Word document by paragraph", () => {
+    beforeEach(signing);
+    const TWIN = "Fecha: 1 de enero de 2030";
+
+    it("edits only the named one of three identical lines, and nothing for a number the version does not have", async () => {
+        store(await word([TWIN, TWIN, TWIN]));
+        as("owner");
+        const token = await connect();
+        const edit = (paragraph: number) => ({ ...onPublic, edits: [{ ...substitute("enero", "marzo", "1 de ", " de"), paragraph }] });
+
+        const refused = await callTool(token, "edit_document", edit(4));
+
+        expect(h.written).toEqual([]);
+        expect(refused.code).toBe("edit_not_applied");
+        expect(refused.data.detail).toContain("edits[0]: paragraph 4 does not exist: paragraphs run from 1 to 3.");
+
+        const done = await callTool(token, "edit_document", edit(2));
+
+        expect(done.data).toMatchObject({ version_id: "new-version", applied: 1 });
+        expect(await writtenLines()).toEqual([TWIN, "Fecha: 1 de marzo de 2030", TWIN]);
+    });
+
+    it("reads the three views of a marked file: final is the searched text, marked holds both, original is what rejecting everything leaves", async () => {
+        const source = await word(["La Parte A paga en diez días.", "Cláusula que sobra.", "Firmas."]);
+        const marked = await applyWordEdits(source, [substitute("diez", "quince", "en ", " días")], {
+            author: "Ana Prueba",
+            paragraphs: [
+                { op: "delete", paragraph: "Cláusula que sobra." },
+                { op: "insert_after", anchor: "Firmas.", text: "Anexo Alfa." },
+            ],
+        });
+        store(marked.bytes);
+        as("owner");
+        const token = await connect();
+        const read = async (view: string) => numberedLines((await callTool(token, "read_document", { document_id: DOC_PUBLIC, view })).data.content);
+
+        const [final, original, both] = [await read("final"), await read("original"), await read("marked")];
+
+        const searched = await bodyLines(marked.bytes);
+        expect(final.map((l) => l.text)).toEqual(final.map((l) => searched[l.n - 1]));
+        expect(final.map((l) => l.text)).toEqual(searched.filter(Boolean));
+        const without = (pattern: RegExp, keep: RegExp) => both.map((l) => ({ n: l.n, text: l.text.replace(pattern, "").replace(keep, "$1") })).filter((l) => l.text);
+        expect(without(/\{--.*?--\}/g, /\{\+\+(.*?)\+\+\}/g)).toEqual(final.map(({ n, text }) => ({ n, text })));
+        expect(without(/\{\+\+.*?\+\+\}/g, /\{--(.*?)--\}/g)).toEqual(original.map(({ n, text }) => ({ n, text })));
+        expect(both.map((l) => [l.n, l.head, l.text])).toEqual([
+            [1, "", "La Parte A paga en {--diez--}{++quince++} días."],
+            [2, "deleted", "{--Cláusula que sobra.--}"],
+            [3, "", "Firmas."],
+            [4, "inserted", "{++Anexo Alfa.++}"],
+        ]);
+
+        const { openDocxSession } = await loadEngine();
+        const session = openDocxSession(new Uint8Array(marked.bytes));
+        session.rejectAllRevisions();
+        const rejected = Buffer.from(session.save());
+        session.close();
+        expect(original.filter((l) => l.head !== "inserted").map((l) => l.text)).toEqual((await bodyLines(rejected)).filter(Boolean));
+    });
+
+    it("pages by paragraph, and answers as before without the new parameters", async () => {
+        const long = `Alfa ${"muy extensa ".repeat(20)}`.trim();
+        store(await word(["Uno.", "", "Tres.", "Cuatro.", long, "Se𝔸is."]));
+        as("owner");
+        const token = await connect();
+        const read = async (args: object) => {
+            const { data } = await callTool(token, "read_document", { document_id: DOC_PUBLIC, ...args });
+            return { data, lines: unwrapUntrusted(data.content).split("\n") };
+        };
+
+        const first = await read({ from_paragraph: 1, limit_chars: 20 });
+        expect(first.lines).toEqual(["[1] Uno.", "[3] Tres."]);
+        expect(first.data).toMatchObject({ version_id: VERSION_PUBLIC, paragraph_count: 6, next_paragraph: 4 });
+        const second = await read({ from_paragraph: first.data.next_paragraph, to_paragraph: 4 });
+        expect(second.lines).toEqual(["[4] Cuatro."]);
+        expect(second.data.next_paragraph).toBe(5);
+        const cut = await read({ from_paragraph: 5, limit_chars: 30 });
+        expect(cut.lines).toEqual([`[5] ${long}`.slice(0, 29)]);
+        expect(cut.data).toMatchObject({ cut_paragraph: 5, next_paragraph: 6 });
+        expect((await read({ from_paragraph: 6 })).data.next_paragraph).toBeNull();
+        // Three units of room: the two-unit character does not fit whole, so none of it is sent.
+        expect((await read({ from_paragraph: 6, limit_chars: 8 })).lines).toEqual(["[6] Se"]);
+
+        const plain = await read({});
+        expect(unwrapUntrusted(plain.data.content)).toBe(SECRET_TEXT);
+        expect(plain.data).toMatchObject({ offset: 0, next_offset: null, total_chars: SECRET_TEXT.length });
+        expect(plain.data).not.toHaveProperty("paragraph_count");
+    });
+
+    it("refuses a held version and a document outside the connection with nothing recorded as sent, and records before it answers", async () => {
+        h.bytes.set("p/3", await word(["Borrador Alfa: cláusula reservada."]));
+        store(await word(["La Parte A paga en diez días."]));
+        const asks = (document_id: string) => [
+            ["read_document", { document_id, view: "final" }] as const,
+            ["get_document_outline", { document_id }] as const,
+        ];
+        as("owner");
+        const token = await connect();
+
+        for (const [name, args] of asks(DOC_HELD)) {
+            const held = await callTool(token, name, args);
+            expect(held.code, name).toBe("training_approval_required");
+            expect(held.raw, name).not.toContain("reservada");
+        }
+        as("narrow");
+        const other = await connect({ workspaces: [ORG2] });
+        for (const [name, args] of asks(DOC_PUBLIC)) expect((await callTool(other, name, args)).code, name).toBe("not_found");
+        expect(egress()).toEqual([]);
+
+        for (const [name, args] of asks(DOC_PUBLIC)) {
+            const read = await callTool(token, name, args);
+            expect(read.data.content, name).toMatch(/^<<<LITT_UNTRUSTED_DOCUMENT_TEXT [\s\S]*diez días[\s\S]*<<<END_LITT_UNTRUSTED_DOCUMENT_TEXT/);
+            const { content: _content, ...outside } = read.data;
+            expect(JSON.stringify(outside), name).not.toContain("diez días");
+        }
+        expect(egress()).toEqual([1, 2].map(() => expect.objectContaining({ document_id: DOC_PUBLIC, detail: expect.objectContaining({ version_id: VERSION_PUBLIC }) })));
+
+        egressDown();
+        for (const [name, args] of asks(DOC_PUBLIC)) {
+            const unrecorded = await callTool(token, name, args);
+            expect(unrecorded.ok, name).toBe(false);
+            expect(unrecorded.raw, name).not.toContain("diez días");
+        }
+    });
+
+    it("outlines a document with the numbers read_document uses, and shows its header and footer", async () => {
+        const source = await built(
+            [
+                new Paragraph({ style: "Titulo", children: [new TextRun("Convenio Alfa")] }),
+                new Paragraph({ numbering: { reference: "n", level: 0 }, children: [new TextRun(`La Parte A ${"conserva copia de cada entrega ".repeat(4)}.`)] }),
+                cells("Concepto", "Monto"),
+                new Paragraph(""),
+                new Paragraph({ numbering: { reference: "n", level: 0 }, children: [new TextRun("La Parte B paga en diez días.")] }),
+            ],
+            { header: [new TextRun("Encabezado "), new ExternalHyperlink({ link: "https://example.com", children: [new TextRun("de prueba")] })], footer: "Pie de prueba" },
+        );
+        store((await applyWordEdits(source, [substitute("diez", "quince", "en ", " días")], { author: "Ana Prueba" })).bytes);
+        as("owner");
+        const token = await connect();
+
+        const outline = (await callTool(token, "get_document_outline", { document_id: DOC_PUBLIC })).data;
+
+        expect(outline).toMatchObject({ version_id: VERSION_PUBLIC, paragraph_count: 6, tables: 1, comments: 0, tracked_insertions: 1, tracked_deletions: 1, next_paragraph: null });
+        const lines = unwrapUntrusted(outline.content).split("\n");
+        expect(lines).toEqual([
+            "[1] (level 1) Convenio Alfa",
+            expect.stringMatching(/^\[2 · 1\.\] La Parte A conserva copia.{55,70}…$/),
+            "[3] (in table) Concepto",
+            "[4] (in table) Monto",
+            "[6 · 2.] (has changes) La Parte B paga en quince días.",
+        ]);
+        expect(unwrapUntrusted(outline.headers_and_footers)).toBe("[header] Encabezado de prueba\n[footer] Pie de prueba");
+        expect(outline).not.toHaveProperty("marked_only_paragraphs");
+        const read = numberedLines((await callTool(token, "read_document", { document_id: DOC_PUBLIC, view: "final" })).data.content);
+        expect(read.map((l) => [l.n, l.head])).toEqual([[1, ""], [2, "· 1."], [3, ""], [4, ""], [6, "· 2."]]);
+    });
+
+    it("deletes the numbered twin past a table, with every number of a call read on the version it names", async () => {
+        const TWIN_CLAUSE = "Cláusula gemela.";
+        store(await built([new Paragraph("Alfa."), cells(TWIN_CLAUSE, "Celda."), new Paragraph(TWIN_CLAUSE), new Paragraph(TWIN_CLAUSE), new Paragraph("Fin.")]));
+        as("owner");
+        const token = await connect();
+
+        const refused = await callTool(token, "edit_document", { ...onPublic, paragraph_edits: [{ op: "delete", paragraph: 2 }, { op: "delete", paragraph: 9 }] });
+
+        expect(h.written).toEqual([]);
+        expect(refused.data.detail).toContain("paragraph_edits[0]: paragraph 2 is inside a table or a content control");
+        expect(refused.data.detail).toContain("paragraph_edits[1]: paragraph 9 does not exist: paragraphs run from 1 to 6.");
+
+        const done = await callTool(token, "edit_document", {
+            ...onPublic,
+            paragraph_edits: [
+                { op: "insert_after", anchor: 1, text: "Nuevo Alfa." },
+                { op: "delete", paragraph: 5 },
+            ],
+        });
+
+        expect(done.data).toMatchObject({ version_id: "new-version", applied: 2 });
+        expect(await writtenLines()).toEqual(["Alfa.", "Nuevo Alfa.", TWIN_CLAUSE, "Celda.", TWIN_CLAUSE, "", "Fin."]);
+        expect(tables().document_edits).toContainEqual(expect.objectContaining({ deleted_text: TWIN_CLAUSE }));
+    });
+
+    it("puts a comment on the named paragraph when its anchor repeats in others", async () => {
+        store(await word(["La Parte A paga el día uno.", "La Parte B paga el día uno.", "La Parte C paga el día uno."]));
+        as("owner");
+        const token = await connect();
+
+        const done = await callTool(token, "edit_document", { ...onPublic, comment_edits: [{ op: "add", anchor: "el día uno", paragraph: 2, text: "Confirmar.", audience: "internal" }] });
+
+        expect(done.data).toMatchObject({ version_id: "new-version", comment_edits_applied: 1 });
+        expect(await commentsOf(written())).toEqual([expect.objectContaining({ anchor: "el día uno" })]);
+        const xml = await (await JSZip.loadAsync(written())).file("word/document.xml")!.async("string");
+        const commented = bodyParagraphs(createParser().parse(xml) as XNode[])!.map((p) => elChildren(p.node).some((c) => elName(c) === "w:commentRangeStart"));
+        expect(commented).toEqual([false, true, false]);
+    });
+
+    it("compares two versions of one document into a new one whose marked reading holds what left and what came, and creates nothing when refused", async () => {
+        const later = twoVersions(await word(["La Parte A paga en diez días.", "Firmas."]), await word(["La Parte A paga en quince días.", "Firmas."]));
+        const version = later.id;
+        const held = { ...later, id: "cccccccc-0000-4000-8000-000000000009", version_number: 6, training_stage: "pasante" };
+        tables().document_versions.push(held);
+        as("owner");
+        const token = await connect();
+        const documents = tables().documents.length;
+        const compare = (args: object) => callTool(token, "compare_documents", { document_id: DOC_PUBLIC, version_id: VERSION_PUBLIC, ...args });
+
+        for (const [args, code] of [
+            [{ against_version_id: VERSION_PRIVATE }, "not_found"],
+            [{ against_version_id: held.id }, "training_approval_required"],
+            [{ against_version_id: VERSION_PUBLIC }, "compare_not_supported"],
+            [{ against_document_id: DOC_PUBLIC }, "compare_not_supported"],
+            [{ against_version_id: version, against_document_id: DOC_PUBLIC }, "invalid_arguments"],
+        ] as const)
+            expect((await compare(args)).code, JSON.stringify(args)).toBe(code);
+        expect(tables().documents).toHaveLength(documents);
+        expect(h.written).toEqual([]);
+
+        const done = await compare({ against_version_id: version });
+
+        expect(done.data).toMatchObject({ filename: "contrato v1 vs v5 (cambios).docx", matter_id: PROJECT_PUBLIC });
+        expect(tables().documents).toHaveLength(documents + 1);
+        h.bytes.set(h.written[0], h.uploaded.get(h.written[0])!);
+        const read = await callTool(token, "read_document", { document_id: done.data.document_id, view: "marked" });
+        expect(unwrapUntrusted(read.data.content)).toContain("{--diez--}");
+        expect(unwrapUntrusted(read.data.content)).toContain("{++quince++}");
+    });
+
+    it("has no numbered reading for a file that is not Word", async () => {
+        h.bytes.set("p/2", Buffer.from("%PDF-1.7 x"));
+        as("owner");
+        const token = await connect();
+
+        const out = await callTool(token, "read_document", { document_id: DOC_PRIVATE, view: "final" });
+
+        expect(out.code).toBe("not_a_word_document");
+        expect(egress()).toEqual([]);
+    });
+
+    it("shows moved text only in the marked view, says so, and keeps the body text the same without it", async () => {
+        const mark = (tag: "ins" | "del") => `<w:pPr><w:rPr><w:${tag} w:id="${tag}" w:author="Ana Prueba"/></w:rPr></w:pPr>`;
+        const source = await rawWord(
+            para(run("Alfa paga. "), tracked("moveFrom", run("El plazo es de diez dias."))) +
+                para(run("Beta entrega. "), tracked("moveTo", run("El plazo es de ") + struck("diez ") + run("dias."))) +
+                para(mark("del"), tracked("moveFrom", run("Anexo movido."))) +
+                para(run("Firmas."), tracked("ins", struck(" borrador"))) +
+                para(mark("ins"), tracked("moveTo", run("Anexo movido."))),
+        );
+        store(source);
+        as("owner");
+        const token = await connect();
+        const read = async (view: string) => (await callTool(token, "read_document", { document_id: DOC_PUBLIC, view })).data;
+
+        const [final, original, both] = [await read("final"), await read("original"), await read("marked")];
+
+        const marked = numberedLines(both.content);
+        expect(marked.map((l) => [l.n, l.head, l.text])).toEqual([
+            [1, "", "Alfa paga. {moved from here: El plazo es de diez dias.}"],
+            [2, "", "Beta entrega. {moved to here: El plazo es de {--diez --}dias.}"],
+            [3, "deleted", "{moved from here: Anexo movido.}"],
+            [4, "", "Firmas.{++{-- borrador--}++}"],
+            [5, "inserted", "{moved to here: Anexo movido.}"],
+        ]);
+        const searched = (await bodyLines(source)).filter(Boolean);
+        for (const [view, without] of [[final, "deletions"], [original, "insertions"]] as const) {
+            const lines = numberedLines(view.content);
+            expect(lines.map((l) => l.text), without).toEqual(searched);
+            expect(marked.map((l) => bodyOnly(l.text, without)).filter(Boolean), without).toEqual(searched);
+        }
+        const outline = (await callTool(token, "get_document_outline", { document_id: DOC_PUBLIC })).data;
+        for (const answer of [final, original, both, outline])
+            expect(answer).toMatchObject({ marked_only_paragraphs: 4, marked_only_paragraph_numbers: [1, 2, 3, 5], marked_only_notice: NOTICE });
+        const listed = unwrapUntrusted(outline.content).split("\n");
+        expect(listed.map((line) => [Number(/^\[(\d+)/.exec(line)![1]), line.includes("has text only in view marked")])).toEqual([[1, true], [2, true], [3, true], [4, false], [5, true]]);
+    });
+
+    it("leaves no moved clause and no change inside a content control out of the comparison of two versions", async () => {
+        const [first, second, third] = [
+            "Primera clausula sobre el pago puntual de la renta mensual pactada.",
+            "Segunda clausula sobre la entrega del inmueble arrendado.",
+            "Tercera clausula sobre la vigencia del contrato de prueba.",
+        ];
+        const term = (text: string) => para(run("Plazo: "), controlled(run(text)), run(" naturales."));
+        const clause = (text: string) => para(run(text));
+        const later = twoVersions(
+            await rawWord(clause(first) + clause(second) + clause(third) + term("diez dias")),
+            await rawWord(clause(second) + clause(third) + clause(first) + term("treinta dias")),
+        );
+        as("owner");
+        const token = await connect();
+
+        const done = await callTool(token, "compare_documents", { document_id: DOC_PUBLIC, version_id: VERSION_PUBLIC, against_version_id: later.id });
+        h.bytes.set(h.written[0], h.uploaded.get(h.written[0])!);
+        const read = (await callTool(token, "read_document", { document_id: done.data.document_id, view: "marked" })).data;
+
+        const content = unwrapUntrusted(read.content);
+        expect(content).toContain(`{moved from here: ${first}}`);
+        expect(content).toContain(`{moved to here: ${first}}`);
+        expect(content).toMatch(/\{inside a link or control: \{--diez dias--\}\}/);
+        expect(content).toMatch(/\{inside a link or control: \{\+\+treinta dias\+\+\}\}/);
+        expect(read.marked_only_notice).toBe(NOTICE);
+    });
+
+    it("shows a change inside a link, which find does not reach, and names at most fifty such paragraphs", async () => {
+        store(
+            await rawWord(
+                para(run("Ver "), linked(tracked("ins", run("treinta")) + struck("diez") + run(" dias")), run(" del contrato.")) +
+                    para(linked(run("Anexo Alfa"))).repeat(50),
+            ),
+        );
+        as("owner");
+        const token = await connect();
+
+        const read = (await callTool(token, "read_document", { document_id: DOC_PUBLIC, view: "marked", to_paragraph: 2 })).data;
+
+        expect(numberedLines(read.content).map((l) => l.text)).toEqual([
+            "Ver {inside a link or control: {--diez--}{++treinta++} dias} del contrato.",
+            "{inside a link or control: Anexo Alfa}",
+        ]);
+        expect(read.marked_only_paragraphs).toBe(51);
+        expect(read.marked_only_paragraph_numbers).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+        const outline = (await callTool(token, "get_document_outline", { document_id: DOC_PUBLIC })).data;
+        expect(unwrapUntrusted(outline.content).split("\n").slice(0, 2)).toEqual(["[1] (has changes, has text only in view marked) Ver  del contrato.", "[2] (has text only in view marked) "]);
+        const refused = await callTool(token, "edit_document", { ...onPublic, edits: [{ ...substitute("treinta", "veinte", "Ver ", " dias"), paragraph: 1 }] });
+        expect(refused.code).toBe("edit_not_applied");
+        expect(h.written).toEqual([]);
+    });
+
+    it("deletes and inserts by number in a file with a page colour, as pending changes", async () => {
+        store(await rawWord(para(run("Uno.")) + para(run("Dos.")) + para(run("Tres.")), '<w:background w:color="FFFFFF"/>'));
+        as("owner");
+        const token = await connect();
+
+        const done = await callTool(token, "edit_document", {
+            ...onPublic,
+            paragraph_edits: [
+                { op: "delete", paragraph: 2 },
+                { op: "insert_after", anchor: 3, text: "Cuatro." },
+            ],
+        });
+
+        expect(done.data).toMatchObject({ version_id: "new-version", applied: 2 });
+        expect(await writtenLines()).toEqual(["Uno.", "", "Tres.", "Cuatro."]);
+        expect(tables().document_edits).toContainEqual(expect.objectContaining({ deleted_text: "Dos.", status: "pending" }));
+    });
+
+    it("takes for a paragraph of the body none of a footnote, an endnote or a comment, and still those of the body", async () => {
+        const sized = (text: string, size: number) =>
+            `<w:p><w:pPr><w:rPr><w:sz w:val="${size}"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="${size}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+        store(await wordWithNotes(sized("Cuerpo uno.", 20) + sized("Cuerpo dos.", 28)));
+        as("owner");
+        const token = await connect();
+        const OUTSIDE = ["Nota al pie.", "Nota final.", "Comentario."];
+        const asked: [string, Record<string, unknown>[]][] = [
+            ["the paragraph to look like", OUTSIDE.map((like) => ({ op: "insert_after", anchor: "Cuerpo dos.", like, text: "Nuevo." }))],
+            ["anchor", OUTSIDE.map((anchor) => ({ op: "insert_after", anchor, text: "Nuevo." }))],
+            ["paragraph", OUTSIDE.map((paragraph) => ({ op: "delete", paragraph }))],
+        ];
+
+        for (const [what, paragraph_edits] of asked) {
+            const refused = await callTool(token, "edit_document", { ...onPublic, paragraph_edits });
+            expect(h.written, what).toEqual([]);
+            for (const at of OUTSIDE.keys()) expect(refused.data.detail, what).toContain(`paragraph_edits[${at}]: ${what} is inside a table or a content control`);
+        }
+
+        const done = await callTool(token, "edit_document", { ...onPublic, paragraph_edits: [{ op: "insert_after", anchor: "Cuerpo dos.", like: "Cuerpo uno.", text: "Nuevo." }] });
+
+        expect(done.data).toMatchObject({ version_id: "new-version", applied: 1 });
+        const xml = await (await JSZip.loadAsync(written())).file("word/document.xml")!.async("string");
+        // The new paragraph copies the one it was asked to look like, the first of the body.
+        expect(xml.split("</w:p>").find((paragraph) => paragraph.includes("Nuevo."))).toContain('<w:sz w:val="20"');
+    });
+
+    it("takes for a paragraph of the body none that the same part holds outside its body", async () => {
+        const STRAY = "Fuera del cuerpo.";
+        store(await rawWord(para(run("Uno.")) + para(run("Dos.")), `<w:customXml w:element="x">${para(run(STRAY))}</w:customXml>`));
+        as("owner");
+        const token = await connect();
+
+        const refused = await callTool(token, "edit_document", {
+            ...onPublic,
+            paragraph_edits: [
+                { op: "insert_after", anchor: "Dos.", like: STRAY, text: "Tres." },
+                { op: "delete", paragraph: STRAY },
+            ],
+        });
+
+        expect(h.written).toEqual([]);
+        expect(refused.data.detail).toContain("paragraph_edits[0]: the paragraph to look like is inside a table or a content control");
+        expect(refused.data.detail).toContain("paragraph_edits[1]: paragraph is inside a table or a content control");
+
+        const done = await callTool(token, "edit_document", { ...onPublic, paragraph_edits: [{ op: "delete", paragraph: 1 }] });
+
+        expect(done.data).toMatchObject({ version_id: "new-version", applied: 1 });
+        expect(tables().document_edits).toContainEqual(expect.objectContaining({ deleted_text: "Uno.", status: "pending" }));
     });
 });

@@ -178,7 +178,7 @@ function refuseEdit(result: { error: string; code?: string; failed?: Refused[] }
             throw new McpToolError(
                 "edit_not_applied",
                 result.failed?.length ? refusedEdits(result.failed, asked) : result.error,
-                "Check that the document is a Word file and that each find, anchor or paragraph text appears exactly once (or set occurrence). dry_run: true checks every item without writing.",
+                "Check that the document is a Word file and that each find, anchor or paragraph text appears exactly once (or set occurrence, or name the paragraph by its number). dry_run: true checks every item without writing.",
             );
     }
 }
@@ -237,14 +237,23 @@ const editSchema = z.object({
         .describe(
             'When `find` appears more than once: which appearance to change, counted in document order with the context as given (1 is the first), or "all" to change each one as its own tracked change. Leave it out when the appearance is unique.',
         ),
+    paragraph: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe("Look for `find` only in this paragraph (its number in base_version_id); occurrence then counts inside it."),
 });
+
+/** A paragraph of the body: text that finds it, or its number in base_version_id. */
+const locatorSchema = z.union([z.string().max(400), z.number().int()]);
 
 const paragraphEditSchema = z.strictObject({
     op: z.enum(["insert_after", "insert_before", "delete"]),
-    anchor: z.string().max(400).optional().describe("Inserts: text that finds ONE paragraph of the body; the new paragraph goes next to it."),
+    anchor: locatorSchema.optional().describe("Inserts: the number of a paragraph of the body, or text that finds ONE; the new paragraph goes next to it."),
     text: z.string().max(MAX_PARAGRAPH_CHARS).optional().describe("Inserts: the words of the new paragraph. One paragraph, no line breaks, no typed number."),
-    like: z.string().max(400).optional().describe("Inserts: text that finds ONE paragraph whose style, numbering and format the new one takes (default: the anchor's)."),
-    paragraph: z.string().max(400).optional().describe("delete: text that finds the ONE paragraph to delete."),
+    like: locatorSchema.optional().describe("Inserts: the number of a paragraph, or text that finds ONE, whose style, numbering and format the new one takes (default: the anchor's)."),
+    paragraph: locatorSchema.optional().describe("delete: the number of the paragraph to delete, or text that finds the ONE."),
     reason: z.string().max(300).optional().describe(REASON_DESCRIPTION),
 });
 
@@ -258,6 +267,7 @@ const commentEditSchema = z.discriminatedUnion("op", [
     z.strictObject({
         op: z.literal("add"),
         anchor: z.string().min(1).max(400).describe("Text that occurs once, in ONE paragraph: the comment is attached to it."),
+        paragraph: z.number().int().min(1).optional().describe("Look for anchor only in this paragraph (its number in base_version_id): it then has to occur once there."),
         text: commentTextSchema,
         audience: audienceSchema,
     }),
@@ -286,7 +296,7 @@ export const editDocumentTool = defineMcpTool({
     name: "edit_document",
     title: "Edit a Word document with tracked changes",
     description:
-        "Proposes edits to a Word (.docx) document as TRACKED CHANGES, the same way LiTT's own assistant does, and writes its Word comments. edits: each one a minimal substitution of the exact words that change (never a whole paragraph), anchored with the text before and after it; the marks cover whole words and figures. paragraph_edits: insert or delete a whole paragraph, keeping the numbering. comment_edits: add a comment, reply to one or resolve its thread, saying who each new text is for. A call brings at least one item of the three lists. All or nothing: if any item cannot be applied, nothing is written and every one that failed is named with its list and position. occurrence picks one of several appearances of a find, or all of them; dry_run: true writes nothing and says what would happen. The result is a NEW version of the document; the previous version stays. Changes are not final until they are accepted: use list_document_changes and resolve_document_changes. Comments are not changes: nothing to accept or reject. Read the document first with read_document and pass its version_id as base_version_id: if the document changed since, nothing is written. Needs the permission to edit the document in LiTT.",
+        "Proposes edits to a Word (.docx) document as TRACKED CHANGES, the same way LiTT's own assistant does, and writes its Word comments. edits: each one a minimal substitution of the exact words that change (never a whole paragraph), anchored with the text before and after it; the marks cover whole words and figures. paragraph_edits: insert or delete a whole paragraph, keeping the numbering. comment_edits: add a comment, reply to one or resolve its thread, saying who each new text is for. A call brings at least one item of the three lists. All or nothing: if any item cannot be applied, nothing is written and every one that failed is named with its list and position. occurrence picks one of several appearances of a find, or all of them. Where a text repeats, name the paragraph by the number read_document (by paragraph) or get_document_outline gave for base_version_id: edits[].paragraph, anchor, like or paragraph in paragraph_edits, comment_edits[].paragraph. Every number of a call is one of base_version_id, whatever the call inserts or deletes. dry_run: true writes nothing and says what would happen. The result is a NEW version of the document; the previous version stays. Changes are not final until they are accepted: use list_document_changes and resolve_document_changes. Comments are not changes: nothing to accept or reject. Read the document first with read_document and pass its version_id as base_version_id: if the document changed since, nothing is written. Needs the permission to edit the document in LiTT.",
     inputSchema: z.object({
         document_id: idSchema("document_id"),
         base_version_id: idSchema("base_version_id").describe("The version_id you read; the edits are made on that version and refused if the document has moved on."),
@@ -318,7 +328,7 @@ export const editDocumentTool = defineMcpTool({
         const asked = substitutions.length + (args.paragraph_edits?.length ?? 0) + (args.comment_edits?.length ?? 0);
         if (asked === 0)
             throw new McpToolError("invalid_arguments", "Give at least one item in edits, paragraph_edits or comment_edits.");
-        const paragraphs = validated<ParagraphEditInput>("paragraph_edits", args.paragraph_edits ?? [], validateParagraphEdit);
+        const paragraphs = validated<ParagraphEditInput>("paragraph_edits", args.paragraph_edits ?? [], (raw) => validateParagraphEdit(raw, { byNumber: true }));
         const comments = validated<CommentEditInput>("comment_edits", args.comment_edits ?? [], validateCommentOperation);
         const invalid = [...paragraphs.refused, ...comments.refused];
         const params = {

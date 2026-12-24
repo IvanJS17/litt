@@ -140,8 +140,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 78 tools: 60 up to the tracked changes, the list of a document's Word comments, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) and the three of the Papelera", () => {
-        expect(MCP_TOOLS).toHaveLength(78);
+    it("offers 79 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) and the three of the Papelera", () => {
+        expect(MCP_TOOLS).toHaveLength(79);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {

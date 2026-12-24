@@ -44,18 +44,80 @@ export interface FormatEditInput {
  * is placed next to, or of `like`; Word computes the numbers, nothing is typed.
  */
 export type ParagraphEditInput =
-    | { op: "insert_after" | "insert_before"; anchor: string; text: string; like?: string; reason?: string }
-    | { op: "delete"; paragraph: string; reason?: string };
+    | { op: "insert_after" | "insert_before"; anchor: ParagraphLocator; text: string; like?: ParagraphLocator; reason?: string }
+    | { op: "delete"; paragraph: ParagraphLocator; reason?: string };
+
+/** Which paragraph: a piece of text that finds ONE, or its number in the file as it was read. */
+export type ParagraphLocator = string | number;
+
+export const PARAGRAPH_VIEWS = ["final", "original", "marked"] as const;
+export type ParagraphView = (typeof PARAGRAPH_VIEWS)[number];
+
+/** What a read by paragraph asks for. */
+export interface ParagraphsRequest {
+    view: ParagraphView;
+    /** First and last paragraph numbers wanted; the whole document without them. */
+    from?: number;
+    to?: number;
+    /** The most characters of lines (see `paragraphLine`) the answer carries. */
+    maxChars: number;
+    /** The index of the document: each paragraph's start and facts, the file's counts, headers and footers. */
+    outline?: boolean;
+}
+
+export interface ReadParagraph {
+    number: number;
+    /** The list number Word shows ("2.", "(a)"), when the engine gives one. Not part of the text. */
+    label: string | null;
+    text: string;
+    /** Heading level from 1, when the paragraph or its style declares one. */
+    level: number | null;
+    inTable: boolean;
+    changed: boolean;
+    /** The whole paragraph is a tracked insertion or deletion. */
+    mark: "inserted" | "deleted" | null;
+    /** Has text that only the marked view shows (moved, or inside a link or a control). */
+    markedOnly: boolean;
+}
+
+export interface ParagraphsRead {
+    /** The paragraphs with text in the view, in order; the empty ones keep their numbers. */
+    paragraphs: ReadParagraph[];
+    paragraphCount: number;
+    /** The first paragraph not read; null at the end of the document. */
+    next: number | null;
+    /** The paragraph whose text is longer than the answer may be, and was cut. */
+    cut: number | null;
+    /** How many paragraphs of the whole document have marked-only text, and the first of their numbers. */
+    markedOnly?: { count: number; numbers: number[] };
+    /** Only for the index. `headersAndFooters` comes with its first page. */
+    tables?: number;
+    comments?: number;
+    insertions?: number;
+    deletions?: number;
+    headersAndFooters?: { kind: "header" | "footer"; text: string }[];
+    headersAndFootersCut?: boolean;
+}
+
+/** One paragraph as a line of a numbered read; with `facts`, as a line of the index. */
+export function paragraphLine(p: ReadParagraph, facts: boolean): string {
+    const head = `[${p.number}${p.mark ? ` ${p.mark}` : ""}${p.label ? ` · ${p.label}` : ""}]`;
+    const said = facts
+        ? [p.level ? `level ${p.level}` : "", p.inTable ? "in table" : "", p.changed ? "has changes" : "", p.markedOnly ? "has text only in view marked" : ""].filter(Boolean)
+        : [];
+    return `${head}${said.length ? ` (${said.join(", ")})` : ""} ${p.text}`;
+}
 
 /**
  * One operation on the file's native Word comments: a comment on ONE passage of
- * the body (`anchor` finds it; it must occur once), a reply to a comment, or
+ * the body (`anchor` finds it; it must occur once, in the whole body or, with
+ * `paragraph`, in that paragraph), a reply to a comment, or
  * marking a comment's thread resolved. `comment_id` is the comment's `w:id` in
  * the file as it was read. `text` is plain: never markdown, a link or a field.
  * `audience` writes the mark of who the comment is for (docxAudience.ts).
  */
 export type CommentEditInput =
-    | { op?: "add"; anchor: string; text: string; audience?: CommentAudience }
+    | { op?: "add"; anchor: string; text: string; audience?: CommentAudience; paragraph?: number }
     | { op: "reply"; comment_id: string; text: string; audience?: CommentAudience }
     | { op: "resolve"; comment_id: string };
 
@@ -88,6 +150,8 @@ export type DocxEditArgs =
     | { kind: "cleanCopy"; comments: "keep" | "remove" }
     /** The comments of the file, as a list. */
     | { kind: "comments" }
+    /** The paragraphs of the file, by number, nothing written. */
+    | ({ kind: "paragraphs" } & ParagraphsRequest)
     /** The file an export sends: the comments `audience` may not read removed, then `reasons` added as comments. */
     | { kind: "export"; audience: CommentAudience; changes: ExportChange[]; addReasons: boolean };
 
@@ -143,6 +207,8 @@ export interface DocxEditSummary {
     commentListComplete?: boolean;
     /** export: what the file that was made carries. */
     exported?: ExportCounts;
+    /** paragraphs: what was read. */
+    read?: ParagraphsRead;
 }
 
 const FORMAT_KEYS = ["paragraph", "find", "font_family", "font_size_pts", "bold", "italic", "like", "reason"] as const;
@@ -201,8 +267,11 @@ const PARAGRAPH_KEYS: Record<ParagraphEditInput["op"], readonly string[]> = {
     delete: ["op", "paragraph", "reason"],
 };
 
-/** A paragraph edit as the engine may receive it, or why it is refused (the text goes to the model). */
-export function validateParagraphEdit(raw: unknown): { ok: true; edit: ParagraphEditInput } | { ok: false; reason: string } {
+/**
+ * A paragraph edit as the engine may receive it, or why it is refused (the text goes to the model).
+ * `byNumber`: the caller read the paragraphs' numbers and may name one with it.
+ */
+export function validateParagraphEdit(raw: unknown, opts?: { byNumber: boolean }): { ok: true; edit: ParagraphEditInput } | { ok: false; reason: string } {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, reason: "A paragraph edit must be an object." };
     const input = raw as Record<string, unknown>;
     const op = input.op;
@@ -212,20 +281,21 @@ export function validateParagraphEdit(raw: unknown): { ok: true; edit: Paragraph
     const unknown = Object.keys(input).filter((key) => !known.includes(key));
     if (unknown.length)
         return { ok: false, reason: `Unsupported field${unknown.length > 1 ? "s" : ""} for ${op}: ${unknown.join(", ")}. Supported: ${known.join(", ")}.` };
-    const locator = (key: string): string | undefined | null => {
+    const locator = (key: string): ParagraphLocator | undefined | null => {
         const value = input[key];
         if (value === undefined) return undefined;
+        if (opts?.byNumber && Number.isInteger(value)) return value as number;
         return typeof value === "string" && value.trim() && value.length <= MAX_LOCATOR_CHARS ? value : null;
     };
     if (input.reason !== undefined && typeof input.reason !== "string") return { ok: false, reason: "reason must be text." };
     const reason = typeof input.reason === "string" ? { reason: input.reason } : {};
     if (op === "delete") {
         const paragraph = locator("paragraph");
-        if (!paragraph) return { ok: false, reason: "paragraph must be text that finds ONE paragraph (up to 400 characters)." };
+        if (paragraph === undefined || paragraph === null) return { ok: false, reason: "paragraph must be text that finds ONE paragraph (up to 400 characters)." };
         return { ok: true, edit: { op, paragraph, ...reason } };
     }
     const anchor = locator("anchor");
-    if (!anchor) return { ok: false, reason: "anchor must be text that finds ONE paragraph (up to 400 characters): the new paragraph goes next to it." };
+    if (anchor === undefined || anchor === null) return { ok: false, reason: "anchor must be text that finds ONE paragraph (up to 400 characters): the new paragraph goes next to it." };
     const like = locator("like");
     if (like === null) return { ok: false, reason: "like must be text that finds ONE paragraph (up to 400 characters)." };
     const text = input.text;
@@ -288,7 +358,7 @@ export function validateCommentEdit(raw: unknown): { ok: true; edit: Extract<Com
 }
 
 const OPERATION_KEYS = {
-    add: ["op", "anchor", "text", "audience"],
+    add: ["op", "anchor", "text", "audience", "paragraph"],
     reply: ["op", "comment_id", "text", "audience"],
     resolve: ["op", "comment_id"],
 } as const;
@@ -320,7 +390,9 @@ export function validateCommentOperation(raw: unknown): { ok: true; edit: Commen
     if (op === "reply") return { ok: true, edit: { op, comment_id: id as string, ...text, audience: who } };
     const anchor = commentAnchor(input.anchor);
     if ("reason" in anchor) return { ok: false, reason: anchor.reason };
-    return { ok: true, edit: { op, ...anchor, ...text, audience: who } };
+    const paragraph = input.paragraph;
+    if (paragraph !== undefined && !Number.isInteger(paragraph)) return { ok: false, reason: "paragraph must be the number of a paragraph." };
+    return { ok: true, edit: { op, ...anchor, ...text, audience: who, ...(paragraph !== undefined ? { paragraph: paragraph as number } : {}) } };
 }
 
 /**

@@ -9,6 +9,34 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Connected apps (MCP v2, layer 1b: paragraphs, outline, comparing versions) (2026-12-24)
+
+**Open:**
+
+- the text reader and the edit matcher do not see text tracked as moved, nor text inside a link, an inline content
+  control, a field or any other element that wraps runs: it is not in the stored text, in the `final` view, in
+  search or in what LiTT's assistant reads, and `find` does not reach it. Only the `marked` view of a connected
+  application shows it (and the outline's headers and footers). Older than this slice; the fix of the reader and
+  the matcher is a change of its own;
+- the text of equations and text boxes is in no view of the reading by paragraph (read in the code, not measured);
+- an `original` export for a narrower reader keeps the stored file name, with no suffix (goes with the firm's file
+  names, layer 2);
+- a deleted paragraph keeps its whole text in `document_edits.deleted_text`, with no bound of its own;
+- list numbers in a reading by paragraph are the engine's for the file with its tracked changes, the same in every
+  view;
+- the outline reads every `word/header*.xml` and `word/footer*.xml` of the package, also one that no section
+  refers to;
+- in the `marked` view, stretches of one kind of change that come next to each other once a replacement is put
+  old first are not joined into one mark (`{++A++}{++D++}`), and a `w:del` inside another `w:del` reads as inside
+  a link or control, like a `w:ins` inside another;
+- a paragraph cut by `limit_chars` can pass the limit by its `[n] ` head when the limit is smaller than that head;
+- a format change, which only LiTT's assistant can ask for, can name a paragraph of a footnote by its text and
+  the engine applies it (measured on the op; older than this slice and not looked into).
+
+**Out of scope of this slice:** who made each tracked change and when; editing headers and footers; detecting
+clauses, parties or signature blocks by their wording; format over the connection; table rows and the rest of
+slice 1c.
+
 ## Connected apps (MCP v2, layer 1a: Word comments and exports) (2026-12-24)
 
 **Open:**
@@ -22,8 +50,8 @@ Sections below that say a PR is pending or a test is flaky were written before t
 
 **Out of scope of this slice:** format changes over the connection; withdrawing one's own comments or proposals;
 exporting several files and the firm's file names; panels; replying and resolving from LiTT's assistant; the
-connected-apps guide in the app, which does not yet mention comments or export variants; reading by paragraph,
-comparing versions, uploading a new version, version labels and table rows (later slices of layer 1).
+connected-apps guide in the app, which does not yet mention comments or export variants; uploading a new
+version, version labels and table rows (later slices of layer 1).
 
 ## Connected apps (MCP v2, layer 0) (2026-12-24)
 

@@ -7,7 +7,7 @@
 import { runIsolatedExtraction } from "./extraction/isolated";
 import type { UiLocale } from "@mike/contracts";
 import type { CommentAudience } from "./docxAudience";
-import { unpackEditResult, type AppliedComment, type AppliedParagraph, type CommentEditInput, type DocxEditArgs, type DocxEditSummary, type ExportChange, type ExportCounts, type FormatEditInput, type ParagraphEditInput } from "./docxEditInput";
+import { unpackEditResult, type AppliedComment, type AppliedParagraph, type CommentEditInput, type DocxEditArgs, type DocxEditSummary, type ExportChange, type ExportCounts, type FormatEditInput, type ParagraphEditInput, type ParagraphsRead, type ParagraphsRequest } from "./docxEditInput";
 import type { DocxComment } from "./docxNotes";
 import type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
 
@@ -80,6 +80,12 @@ export async function cleanCopyBytes(
 export async function readCommentsBytes(bytes: Buffer): Promise<{ comments: DocxComment[]; complete: boolean }> {
     const { summary } = await runEdit(bytes, { kind: "comments" });
     return { comments: summary.commentList ?? [], complete: summary.commentListComplete === true };
+}
+
+/** The paragraphs of a Word file by number; null when its body is past the editable size. */
+export async function readParagraphsBytes(bytes: Buffer, request: ParagraphsRequest): Promise<ParagraphsRead | null> {
+    const { summary } = await runEdit(bytes, { kind: "paragraphs", ...request });
+    return summary.read ?? null;
 }
 
 /** The file an export sends (see the `export` op). `tooLarge` when the body is past the editable size. */
