@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { loadEngine } from "../docxCompare";
 import { applyTrackedEdits, readParagraphsBytes, resolveTrackedChange } from "../docxEditClient";
 import type { RowEditInput } from "../docxEditInput";
+import { finishInsertedParagraphs } from "../docxParagraphEdits";
 import { createParser, elChildren, elName, type XNode } from "../docxTrackedChanges";
 import { validateDocxPackage } from "../docxpackagevalidation";
 import { stopExtractionProcess } from "../extraction/isolated";
@@ -98,6 +99,33 @@ describe("table row edits: deciding a row decides only what is its own", () => {
         const out = await resolveTrackedChange(second.bytes, second.ids, "reject", first.ids);
 
         expect(await views(out.bytes)).toEqual(await views(first.bytes));
+    });
+
+    it("gives text to the new cell above the row where a vertical merge starts, and to none that would continue a merge", async () => {
+        const merged = (merge: string, first: string, second: string) =>
+            `<w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>${merge}</w:tcPr>${para(first)}</w:tc>${tc(para(second))}</w:tr>`;
+        const base = await word(para("Antes.") + tbl(merged('<w:vMerge w:val="restart"/>', "Concepto", "1"), merged("<w:vMerge/>", "", "2"), merged("<w:vMerge/>", "", "3")));
+
+        // Paragraphs 2, 5 and 7 are in the first, second and last row of the merged block.
+        const done = await rows(base, [
+            { op: "insert_after", paragraph: 2, cells: ["oculto"] },
+            { op: "insert_before", paragraph: 5, cells: ["oculto"] },
+            { op: "insert_after", paragraph: 7, cells: ["oculto"] },
+            { op: "insert_before", paragraph: 2, cells: ["Anticipo", "4"] },
+        ]);
+
+        expect(done.rowErrors.map((e) => e.index)).toEqual([0, 1, 2]);
+        expect((await views(done.bytes))[0].slice(0, 4)).toEqual(["Antes.", "{++Anticipo++}", "{++4++}", "Concepto"]);
+    });
+
+    it("does not complete a new row's text in a cell that continues a vertical merge, should one get that far", async () => {
+        const by = 'w:author="Ana Prueba"';
+        const job = { token: "celda por completar", text: "Anticipo", source: undefined };
+        const written = (merge: string) =>
+            word(tbl(`<w:tr><w:tc><w:tcPr>${merge}</w:tcPr><w:p><w:pPr><w:rPr><w:ins w:id="1" ${by}/></w:rPr></w:pPr><w:ins w:id="2" ${by}><w:r><w:t>${job.token}</w:t></w:r></w:ins></w:p></w:tc></w:tr>`));
+
+        expect((await finishInsertedParagraphs(await written("<w:vMerge/>"), [job])).failed).toEqual([job.token]);
+        expect((await finishInsertedParagraphs(await written('<w:vMerge w:val="restart"/>'), [job])).failed).toEqual([]);
     });
 
     it("does not delete a row inside which the same call inserted one", async () => {

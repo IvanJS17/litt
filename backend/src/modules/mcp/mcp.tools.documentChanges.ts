@@ -264,7 +264,7 @@ const paragraphEditSchema = z.strictObject({
 const rowEditSchema = z.strictObject({
     op: z.enum(["insert_after", "insert_before", "delete"]),
     paragraph: z.number().int().min(1).describe("The number (in base_version_id) of a paragraph that is in the row: the row to delete, or the one the new row goes next to. In a table inside a cell, the inner table's row."),
-    cells: z.array(z.string().max(MAX_PARAGRAPH_CHARS)).max(MAX_ROW_CELLS).optional().describe("Inserts: the texts of the new row's cells, left to right, one line each. Missing ones stay empty; at least one has text; not more texts than the row has cells."),
+    cells: z.array(z.string().max(MAX_PARAGRAPH_CHARS)).max(MAX_ROW_CELLS).optional().describe("Inserts: the texts of the new row's cells, left to right, one line each. Missing ones stay empty; at least one has text; not more texts than the row has cells; \"\" in a column merged downwards."),
     reason: z.string().max(300).optional().describe(REASON_DESCRIPTION),
 });
 

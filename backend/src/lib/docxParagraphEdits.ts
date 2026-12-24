@@ -25,6 +25,7 @@ import {
     paragraphMarks,
     readZipTextBounded,
     rowMarks,
+    verticalMerge,
     setChildren,
     setZipEntry,
     TEXT_KEY,
@@ -86,22 +87,26 @@ export async function finishInsertedParagraphs(bytes: Uint8Array, jobs: Inserted
     const elements = body.filter((n) => elName(n) !== null);
     // A token's paragraph is in the body or, for a new row, in a cell at any depth.
     const tokens = new Set(jobs.map((j) => j.token));
-    const targets = new Map<string, XNode>();
-    const find = (node: XNode) => {
-        if (elName(node) === "w:p") {
+    const targets = new Map<string, { node: XNode; cell: XNode | undefined }>();
+    const find = (node: XNode, cell: XNode | undefined) => {
+        const name = elName(node);
+        if (name === "w:p") {
             const text = paragraphText(node);
-            if (tokens.has(text)) targets.set(text, node);
+            if (tokens.has(text)) targets.set(text, { node, cell });
         }
-        for (const child of elChildren(node)) find(child);
+        for (const child of elChildren(node)) find(child, name === "w:tc" ? node : cell);
     };
-    elements.forEach(find);
+    for (const element of elements) find(element, undefined);
     const failed: string[] = [];
     // Sources first: a source is never a paragraph that this step is about to rewrite.
     const prepared = jobs.map((job) => {
-        const target = targets.get(job.token);
+        const { node: target, cell } = targets.get(job.token) ?? {};
+        // Never text where Word would not show it (a cell that continues a vertical merge): proposing the row
+        // refuses it first, and the package is refused if one gets here.
+        const unseen = !!job.text && !!cell && verticalMerge(cell) === "continue";
         const source = "source" in job ? job.source : elements[job.sourceIndex - 1];
         // A cell without a paragraph of its own gives no format; a paragraph of the body has to be there.
-        if (!target || source === target || (!("source" in job) && (!source || elName(source) !== "w:p"))) {
+        if (!target || unseen || source === target || (!("source" in job) && (!source || elName(source) !== "w:p"))) {
             failed.push(job.token);
             return null;
         }

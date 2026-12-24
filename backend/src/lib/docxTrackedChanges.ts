@@ -348,7 +348,8 @@ export type WalkedParagraph = {
 
 const PARAGRAPH_CONTAINERS = new Set(["w:tbl", "w:tr", "w:tc", "w:sdt", "w:sdtContent"]);
 
-const isElement = (n: XNode): boolean => elName(n)?.startsWith("?") === false;
+/** An element of the XML (not text, a comment or a processing instruction): what an element path counts. */
+export const isElement = (n: XNode): boolean => elName(n)?.startsWith("?") === false;
 
 /** The w:p elements under `nodes` (the children of the element at `path`), into tables and content controls. */
 export function paragraphsIn(nodes: XNode[], path: string): WalkedParagraph[] {
@@ -1393,6 +1394,14 @@ export function partsOf(node: XNode, name: "w:tr" | "w:tc" | "w:p"): XNode[] {
         if (found === name) return [child];
         return !found || found === "w:tbl" ? [] : partsOf(child, name);
     });
+}
+
+/** How a table cell takes part in a vertical merge (w:tcPr/w:vMerge); null when it does not. */
+export function verticalMerge(cell: XNode): "restart" | "continue" | null {
+    const tcPr = elChildren(cell).find((c) => elName(c) === "w:tcPr");
+    const merge = tcPr && elChildren(tcPr).find((c) => elName(c) === "w:vMerge");
+    if (!merge) return null;
+    return elAttrs(merge)["@_w:val"] === "restart" ? "restart" : "continue";
 }
 
 /**

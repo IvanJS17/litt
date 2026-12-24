@@ -2251,6 +2251,7 @@ describe("deciding a proposed paragraph decides only what is its own", () => {
                     removal,
                     { op: "delete", paragraph: 2 },
                     { op: "delete", paragraph: 3 },
+                    { op: "insert_after", paragraph: 12, cells: ["oculto", "3"] },
                 ],
             });
 
@@ -2264,6 +2265,7 @@ describe("deciding a proposed paragraph decides only what is its own", () => {
                 "row_edits[5]: The row could not be deleted: DeleteTableRow across a vertical-merge restart",
                 "row_edits[6]: The row holds a pending insertion by the same author",
                 "row_edits[8]: This call already deletes that row.",
+                "row_edits[9]: cells[0]: that cell continues a cell merged downwards",
             ])
                 expect(out.data.detail).toContain(refusal);
             expect(out.data.detail).not.toContain("row_edits[7]");
@@ -2277,6 +2279,25 @@ describe("deciding a proposed paragraph decides only what is its own", () => {
             expect(later.data.detail).toContain("row_edits[0]: The row holds a pending insertion by the same author");
             expect(h.written).toHaveLength(1);
             expect(tables().document_edits).toHaveLength(1);
+
+            // With the merged column left empty the row goes in.
+            await propose(token, { row_edits: [{ op: "insert_after", paragraph: 12, cells: ["", "3"] }] });
+            expect(h.written).toHaveLength(2);
+        });
+
+        it("deletes the row named by its number in the file as read, also when the same call inserts a paragraph before two adjacent tables", async () => {
+            store(await rawWord(
+                para(run("Antes.")) + tbl(texts("Alfa uno", "1"), texts("Alfa dos", "2")) + tbl(texts("Beta uno", "1"), texts("Beta dos", "2")) + para(run("Después.")),
+            ));
+            const token = await connectAs("owner", "Ana Prueba");
+
+            // Paragraph 8 is «Beta dos».
+            const out = await callTool(token, "edit_document", { ...onPublic, paragraph_edits: [{ op: "insert_after", anchor: 1, text: "Nuevo." }], row_edits: [{ op: "delete", paragraph: 8 }] });
+            expect(out.ok, out.raw).toBe(true);
+            publish();
+
+            expect(await lines(token, "marked")).toEqual(["Antes.", "{++Nuevo.++}", "Alfa uno", "1", "Alfa dos", "2", "Beta uno", "1", "{--Beta dos--}", "{--2--}", "Después."]);
+            expect(tables().document_edits.map((change) => change.deleted_text).filter(Boolean)).toEqual(["Beta dos | 2"]);
         });
 
         it("deletes the row of the inner table for a paragraph of a table inside a cell", async () => {

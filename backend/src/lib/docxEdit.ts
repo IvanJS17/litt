@@ -29,6 +29,7 @@ import { loadEngine } from "./docxCompare";
 import {
     applyTrackedEdits,
     bodyOf,
+    isElement,
     bodyParagraphs,
     createParser,
     DOCUMENT_TOO_LARGE_TO_EDIT,
@@ -44,6 +45,7 @@ import {
     readZipTextBounded,
     resolveTrackedChange,
     rowMarks,
+    verticalMerge,
     type ParagraphPiece,
     type WalkedParagraph,
     type XNode,
@@ -329,7 +331,7 @@ function rowPlaceOf(body: XNode[], bodyPath: string, path: string): RowPlace | n
     let place: RowPlace | null = null;
     for (const step of path.slice(bodyPath.length).split("/").slice(1)) {
         const at = Number(step.slice(2, -1));
-        const node = nodes.filter((n) => elName(n) !== null && !elName(n)!.startsWith("?"))[at - 1];
+        const node = nodes.filter(isElement)[at - 1];
         if (!node) return null;
         here += `/${step}`;
         const name = elName(node);
@@ -356,21 +358,22 @@ const rowText = (row: XNode): string =>
 
 const holds = (node: XNode, inner: XNode): boolean => elChildren(node).some((child) => child === inner || holds(child, inner));
 
-/** The engine's anchors of the body part whose ids are of one kind, by their element path. */
-function anchorsOfKind(session: Session, kind: "tc"): Map<string, string> {
+/**
+ * The engine's cell anchors of the body part, by their element path. Taken before the session's first
+ * operation, as the paragraph anchors are: the ids keep naming their cells, the paths do not.
+ */
+function cellAnchors(session: Session): Map<string, string> {
     const out = new Map<string, string>();
     for (const [id, where] of Object.entries(session.getAnchorLocations(null).locations))
-        if (where?.partUri === MAIN_PART && id.startsWith(`${kind}:`)) out.set(where.elementPath, id);
+        if (where?.partUri === MAIN_PART && id.startsWith("tc:")) out.set(where.elementPath, id);
     return out;
 }
 
 /**
- * Tracked table-row inserts and deletes. Every row is located in the file as it was read, with the anchors
- * the engine gave when the session opened; a refusal writes nothing for its item.
+ * Tracked table-row inserts and deletes. Every row is located in the file as it was read, with the cell
+ * anchors taken when the session opened (`cells`); a refusal writes nothing for its item.
  */
-function applyRows(session: Session, edits: RowEditInput[], summary: DocxEditSummary, numbered: Numbered, body: ReturnType<typeof walkBody>, author: string): InsertedParagraphJob[] {
-    if (edits.length === 0) return [];
-    const cells = anchorsOfKind(session, "tc");
+function applyRows(session: Session, edits: RowEditInput[], summary: DocxEditSummary, numbered: Numbered, body: ReturnType<typeof walkBody>, cells: Map<string, string>, author: string): InsertedParagraphJob[] {
     const jobs: InsertedParagraphJob[] = [];
     const deleted = new Set<XNode>();
     /** The rows of the file next to which this call has inserted one. */
@@ -408,6 +411,14 @@ function applyRows(session: Session, edits: RowEditInput[], summary: DocxEditSum
             summary.rows!.push({ ...record, delId: markId, deletedText: rowText(place.row) });
             return;
         }
+        const models = partsOf(place.row, "w:tc");
+        // Word shows nothing of a cell that continues a vertical merge: text given to one would travel unseen in
+        // the file. Only above the row where a merge starts is the new cell known to be a cell of its own.
+        const unseen = edit.cells.findIndex((text, at) => {
+            const merge = text && models[at] ? verticalMerge(models[at]) : null;
+            return merge !== null && !(merge === "restart" && edit.op === "insert_before");
+        });
+        if (unseen >= 0) return refuse(`cells[${unseen}]: that cell continues a cell merged downwards, where Word does not show text. Leave it empty ("").`);
         const done = session.insertTableRow(cell, edit.op === "insert_after" ? "after" : "before");
         const created = done.created?.map((anchor) => anchor.id) ?? [];
         if (!done.success || created.length === 0) return refuse(`The row could not be inserted${why(done)}`);
@@ -422,7 +433,6 @@ function applyRows(session: Session, edits: RowEditInput[], summary: DocxEditSum
         if (!markId) return takeBack("The row insertion could not be recorded as a tracked change, so it was not made.");
         const where = session.getAnchorLocations(created).locations;
         created.sort((a, b) => where[a]!.elementPath.localeCompare(where[b]!.elementPath, "en", { numeric: true }));
-        const models = partsOf(place.row, "w:tc");
         const own: InsertedParagraphJob[] = [];
         for (const [at, target] of created.entries()) {
             const token = `LITTROW${index}C${at}X${Math.random().toString(36).slice(2, 10)}`;
@@ -819,6 +829,7 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
                     session.setRevisionAuthor(args.author);
                     session.setTrackedChanges(1);
                     const anchors = paragraphAnchors(session);
+                    const cells = rows.length ? cellAnchors(session) : new Map<string, string>();
                     const numbered = numberedParagraphs(anchors, body.paragraphs);
                     // Each paragraph as it was read, substitutions of this call included.
                     const read = new Map(body.paragraphs.flatMap(({ node, path }) => (anchors.has(path) ? [[anchors.get(path)!, node] as const] : [])));
@@ -826,7 +837,7 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
                     commentJobs = addCommentTokens(session, comments, args.author, args.commentLocale ?? "es-MX", summary.comments!, summary.commentErrors!, numbered);
                     applyFormats(session, args.formats, summary);
                     jobs = applyParagraphs(session, paragraphs, summary, numbered, body.path, read, args.author).jobs;
-                    rowJobs = applyRows(session, rows, summary, numbered, body, args.author);
+                    rowJobs = applyRows(session, rows, summary, numbered, body, cells, args.author);
                     if (summary.formats.length || summary.paragraphs!.length || summary.rows!.length || summary.comments!.length) bytes = session.save();
                 } finally {
                     session.close();
