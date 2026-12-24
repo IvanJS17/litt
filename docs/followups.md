@@ -28,11 +28,10 @@ Sections below that say a PR is pending or a test is flaky were written before t
   over 25 MiB wait for their turn before they download it, and the assistant's files get their PDF view from the queue.
 - A summary runs on the model and the key of the moment it was requested, and a row left `generating` without its
   job ends as a start that failed ([`document-summary.md`](document-summary.md)).
+- The installation's key never pays a summary: without the person's or the firm's key the tab asks for one.
 
 **Still open:**
 
-- A summary paid by the installation's key (`key_source` `env`) is possible, as in tabular review. Whether «no
-  platform key» also rules that out is an owner question.
 - A playbook import keeps its file (up to 50 MiB) in memory until its rules are compiled, to store it then
   ([`document-conversion.md`](document-conversion.md)).
 
@@ -141,7 +140,7 @@ not re-checked.
 
 
 **Closed on 2026-12-23** (#660: security debts that needed no owner decision; TD-034 and TD-037, and part of TD-039,
-in [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md)):
+whose rest closed the same day by owner decision, in [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md)):
 
 - The `[http/internal-error]` line and the local line of a rejection that is not an `Error` carry the redacted form
   (`redactedError`, `backend/src/lib/safeError.ts`).
@@ -184,15 +183,6 @@ in [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md)):
   reads, and drop the one that is not.
 - The parser pick of `claim_db_jobs` reads in proportion to the number of accounts that have due parser work,
   not to the rows queued. Left as it is; revisit if one deployment has thousands of accounts with due work.
-
-**Backend process**
-
-- The line for a further error during the wind-down is written once per process, and the same error arriving
-  as both an exception and a rejection uses it. Exit: the same error is not counted twice.
-- Tests of the process handler: the worker's own rule that an unexpected error decides the exit code when a
-  termination signal follows has no test (`backend/src/worker.ts`); the header timeout's ceiling has none of
-  its own; `unexpectedErrorEntrypoints.test.ts` leaves a temporary directory behind on each run. Exit: one test
-  for each of the first two, and the directory is removed when the test ends.
 
 **Prompts and fences**
 
@@ -252,8 +242,7 @@ in [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md)):
 - After #428 the repair tests assert the deadline each repair is given and its refusal, not how late the
   refusal comes, and the growth test's limit per entry point is thirty times the budget of one reading; a
   repair that honours its deadline seconds late is not caught. Exit: a comparison with the budget observed.
-- The updater's pull requests open on 2026-12-23 are #599, #603, #604 and #658. They follow the rule #414 used: a version is taken
-  once it has been published for seven days.
+- The updater's pull requests follow the rule #414 used: a version is taken once it has been published for seven days.
 - Watch on the next dependency update: `@eloqnt/extractor` and `@eloqnt/messages` (0.1.0 each) arrived as
   dependencies of `next-intl` 4.16.0 in the internationalization update, and the development package
   `@testing-library/jest-dom` moved from 7.0.1 to 8.0.0 (`frontend/package-lock.json`).
@@ -262,7 +251,6 @@ in [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md)):
 
 - The shared proxy's global options (timeouts, header size, connections per client) belong to the server operator
   and were not read on 2026-12-01; `deploy/prod/README.md` does not record their values.
-- TD-048: the re-measure of `litt-rest` due 2026-11-22 was not done; see the debt ledger.
 
 **Access**
 
@@ -489,8 +477,7 @@ Checked against `origin/main` at `8f25fc8e0` (production deploy `20261117i`, tag
   2026-11-17; the guide shipped the same day (#240, `20261117g`) with the text checked line by line
   against Anthropic's model page, which is the text in the catalog today. The Anthropic ping liveness,
   the previous-model notice, the GLM reasoning fix and the legal GLM guide text are closed (#242, #244).
-- **Open, in the debt ledger:** TD-047 (legal wording of the citation checks), TD-048
-  (PostgREST memory, re-measure by 2026-11-22), TD-049 (MCP mode B run record), TD-050
+- **Open, in the debt ledger** (TD-047 closed on 2026-12-23): TD-048 (PostgREST memory), TD-049 (MCP mode B run record), TD-050
   (flaky tests; the root fixes are in #245, the row stays open until CI confirms them).
 - **Open, not yet in the ledger** (reviewer reservations written on `cca74bf67`; fix status **(unverified)**;
   items that #243 to #245 may have fixed are not removed here until re-checked line by line):

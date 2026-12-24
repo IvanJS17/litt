@@ -1,6 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { scriptedDb } from "../../../__tests__/helpers/scriptedDb";
-import { findDocumentText, readStoredDocumentText, storedDocumentTextCurrent } from "../documents.textSearch";
+import { findDocumentText, readStoredDocumentText, SEARCH_WAIT_MS, storedDocumentTextCurrent } from "../documents.textSearch";
 const id = "00000000-0000-4000-8000-000000000001";
 it("passes only the authenticated actor and explicit workspace to the permission-scoped query", async () => {
   const fake = scriptedDb([{ rpc: "find_document_text", data: { matches: [], next_offset: null, coverage: {} } }]);
@@ -103,24 +103,29 @@ function pendingSearchDb() {
 const search = (db: Db, userId: string) => findDocumentText(db, { userId, scope: "library", query: "clause" });
 /** The answer if it comes at once, "running" when the search was let through to wait on the database. */
 const answerNow = (promise: ReturnType<typeof search>) => Promise.race([promise, new Promise<string>((r) => setTimeout(() => r("running"), 20))]);
-it("lets one person run only a couple of searches at once and frees the place when they end", async () => {
+it("runs a couple of one person's searches at once; the others wait for a place and are answered", async () => {
   const { db, release, started } = pendingSearchDb();
-  const running = [search(db, id), search(db, id)];
-  await Promise.resolve();
-  expect(await answerNow(search(db, id))).toMatchObject({ ok: false, kind: "unavailable" });
-  expect(started()).toBeLessThanOrEqual(2);
-  release();
-  expect((await Promise.all(running)).every((r) => r.ok)).toBe(true);
-  const again = search(db, id); await Promise.resolve(); release();
-  expect((await again).ok).toBe(true);
+  const asked = Array.from({ length: 5 }, () => search(db, id));
+  for (const running of [2, 2, 1]) {
+    expect(await answerNow(asked[4])).toBe("running");
+    expect(started()).toBe(running);
+    release();
+  }
+  expect((await Promise.all(asked)).every((r) => r.ok)).toBe(true);
 });
-it("caps the searches running at once for everybody, whoever asks", async () => {
-  const { db, release, started } = pendingSearchDb();
-  const running = Array.from({ length: 6 }, (_, i) => search(db, `00000000-0000-4000-8000-0000000001${i}0`));
-  await Promise.resolve();
-  expect(started()).toBe(6);
-  expect(await answerNow(search(db, "00000000-0000-4000-8000-000000000999"))).toMatchObject({ ok: false, kind: "unavailable" });
-  release(); await Promise.all(running);
+it("caps the searches running at once for everybody, and refuses one no place was freed for in time", async () => {
+  vi.useFakeTimers();
+  try {
+    const { db, release, started } = pendingSearchDb();
+    const running = Array.from({ length: 6 }, (_, i) => search(db, `00000000-0000-4000-8000-0000000001${i}0`));
+    const late = search(db, "00000000-0000-4000-8000-000000000999");
+    await vi.advanceTimersByTimeAsync(SEARCH_WAIT_MS);
+    expect(started()).toBe(6);
+    expect(await late).toMatchObject({ ok: false, kind: "unavailable" });
+    release(); await Promise.all(running);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("frees the place when the database fails", async () => {
   const db = { rpc: async () => ({ data: null, error: { code: "57014", message: "canceled" } }) } as unknown as Db;

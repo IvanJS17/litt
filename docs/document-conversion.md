@@ -173,7 +173,9 @@ What a caller holds while it waits for its turn:
 | Tracked edit, accept or reject, clean copy, Markdown conversion, and playbook reading or import of a large file | none (waits before downloading) |
 | Upload's Office → PDF rendition | none (the file is on disk) |
 | Preview with no stored PDF, Word → PDF, Markdown → PDF, a new version's rendition, the queued conversion job | none (waits before downloading) |
-| A playbook import, after it is read and while the model compiles its rules | that file (up to 50 MiB), to store it; it is a background job |
+
+After its turn, a playbook import keeps its file (up to 50 MiB) while the model
+compiles the rules, to store it then; it is a background job.
 
 What this does not cover: parses of files of 25 MiB or less that do not run
 LibreOffice, a Word comparison of small files (~360–390 MB, `compose.yaml`) and
