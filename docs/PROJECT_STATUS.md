@@ -11,19 +11,18 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261224f`, tag `prod-20261224f`, commit `72dd93677` (full SHA
-  `72dd93677f5e911bb0defec3bfd2c6b0510578e7`, the merge of #680), deployed on 2026-12-24, with one migration
-  (`20261224_02_litt_version_label_and_origin.sql`). Previous deploy: `20261224e` (`53e311870`), whose images stay
-  on the server for a rollback. Checked on the server after the deploy: the public health address, `RELEASE_SHA`
-  and the running images give that commit; the other domains of the shared proxy answer as before; 386 migrations,
-  the new one applied, its four columns present and `create_document_version` writing where a version came from;
-  no report line in the backend since it started; the running catalogue of connected-app tools has 80, with
-  `set_document_version_label`, and `request_document_upload` takes a document and its base version. Not checked:
-  any signed-in flow (a real upload of a new version, a real label, a matter's index after a real upload), nor a
-  session from a connected AI app.
-- **Merged and not deployed:** the change that updates this file (#681): deciding a proposed paragraph that holds
-  other pending changes decides only what is its own, the changes inside a removed paragraph are closed with it,
-  and a paragraph that holds a pending insertion of the same author is not deleted. No migration.
+- **Deploy:** `20261224g`, tag `prod-20261224g`, commit `bf67311cf` (full SHA
+  `bf67311cfe0a191b80c47d99b18a58c09f688b43`, the merge of #681), deployed on 2026-12-24, with no migration.
+  Previous deploy: `20261224f` (`72dd93677`), whose images stay on the server for a rollback. Checked on the
+  server after the deploy: the public health address, `RELEASE_SHA` and the running images give that commit; the
+  other domains of the shared proxy answer as before; 386 migrations, none new; the pending tracked changes are
+  as many as before the deploy; no report line in the backend since it started; the running catalogue of
+  connected-app tools has 80; and the deployed code, run inside the container on invented Word files, decides a
+  proposed paragraph that holds other changes as it does locally. Not checked: any signed-in flow (a real decision
+  on such a paragraph, from the web or from a connected AI app; no document holds that case today).
+- **Merged and not deployed:** the change that updates this file (#682): `edit_document` takes `row_edits`
+  (a table row deleted, or a new one inserted next to it, as a tracked change, the row named by the number of a
+  paragraph in it), a row is decided as a paragraph is, and a table left without rows is removed. No migration.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -90,6 +89,9 @@
     uploaded as a new version of a document, a label on a version (`set_document_version_label`), who made each
     version and the connected application a file arrived through, and a matter's index written again when an
     upload ends or a connected application creates a document.
+  - `20261224g` (`bf67311cf`, 2026-12-24): #681, deciding a proposed paragraph that holds other pending changes
+    decides only what is its own; the changes inside a removed paragraph are closed with it, and a paragraph that
+    holds a pending insertion of the same author is not deleted.
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
