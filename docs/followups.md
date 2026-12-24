@@ -9,6 +9,27 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Connected apps (MCP v2, layer 1b: paragraphs, outline, comparing versions) (2026-12-24)
+
+**Open:**
+
+- text tracked as moved (`w:moveFrom`, `w:moveTo`) is in no view of the reading by paragraph, nor in the stored
+  text. `compare_documents` keeps the engine's move detection, so a passage that was moved can be missing from the
+  reading of a compared document;
+- an `original` export for a narrower reader keeps the stored file name, with no suffix (goes with the firm's file
+  names, layer 2);
+- a deleted paragraph keeps its whole text in `document_edits.deleted_text`, with no bound of its own;
+- in a file whose `w:body` is not the first element of the document (a page colour, `w:background`), inserting or
+  deleting a paragraph is refused as if it were in a table: the check in `lib/docxEdit.ts` expects the usual path.
+  Older than this slice; reading by paragraph, substitutions and comments by number do work there;
+- list numbers in a reading by paragraph are the engine's for the file with its tracked changes, the same in every
+  view;
+- the outline does not list text in a text box of a header or footer.
+
+**Out of scope of this slice:** who made each tracked change and when; editing headers and footers; detecting
+clauses, parties or signature blocks by their wording; format over the connection; table rows and the rest of
+slice 1c.
+
 ## Connected apps (MCP v2, layer 1a: Word comments and exports) (2026-12-24)
 
 **Open:**
@@ -22,8 +43,8 @@ Sections below that say a PR is pending or a test is flaky were written before t
 
 **Out of scope of this slice:** format changes over the connection; withdrawing one's own comments or proposals;
 exporting several files and the firm's file names; panels; replying and resolving from LiTT's assistant; the
-connected-apps guide in the app, which does not yet mention comments or export variants; reading by paragraph,
-comparing versions, uploading a new version, version labels and table rows (later slices of layer 1).
+connected-apps guide in the app, which does not yet mention comments or export variants; uploading a new
+version, version labels and table rows (later slices of layer 1).
 
 ## Connected apps (MCP v2, layer 0) (2026-12-24)
 

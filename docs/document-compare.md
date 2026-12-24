@@ -21,6 +21,11 @@ other file, read the notice and confirmed. It follows the pattern of
 Only `.docx`. A `.doc`, a PDF or a Markdown file is `compare_not_supported`;
 LiTT does not convert silently first.
 
+A connected application can also compare **two versions of one document**
+(`compare_documents` with `against_version_id`, [mcp-server.md](mcp-server.md)):
+the result is named `<name> v2 vs v5 (cambios).docx`. The web route and dialog
+compare two different documents only.
+
 ## The result
 
 - A document in the **folder of the base** (same project), version 1,

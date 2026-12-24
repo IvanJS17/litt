@@ -45,7 +45,8 @@ was made from.
 - **Tracked paragraph insert / delete** (`edit_document.paragraph_edits`, up to 50 per
   call): `{op: "insert_after" | "insert_before", anchor, text, like?}` or
   `{op: "delete", paragraph}`; `anchor`, `like` and `paragraph` are text that finds ONE
-  paragraph of the body (not inside a table or content control). Both marks are tracked, the
+  paragraph of the body (not inside a table or content control); a connected application may give the
+  paragraph's number instead (see «Paragraph numbers»). Both marks are tracked, the
   paragraph's content **and its paragraph mark** (`w:ins`/`w:del` in `w:pPr/w:rPr`), author =
   the person's name. One `document_edits` row each, keyed by the id of the paragraph mark, so
   accept/reject from the card decides the whole paragraph: accepting an insertion or rejecting
@@ -60,7 +61,19 @@ was made from.
   `{comments: "keep" | "remove"}`): a NEW document (version 1, source
   `converted`, `… (copia limpia).docx`) from the current version with every
   tracked change accepted. The original does not change. Asked without comments, it is not made
-  when one cannot be removed, and the file is validated like every other Word file LiTT produces.
+  when one cannot be removed. The produced file is validated as a Word package; of the files LiTT writes
+  through this op, only the clean copy and the exports are validated.
+
+## Paragraph numbers
+
+A paragraph is named by its position, from 1, in `bodyParagraphs` (`lib/docxTrackedChanges.ts`): the one walk
+of the body, into tables and content controls, that the text reader, the substitution matcher, the reading by
+paragraph (`docxEdit`, kind `paragraphs`) and the engine operations share. The number holds for one version. A
+substitution may name it (`paragraph`: `find` and `occurrence` then count inside it); it adds and removes no
+paragraph, so the engine pass that follows reads the same numbers, turned into anchors by element path before
+its first operation. A number that does not exist refuses that item and says the range. Only connected
+applications are given numbers; the assistant's schema has none. See «Reading by paragraph» in
+[mcp-server.md](mcp-server.md).
 
 ## Numbering
 
