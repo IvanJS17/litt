@@ -20,7 +20,9 @@ import {
     saveMarkdownVersion,
 } from "@/app/lib/mikeApi";
 import { cn } from "@/app/lib/utils";
+import type { CitationQuote } from "../types";
 import type { DocxCloseGuard } from "./DocxRenderer.types";
+import { markQuoteIn } from "./markdownQuote";
 import { viewRoundingClass, type ViewRounding } from "./viewRounding";
 
 const NO_CITATIONS: never[] = [];
@@ -41,6 +43,9 @@ interface Props {
     canEdit?: boolean;
     rounded?: ViewRounding;
     refetchKey?: number | string;
+    /** The citation to mark and bring into view; `quoteFocusKey` asks for it again. */
+    quotes?: CitationQuote[];
+    quoteFocusKey?: string | number;
     onCloseGuardReady?: (guard: DocxCloseGuard | null) => void;
     /** A save made a new version (already the current one). */
     onSaved?: (version: MarkdownVersionSaved) => void;
@@ -103,6 +108,8 @@ function MarkdownViewContent({
     canEdit = false,
     rounded = true,
     refetchKey,
+    quotes,
+    quoteFocusKey,
     onCloseGuardReady,
     onSaved,
 }: Props) {
@@ -192,6 +199,14 @@ function MarkdownViewContent({
         !current.failed &&
         !!current.currentVersionId &&
         (versionId == null || versionId === current.currentVersionId);
+
+    const page = useRef<HTMLDivElement>(null);
+    const reading = !!current && !current.failed && !editing;
+    const quoteKey = JSON.stringify((quotes ?? []).map((entry) => entry.quote));
+    useEffect(() => {
+        const wanted = JSON.parse(quoteKey) as string[];
+        if (reading && wanted.length && page.current) return markQuoteIn(page.current, wanted);
+    }, [reading, text, quoteKey, quoteFocusKey]);
 
     const startEditing = () => {
         const rich = markdownSurvivesRichEditing(text);
@@ -430,7 +445,7 @@ function MarkdownViewContent({
                         />
                     )
                 ) : (
-                    <div className="px-6 py-4">
+                    <div ref={page} className="px-6 py-4">
                         <MarkdownContent
                             text={text}
                             inlineCitationTargets={NO_CITATIONS}

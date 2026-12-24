@@ -1,4 +1,4 @@
-import { normalizePdfQuoteText } from "./pdfQuoteSearch";
+import { locatePdfQuoteSegment, normalizePdfQuoteText, pdfQuoteSegments } from "./pdfQuoteSearch";
 let pdfjsLib: typeof import("pdfjs-dist") | null = null;
 
 export async function getPdfJs() {
@@ -98,19 +98,17 @@ const indexes = new WeakMap<HTMLElement[], ReturnType<typeof buildTextIndex>>();
  * the content stream's drawing order. On a table drawn column by column the
  * two disagree, and a quote reading across a row would never be found. Omit
  * it to match in drawing order.
+ *
+ * With `whole`, only a page that has a whole segment of the quote counts.
  */
 export async function highlightQuote(
     textDivs: HTMLElement[],
     quote: string,
     order?: readonly number[],
+    { whole = false }: { whole?: boolean } = {},
 ): Promise<boolean> {
     clearHighlights(textDivs);
-
-    // Split on ellipsis variants to highlight each segment separately
-    const segments = quote
-        .split(/\.{3}|…/)
-        .map((s) => onlyLetters(s))
-        .filter((s) => s.length > 0);
+    const segments = pdfQuoteSegments(quote);
 
     let indexed = indexes.get(textDivs);
     if (!indexed || indexed.order !== order) {
@@ -122,13 +120,12 @@ export async function highlightQuote(
     // Map: divIndex -> [strippedLocalStart, strippedLocalEnd]
     const divHighlightRanges = new Map<number, [number, number]>();
 
+    let matchEnd = 0;
     for (const segment of segments) {
-        const searchKey = segment.slice(0, 30);
-        const matchPos = fullStripped.indexOf(searchKey);
-        if (matchPos === -1) {
-            continue;
-        }
-        const matchEnd = matchPos + segment.length;
+        const match = locatePdfQuoteSegment(fullStripped, segment, matchEnd, whole);
+        if (!match) continue;
+        const matchPos = match.at;
+        matchEnd = matchPos + match.length;
 
         // Binary-search the first intersecting span instead of scanning all
         // spans for every quote segment.

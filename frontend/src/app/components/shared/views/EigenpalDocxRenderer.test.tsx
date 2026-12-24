@@ -211,14 +211,13 @@ it.each([false, true])("selects both separated revision ranges across paragraphs
 it("paints a citation across table cells without touching the selection, centres it, and clears it on deselect", () => {
     const onReady = vi.fn();
     render(<DocxRenderer bytes={new ArrayBuffer(1)} mode="edit" onReady={onReady} onError={vi.fn()} onRefused={vi.fn()} />);
-    const first = { blockId: "first-cell", paragraphIndex: 0, start: 0, length: 2, text: "P1" };
-    const last = { blockId: "last-cell", paragraphIndex: 1, start: 2, length: 5, text: "hours" };
-    const lastCell = { blockId: "last-cell", paragraphIndex: 1, start: 0, length: 1, text: "4" };
+    const paragraph = (blockId: string, text: string) => ({ blockId, text, acceptedText: text, acceptedSpans: [{ start: 0, length: text.length, acceptedStart: 0 }] });
     const editor = {
         snapshot: () => ({ reviewPaneOpen: false }),
         on: vi.fn().mockReturnValue(vi.fn()),
-        findMatches: (text: string) => ({ P1: [first], hours: [last], "4": [lastCell] })[text] ?? [],
-        query: () => [{ text: "P1" }, { text: "4 hours" }],
+        getParagraphs: () => [paragraph("first-cell", "P1"), paragraph("last-cell", "4 hours")],
+        getReviewItems: () => [{ kind: "comment", key: "comment-1", id: "1", isActive: true, text: "Who signs for the client?" }],
+        setActiveReviewItem: vi.fn().mockReturnValue({ ok: true }),
         setHighlights: vi.fn().mockReturnValue({ applied: 2, unavailable: 0 }),
         clearHighlights: vi.fn(),
         scrollToBlock: vi.fn(),
@@ -230,8 +229,8 @@ it("paints a citation across table cells without touching the selection, centres
     // Citation whitespace may differ from the document's paragraph breaks.
     expect(surface.selectText("P1 4 hours")).toBe(true);
     expect(editor.setHighlights).toHaveBeenCalledWith("citation", [
-        { blockId: "first-cell", start: 0, length: 2, scope: undefined },
-        { blockId: "last-cell", start: 0, length: 7, scope: undefined },
+        { blockId: "first-cell", start: 0, length: 2 },
+        { blockId: "last-cell", start: 0, length: 7 },
     ], { color: "var(--pdf-highlight-background)" });
     expect(editor.scrollToBlock).toHaveBeenCalledWith("first-cell", { block: "center" });
     // A citation is painted, never selected: the reader's caret stays put.
@@ -246,6 +245,13 @@ it("paints a citation across table cells without touching the selection, centres
     expect(surface.selectText("P1 4 hours")).toBe(false);
     expect(editor.clearHighlights).toHaveBeenCalledWith("citation");
     expect(surface.selectText("not in the document")).toBe(false);
+
+    // A quote of a margin comment opens its thread in the comment column, and the next citation closes it.
+    expect(surface.selectText("Who signs for the client?")).toBe(true);
+    expect(editor.exec).toHaveBeenCalledWith({ type: "toggleReviewPane" });
+    expect(editor.setActiveReviewItem).toHaveBeenLastCalledWith("comment-1", { reveal: "center" });
+    surface.clearRevisionHighlight();
+    expect(editor.setActiveReviewItem).toHaveBeenLastCalledWith(null);
 });
 
 it("keeps font failures non-fatal and permits dismissing their warning", () => {

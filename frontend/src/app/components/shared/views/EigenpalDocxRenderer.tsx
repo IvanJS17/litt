@@ -10,8 +10,9 @@ import { useOptionalUserProfile } from "@/app/contexts/UserProfileContext";
 import { docxModules } from "@/app/lib/docxReviewModule";
 import { DocxReviewPanel } from "./DocxReviewPanel";
 import { DocxNavigationMenu } from "./DocxNavigationMenu";
-import { findDocxQuote } from "./docxQuoteSelection";
+import { findDocxQuote, findDocxQuoteComment } from "./docxQuoteSelection";
 import { expandRevisionIds } from "./docxRevisionIds";
+import { openReviewPane } from "./docxReviewPane";
 import { useInertVectorImages } from "./useInertVectorImages";
 import "@docx-editor.dev/core/styles/editor.css";
 import styles from "./EigenpalDocxRenderer.module.css";
@@ -285,15 +286,19 @@ export default function DocxRenderer({ bytes, mode, toolbarVisible = true, readO
                         // a citation opened from the chat could arrive selected but
                         // invisible, and selecting it also moved the reader's caret.
                         selectText: (text) => {
-                            const match = findDocxQuote(editor, text);
-                            const painted = match && editor.setHighlights(CITATION_HIGHLIGHT, match.ranges, {
-                                color: CITATION_HIGHLIGHT_COLOR,
-                            }).applied > 0;
-                            if (!match || !painted) {
-                                editor.clearHighlights(CITATION_HIGHLIGHT);
-                                return false;
+                            const ranges = findDocxQuote(editor, text);
+                            if (ranges && editor.setHighlights(CITATION_HIGHLIGHT, ranges, { color: CITATION_HIGHLIGHT_COLOR }).applied > 0) {
+                                editor.scrollToBlock(ranges[0].blockId, { block: "center" });
+                                return true;
                             }
-                            editor.scrollToBlock(match.start.blockId, { block: "center" });
+                            editor.clearHighlights(CITATION_HIGHLIGHT);
+                            // The assistant also reads the margin comments: a quote of one opens its thread.
+                            const comment = findDocxQuoteComment(editor, text);
+                            if (!comment) return false;
+                            // First the column, which narrows the page: the passage is centred on what is left.
+                            openReviewPane(editor);
+                            if (!editor.setActiveReviewItem(comment, { reveal: "center" }).ok) return false;
+                            activeRevision.current = comment;
                             return true;
                         },
                         clearTextSelection: () => editor.clearHighlights(CITATION_HIGHLIGHT),
