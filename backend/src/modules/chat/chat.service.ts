@@ -2,7 +2,7 @@
 export {
   getAccessibleChat,
 } from "./chat.access";
-export { getAttachmentsOfChats, getChatMessages, getMessagesOfChats } from "./chat.messages";
+export { editedDocumentsOf, getAttachmentsOfChats, getChatMessages, getMessagesOfChats } from "./chat.messages";
 export {
   withChatOrigin,
   chatOriginColumns,

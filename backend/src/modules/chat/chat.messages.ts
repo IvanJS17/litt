@@ -18,6 +18,7 @@ import { withoutConnectionId } from "../../lib/connectionId";
 import { readableChatMessages } from "../../lib/chatReadAccess";
 import { readReviewRefs, reviewRefsOf } from "../../lib/citationSupport";
 import { type Db } from "../../lib/supabase";
+import { isUuid } from "../../lib/uuid";
 import { withDelegationEvents, withoutEmptyAssistantReservations } from "./engine/index";
 
 // Stored doc_edited events capture the `status` at the time the assistant
@@ -135,6 +136,48 @@ async function hydrateEditStatuses(
         }
         return next;
     });
+}
+
+/** A stored event is data from outside: at most this many of an answer's events are read. */
+const MAX_EDIT_EVENTS_READ = 5_000;
+
+export type StoredDocumentEdit = { documentId: string; versionId: string; changes: number };
+
+/**
+ * The documents an answer edited, from its stored `doc_edited` events, a
+ * subagent's included: the version the last event of each left, and how many
+ * changes its events carry. Identifiers and a number only, and no access check:
+ * the caller decides what may be told. `unidentified` counts the events that do
+ * not name a document and a version, plus one when there were too many events
+ * to read them all. null when the answer edited nothing.
+ */
+export function editedDocumentsOf(content: unknown): { documents: StoredDocumentEdit[]; unidentified: number } | null {
+    if (!Array.isArray(content)) return null;
+    let truncated = content.length > MAX_EDIT_EVENTS_READ;
+    const bounded = (content.slice(0, MAX_EDIT_EVENTS_READ) as { type?: unknown; events?: unknown }[]).map((event) => {
+        if (event?.type !== "delegation" || !Array.isArray(event.events)) return event;
+        truncated ||= event.events.length > MAX_EDIT_EVENTS_READ;
+        return { ...event, events: event.events.slice(0, MAX_EDIT_EVENTS_READ) };
+    });
+    const events = withDelegationEvents(bounded) as Record<string, unknown>[];
+    truncated ||= events.length > MAX_EDIT_EVENTS_READ;
+
+    const documents = new Map<string, StoredDocumentEdit>();
+    let unidentified = 0;
+    const id = (value: unknown) => (typeof value === "string" && isUuid(value) ? value.toLowerCase() : null);
+    for (const event of events.slice(0, MAX_EDIT_EVENTS_READ)) {
+        if (event?.type !== "doc_edited") continue;
+        const documentId = id(event.document_id);
+        const versionId = id(event.version_id);
+        if (!documentId || !versionId) {
+            unidentified++;
+            continue;
+        }
+        const changes = Array.isArray(event.annotations) ? event.annotations.length : 0;
+        documents.set(documentId, { documentId, versionId, changes: (documents.get(documentId)?.changes ?? 0) + changes });
+    }
+    if (truncated) unidentified++;
+    return documents.size || unidentified ? { documents: [...documents.values()], unidentified } : null;
 }
 
 // GET /chat/:chatId — the transcript, with the edit statuses hydrated and

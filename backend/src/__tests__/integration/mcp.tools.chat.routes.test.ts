@@ -149,6 +149,7 @@ import {
     PROJECT_PRIVATE,
     PROJECT_PUBLIC,
     VERSION_HELD,
+    VERSION_PUBLIC,
     type PersonName,
 } from "../helpers/mcpToolsWorld";
 
@@ -997,6 +998,36 @@ describe("answers and the connection's workspaces", () => {
             expect(out.data, turn).toMatchObject({ code: "content_source_unknown" });
             expect(out.data.answer).toBeUndefined();
         }
+    });
+
+    it("still lists what a turn of unknown provenance edited, and only counts what may not be told", async () => {
+        const LATER = "cccccccc-0000-4000-8000-0000000000e2";
+        tables().document_versions.push({ id: LATER, document_id: DOC_PUBLIC, training_stage: null, content_sha256: "e".repeat(64), deleted_at: null });
+        const edit = (document_id: string, version_id: string, changes: number) => ({
+            type: "doc_edited", filename: "contrato.docx", document_id, version_id, version_number: 1,
+            annotations: Array.from({ length: changes }, () => ({ deleted_text: "TEXTO-TACHADO", reason: "MOTIVO" })),
+        });
+        answer(
+            id(1),
+            [
+                edit(DOC_PUBLIC, VERSION_PUBLIC, 2),
+                { type: "delegation", events: [edit(DOC_PUBLIC, LATER, 1)] },
+                edit(DOC_HELD, VERSION_HELD, 1),
+                edit(DOC_PUBLIC, "", 0),
+                { type: "content", text: "Texto sin origen conocido." },
+            ],
+            [{ type: "citation_data", ref: 1, filename: "x.docx", quote: "q" }],
+        );
+        as("owner");
+        const token = await connect({ workspaces: [ORG] });
+
+        const { turn, chat } = await both(token, id(1));
+
+        expect(turn.data).toMatchObject({ code: "content_source_unknown" });
+        const message = messageOf(chat, id(1));
+        expect(message).toMatchObject({ withheld_source_unknown: true, edited_documents_withheld: 2 });
+        expect(message.edited_documents).toEqual([{ document_id: DOC_PUBLIC, version_id: LATER, changes: 3 }]);
+        expect(chat.raw).not.toContain("TEXTO-TACHADO");
     });
 
     it("a reply to a new message in a chat whose earlier answers drew on such a document is withheld too", async () => {
