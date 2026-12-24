@@ -16,7 +16,13 @@ const h = vi.hoisted(() => ({
     // The bytes of stored versions, and every path a writer put there.
     bytes: new Map<string, Buffer>(),
     written: [] as string[],
+    uploaded: new Map<string, Buffer>(),
 }));
+// Every test connects anew, more often than one address may register in an hour (read when the app loads).
+vi.hoisted(() => {
+    process.env.RATE_LIMIT_MCP_REGISTER_MAX = "1000";
+    process.env.RATE_LIMIT_MCP_AUTHORIZE_MAX = "1000";
+});
 
 vi.mock("../../lib/supabase", () => ({
     createServerSupabase: vi.fn(() => h.state!.db),
@@ -40,7 +46,10 @@ vi.mock("../../lib/storage", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../lib/storage")>()),
     storageEnabled: true,
     downloadFile: vi.fn(async (path: string) => h.bytes.get(path) ?? null),
-    uploadFile: vi.fn(async (path: string) => void h.written.push(path)),
+    uploadFile: vi.fn(async (path: string, content: ArrayBuffer) => {
+        h.written.push(path);
+        h.uploaded.set(path, Buffer.from(content));
+    }),
     getSignedUploadUrl: vi.fn(async (path: string) => `https://storage.test.example/put?path=${encodeURIComponent(path)}`),
     headFile: vi.fn(async (path: string) => (h.stored.has(path) ? { ...h.stored.get(path)!, etag: "etag" } : null)),
     copyFile: vi.fn(async (from: string, to: string) => void h.stored.set(to, h.stored.get(from)!)),
@@ -68,7 +77,9 @@ vi.mock("../../modules/mcp/mcp.catalog.js", async (importOriginal) => {
 
 import JSZip from "jszip";
 import { app } from "../../app";
-import { applyTrackedEdits } from "../../lib/docxTrackedChanges";
+import { applyTrackedEdits, extractDocxBodyText, extractTrackedChangeIds } from "../../lib/docxTrackedChanges";
+import { applyTrackedEdits as applyWordEdits } from "../../lib/docxEditClient";
+import { readDocxComments } from "../../lib/docxNotes";
 import { getMatterTree } from "../../modules/projects/projects.service";
 import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
 import {
@@ -100,6 +111,7 @@ beforeEach(() => {
     h.stored.clear();
     h.bytes.clear();
     h.written = [];
+    h.uploaded.clear();
     resetGrantBudgets();
     vi.stubEnv("LITT_MCP_SERVER", "enabled");
     vi.stubEnv("LITT_MCP_PUBLIC_URL", ISSUER);
@@ -722,7 +734,11 @@ async function storeContract() {
     zip.file("word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`);
     h.bytes.set("p/1", await zip.generateAsync({ type: "nodebuffer" }));
     tables().document_edits = [];
-    // Were something written, the database would take it: the assertions see it.
+    acceptWrites();
+}
+
+/** Were something written, the database would take it: the assertions see it. */
+function acceptWrites() {
     const db = h.state!.db as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
     const rpc = db.rpc.bind(db);
     db.rpc = async (fn, args) => {
@@ -954,6 +970,289 @@ describe("list_document_changes", () => {
 
         expect(done.data).toMatchObject({ decided: 1, version_id: "new-version", remaining_pending: 101 });
         expect(tables().document_edits.filter((row) => row.status === "accepted").map((row) => row.id)).toEqual([id(102)]);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Word comments and paragraphs over the connection, and what an export leaves out
+// ---------------------------------------------------------------------------
+
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"';
+const paragraph = (text: string) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+
+type FileComment = { id: number; on: string; runs: string[]; replyTo?: number };
+
+/** A whole Word package: its paragraphs, and comments as Word writes them (threads included). */
+async function word(paragraphs: string[], comments: FileComment[] = []) {
+    const paraId = (id: number) => String(id + 1).padStart(8, "0");
+    const body = paragraphs.map((text) => {
+        const here = comments.filter((c) => c.on === text);
+        return `<w:p>${here.map((c) => `<w:commentRangeStart w:id="${c.id}"/>`).join("")}<w:r><w:t xml:space="preserve">${text}</w:t></w:r>${here.map((c) => `<w:commentRangeEnd w:id="${c.id}"/><w:r><w:commentReference w:id="${c.id}"/></w:r>`).join("")}</w:p>`;
+    }).join("");
+    const types = "http://schemas.openxmlformats.org/package/2006/relationships";
+    const office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const main = "application/vnd.openxmlformats-officedocument.wordprocessingml";
+    const zip = new JSZip();
+    zip.file("[Content_Types].xml", `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${main}.document.main+xml"/>${comments.length ? `<Override PartName="/word/comments.xml" ContentType="${main}.comments+xml"/><Override PartName="/word/commentsExtended.xml" ContentType="${main}.commentsExtended+xml"/>` : ""}</Types>`);
+    zip.file("_rels/.rels", `<?xml version="1.0"?><Relationships xmlns="${types}"><Relationship Id="rId1" Type="${office}/officeDocument" Target="word/document.xml"/></Relationships>`);
+    zip.file("word/document.xml", `<?xml version="1.0"?><w:document ${W}><w:body>${body}</w:body></w:document>`);
+    if (comments.length) {
+        zip.file("word/_rels/document.xml.rels", `<?xml version="1.0"?><Relationships xmlns="${types}"><Relationship Id="rId1" Type="${office}/comments" Target="comments.xml"/><Relationship Id="rId2" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/></Relationships>`);
+        zip.file("word/comments.xml", `<?xml version="1.0"?><w:comments ${W}>${comments.map((c) => `<w:comment w:id="${c.id}" w:author="Revisora Prueba" w:date="2026-03-04T10:00:00Z"><w:p w14:paraId="${paraId(c.id)}">${c.runs.map((r) => `<w:r><w:t xml:space="preserve">${r}</w:t></w:r>`).join("")}</w:p></w:comment>`).join("")}</w:comments>`);
+        zip.file("word/commentsExtended.xml", `<?xml version="1.0"?><w15:commentsEx ${W}>${comments.map((c) => `<w15:commentEx w15:paraId="${paraId(c.id)}"${c.replyTo === undefined ? "" : ` w15:paraIdParent="${paraId(c.replyTo)}"`} w15:done="0"/>`).join("")}</w15:commentsEx>`);
+    }
+    return zip.generateAsync({ type: "nodebuffer" });
+}
+
+/** The file of the public document's current version. */
+function store(bytes: Buffer) {
+    h.bytes.set("p/1", bytes);
+    h.stored.set("p/1", { size: bytes.length, contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+    tables().document_edits = [];
+    acceptWrites();
+}
+
+const commentsOf = async (bytes: Buffer) => (await readDocxComments(bytes)).comments;
+const written = () => h.uploaded.get(h.written[0])!;
+const newVersions = () => tables().document_versions.filter((v) => v.document_id === DOC_PUBLIC && v.id !== VERSION_PUBLIC);
+/** A write answers with a signed download link. */
+const signing = () => void vi.stubEnv("DOWNLOAD_SIGNING_SECRET", "test-signing-secret");
+const sentActions = () => audits().map((a) => a.action).filter((a) => a === "mcp.client_ai_egress" || a === "mcp.document_exported");
+const onPublic = { document_id: DOC_PUBLIC, base_version_id: VERSION_PUBLIC };
+const substitute = (find: string, replace: string, before: string, after: string, reason?: string) => ({ find, replace, context_before: before, context_after: after, ...(reason ? { reason } : {}) });
+
+describe("edit_document with paragraphs and comments", () => {
+    beforeEach(signing);
+    const LONG = `Las partes guardan reserva ${"sobre cuanto conozcan con motivo del convenio y ".repeat(3)}durante el plazo adicional pactado.`;
+    const contract = () => word(["La Parte A paga en diez días.", LONG, "Firmas."]);
+    const asked = (anchor: string) => ({
+        ...onPublic,
+        edits: [substitute("diez", "quince", "en ", " días")],
+        paragraph_edits: [{ op: "insert_after", anchor: "Firmas.", text: "Anexo Alfa: calendario de pagos.", reason: "Falta el calendario" }],
+        comment_edits: [{ op: "add", anchor, text: "Confirmar el plazo.", audience: "internal" }],
+    });
+
+    it("writes a substitution, an inserted paragraph and a comment as one version, and nothing when the comment cannot be placed", async () => {
+        store(await contract());
+        tables().user_profiles.find((p) => p.user_id === PEOPLE.owner.id)!.display_name = "Ana Prueba";
+        as("owner");
+        const token = await connect();
+
+        const refused = await callTool(token, "edit_document", asked("un anexo que no existe"));
+
+        expect(h.written).toEqual([]);
+        expect(tables().document_edits).toEqual([]);
+        expect(refused.code).toBe("edit_not_applied");
+        expect(refused.data.detail).toContain("1 of 3 edit(s)");
+        expect(refused.data.detail).toContain("comment_edits[0]: anchor not found");
+
+        const done = await callTool(token, "edit_document", asked("plazo adicional pactado"));
+
+        expect(done.data).toMatchObject({ version_id: "new-version", applied: 2, comment_edits_applied: 1 });
+        expect(h.written).toHaveLength(1);
+        expect(newVersions()).toHaveLength(1);
+        expect(tables().document_edits).toContainEqual(expect.objectContaining({ status: "pending", inserted_text: "Anexo Alfa: calendario de pagos.", reason: "Falta el calendario" }));
+        expect(await commentsOf(written())).toEqual([
+            expect.objectContaining({ author: "Ana Prueba (LiTT)", text: "[Interno] Confirmar el plazo.", mark: "internal", anchor: "plazo adicional pactado" }),
+        ]);
+    });
+
+    it("replies to a comment and resolves its thread, and stops the whole call on an id the version does not have", async () => {
+        store(await word(["La Parte A paga en diez días."], [{ id: 0, on: "La Parte A paga en diez días.", runs: ["¿Plazo correcto?"] }]));
+        as("owner");
+        const token = await connect();
+        const edits = [substitute("diez", "quince", "en ", " días")];
+        const reply = (id: string) => ({ op: "reply", comment_id: id, text: "Queda en quince.", audience: "client" });
+
+        const refused = await callTool(token, "edit_document", { ...onPublic, edits, comment_edits: [reply("99")] });
+
+        expect(h.written).toEqual([]);
+        expect(refused.data.detail).toContain("comment_edits[0]: comment_id 99 is not a comment of this version.");
+
+        const done = await callTool(token, "edit_document", { ...onPublic, edits, comment_edits: [reply("0"), { op: "resolve", comment_id: "0" }] });
+
+        expect(done.data).toMatchObject({ version_id: "new-version", comment_edits_applied: 2 });
+        const [first, second] = await commentsOf(written());
+        expect(first).toMatchObject({ id: "0", text: "¿Plazo correcto?", resolved: true, parentId: null });
+        expect(second).toMatchObject({ text: "[Cliente] Queda en quince.", parentId: "0", resolved: true });
+    });
+
+    it("neither writes nor lists the comments of a pasante's version nobody approved", async () => {
+        h.bytes.set("p/3", await word(["Borrador: cláusula primera."], [{ id: 0, on: "Borrador: cláusula primera.", runs: ["Pendiente."] }]));
+        acceptWrites();
+        as("owner");
+        const token = await connect();
+        const versions = tables().document_versions.length;
+
+        const edit = await callTool(token, "edit_document", { document_id: DOC_HELD, base_version_id: VERSION_HELD, edits: [substitute("primera", "segunda", "cláusula ", ".")] });
+        const list = await callTool(token, "list_document_comments", { document_id: DOC_HELD });
+
+        expect(edit.code).toBe("training_approval_required");
+        expect(list.code).toBe("training_approval_required");
+        expect(h.written).toEqual([]);
+        expect(tables().document_versions).toHaveLength(versions);
+        expect(list.raw).not.toContain("Pendiente.");
+        expect(sentActions()).toEqual([]);
+    });
+});
+
+describe("list_document_comments", () => {
+    it("delivers them as one untrusted block, recorded before it leaves, cut by size with a cursor, and only inside the connection", async () => {
+        const clauses = Array.from({ length: 15 }, (_, i) => `Cláusula Alfa número ${i + 1}.`);
+        const long = "observación extensa ".repeat(199);
+        store(await word(clauses, clauses.map((on, i) => ({ id: i, on, runs: [i === 0 ? "[Cliente] " : "", long] }))));
+        as("owner");
+        const token = await connect();
+
+        const first = await callTool(token, "list_document_comments", { document_id: DOC_PUBLIC });
+
+        expect(first.data).toMatchObject({ version_id: VERSION_PUBLIC, comment_count: 15, next_cursor: expect.any(String) });
+        expect(first.data.comments[0]).toEqual({ id: "0", reply_to: null, audience: "client", resolved: false });
+        expect(first.data.content).toContain("<<<LITT_UNTRUSTED_DOCUMENT_TEXT");
+        expect(first.data.content).toContain("[0] Revisora Prueba, 2026-03-04, on «Cláusula Alfa número 1.»: [Cliente] observación");
+        // Nothing a person wrote is outside the block, names included.
+        const { content, ...rest } = first.data;
+        expect(JSON.stringify(rest)).not.toMatch(/Revisora|observación|Cláusula/);
+        expect(content.length).toBeLessThan(40_200);
+        expect(audits().at(-1)).toMatchObject({ action: "mcp.client_ai_egress", document_id: DOC_PUBLIC, detail: expect.objectContaining({ version_id: VERSION_PUBLIC }) });
+
+        const second = await callTool(token, "list_document_comments", { document_id: DOC_PUBLIC, cursor: first.data.next_cursor });
+        const seen = [...first.data.comments, ...second.data.comments].map((c: { id: string }) => c.id);
+        expect(seen).toEqual(clauses.map((_, i) => String(i)));
+        expect(second.data.next_cursor).toBeNull();
+
+        // With no way to record what leaves, nothing leaves.
+        const db = h.state!.db as unknown as { from: (table: string) => { insert: (row: Record<string, unknown>) => unknown } };
+        const from = db.from.bind(db);
+        db.from = (table) => {
+            const query = from(table);
+            const insert = query.insert.bind(query);
+            query.insert = (row) => (row.action === "mcp.client_ai_egress" ? Promise.resolve({ error: { message: "down" } }) : insert(row));
+            return query;
+        };
+        const unrecorded = await callTool(token, "list_document_comments", { document_id: DOC_PUBLIC });
+        expect(unrecorded.ok).toBe(false);
+        expect(unrecorded.raw).not.toContain("observación");
+
+        as("narrow");
+        const other = await connect({ workspaces: [ORG2] });
+        expect((await callTool(other, "list_document_comments", { document_id: DOC_PUBLIC })).code).toBe("not_found");
+    });
+});
+
+/** Both steps of export_document: what step 1 announced, and the answer and file of step 2. */
+async function exportBoth(token: string, ask: Record<string, unknown>) {
+    const announced = await callTool(token, "export_document", ask);
+    const res = await rpc(token, "tools/call", { name: "export_document", arguments: { ...ask, confirm: announced.data.confirm_token } });
+    const content = bodyOf(res).result!.content as unknown as { text?: string; resource?: { blob: string } }[];
+    return { announced, sent: JSON.parse(content[0].text!), file: Buffer.from(content[1].resource!.blob, "base64") };
+}
+
+describe("export_document variants", () => {
+    const CONTRACT = ["La Parte A paga en diez días.", "La entrega es en sobre cerrado.", `TERCERA.- ${"La Parte B conserva copia de cada entrega realizada. ".repeat(3)}`, "Fin."];
+    beforeEach(signing);
+
+    /** The file with tracked changes and their rows, as edit_document leaves them. */
+    async function proposed(reasons: [string, string, string], comments: FileComment[] = []) {
+        const edited = await applyWordEdits(
+            await word(CONTRACT, comments),
+            [substitute("diez", "quince", "en ", " días"), substitute("cerrado", "sellado", "sobre ", ".")],
+            { author: "Ana Prueba", paragraphs: [{ op: "delete", paragraph: "TERCERA.-" }] },
+        );
+        store(edited.bytes);
+        const changes = [...edited.changes, ...edited.paragraphs];
+        tables().document_edits = changes.map((c, i) => ({
+            id: `66666666-0000-4000-8000-00000000000${i + 1}`, document_id: DOC_PUBLIC, version_id: VERSION_PUBLIC, status: "pending",
+            ins_w_id: c.insId ?? null, del_w_id: c.delId ?? null, inserted_text: c.insertedText, deleted_text: c.deletedText, reason: reasons[i] || null,
+        }));
+    }
+
+    it("with reasons: announces the counts, writes one comment per reason on the inserted text, records what left, and takes no confirmation of another variant", async () => {
+        await proposed(["Plazo acordado", "", "Se repite en el anexo"]);
+        as("owner");
+        const token = await connect();
+        const ask = { document_id: DOC_PUBLIC, variant: "with_reasons" };
+        const first = await callTool(token, "export_document", ask);
+
+        expect(first.data).toMatchObject({
+            nothing_sent: true,
+            variant: "with_reasons",
+            audience: "internal",
+            filename: "contrato (con motivos).docx",
+            contents: { comments_kept: 0, comments_removed: 0, pending_changes_marked: 3, pending_changes_without_reason: 1, reasons_added: 2, reasons_withheld: 0, reasons_not_added: 0 },
+        });
+        for (const other of [{ variant: "clean" }, { variant: "with_reasons", audience: "client" }]) {
+            const reused = await callTool(token, "export_document", { document_id: DOC_PUBLIC, ...other, confirm: first.data.confirm_token });
+            expect(reused.code).toBe("confirmation_invalid");
+        }
+        expect(sentActions()).toEqual([]);
+
+        const { sent, file } = await exportBoth(token, ask);
+
+        expect(await commentsOf(file)).toEqual([
+            expect.objectContaining({ author: "Ana Prueba (LiTT)", text: "Plazo acordado", anchor: "quince" }),
+            expect.objectContaining({ author: "Ana Prueba (LiTT)", text: "Se repite en el anexo" }),
+        ]);
+        const record = audits().find((a) => a.action === "mcp.document_exported")!;
+        expect(record.detail).toMatchObject({ variant: "with_reasons", audience: "internal", bytes: file.length, sha256: createHash("sha256").update(file).digest("hex") });
+        expect(sent).toMatchObject({ size_bytes: file.length, sha256: createHash("sha256").update(file).digest("hex") });
+        expect(h.written).toEqual([]);
+    });
+
+    it("for a counterparty leaves out every marked comment, thread and reason; for the client only the internal ones", async () => {
+        await proposed(["[Interno] Margen de negociación", "Precisión de forma", "[Cliente] Lo pidió usted"], [
+            { id: 0, on: "Fin.", runs: ["[", "Inter", "no] Piso reservado"] },
+            { id: 1, on: "Fin.", runs: ["Respuesta sin marca"], replyTo: 0 },
+            { id: 2, on: "Fin.", runs: ["[cliente] Favor de confirmar"] },
+            { id: 3, on: "Fin.", runs: ["Visible para todos"] },
+            { id: 4, on: "Fin.", runs: ["[Internal] Second note"] },
+        ]);
+        as("owner");
+        const token = await connect();
+        const texts = async (file: Buffer) => (await commentsOf(file)).map((c) => c.text).sort();
+
+        const outside = await exportBoth(token, { document_id: DOC_PUBLIC, variant: "with_reasons", audience: "counterparty" });
+        const client = await exportBoth(token, { document_id: DOC_PUBLIC, audience: "client" });
+
+        expect(await texts(outside.file)).toEqual(["Precisión de forma", "Visible para todos"]);
+        expect(outside.announced.data.contents).toMatchObject({ comments_kept: 1, comments_removed: 4, reasons_added: 1, reasons_withheld: 2 });
+        expect(await texts(client.file)).toEqual(["Visible para todos", "[cliente] Favor de confirmar"]);
+    });
+
+    it("clean: the final text, with no tracked change and no comment left", async () => {
+        await proposed(["Plazo acordado", "", ""], [{ id: 0, on: "Fin.", runs: ["Visible para todos"] }]);
+        as("owner");
+        const token = await connect();
+
+        const { sent, file } = await exportBoth(token, { document_id: DOC_PUBLIC, variant: "clean" });
+
+        expect(sent.filename).toBe("contrato (copia limpia).docx");
+        expect(await extractTrackedChangeIds(file)).toEqual([]);
+        expect(await commentsOf(file)).toEqual([]);
+        expect((await extractDocxBodyText(file)).split("\n").filter(Boolean)).toEqual(["La Parte A paga en quince días.", "La entrega es en sobre sellado.", "Fin."]);
+    });
+
+    it("refuses a variant of a file that is not Word, and nothing leaves", async () => {
+        h.stored.set("p/2", { size: 10, contentType: "application/pdf" });
+        h.bytes.set("p/2", Buffer.from("%PDF-1.7 x"));
+        as("owner");
+        const token = await connect();
+
+        const out = await callTool(token, "export_document", { document_id: DOC_PRIVATE, variant: "clean" });
+
+        expect(out.code).toBe("not_a_word_document");
+        expect(out.data.confirm_token).toBeUndefined();
+        expect(sentActions()).toEqual([]);
+    });
+});
+
+describe("list_document_changes cursor", () => {
+    it("refuses an instant the database would not accept", async () => {
+        as("owner");
+        const token = await connect();
+        const cursor = Buffer.from(JSON.stringify({ c: "0000-01-01T00:00:00Z", i: "66666666-0000-4000-8000-000000000001", n: 0 }), "utf8").toString("base64url");
+
+        expect((await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC, cursor })).code).toBe("invalid_cursor");
     });
 });
 

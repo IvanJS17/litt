@@ -120,6 +120,7 @@ describe("edit_document", () => {
         training_held: false,
         annotations: [{ edit_id: E1, reason: "plazo" }, { edit_id: E2 }],
         errors: [],
+        comments: [],
     };
 
     it("proposes tracked changes in a new version, naming the version it was made on, and answers with ids and a summary but no document text", async () => {
