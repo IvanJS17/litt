@@ -21,6 +21,15 @@ PDF → Word does not exist: a PDF keeps no paragraphs, tables or styles, so the
 Word file would mislead. Do PDF → Markdown, then Markdown → Word. Pandoc is not
 used.
 
+**Which files store a PDF.** Only `.doc` and `.ppt`, which the browser cannot
+draw: a PDF rendition is made and stored when one is uploaded, copied or
+imported with a skill add-on. A `.docx` or `.pptx` is drawn from its own bytes
+and stores none, including the ones the assistant generates. A rendition stored
+earlier for one is neither deleted nor migrated: it is still served where a PDF
+is asked for, and a copy carries it along. Where a PDF is asked for and none is
+stored (a preview through `/display`, a conversion or download to PDF),
+LibreOffice makes it at that moment.
+
 **One Word → Markdown converter.** `backend/src/lib/docxMarkdown.ts`
 (`docxToMarkdown`) serves the person's conversion and `extractDocxMarkdown`
 (the `documentMarkdown` op), where it replaced a regex conversion. Tabular
@@ -140,8 +149,8 @@ runs beside a large reading.
 - A caller that still has to read its source takes the claim **first** and then
   downloads (`withClaimBeforeRead`), so it holds nothing while it waits: a
   preview with no stored PDF, Word → PDF (also when the stored PDF it names is
-  gone) and Markdown → PDF, a new version's rendition and the queued conversion
-  job.
+  gone) and Markdown → PDF, the rendition of a new `.doc`/`.ppt` version and the
+  queued conversion job.
 - A parse that runs LibreOffice inside the parser (`.doc`, `.ppt`) takes the
   same claim before the parser slot and, in the assistant's read and in a
   tabular row, before the download (they wait up to `EXTRACTION_TIMEOUT_MS`,
@@ -151,8 +160,8 @@ runs beside a large reading.
   (`withLargeFileTurn`, same wait): a tracked edit, accepting or rejecting
   changes, a clean copy, a Word or PDF → Markdown conversion, and a playbook's
   review, sources, draft attachments and import.
-- The PDF view of a file the assistant generates or copies is the queue's work
-  (`enqueueConversion`): the answer does not wait for LibreOffice.
+- The PDF of a `.doc` or `.ppt` the assistant copies without one is the queue's
+  work (`enqueueConversion`): the answer does not wait for LibreOffice.
 - The claim comes before the request slots: its holder does not queue for one,
   since those holding them may be waiting for the claim.
 
@@ -171,8 +180,8 @@ What a caller holds while it waits for its turn:
 | Jobs: search text, text precompute, summary, scan, email | none (deferred before downloading) |
 | Assistant's read and tabular row of a `.doc`/`.ppt`; tabular row of a large file | none (waits before downloading) |
 | Tracked edit, accept or reject, clean copy, Markdown conversion, and playbook reading or import of a large file | none (waits before downloading) |
-| Upload's Office → PDF rendition | none (the file is on disk) |
-| Preview with no stored PDF, Word → PDF, Markdown → PDF, a new version's rendition, the queued conversion job | none (waits before downloading) |
+| Upload's `.doc`/`.ppt` → PDF rendition | none (the file is on disk) |
+| Preview with no stored PDF, Word → PDF, Markdown → PDF, a copied `.doc`/`.ppt` version's rendition, the queued conversion job | none (waits before downloading) |
 
 After its turn, a playbook import keeps its file (up to 50 MiB) while the model
 compiles the rules, to store it then; it is a background job.

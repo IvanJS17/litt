@@ -106,12 +106,14 @@ export function shouldConvertToPdf(fileType: string | null | undefined) {
 }
 
 /**
- * The types whose text can only be read by round-tripping the file through
- * LibreOffice. Every other allowed type has an in-process reader — docx via
- * the tracked-changes extractor (mammoth as fallback), pptx via officeText,
- * spreadsheets via SheetJS, pdf via pdfjs — so .doc and .ppt are the only
- * ones read_document pays a subprocess conversion for, and therefore the only
- * ones worth precomputing and caching.
+ * The legacy binary Office types, which nothing but LibreOffice reads. Every
+ * other allowed type has an in-process reader — docx via the tracked-changes
+ * extractor (mammoth as fallback), pptx via officeText, spreadsheets via
+ * SheetJS, pdf via pdfjs — and docx and pptx are drawn by the browser from
+ * their own bytes. So .doc and .ppt are the only ones whose text is worth
+ * precomputing, and the only ones that store a PDF rendition when they are
+ * uploaded, copied or imported. `shouldConvertToPdf` is what a display
+ * converts on demand.
  */
 export function requiresLibreOfficeTextExtraction(
   fileType: string | null | undefined,

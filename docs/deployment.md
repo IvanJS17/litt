@@ -1392,8 +1392,10 @@ every change.
   install it; elsewhere the backend looks on `PATH`, in the usual Linux
   locations, and in `/Applications/LibreOffice.app` on macOS. Set
   `SOFFICE_BINARY_PATH` to the `soffice` executable for any other location.
-  Without it, Word and presentation uploads are kept without a PDF rendition
-  and the worker logs `conversion_unavailable` once per upload.
+  Without it, `.doc` and `.ppt` uploads are kept without a PDF rendition and
+  the worker logs `conversion_unavailable` once per upload, and nothing that
+  has to be converted when it is asked for (a preview or download as PDF) can
+  be.
 - Confirm the backend can reach the object store with the configured `R2_*`
   credentials before accepting uploads. When it cannot, completing an upload
   answers 503 and the server log names the failing storage operation and the

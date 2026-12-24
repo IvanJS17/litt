@@ -38,15 +38,6 @@ describe("the file size the database takes", () => {
 });
 
 describe("parseUploadSessionRequest", () => {
-  it("accepts an explicit PDF-generation opt-out for replacements and rejects non-booleans", () => {
-    const request = {
-      purpose: "document_version_replace",
-      destination: { document_id: USER_ID, version_id: SESSION_ID, generate_pdf: false },
-      files: [{ ...documentRequest(1).files[0], filename: "contract.docx" }],
-    };
-    expect(parseUploadSessionRequest(request, USER_ID, SESSION_ID).destination).toMatchObject({ generate_pdf: false });
-    expect(() => parseUploadSessionRequest({ ...request, destination: { ...request.destination, generate_pdf: "false" } }, USER_ID, SESSION_ID)).toThrow(UploadSessionValidationError);
-  });
   it("accepts a SHA-256 precondition for editor saves and rejects malformed hashes", () => {
     const request = {
       purpose: "document_version_replace",
@@ -136,7 +127,7 @@ describe("parseUploadSessionRequest", () => {
     ).toThrow(UploadSessionValidationError);
   });
 
-  it("accepts an editor save: a base version and no PDF on a new version, and nothing else", () => {
+  it("accepts an editor save: a base version on a new version, and nothing else", () => {
     const request = (destination: Record<string, unknown>) =>
       parseUploadSessionRequest(
         {
@@ -148,8 +139,10 @@ describe("parseUploadSessionRequest", () => {
         SESSION_ID,
       );
     expect(
-      request({ base_version_id: "44444444-4444-4444-8444-444444444444", generate_pdf: false }).destination,
-    ).toMatchObject({ base_version_id: "44444444-4444-4444-8444-444444444444", generate_pdf: false });
+      request({ base_version_id: "44444444-4444-4444-8444-444444444444" }).destination,
+    ).toMatchObject({ base_version_id: "44444444-4444-4444-8444-444444444444" });
+    // An editor opened before the release that stopped sending it.
+    expect(() => request({ base_version_id: "44444444-4444-4444-8444-444444444444", generate_pdf: false })).not.toThrow();
     expect(() => request({ base_version_id: "not-a-uuid" })).toThrow(UploadSessionValidationError);
     expect(() => request({ source: "user_edit" })).toThrow(UploadSessionValidationError);
   });

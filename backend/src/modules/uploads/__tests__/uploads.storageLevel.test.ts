@@ -98,7 +98,7 @@ const firmUpload = {
 
 const newVersion = {
   purpose: "document_version_create",
-  destination: { document_id: DOCUMENT, base_version_id: PROJECT, generate_pdf: false },
+  destination: { document_id: DOCUMENT, base_version_id: PROJECT },
   files: [{ client_id: "edit", filename: "contract.docx", size_bytes: 10 }],
 };
 

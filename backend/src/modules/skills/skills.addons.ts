@@ -20,7 +20,7 @@ import { chunkArray } from "../../lib/arrays";
 import {
   contentTypeForDocumentType,
   MAX_DOCUMENT_UPLOAD_BYTES,
-  shouldConvertToPdf,
+  requiresLibreOfficeTextExtraction,
 } from "../../lib/documentTypes";
 import { contentSha256 } from "../../lib/documentVersions";
 import { convertedPdfKey } from "../../lib/convert";
@@ -311,7 +311,7 @@ export async function importSkillAddon(
       );
       createdStoragePaths.push(sourcePath);
       let pdfStoragePath: string | null = null;
-      if (shouldConvertToPdf(asset.file_type)) {
+      if (requiresLibreOfficeTextExtraction(asset.file_type)) {
         const display = await prepareDocumentDisplay({
           filename: asset.filename,
           fileType: asset.file_type,

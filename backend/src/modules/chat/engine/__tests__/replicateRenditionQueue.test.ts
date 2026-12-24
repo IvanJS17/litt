@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // replicate_document, when the copied source has no PDF rendition: the copies
-// are inserted without one, no LibreOffice runs in the turn, and one conversion
-// job per copy fills it in.
+// are inserted without one and no LibreOffice runs in the turn. For .doc and
+// .ppt one conversion job per copy fills it in; .docx and .pptx keep none.
 
 const { downloadFile, headFile, uploadFile, docxToPdf, enqueueConversion, loadActiveVersion, space } = vi.hoisted(
     () => ({
@@ -141,8 +141,8 @@ function replicationDb(sealRows: unknown[] = [UNSEALED]) {
     return { db, versionRows, sealReads };
 }
 
-// A DOCX skill asset with no rendition — the exact case that pays for
-// LibreOffice inside replicate_document.
+// A skill asset with no rendition; a .doc or .ppt one is what queues a conversion.
+let sourceFileType = "docx";
 const SOURCE_LABEL = "skill-ref-skill-1-1";
 function makeStore(sourceFilename = "Precedent.docx", kind: "skill_asset" | "document" = "skill_asset"): DocStore {
     return new Map([
@@ -150,7 +150,7 @@ function makeStore(sourceFilename = "Precedent.docx", kind: "skill_asset" | "doc
             SOURCE_LABEL,
             {
                 filename: sourceFilename,
-                file_type: "docx",
+                file_type: sourceFileType,
                 storage_path: "skill-assets/precedent.docx",
                 ...(kind === "skill_asset" ? { source_kind: "skill_asset" as const } : {}),
             },
@@ -199,6 +199,7 @@ async function replicate(
 
 beforeEach(() => {
     vi.clearAllMocks();
+    sourceFileType = "docx";
     space.mockResolvedValue({ ok: true, space: { orgId: null, userId: "u" } });
     loadActiveVersion.mockResolvedValue(null);
     headFile.mockResolvedValue({ size: 5 });
@@ -221,7 +222,19 @@ describe("replicate_document rendition path", () => {
         expect(versionRows).toHaveLength(0);
     });
 
-    it("no in-band LibreOffice; one conversion job per copy", async () => {
+    it.each(["docx", "pptx"])("a .%s copy keeps no rendition and queues nothing", async (fileType) => {
+        sourceFileType = fileType;
+        const { db, versionRows } = replicationDb();
+
+        await replicate(db, {}, 2);
+
+        expect(versionRows[0].map((r) => r.pdf_storage_path)).toEqual([null, null]);
+        expect(docxToPdf).not.toHaveBeenCalled();
+        expect(enqueueConversion).not.toHaveBeenCalled();
+    });
+
+    it.each(["doc", "ppt"])("a .%s copy: no in-band LibreOffice; one conversion job per copy", async (fileType) => {
+        sourceFileType = fileType;
         const { db, versionRows } = replicationDb();
 
         await replicate(db, {}, 2);
@@ -240,7 +253,7 @@ describe("replicate_document rendition path", () => {
             expect(call).toMatchObject({
                 versionId,
                 userId: "user-1",
-                fileType: "docx",
+                fileType,
                 // Copies are inserted "ready" and usable from raw bytes; a
                 // rendition failure must never flip them to "error".
                 finalizeDocumentStatus: false,
@@ -252,6 +265,7 @@ describe("replicate_document rendition path", () => {
     });
 
     it("a failed enqueue still returns usable copies (no rendition)", async () => {
+        sourceFileType = "doc";
         enqueueConversion.mockRejectedValue(new Error("redis down"));
         const { db } = replicationDb();
         const index: DocIndex = {};
@@ -264,6 +278,7 @@ describe("replicate_document rendition path", () => {
         expect(content.ok).toBe(true);
         expect(content.copies).toHaveLength(1);
         expect(index["doc-0"]).toBeDefined();
+        expect(enqueueConversion).toHaveBeenCalledOnce();
     });
 
     it.each([

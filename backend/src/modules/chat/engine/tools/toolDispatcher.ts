@@ -70,7 +70,7 @@ import { enqueueConversion } from "../../../../lib/queue/conversionQueue";
 import {
   contentTypeForDocumentType,
   MAX_DOCUMENT_UPLOAD_BYTES,
-  shouldConvertToPdf,
+  requiresLibreOfficeTextExtraction,
 } from "../../../../lib/documentTypes";
 import { buildDownloadUrl } from "../../../../lib/downloadTokens";
 import { contentSha256, loadActiveVersion } from "../../../../lib/documentVersions";
@@ -1789,10 +1789,10 @@ export async function runToolCalls(
               continue;
             }
             if (!pdfBytes && sourceInfo.file_type.toLowerCase() === "pdf") pdfBytes = raw;
-            // An Office source with no rendition to copy: the copies are
+            // A .doc or .ppt source with no rendition to copy: the copies are
             // inserted without one and the conversion queue fills each in, so
             // the source is not kept in memory for LibreOffice's turn.
-            const queueRenditions = !pdfBytes && shouldConvertToPdf(sourceInfo.file_type);
+            const queueRenditions = !pdfBytes && requiresLibreOfficeTextExtraction(sourceInfo.file_type);
             // Build N filenames. With count=1 keep the
             // pre-existing "(copy)" suffix; with count>1 use
             // numbered "(1)", "(2)" suffixes.
