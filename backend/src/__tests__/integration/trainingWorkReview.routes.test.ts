@@ -95,6 +95,11 @@ const VERSION_HELD = id(500);
 const VERSION_APPROVED = id(501);
 const DOC_HELD = id(600);
 const DOC_APPROVED = id(601);
+const EDIT_REJECTED = id(800);
+const EDIT_ACCEPTED = id(801);
+const EDIT_PENDING = id(802);
+// Stored content is data from outside: an id that is not a uuid must not reach the query.
+const NOT_AN_EDIT_ID = "not-a-uuid";
 
 const ATTEMPT = "Considero que procede la rescisión por falta de pago, con base en lo pactado en el contrato.";
 const CONTRAST = "Coincide\n- La vía\nNo coincide\n- El plazo aplicable\nFaltó\n- Revisar la cláusula penal";
@@ -135,7 +140,16 @@ function seed() {
                     role: "assistant",
                     content: [
                         { type: "doc_created", version_id: VERSION_HELD },
-                        { type: "doc_edited", version_id: VERSION_APPROVED },
+                        {
+                            type: "doc_edited",
+                            version_id: VERSION_APPROVED,
+                            annotations: [{ edit_id: EDIT_REJECTED }, { edit_id: EDIT_PENDING }, { edit_id: NOT_AN_EDIT_ID }],
+                        },
+                        // A subagent's edits are the answer's too.
+                        {
+                            type: "delegation",
+                            events: [{ type: "doc_edited", version_id: VERSION_APPROVED, annotations: [{ edit_id: EDIT_ACCEPTED }] }],
+                        },
                     ],
                     citations: [
                         { verified: true, filename: "contrato.pdf", quote: "verificada" },
@@ -144,7 +158,11 @@ function seed() {
                 },
             ],
             document_edits: [
-                { chat_message_id: ASSISTANT_MSG, version_id: VERSION_APPROVED, status: "rejected" },
+                { id: EDIT_REJECTED, version_id: VERSION_APPROVED, status: "rejected" },
+                { id: EDIT_ACCEPTED, version_id: VERSION_APPROVED, status: "accepted" },
+                { id: EDIT_PENDING, version_id: VERSION_APPROVED, status: "pending" },
+                // Not a row a real database could hold: it would be counted if the id were not filtered out.
+                { id: NOT_AN_EDIT_ID, version_id: VERSION_APPROVED, status: "accepted" },
             ],
             document_versions: [
                 version(VERSION_HELD, "borrador.docx", "h1", DOC_HELD),
@@ -425,7 +443,9 @@ describe("the review", () => {
                 notes: 1,
                 citations: 2,
                 citations_unverified: 1,
+                edits_accepted: 1,
                 edits_rejected: 1,
+                edits_pending: 1,
                 held_versions: 1,
             },
         });

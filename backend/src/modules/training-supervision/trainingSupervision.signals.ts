@@ -17,6 +17,7 @@ import { heldVersionIds, type SealStage } from "../../lib/trainingRelease";
 import { REVIEW_MAX_NOTES } from "../../lib/trainingSupervisionAi";
 import { effectiveVerdict, type TrainingFoundation, type TrainingVerdict, type TrainingVerdictSource } from "../../lib/trainingVerdict";
 import { WORK_SURFACES } from "../../lib/trainingWork";
+import { isUuid } from "../../lib/uuid";
 
 export type NoteRow = {
     id: string;
@@ -171,6 +172,29 @@ function eventVersionIds(content: unknown): string[] {
                 for (const copy of event.copies as Record<string, unknown>[])
                     if (copy && typeof copy.version_id === "string") ids.push(copy.version_id);
             // A delegation's own events are the turn's too.
+            walk(event.events);
+        }
+    };
+    walk(content);
+    return ids;
+}
+
+/**
+ * The tracked changes an assistant message proposed, by the ids its
+ * `doc_edited` events keep, a delegation's included. Stored content is data
+ * from outside: what is not a uuid is left out, so it never reaches the query.
+ */
+function eventEditIds(content: unknown): string[] {
+    const ids: string[] = [];
+    const walk = (events: unknown) => {
+        if (!Array.isArray(events)) return;
+        for (const event of events as Record<string, unknown>[]) {
+            if (!event || typeof event !== "object") continue;
+            if (event.type === "doc_edited" && Array.isArray(event.annotations))
+                for (const annotation of event.annotations as Record<string, unknown>[]) {
+                    const id = annotation?.edit_id;
+                    if (typeof id === "string" && isUuid(id)) ids.push(id);
+                }
             walk(event.events);
         }
     };
@@ -370,6 +394,7 @@ export async function loadWorkSignals(
 
     const citations: { messageId: string; citation: Citation }[] = [];
     const versionIds = new Set<string>();
+    const editIds = new Set<string>();
     for (const row of rows) {
         if (row.role !== "assistant") continue;
         const list = row[spec.citations];
@@ -378,14 +403,15 @@ export async function loadWorkSignals(
                 if (citation && typeof citation === "object")
                     citations.push({ messageId: String(row.id), citation: citation as Citation });
         for (const id of eventVersionIds(row.content)) versionIds.add(id);
+        for (const id of eventEditIds(row.content)) editIds.add(id);
     }
 
     const edits = await selectIn<{ version_id: string; status: string }>(
         db,
         "document_edits",
         "version_id, status",
-        "chat_message_id",
-        rows.map((row) => String(row.id)),
+        "id",
+        [...editIds],
     );
     if (!edits.ok) return edits;
     for (const edit of edits.data) versionIds.add(edit.version_id);
