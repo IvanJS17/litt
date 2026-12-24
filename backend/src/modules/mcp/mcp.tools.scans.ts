@@ -28,7 +28,7 @@ import {
     proposeSplit,
     requestScanReading,
 } from "../documents/documents.service";
-import { documentUrl, emailOf, refuse } from "./mcp.tools.documentOps";
+import { documentUrl, emailOf, indexMatter, refuse } from "./mcp.tools.documentOps";
 import { defineMcpTool, mcpText, McpToolError } from "./mcp.tools";
 import { documentWorkspace, idSchema, POLL_AFTER_SECONDS, UNTRUSTED_NOTICE, untrusted } from "./mcp.toolkit";
 
@@ -324,6 +324,8 @@ export const createSplitDocumentsTool = defineMcpTool({
             body: { version_id: args.version_id, groups },
         });
         if (!result.ok) refuse(result, "create split documents");
+        // They all land in the original's matter.
+        await indexMatter(call, result.data.documents[0]?.project_id);
         return mcpText({
             source_document_id: args.document_id,
             documents: result.data.documents.map((d) => ({

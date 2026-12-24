@@ -96,9 +96,10 @@ const requestSchema = z.discriminatedUnion("purpose", [
         .object({
           document_id: z.string().uuid(),
           filename: z.string().trim().min(1).max(200).optional(),
-          // A person's edit made in the web editor: the version it was made
-          // on. The new version is a `user_edit` and is refused (409) if that
-          // version is no longer the current one.
+          // The version the file was made on: the new version is refused (409)
+          // if it is no longer the current one. From the web editor it is a
+          // person's edit (`user_edit`, Word only); from a connected
+          // application, an ordinary upload (see isEditorSave).
           base_version_id: z.string().uuid().optional(),
           // Read by nothing: an editor open since before the release that stopped sending it must still be able to save.
           generate_pdf: z.boolean().optional(),

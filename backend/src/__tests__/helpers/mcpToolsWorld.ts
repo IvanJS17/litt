@@ -277,7 +277,7 @@ export function buildWorld() {
             const files = tables.upload_session_files.filter((f) => f.session_id === target_session_id);
             if (files.every((f) => f.status === "completed")) session.status = "completed";
             else if (files.some((f) => f.status === "processing" || f.status === "uploaded")) session.status = "processing";
-            return null;
+            return session.status;
         },
         queue_upload_session_file_processing: ({ target_session_id, target_file_id }) => {
             const file = tables.upload_session_files.find((f) => f.session_id === target_session_id && f.id === target_file_id)!;
@@ -295,6 +295,7 @@ export function buildWorld() {
             tables.projects.push(row);
             return [row];
         },
+        create_document_version_for_upload_job: (args) => rpcs.create_document_version(args),
         // A new version, active at once (what documents.lifecycle asks of the database).
         create_document_version: (args) => {
             const meta = args.p_version as Row;

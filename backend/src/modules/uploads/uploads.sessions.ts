@@ -38,6 +38,7 @@ import {
 } from "../../lib/storageQuota";
 import type { Db } from "../../lib/supabase";
 import { sessionDestinationWritable } from "./uploads.access";
+import { indexUploadedMatter } from "./uploads.matterIndex";
 import { notifyUploadJobQueued } from "./uploads.wake";
 import {
   uploadSessionExpiresAt,
@@ -219,11 +220,12 @@ function verificationLeaseCutoff(): string {
   ).toISOString();
 }
 
-async function refreshSessionStatus(db: Db, sessionId: string): Promise<void> {
-  const { error } = await db.rpc("refresh_upload_session_status", {
+async function refreshSessionStatus(db: Db, sessionId: string): Promise<unknown> {
+  const { data, error } = await db.rpc("refresh_upload_session_status", {
     target_session_id: sessionId,
   });
   if (error) throw error;
+  return data;
 }
 
 /**
@@ -312,7 +314,8 @@ async function completeSessionFile(
         .in("status", ["pending_upload", "verifying"]);
       if (error) throw error;
     }
-    await refreshSessionStatus(db, session.id);
+    // The last file of a session can end here, after the others were processed.
+    await indexUploadedMatter(db, session, await refreshSessionStatus(db, session.id));
     return "resolved";
   }
 
@@ -358,7 +361,7 @@ async function completeSessionFile(
     claimed as UploadSessionFileRow,
   ]);
   if (!verified) {
-    await refreshSessionStatus(db, session.id);
+    await indexUploadedMatter(db, session, await refreshSessionStatus(db, session.id));
     const currentFiles = await loadSessionFiles(db, session.id);
     const current = currentFiles.find((candidate) => candidate.id === file.id);
     return current?.status === "error" ? "resolved" : "incomplete";
@@ -387,6 +390,8 @@ export async function createUploadSession(
     hourlySessionLimit: number;
     /** The space whose storage quota the session is checked against. */
     space: StorageSpace;
+    /** The connected application that opened the session, if one did. */
+    viaClientId?: string;
   },
 ): Promise<UploadResult<Record<string, unknown>>> {
   const { sessionId, userId, manifest } = args;
@@ -438,6 +443,16 @@ export async function createUploadSession(
   }
 
   try {
+    // Saved before any URL exists: the worker reads it from the session, and
+    // without it the file would be taken for one the web sent.
+    if (args.viaClientId) {
+      const { error: originError } = await db
+        .from("upload_sessions")
+        .update({ via_client_id: args.viaClientId })
+        .eq("id", sessionId)
+        .eq("user_id", userId);
+      if (originError) throw originError;
+    }
     const files = await signPendingFiles(manifest.files, expiresAt);
     return {
       ok: true,

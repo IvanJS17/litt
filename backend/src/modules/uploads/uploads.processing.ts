@@ -61,7 +61,9 @@ import { isAllocationFailure } from "../../lib/extraction/limits";
 import { isLargeFile, tryClaimLargeFile, wholeArrayBuffer, withLargeClaim, withLargeFileTurn } from "../../lib/extraction/largeFile";
 import { PersonalWorkspaceDisabledError } from "../../lib/managedAccounts";
 import { sessionDestinationWritable } from "./uploads.access";
+import { indexUploadedMatter } from "./uploads.matterIndex";
 import { MAX_UPLOAD_SIZE_BYTES, UPLOAD_VERIFICATION_LEASE_SECONDS } from "./uploads.manifest";
+import { isEditorSave } from "./uploads.shared";
 import { startClaimLoop } from "./uploads.claimLoop";
 import { notifyUploadJobDueAt, onUploadJobQueued } from "./uploads.wake";
 
@@ -77,6 +79,8 @@ type UploadSessionRow = {
     | "skill_reference_replace";
   destination: Record<string, unknown>;
   status: string;
+  /** The connected application that opened the session; null for the web. */
+  via_client_id?: string | null;
 };
 
 type UploadFileRow = {
@@ -762,6 +766,7 @@ async function processCreatedDocument(
   await holdsJob?.();
   const { error: versionError } = await createDocumentVersion(db, {
     authorship: { kind: "author", userId: session.user_id },
+    ...(session.via_client_id ? { via_client_id: session.via_client_id } : {}),
     id: versionId,
     document_id: documentId,
     storage_path: sourcePath,
@@ -858,7 +863,8 @@ async function processNewDocumentVersion(
   );
   await requireWritableDestination(db, session, file, holdsJob);
   await copyFile(file.sealed_storage_path, sourcePath);
-  // An editor save names the version it was made on.
+  // An editor save, and a connected application's new version, name the
+  // version they were made on.
   const baseVersionId = session.destination.base_version_id as
     | string
     | undefined;
@@ -884,7 +890,10 @@ async function processNewDocumentVersion(
     document_id: documentId,
     storage_path: sourcePath,
     pdf_storage_path: pdfPath,
-    source: baseVersionId ? "user_edit" : "user_upload",
+    source: isEditorSave(session.destination, session.via_client_id)
+      ? "user_edit"
+      : "user_upload",
+    ...(session.via_client_id ? { via_client_id: session.via_client_id } : {}),
 
     filename: requestedFilename,
     file_type: file.file_type,
@@ -896,7 +905,7 @@ async function processNewDocumentVersion(
   }, ...forJob(job));
   requireJobHeld(error);
   // The document moved on while the upload was processed: the RPC refused the
-  // edit under the document lock. Nothing was written; drop these bytes.
+  // version under the document lock. Nothing was written; drop these bytes.
   if (baseVersionId && isVersionConflict(error))
     throw new ChangedDocumentError();
   // Adding a version to a document that has been deleted is the same race as
@@ -1185,11 +1194,12 @@ function leaseLost(): AppError {
 async function refreshUploadSessionStatus(
   db: Db,
   sessionId: string,
-): Promise<void> {
-  const { error } = await db.rpc("refresh_upload_session_status", {
+): Promise<unknown> {
+  const { data, error } = await db.rpc("refresh_upload_session_status", {
     target_session_id: sessionId,
   });
   if (error) throw error;
+  return data;
 }
 
 /** Purposes whose worker writes a documents row (the older one is still accepted). */
@@ -1300,7 +1310,7 @@ export async function processUploadJob(
   const typedJob = job as UploadJobRow;
   const { data: session, error: sessionError } = await db
     .from("upload_sessions")
-    .select("id, user_id, user_email, purpose, destination, status")
+    .select("id, user_id, user_email, purpose, destination, status, via_client_id")
     .eq("id", typedJob.session_id)
     .maybeSingle();
   if (sessionError || !session) {
@@ -1545,7 +1555,11 @@ export async function processUploadJob(
   // best-effort). A job that goes on queues nothing, and neither does an
   // attempt that lost the job before this point.
   if (partialFailure) await queueEndedJobObjects(db, typedSession, file);
-  await refreshUploadSessionStatus(db, typedSession.id);
+  await indexUploadedMatter(
+    db,
+    typedSession,
+    await refreshUploadSessionStatus(db, typedSession.id),
+  );
 }
 
 export async function cleanupUploadSessions(db: Db): Promise<void> {
@@ -1630,7 +1644,9 @@ export async function cleanupUploadSessions(db: Db): Promise<void> {
       .eq("session_id", job.session_id)
       .eq("status", "processing");
     if (fileError) throw fileError;
-    await refreshUploadSessionStatus(db, job.session_id);
+    const sessionStatus = await refreshUploadSessionStatus(db, job.session_id);
+    if (endedSession)
+      await indexUploadedMatter(db, endedSession as UploadSessionRow, sessionStatus);
   }
 
   // Abandoned jobs are retried once their lease expires. Reported, so that

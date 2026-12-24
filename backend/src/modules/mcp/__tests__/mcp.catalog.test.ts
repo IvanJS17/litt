@@ -116,6 +116,7 @@ describe("MCP catalog", () => {
             "stop_tabular_run",
             "edit_document", // the same in-process engine as the chat's edit_document; writes one version
             "resolve_document_changes", // up to 20 changes of one Word file, as one version
+            "set_document_version_label", // one column of one version row
             "create_folder", // one row, like the web's create-folder route
             "move_documents", // up to 20 document rows, through the web's move service
             "rename_document", // one name, through the web's rename service
@@ -140,8 +141,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 79 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) and the three of the Papelera", () => {
-        expect(MCP_TOOLS).toHaveLength(79);
+    it("offers 80 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) and the three of the Papelera", () => {
+        expect(MCP_TOOLS).toHaveLength(80);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {

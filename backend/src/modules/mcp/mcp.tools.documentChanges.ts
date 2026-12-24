@@ -87,7 +87,7 @@ const LIST_MAX = 50;
 const NEXT_LIST = "Call list_document_changes again to see what is pending now.";
 
 /** The workspace of a document, refused where the person is an apprentice. */
-async function editorWorkspace(call: McpCall, documentId: string): Promise<string> {
+export async function editorWorkspace(call: McpCall, documentId: string): Promise<string> {
     const workspace = await documentWorkspace(call, documentId);
     if (modeOf(call.principal, workspace) === "A")
         throw new McpToolError(
@@ -204,7 +204,7 @@ function refuseChanges(failure: ServiceFailure, operation: string): never {
 }
 
 /** A version of the document a pasante's draft is not yet released from: its text stays in LiTT. */
-async function requireReleasable(call: McpCall, documentId: string, versionId: string): Promise<void> {
+export async function requireReleasable(call: McpCall, documentId: string, versionId: string): Promise<void> {
     const version = await loadActiveVersion(documentId, call.db, versionId);
     if (!version) throw notFound("The document");
     const releasable = await assertVersionReleasable(call.db, {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { createHash, randomBytes } from "node:crypto";
+import { Readable } from "node:stream";
 import { z } from "zod";
 import type { Db } from "../../lib/supabase";
 
@@ -51,6 +52,7 @@ vi.mock("../../lib/storage", async (importOriginal) => ({
         h.uploaded.set(path, Buffer.from(content));
     }),
     getSignedUploadUrl: vi.fn(async (path: string) => `https://storage.test.example/put?path=${encodeURIComponent(path)}`),
+    createFileReadStream: vi.fn((path: string) => Readable.from([h.bytes.get(path)!])),
     headFile: vi.fn(async (path: string) => (h.stored.has(path) ? { ...h.stored.get(path)!, etag: "etag" } : null)),
     copyFile: vi.fn(async (from: string, to: string) => void h.stored.set(to, h.stored.get(from)!)),
     deleteFile: vi.fn(async (path: string) => void h.stored.delete(path)),
@@ -83,6 +85,7 @@ import { applyTrackedEdits, bodyParagraphs, createParser, elChildren, elName, ex
 import { applyTrackedEdits as applyWordEdits } from "../../lib/docxEditClient";
 import { readDocxComments } from "../../lib/docxNotes";
 import { getMatterTree } from "../../modules/projects/projects.service";
+import { processUploadJob } from "../../modules/uploads/uploads.processing";
 import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
 import { unwrapUntrusted } from "../../modules/mcp/mcp.toolkit";
 import {
@@ -1697,7 +1700,9 @@ describe("reading and editing a Word document by paragraph", () => {
         const done = await compare({ against_version_id: version });
 
         expect(done.data).toMatchObject({ filename: "contrato v1 vs v5 (cambios).docx", matter_id: PROJECT_PUBLIC });
-        expect(tables().documents).toHaveLength(documents + 1);
+        // The comparison, and the matter's index written for it.
+        const index = tables().projects.find((p) => p.id === PROJECT_PUBLIC)!.index_document_id;
+        expect(tables().documents.slice(documents).map((d) => d.id)).toEqual([done.data.document_id, index]);
         h.bytes.set(h.written[0], h.uploaded.get(h.written[0])!);
         const read = await callTool(token, "read_document", { document_id: done.data.document_id, view: "marked" });
         expect(unwrapUntrusted(read.data.content)).toContain("{--diez--}");
@@ -1871,6 +1876,130 @@ describe("reading and editing a Word document by paragraph", () => {
 
         expect(done.data).toMatchObject({ version_id: "new-version", applied: 1 });
         expect(tables().document_edits).toContainEqual(expect.objectContaining({ deleted_text: "Uno.", status: "pending" }));
+    });
+});
+
+// ---------------------------------------------------------------------------
+// A new version through the connection, version labels and who made a version
+// ---------------------------------------------------------------------------
+
+/** The application the connections of this test registered. */
+const connectedApp = () => String(tables().mcp_grants[0].client_id);
+const newVersion = (token: string, document_id: string, base_version_id: string, filename = "escrito.pdf", size_bytes = 10) =>
+    callTool(token, "request_document_upload", { document_id, base_version_id, filename, size_bytes });
+const versionsOf = async (token: string, document_id: string) =>
+    (await callTool(token, "list_document_versions", { document_id })).data.versions as Record<string, unknown>[];
+/** A later version of the public document, made current. */
+function laterVersion(over: Record<string, unknown> = {}) {
+    const first = tables().document_versions.find((v) => v.id === VERSION_PUBLIC)!;
+    const later = { ...first, id: "cccccccc-0000-4000-8000-000000000009", version_number: 2, created_at: "2026-11-08T10:00:00Z", ...over };
+    tables().document_versions.push(later);
+    tables().documents.find((d) => d.id === DOC_PUBLIC)!.current_version_id = later.id;
+    return later;
+}
+
+describe("uploading a new version through the connection", () => {
+    it("refuses a base version that is no longer the current one, and opens no upload", async () => {
+        laterVersion();
+        as("editor");
+        const out = await newVersion(await connect(), DOC_PUBLIC, VERSION_PUBLIC);
+        expect(out.code).toBe("document_version_conflict");
+        expect(out.data.detail).toContain("no longer its current version");
+        expect(out.data.suggested_action).toContain("list_document_versions");
+        expect(tables().upload_sessions).toHaveLength(0);
+    });
+
+    it("takes a PDF over a Word document as an upload that records who sent it and through which application, while the web editor stays Word only", async () => {
+        as("editor");
+        const token = await connect();
+        const pdf = Buffer.from("%PDF-1.7\n");
+        const opened = await newVersion(token, DOC_PUBLIC, VERSION_PUBLIC, "escrito.pdf", pdf.length);
+        expect(opened.ok).toBe(true);
+        expect(tables().upload_sessions).toEqual([
+            expect.objectContaining({ purpose: "document_version_create", destination: { document_id: DOC_PUBLIC, base_version_id: VERSION_PUBLIC }, via_client_id: connectedApp() }),
+        ]);
+        // The same manifest from the web is an editor save.
+        const web = await request(app)
+            .post("/upload-sessions")
+            .send({ purpose: "document_version_create", destination: { document_id: DOC_PUBLIC, base_version_id: VERSION_PUBLIC }, files: [{ client_id: "web", filename: "escrito.pdf", size_bytes: pdf.length }] });
+        expect(web.status).toBe(400);
+        expect(web.body.detail).toBe("Only Word documents can be saved from the editor.");
+
+        const file = tables().upload_session_files[0];
+        h.stored.set(String(file.staging_storage_path), { size: pdf.length, contentType: "application/pdf" });
+        h.bytes.set(String(file.sealed_storage_path), pdf);
+        const sessionId = opened.data.upload_session_id as string;
+        expect((await callTool(token, "complete_document_upload", { upload_session_id: sessionId })).ok).toBe(true);
+        // The upload worker, on the job the completion queued.
+        tables().upload_processing_jobs = [{ id: "job-1", session_id: sessionId, file_id: file.id, attempts: 1, status: "running", locked_by: "worker-1" }];
+        await processUploadJob(h.state!.db as Db, "job-1", "worker-1");
+
+        expect(tables().document_versions.find((v) => v.id === file.resource_id)).toMatchObject({
+            document_id: DOC_PUBLIC,
+            file_type: "pdf",
+            source: "user_upload",
+            created_by: PEOPLE.editor.id,
+            via_client_id: connectedApp(),
+        });
+        const status = await callTool(token, "get_upload_status", { upload_session_id: sessionId });
+        expect(status.data.files[0]).toMatchObject({ status: "completed", document_id: DOC_PUBLIC, version_id: file.resource_id });
+    });
+
+    it("finds no document outside the connection and takes no held version as the base, and opens no upload", async () => {
+        as("narrow");
+        const elsewhere = await connect({ workspaces: [ORG2] });
+        expect((await newVersion(elsewhere, DOC_PUBLIC, VERSION_PUBLIC)).code).toBe("not_found");
+        as("editor");
+        expect((await newVersion(await connect(), DOC_HELD, VERSION_HELD)).code).toBe("training_approval_required");
+        expect(tables().upload_sessions).toHaveLength(0);
+    });
+
+    it("the application is the server's to say: a connection's upload records it, a web upload never does, and a manifest cannot name it", async () => {
+        as("editor");
+        const token = await connect();
+        await callTool(token, "request_document_upload", { matter_id: PROJECT_PUBLIC, filename: "escrito.pdf", size_bytes: 10 });
+        expect(tables().upload_sessions[0].via_client_id).toBe(connectedApp());
+
+        const manifest = { purpose: "document_create", destination: { scope: "project", project_id: PROJECT_PUBLIC }, files: [{ client_id: "web", filename: "escrito.pdf", size_bytes: 10 }] };
+        expect((await request(app).post("/upload-sessions").send(manifest)).status).toBe(201);
+        expect(tables().upload_sessions[1].via_client_id ?? null).toBeNull();
+        expect((await request(app).post("/upload-sessions").send({ ...manifest, via_client_id: connectedApp() })).status).toBe(400);
+        expect(tables().upload_sessions).toHaveLength(2);
+    });
+});
+
+describe("version labels and who made a version", () => {
+    it("lets an editor, and nobody who can only read, put and remove a one-line label on a version of that document", async () => {
+        const label = (token: string, version_id: string, value: string | null) =>
+            callTool(token, "set_document_version_label", { document_id: DOC_PUBLIC, version_id, label: value });
+        as("viewer");
+        expect((await label(await connect(), VERSION_PUBLIC, "Enviada a la Parte A")).code).toBe("forbidden");
+        as("editor");
+        const editor = await connect();
+        expect((await label(editor, VERSION_PRIVATE, "Alfa")).code).toBe("not_found");
+        expect((await label(editor, VERSION_PUBLIC, "Alfa\nBeta")).code).toBe("invalid_arguments");
+        expect(tables().document_versions.every((v) => !v.label)).toBe(true);
+
+        expect((await label(editor, VERSION_PUBLIC, "Enviada a la Parte A")).data).toEqual({ document_id: DOC_PUBLIC, version_id: VERSION_PUBLIC, label: "Enviada a la Parte A" });
+        expect((await versionsOf(editor, DOC_PUBLIC))[0].label).toBe("Enviada a la Parte A");
+        expect((await label(editor, VERSION_PUBLIC, null)).ok).toBe(true);
+        expect((await versionsOf(editor, DOC_PUBLIC))[0].label).toBeNull();
+    });
+
+    it("names the person who made a version and the application it came through, and neither for a version that recorded none", async () => {
+        tables().user_profiles.find((p) => p.user_id === PEOPLE.editor.id)!.display_name = "Ana Prueba";
+        as("editor");
+        const token = await connect();
+        laterVersion({ created_by: PEOPLE.editor.id, via_client_id: connectedApp() });
+        laterVersion({ id: "cccccccc-0000-4000-8000-00000000000a", version_number: 3, created_at: "2026-11-09T10:00:00Z", via_client_id: "an-application-no-longer-registered" });
+
+        const listed = await versionsOf(token, DOC_PUBLIC);
+        expect(listed.map((v) => [v.created_by, v.via_app])).toEqual([
+            [null, null],
+            ["Ana Prueba", "Claude"],
+            [null, "a connected application"],
+        ]);
+        expect(JSON.stringify(listed)).not.toContain(PEOPLE.editor.id);
     });
 });
 

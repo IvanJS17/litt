@@ -79,6 +79,10 @@ const as = (name: PersonName) => {
     h.caller = { id: PEOPLE[name].id, email: PEOPLE[name].email };
 };
 
+const indexOf = (matterId: string) => tables().projects.find((p) => p.id === matterId)!.index_document_id;
+/** The documents people and tools made: a matter's own index, written after them, is not one. */
+const madeDocuments = () => tables().documents.filter((d) => !tables().projects.some((p) => p.index_document_id === d.id));
+
 const ALL_SCOPES = ["litt.read", "litt.run", "litt.write", "litt.chat"];
 
 /** DCR → authorize → consent (as the current caller) → token. */
@@ -349,7 +353,9 @@ describe("create_note_document", () => {
         const made = await note(token);
         expect(made.ok).toBe(true);
         expect(made.data).toMatchObject({ filename: "Minuta de junta.md", matter_id: PROJECT_PUBLIC, url: `http://localhost:3000/projects/${PROJECT_PUBLIC}` });
-        expect(tables().documents).toHaveLength(4);
+        // The note, and the matter's index written for it.
+        expect(tables().documents).toHaveLength(5);
+        expect(tables().documents[4].id).toBe(indexOf(PROJECT_PUBLIC));
         expect(tables().documents.find((d) => d.id === made.data.document_id)).toMatchObject({
             project_id: PROJECT_PUBLIC, org_id: ORG, user_id: PEOPLE.editor.id, folder_id: null, status: "ready", current_version_id: made.data.version_id,
         });
@@ -408,7 +414,9 @@ describe("create_note_document", () => {
         const second = await note(token);
         expect(second.data.document_id).not.toBe(first.data.document_id);
         expect(second.data.filename).toBe("Minuta de junta (2).md");
-        expect(tables().documents).toHaveLength(5);
+        // Two notes and one index: the second note rewrites the index, it makes no other.
+        expect(tables().documents).toHaveLength(6);
+        expect(madeDocuments()).toHaveLength(5);
     });
 
     it("gives the same verdicts as adding a file to the matter on the web", async () => {
@@ -426,11 +434,11 @@ describe("create_note_document", () => {
                 });
                 // An outsider is not in the firm; `narrow` is, but connected an app that only covers the other firm.
                 const token = person === "outsider" || person === "narrow" ? await connect({ workspaces: [ORG2] }) : await connect();
-                const before = tables().documents.length;
+                const before = madeDocuments().length;
                 const tool = await note(token, { matter_id: matter });
                 expect(tool.ok, `${person} ${matter}`).toBe(expected);
                 if (person !== "outsider" && person !== "narrow") expect(rest.status < 400, `REST ${person} ${matter}`).toBe(expected);
-                expect(tables().documents).toHaveLength(before + (expected ? 1 : 0));
+                expect(madeDocuments()).toHaveLength(before + (expected ? 1 : 0));
                 if (!expected) {
                     // Someone who can open the matter but only read it is refused by name (the web's 403); everybody else cannot even see the matter.
                     expect(tool.code, `${person} ${matter}`).toBe(person === "viewer" || (person === "apprentice" && matter === PROJECT_PRIVATE) ? "forbidden" : "not_found");

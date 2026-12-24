@@ -369,6 +369,10 @@ const as = (name: PersonName) => {
 };
 const makeApprentice = () => tables().training_stages.push({ org_id: ORG, trainee_user_id: PEOPLE.apprentice.id, stage: "pasante", practice: null });
 
+const indexOf = (matterId: string) => tables().projects.find((p) => p.id === matterId)!.index_document_id;
+/** The documents people and tools made: a matter's own index, written after them, is not one. */
+const madeDocuments = () => tables().documents.filter((d) => !tables().projects.some((p) => p.index_document_id === d.id));
+
 const ALL_SCOPES = ["litt.read", "litt.run", "litt.write", "litt.chat"];
 const FULL = ["litt.read", "litt.run", "litt.write", "litt.chat"];
 
@@ -974,13 +978,13 @@ describe("parity: compare_documents allows and denies what the web route does", 
             const fenced = person === "outsider" || person === "narrow";
             const token = await connect({ workspaces: fenced ? [ORG2] : [ORG] });
             const rest = await request(app).post(`/single-documents/${DOC_PUBLIC}/compare`).send({ against_document_id: DOC_B });
-            const before = tables().documents.length;
+            const before = madeDocuments().length;
             const tool = await callTool(token, "compare_documents", { document_id: DOC_PUBLIC, against_document_id: DOC_B });
             expect(rest.status === 201, "web").toBe(WRITERS[person]);
             expect(tool.ok, "tool").toBe(rest.status === 201 && !fenced);
             if (!tool.ok) expect(tool.code).toBe(person === "viewer" ? "forbidden" : "not_found");
             // The web already made one document for the same pair (its name is taken: " (2)").
-            expect(tables().documents.length - before).toBe(tool.ok ? 1 : 0);
+            expect(madeDocuments().length - before).toBe(tool.ok ? 1 : 0);
         });
     }
 });
@@ -994,9 +998,11 @@ describe("compare_documents", () => {
         expect(out.data.filename).toMatch(/^contrato vs contrato-contraparte \(cambios\)\.docx$/);
         const version = tables().document_versions.find((v) => v.id === out.data.version_id)!;
         expect(version).toMatchObject({ source: "compared", version_number: 1, file_type: "docx", document_id: out.data.document_id });
-        expect(tables().documents).toHaveLength(7);
+        // The new document, and the matter's index written for it.
+        expect(tables().documents).toHaveLength(8);
+        expect(tables().documents[7].id).toBe(indexOf(PROJECT_PUBLIC));
         expect(tables().documents.find((d) => d.id === DOC_PUBLIC)!.current_version_id).toBe("cccccccc-0000-4000-8000-000000000001");
-        expect(h.stored.size).toBe(1);
+        expect(h.stored.size).toBe(2);
         expect(h.parserCalls).toEqual(["docxCompare"]);
     });
 
@@ -1086,7 +1092,9 @@ describe("compare_documents", () => {
         const token = await connect();
         expect((await callTool(token, "compare_documents", { document_id: DOC_PUBLIC, against_document_id: DOC_B })).ok).toBe(true);
         expect((await rpc(token, "tools/call", { name: "compare_documents", arguments: { document_id: DOC_PUBLIC, against_document_id: DOC_B } })).status).toBe(429);
-        expect(tables().documents).toHaveLength(7);
+        // The new document, and the matter's index written for it.
+        expect(tables().documents).toHaveLength(8);
+        expect(tables().documents[7].id).toBe(indexOf(PROJECT_PUBLIC));
     });
 });
 
@@ -1102,14 +1110,14 @@ describe("parity: conversion tools allow and deny what the web routes do", () =>
             const token = await connect({ workspaces: fenced ? [ORG2] : [ORG] });
             const webPreview = await request(app).get(`/single-documents/${DOC_PUBLIC}/convert/preview`).query({ target: "md" });
             const webConvert = await request(app).post(`/single-documents/${DOC_PUBLIC}/convert`).send({ target: "md" });
-            const before = tables().documents.length;
+            const before = madeDocuments().length;
             const preview = await callTool(token, "preview_document_conversion", { document_id: DOC_PUBLIC, target: "markdown" });
             const convert = await callTool(token, "convert_document", { document_id: DOC_PUBLIC, target: "markdown" });
             expect(preview.ok, "preview").toBe(webPreview.status === 200 && !fenced);
             expect(convert.ok, "convert").toBe(webConvert.status === 201 && !fenced);
             if (!preview.ok) expect(preview.code).toBe("not_found");
             if (!convert.ok) expect(convert.code).toBe(person === "viewer" ? "forbidden" : "not_found");
-            expect(tables().documents.length - before).toBe(convert.ok ? 1 : 0);
+            expect(madeDocuments().length - before).toBe(convert.ok ? 1 : 0);
         });
     }
 });
@@ -1161,9 +1169,11 @@ describe("convert_document", () => {
         expect(out.data).toMatchObject({ file_type: "md", matter_id: PROJECT_PUBLIC, source_document_id: DOC_PUBLIC, url: `http://localhost:3000/projects/${PROJECT_PUBLIC}` });
         expect(out.data.filename).toMatch(/\.md$/);
         expect(tables().document_versions.find((v) => v.id === out.data.version_id)).toMatchObject({ source: "converted", version_number: 1, file_type: "md" });
-        expect(tables().documents).toHaveLength(7);
+        // The new document, and the matter's index written for it.
+        expect(tables().documents).toHaveLength(8);
+        expect(tables().documents[7].id).toBe(indexOf(PROJECT_PUBLIC));
         expect(tables().documents.find((d) => d.id === DOC_PUBLIC)!.current_version_id).toBe("cccccccc-0000-4000-8000-000000000001");
-        expect(h.stored.size).toBe(1);
+        expect(h.stored.size).toBe(2);
     });
 
     it("answers the storage refusal and stores nothing when the space is past its margin", async () => {

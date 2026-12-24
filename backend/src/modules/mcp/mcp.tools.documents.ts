@@ -23,9 +23,10 @@ import {
     readStoredDocumentText,
 } from "../documents/documents.service";
 import { recordMcpEgress } from "./mcp.calls";
+import { registeredClientNames } from "./mcp.clients";
 import { mcpConfig } from "./mcp.config";
 import { defineMcpTool, mcpText, McpToolError, type McpCall } from "./mcp.tools";
-import { refuse } from "./mcp.tools.documentOps";
+import { indexMatter, refuse } from "./mcp.tools.documentOps";
 import {
     cursorSchema,
     decodeCursor,
@@ -421,7 +422,7 @@ export const listDocumentVersions = defineMcpTool({
     name: "list_document_versions",
     title: "List a document's versions",
     description:
-        "Lists the versions of one document, oldest first: number, where each came from (upload, conversion, edit...), when, size and whether it is waiting for a mentor's approval.",
+        "Lists the versions of one document, oldest first: number, where each came from (upload, conversion, edit...), when, size, its label, who made it (created_by), the connected application its uploaded file arrived through (via_app) and whether it is waiting for a mentor's approval. created_by and via_app are null on versions where they were not recorded.",
     inputSchema: z.object({ document_id: idSchema("document_id") }),
     scope: "litt.read",
     lane: "read",
@@ -432,10 +433,13 @@ export const listDocumentVersions = defineMcpTool({
     handler: async (args, call) => {
         const result = await listVersions(args.document_id, call.principal.userId, await call.userEmail(), call.db);
         if (!result.ok) throw notFound("The document");
+        const versions = result.versions as Record<string, unknown>[];
+        const viaOf = (version: Record<string, unknown>) => (version.via_client_id as string | null | undefined) ?? null;
+        const apps = await registeredClientNames(call.db, [...new Set(versions.flatMap((v) => viaOf(v) ?? []))]);
         return mcpText({
             document_id: args.document_id,
             current_version_id: result.current_version_id,
-            versions: (result.versions as Record<string, unknown>[]).map((version) => ({
+            versions: versions.map((version) => ({
                 id: version.id,
                 version_number: version.version_number ?? null,
                 // upload, converted, compared, split, user_edit, mcp_client...
@@ -448,6 +452,10 @@ export const listDocumentVersions = defineMcpTool({
                 has_scan_pages: ((version.textless_page_count as number | null) ?? 0) > 0,
                 deleted: !!version.deleted_at,
                 training_held: version.training_held === true,
+                label: version.label ?? null,
+                created_by: version.created_by_name ?? null,
+                // A removed registration keeps the fact, not the name.
+                via_app: viaOf(version) === null ? null : (apps.get(viaOf(version)!) ?? "a connected application"),
             })),
         });
     },
@@ -505,6 +513,7 @@ export const createNoteDocumentTool = defineMcpTool({
                     throw new McpToolError(created.code ?? "invalid_request", created.detail);
             }
         }
+        await indexMatter(call, created.data.project_id);
         return mcpText({
             document_id: created.data.document_id,
             version_id: created.data.version_id,

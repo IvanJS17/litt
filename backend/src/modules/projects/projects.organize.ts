@@ -580,6 +580,8 @@ export async function refreshMatterIndex(db: Db, actor: Actor): Promise<boolean>
           baseVersionId: base,
           source: "generated",
         });
+        // Another refresh wrote the index between the read and the save: it is written.
+        if (!saved.ok && saved.kind === "conflict") return false;
         if (!saved.ok) throw new Error(`index_version_failed:${saved.kind}`);
       }
     }

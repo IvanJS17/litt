@@ -33,6 +33,12 @@ const mocks = vi.hoisted(() => ({
   markStage: vi.fn(),
   sessionDestinationWritable: vi.fn(),
   notifyUploadJobDueAt: vi.fn(),
+  refreshMatterIndex: vi.fn(),
+}));
+
+// The index itself has its own tests (projects); here, when a session asks for it.
+vi.mock("../../projects/projects.service", () => ({
+  refreshMatterIndex: mocks.refreshMatterIndex,
 }));
 
 vi.mock("../../../lib/observability/report", async (importOriginal) => ({
@@ -117,6 +123,7 @@ import {
   startUploadProcessingWorkers,
 } from "../uploads.processing";
 import { notifyUploadJobQueued } from "../uploads.wake";
+import { memoryDb, type Row } from "../../../__tests__/helpers/memoryDb";
 
 type QueryResult = { data?: unknown; error?: unknown };
 
@@ -1843,6 +1850,40 @@ describe("upload processing", () => {
       storage_operation: "download",
       failure_code: "NoSuchKey",
     });
+  });
+
+  it("writes a matter's index once, when the last file of a session is processed", async () => {
+    const projectId = "66666666-6666-4666-8666-666666666666";
+    const files: Row[] = [1, 2].map((n) => ({
+      ...baseFile,
+      id: `22222222-2222-4222-8222-22222222222${n}`,
+      resource_id: `33333333-3333-4333-8333-33333333333${n}`,
+      filename: `alfa-${n}.pdf`,
+    }));
+    const tables: Record<string, Row[]> = {
+      upload_sessions: [{ ...baseSession, destination: { scope: "project", project_id: projectId } }],
+      upload_session_files: files,
+      upload_processing_jobs: files.map((file, i) => ({ id: `job-${i}`, session_id: baseSession.id, file_id: file.id, attempts: 1, status: "running", locked_by: "worker-1" })),
+      projects: [{ id: projectId, org_id: null }],
+      documents: [],
+      document_versions: [],
+      user_profiles: [],
+    };
+    const db = {
+      ...(memoryDb(tables).db as object),
+      // What the database answers: completed once no file is left.
+      rpc: async (name: string, args: { p_version?: Row }) =>
+        name === "refresh_upload_session_status"
+          ? { data: tables.upload_session_files.every((file) => file.status === "completed") ? "completed" : "processing", error: null }
+          : { data: { ...args.p_version, version_number: 1 }, error: null },
+    };
+
+    await processUploadJob(db as never, "job-0", "worker-1");
+    expect(tables.upload_session_files.map((file) => file.status)).toEqual(["completed", "uploaded"]);
+    expect(mocks.refreshMatterIndex).not.toHaveBeenCalled();
+
+    await processUploadJob(db as never, "job-1", "worker-1");
+    expect(mocks.refreshMatterIndex).toHaveBeenCalledExactlyOnceWith(db, { projectId, userId: baseSession.user_id, userEmail: "owner@example.com" });
   });
 
   it("marks a failed created document and safely queues the job for retry", async () => {
