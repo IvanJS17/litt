@@ -2969,7 +2969,8 @@
       "openGuide": "Open the guide",
       "navLabel": "Help",
       "hintLegalSources": "Your firm turned on ContextLex MX. Connect your account so the assistant can cite laws and case law.",
-      "hintRetainerReport": "The client’s Word file carries results only. The internal counts by type, complexity and level are in Panel."
+      "hintRetainerReport": "The client’s Word file carries results only. The internal counts by type, complexity and level are in Panel.",
+      "downloadWordAddin": "Download the add-in file"
     },
     "chat": {
       "title": "Assistant",
@@ -3612,6 +3613,54 @@
         "s5": {
           "heading": "What it does not do",
           "body": "It is not legal advice: it is support for review. It does not query ContextLex MX if your firm has not turned it on or you have not connected your account. If ContextLex MX fails, the answer carries the label “not verified: ContextLex MX failed”, and the model cannot remove it."
+        }
+      }
+    },
+    "word_addin": {
+      "title": "Word add-in",
+      "summary": "LiTT inside Microsoft Word: ask the assistant about the document you have open and decide, one by one, on the changes it proposes.",
+      "sections": {
+        "s1": {
+          "heading": "Use it when",
+          "body": "You work on the document in Word and do not want to leave it to ask the assistant, use a skill or review changes."
+        },
+        "s2": {
+          "heading": "For the whole firm (Windows, Mac and browser)",
+          "body": "Whoever administers Microsoft 365 in your firm does this once.",
+          "items": {
+            "i1": "Download the add-in file with the link above.",
+            "i2": "In the Microsoft 365 admin center, go to Settings › Integrated apps › Upload custom apps.",
+            "i3": "Choose the type “Office Add-in” and upload the file.",
+            "i4": "Choose who gets it: the whole firm, some people or just you. It can take up to 24 hours to appear in their Word.",
+            "i5": "It needs a Microsoft 365 or Office 365 business or enterprise subscription that includes Exchange email."
+          }
+        },
+        "s3": {
+          "heading": "Just for you, in Word for the browser",
+          "items": {
+            "i1": "Download the add-in file and open a document in Word for the browser.",
+            "i2": "Go to Home › Add-ins › More Settings › Upload My Add-in and upload the file.",
+            "i3": "It is kept in that browser: if you clear its data or use another one, upload it again."
+          }
+        },
+        "s4": {
+          "heading": "Just for you, on a Mac",
+          "items": {
+            "i1": "Download the add-in file.",
+            "i2": "In Finder, press Cmd + Shift + G and open ~/Library/Containers/com.microsoft.Word/Data/Documents. Copy the file into the wef folder; create it if it is not there.",
+            "i3": "Quit Word and open it again. The add-in is under Home › Add-ins."
+          }
+        },
+        "s5": {
+          "heading": "How to start",
+          "items": {
+            "i1": "Open LiTT from Word’s Home tab and sign in with your usual account.",
+            "i2": "In the panel’s settings choose your workspace: personal or your firm’s. Each chat stays in the workspace where it started."
+          }
+        },
+        "s6": {
+          "heading": "What it does not do",
+          "body": "It does not work on phones and we have not tested it on the iPad; the installation for the whole firm does not reach it there either. Word for Windows has no option to upload the file: the add-in arrives when whoever administers Microsoft 365 installs it."
         }
       }
     },

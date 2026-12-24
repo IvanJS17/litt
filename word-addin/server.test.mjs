@@ -116,6 +116,12 @@ test("caches only content-hashed files as immutable", async () => {
   );
 });
 
+test("a browser saves the manifest as a file", async () => {
+  const manifest = await fetch(`${addinOrigin}/manifest.xml`);
+  assert.equal(manifest.headers.get("content-disposition"), 'attachment; filename="litt-word.xml"');
+  assert.equal(await manifest.text(), "<OfficeApp />");
+});
+
 test("asks crawlers not to index the add-in pages", async () => {
   for (const pathname of ["/", "/taskpane.html"]) {
     const page = await fetch(`${addinOrigin}${pathname}`);

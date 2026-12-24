@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { Download } from "lucide-react";
 import { useMessages, useTranslations } from "next-intl";
 import type { TrainingStage } from "@mike/contracts";
 import { PillButtonUI, TabPillButtonUI } from "@mike/ui";
 import { Modal } from "@/app/components/modals/Modal";
+import { WORD_ADDIN_MANIFEST_URL } from "@/app/lib/mikeApi";
 import { type GuideContent, type GuideId, parseGuide, ROLE_GUIDE_IDS } from "./guideCatalog";
 import { useMyTrainingStage } from "./useMyTrainingStage";
 
@@ -133,6 +135,15 @@ function GuideBody({
                         {guide.title}
                     </h2>
                     <p className="text-sm text-gray-700">{guide.summary}</p>
+                    {id === "word_addin" ? (
+                        <a
+                            href={WORD_ADDIN_MANIFEST_URL}
+                            className="inline-flex min-h-8 items-center gap-1.5 rounded-sm text-sm text-interactive underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 pointer-coarse:min-h-11"
+                        >
+                            <Download aria-hidden="true" className="size-4" />
+                            {t("guides.ui.downloadWordAddin")}
+                        </a>
+                    ) : null}
                 </div>
                 {guide.tabs.length > 0 ? (
                     <StageTabs guide={guide} stage={stage} onStage={setStage} idBase={idBase} />

@@ -285,6 +285,10 @@ async function serveStatic(req, res, distRoot) {
       // preview of them leads nowhere (they were mostly
       // crawlers). Office ignores this header; it still needs the 200.
       ...(isHtml ? { "x-robots-tag": "noindex, nofollow" } : {}),
+      // A person installs the add-in from this file: a browser saves it.
+      ...(relative === "manifest.xml"
+        ? { "content-disposition": 'attachment; filename="litt-word.xml"' }
+        : {}),
     });
     if (req.method === "HEAD") {
       res.end();
