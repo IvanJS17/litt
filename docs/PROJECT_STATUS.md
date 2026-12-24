@@ -349,7 +349,7 @@ matter now:
 - The connected applications' mode B run record does not name the reviewed version (TD-049).
 - Checked on 2026-12-23 against the production database, and no longer open: Claude connected and in use, Word files
   edited and saved in the browser (230 saved versions on 19 documents since 2026-11-18), sign-up confirmation by e-mail, and the
-  phone navigation, approved by the owner on an iPhone on 2026-12-17.
+  phone navigation, whose prototype the owner approved on an iPhone on 2026-12-17 (#655).
 - Paths that have not run in production: a message in an assigned WhatsApp group, the Word add-in inside Word, and
   «Separar expediente».
 - Legal sources through MCP (experimental, off by default): ContextLex MX is connected since
