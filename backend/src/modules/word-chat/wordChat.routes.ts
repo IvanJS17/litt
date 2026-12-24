@@ -308,14 +308,14 @@ wordChatRouter.get("/", requireAuth, asyncRoute(async (req, res) => {
   res.json(result.chats);
 }));
 
-// GET /word-chat/:chatId?document_id=<embedded document UUID>
-// The add-in's own server names the file; the web only knows this address.
+// GET /word-chat/manifest: the add-in's own server names the file; the web only knows this address.
 wordChatRouter.get("/manifest", requireAuth, (_req, res) => {
   const origin = wordAddinOrigin();
   if (!origin) return void res.status(404).json({ detail: "The Word add-in is not available here." });
   res.redirect(302, `${origin}/manifest.xml`);
 });
 
+// GET /word-chat/:chatId?document_id=<embedded document UUID>
 wordChatRouter.get("/:chatId", requireAuth, asyncRoute(async (req, res) => {
   const userId = res.locals.userId as string;
   const parsedDocumentId = parseDocumentId(req.query.document_id);

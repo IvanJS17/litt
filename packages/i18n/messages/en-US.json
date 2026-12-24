@@ -3628,11 +3628,11 @@
           "heading": "For the whole firm (Windows, Mac and browser)",
           "body": "Whoever administers Microsoft 365 in your firm does this once.",
           "items": {
-            "i1": "Download the add-in file with the button above.",
+            "i1": "Download the add-in file with the link above.",
             "i2": "In the Microsoft 365 admin center, go to Settings › Integrated apps › Upload custom apps.",
             "i3": "Choose the type “Office Add-in” and upload the file.",
             "i4": "Choose who gets it: the whole firm, some people or just you. It can take up to 24 hours to appear in their Word.",
-            "i5": "It needs a Microsoft 365 business subscription that includes Exchange email."
+            "i5": "It needs a Microsoft 365 or Office 365 business or enterprise subscription that includes Exchange email."
           }
         },
         "s3": {
@@ -3660,7 +3660,7 @@
         },
         "s6": {
           "heading": "What it does not do",
-          "body": "It does not work on phones or on the iPad. In Word for Windows, Microsoft does not let a person upload the file on their own: it takes the installation for the whole firm."
+          "body": "It does not work on phones and we have not tested it on the iPad; the installation for the whole firm does not reach it there either. Word for Windows has no option to upload the file: the add-in arrives when whoever administers Microsoft 365 installs it."
         }
       }
     },

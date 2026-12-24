@@ -3628,11 +3628,11 @@
           "heading": "Para todo el despacho (Windows, Mac y navegador)",
           "body": "Lo hace una sola vez quien administra Microsoft 365 en tu despacho.",
           "items": {
-            "i1": "Descarga el archivo del complemento con el botón de arriba.",
+            "i1": "Descarga el archivo del complemento con el enlace de arriba.",
             "i2": "En el centro de administración de Microsoft 365, entra a Configuración › Aplicaciones integradas › Cargar aplicaciones personalizadas.",
             "i3": "Elige el tipo «Complemento de Office» y sube el archivo.",
             "i4": "Escoge quién lo recibe: todo el despacho, algunas personas o solo tú. Puede tardar hasta 24 horas en aparecerles en Word.",
-            "i5": "Pide una suscripción de Microsoft 365 para empresas que incluya correo de Exchange."
+            "i5": "Pide una suscripción de empresa de Microsoft 365 u Office 365 que incluya correo de Exchange."
           }
         },
         "s3": {
@@ -3660,7 +3660,7 @@
         },
         "s6": {
           "heading": "Qué no hace",
-          "body": "No funciona en el teléfono ni en el iPad. En Word para Windows, Microsoft no deja que una persona suba el archivo por su cuenta: hace falta la instalación para todo el despacho."
+          "body": "No funciona en el teléfono y no lo hemos probado en el iPad; ahí tampoco llega con la instalación para todo el despacho. Word para Windows no tiene la opción de subir el archivo: el complemento llega cuando lo instala quien administra Microsoft 365."
         }
       }
     },

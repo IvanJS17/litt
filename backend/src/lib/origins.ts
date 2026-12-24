@@ -39,7 +39,8 @@ export function wordAddinOrigin(env: NodeJS.ProcessEnv = process.env): string | 
     env.WORD_ADDIN_URL?.trim() ||
     (env.NODE_ENV === "production" ? "" : "https://localhost:3200");
   try {
-    return new URL(configured).origin;
+    const url = new URL(configured);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.origin : null;
   } catch {
     return null;
   }

@@ -306,9 +306,11 @@ describe("Word chat history routes", () => {
       const found = await request(app).get("/word-chat/manifest").set(...AUTH);
       expect(found.status).toBe(302);
       expect(found.headers.location).toBe("https://word.example.com/manifest.xml");
-      vi.stubEnv("WORD_ADDIN_URL", "");
       vi.stubEnv("NODE_ENV", "production");
-      expect((await request(app).get("/word-chat/manifest").set(...AUTH)).status).toBe(404);
+      for (const none of ["", "not a url", "file:///etc"]) {
+        vi.stubEnv("WORD_ADDIN_URL", none);
+        expect((await request(app).get("/word-chat/manifest").set(...AUTH)).status).toBe(404);
+      }
     } finally {
       vi.unstubAllEnvs();
     }
