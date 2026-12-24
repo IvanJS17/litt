@@ -141,7 +141,7 @@ not re-checked.
 
 
 **Closed on 2026-12-23** (#660: security debts that needed no owner decision; TD-034 and TD-037, and part of TD-039,
-in [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md)):
+whose rest closed the same day by owner decision, in [`TECHNICAL_DEBT.md`](TECHNICAL_DEBT.md)):
 
 - The `[http/internal-error]` line and the local line of a rejection that is not an `Error` carry the redacted form
   (`redactedError`, `backend/src/lib/safeError.ts`).

@@ -1,5 +1,5 @@
 import JSZip from "jszip";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runIsolatedExtraction, stopExtractionProcess } from "../isolated";
 import { MAX_WORD_PART_BYTES, extractPlaybookWordStructure } from "../playbookStructure";
 
@@ -538,7 +538,12 @@ describe("playbook Word extraction size bound", () => {
 });
 
 describe("the file of a playbook import in the isolated parser", () => {
-  afterAll(() => stopExtractionProcess());
+  // The suite runs with the parser in this process; these cross to the real child.
+  beforeAll(() => vi.stubEnv("EXTRACTION_ISOLATION", "on"));
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await stopExtractionProcess();
+  });
 
   it("comes back as its numbered text, and a part over the bound as too large", async () => {
     const read = (file: Buffer) =>
