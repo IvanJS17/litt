@@ -24,6 +24,7 @@ import {
     readZipTextBounded,
     type XNode,
 } from "./docxTrackedChanges";
+import { commentMarkOf, type CommentMark } from "./docxAudience";
 
 export const DOCX_COMMENTS_HEADING = "--- Comentarios del documento ---";
 export const DOCX_FOOTNOTES_HEADING = "--- Notas al pie ---";
@@ -44,6 +45,24 @@ const TRUNCATED_NOTICE = "[… se omiten más comentarios o notas por tamaño]";
 
 type Comment = { id: string; author: string; date: string; text: string; lastParaId: string };
 type Note = { id: string; text: string };
+
+/** One comment of a Word file, with its place in its thread. */
+export type DocxComment = {
+    /** Word's own `w:id`. */
+    id: string;
+    author: string;
+    date: string;
+    /** The text the comment points at (accepted view), "" when it points at none. */
+    anchor: string;
+    text: string;
+    /** «[Interno]» / «[Cliente]» at the start of the text (docxAudience.ts). */
+    mark: CommentMark | null;
+    /** The `w:id` of the first comment of its thread; null when this is it. */
+    parentId: string | null;
+    resolved: boolean;
+    /** Where its passage is among the commented passages of the body, for reading order. */
+    position: number;
+};
 type Anchor = { text: string; pendingSeparator: boolean; full: boolean };
 
 const attr = (n: XNode, name: string): string => {
@@ -97,11 +116,11 @@ function rootChildren(tree: XNode[], rootName: string): XNode[] {
     return [];
 }
 
-function readComments(tree: XNode[] | null): Comment[] {
+function readComments(tree: XNode[] | null, limit = MAX_COMMENTS): Comment[] {
     if (!tree) return [];
     const out: Comment[] = [];
     for (const c of rootChildren(tree, "w:comments")) {
-        if (elName(c) !== "w:comment" || out.length >= MAX_COMMENTS) continue;
+        if (elName(c) !== "w:comment" || out.length >= limit) continue;
         const { text, lastParaId } = plainText(elChildren(c));
         out.push({ id: attr(c, "w:id"), author: attr(c, "w:author"), date: attr(c, "w:date"), text, lastParaId });
     }
@@ -141,6 +160,8 @@ function readNotes(tree: XNode[] | null, root: string, item: string): Note[] {
 function walkDocument(tree: XNode[], wanted: Set<string>) {
     const anchors = new Map<string, Anchor>();
     const active = new Set<string>();
+    const commentOrder = new Map<string, number>();
+    const seen = (id: string) => { if (!commentOrder.has(id)) commentOrder.set(id, commentOrder.size); };
     const footnoteOrder: string[] = [];
     const endnoteOrder: string[] = [];
     const END_OF_PARAGRAPH = { "#end": [] } as XNode;
@@ -155,10 +176,12 @@ function walkDocument(tree: XNode[], wanted: Set<string>) {
         if (!name || name === "w:del") continue;
         if (name === "w:commentRangeStart") {
             const id = attr(n, "w:id");
+            seen(id);
             if (wanted.has(id)) { active.add(id); if (!anchors.has(id)) anchors.set(id, { text: "", pendingSeparator: false, full: false }); }
             continue;
         }
         if (name === "w:commentRangeEnd") { active.delete(attr(n, "w:id")); continue; }
+        if (name === "w:commentReference") { seen(attr(n, "w:id")); continue; }
         if (name === "w:footnoteReference") { footnoteOrder.push(attr(n, "w:id")); continue; }
         if (name === "w:endnoteReference") { endnoteOrder.push(attr(n, "w:id")); continue; }
         if (name === "w:t") {
@@ -179,37 +202,83 @@ function walkDocument(tree: XNode[], wanted: Set<string>) {
         const kids = elChildren(n);
         for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i]);
     }
-    return { anchors, footnoteOrder, endnoteOrder };
+    return { anchors, commentOrder, footnoteOrder, endnoteOrder };
 }
 
 const dayOf = (date: string) => (/^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(0, 10) : clip(date, 40));
 const who = (c: Comment) => clip(c.author, 120) || "Autor desconocido";
-const stamp = (c: Comment) => (c.date ? `, ${dayOf(c.date)}` : "");
 
-function commentsSection(comments: Comment[], threads: ReturnType<typeof readThreads>, anchors: Map<string, Anchor>): string {
-    if (comments.length === 0) return "";
+/** The comments with their threads resolved: a reply of a reply belongs to the thread's first comment. */
+function structured(comments: Comment[], threads: ReturnType<typeof readThreads>, anchors: Map<string, Anchor>, order: Map<string, number>): DocxComment[] {
     const byPara = new Map<string, Comment>();
     for (const c of comments) if (c.lastParaId) byPara.set(c.lastParaId, c);
-    const repliesOf = new Map<Comment, Comment[]>();
-    const top: Comment[] = [];
-    for (const c of comments) {
+    const parentOf = (c: Comment) => {
         const parent = threads.get(c.lastParaId)?.parent;
-        const owner = parent ? byPara.get(parent) : undefined;
-        if (owner && owner !== c) repliesOf.set(owner, [...(repliesOf.get(owner) ?? []), c]);
-        else top.push(c);
-    }
-    const entries = top.map((c, i) => {
-        const done = threads.get(c.lastParaId)?.done ? " (Resuelto)" : "";
-        const lines = [`[${i + 1}] ${who(c)}${stamp(c)}${done}`];
-        const anchor = clip(anchors.get(c.id)?.text ?? "", MAX_ANCHOR_CHARS);
-        if (anchor) lines.push(`Texto comentado: «${anchor}»`);
-        lines.push(`Comentario: ${clip(c.text, MAX_ENTRY_CHARS)}`);
-        for (const r of repliesOf.get(c) ?? []) {
-            lines.push(`  Respuesta de ${who(r)}${r.date ? ` (${dayOf(r.date)})` : ""}: ${clip(r.text, MAX_ENTRY_CHARS)}`);
+        return parent ? byPara.get(parent) : undefined;
+    };
+    const rootOf = (c: Comment) => {
+        const passed = new Set([c]);
+        let at = c;
+        for (let next = parentOf(at); next; next = parentOf(at)) {
+            // A loop of parents is no thread.
+            if (passed.has(next)) return c;
+            passed.add(next);
+            at = next;
+        }
+        return at;
+    };
+    return comments.map((c) => {
+        const root = rootOf(c);
+        return {
+            id: c.id,
+            author: who(c),
+            date: c.date ? dayOf(c.date) : "",
+            anchor: clip(anchors.get(c.id)?.text ?? "", MAX_ANCHOR_CHARS),
+            text: clip(c.text, MAX_ENTRY_CHARS),
+            mark: commentMarkOf(c.text),
+            parentId: root === c ? null : root.id,
+            resolved: threads.get(c.lastParaId)?.done ?? false,
+            position: order.get(c.id) ?? order.size,
+        };
+    });
+}
+
+function commentsSection(comments: DocxComment[]): string {
+    if (comments.length === 0) return "";
+    const entries = comments.filter((c) => c.parentId === null).map((c, i) => {
+        const done = c.resolved ? " (Resuelto)" : "";
+        const lines = [`[${i + 1}] ${c.author}${c.date ? `, ${c.date}` : ""}${done}`];
+        if (c.anchor) lines.push(`Texto comentado: «${c.anchor}»`);
+        lines.push(`Comentario: ${c.text}`);
+        for (const r of comments.filter((r) => r.parentId === c.id)) {
+            lines.push(`  Respuesta de ${r.author}${r.date ? ` (${r.date})` : ""}: ${r.text}`);
         }
         return lines.join("\n");
     });
     return `${DOCX_COMMENTS_HEADING}\n${entries.join("\n\n")}`;
+}
+
+/**
+ * The comments of a Word file as a list, in the order of the comments part.
+ * `complete` is false when the file has comments, or their threading, that
+ * this did not read (a part past the size bound, more comments than `limit`):
+ * a caller that must see every comment refuses then.
+ */
+export async function readDocxComments(bytes: Buffer, limit = MAX_COMMENTS): Promise<{ comments: DocxComment[]; complete: boolean }> {
+    const zip = await JSZip.loadAsync(bytes);
+    const commentsTree = await readPart(zip, "word/comments.xml");
+    const threadsTree = await readPart(zip, "word/commentsExtended.xml");
+    const comments = readComments(commentsTree, limit);
+    const unread = (tree: XNode[] | null, path: string) => tree === null && getZipEntry(zip, path) !== null;
+    const total = commentsTree ? rootChildren(commentsTree, "w:comments").filter((c) => elName(c) === "w:comment").length : 0;
+    const complete = total === comments.length && !unread(commentsTree, "word/comments.xml") && !unread(threadsTree, "word/commentsExtended.xml");
+    if (comments.length === 0) return { comments: [], complete };
+    const document = await readPart(zip, "word/document.xml");
+    const walked = document ? walkDocument(document, new Set(comments.map((c) => c.id))) : null;
+    return {
+        comments: structured(comments, readThreads(threadsTree), walked?.anchors ?? new Map(), walked?.commentOrder ?? new Map()),
+        complete,
+    };
 }
 
 function notesSection(heading: string, notes: Note[], order: string[]): string {
@@ -231,10 +300,10 @@ export async function docxNotesSection(bytes: Buffer): Promise<string> {
     const document = await readPart(zip, "word/document.xml");
     const walked = document
         ? walkDocument(document, new Set(comments.map((c) => c.id)))
-        : { anchors: new Map<string, Anchor>(), footnoteOrder: [], endnoteOrder: [] };
+        : { anchors: new Map<string, Anchor>(), commentOrder: new Map<string, number>(), footnoteOrder: [], endnoteOrder: [] };
     const threads = readThreads(await readPart(zip, "word/commentsExtended.xml"));
     const section = [
-        commentsSection(comments, threads, walked.anchors),
+        commentsSection(structured(comments, threads, walked.anchors, walked.commentOrder)),
         notesSection(DOCX_FOOTNOTES_HEADING, footnotes, walked.footnoteOrder),
         notesSection(DOCX_ENDNOTES_HEADING, endnotes, walked.endnoteOrder),
     ].filter(Boolean).join("\n\n");

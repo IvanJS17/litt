@@ -3,6 +3,9 @@
 // Pure data and checks: this file opens no Word package and imports no engine,
 // so the API may import it. The work is in docxEdit.ts (parser process only).
 
+import type { UiLocale } from "@mike/contracts";
+import { COMMENT_AUDIENCES, commentMarkOf, type CommentAudience } from "./docxAudience";
+import type { DocxComment } from "./docxNotes";
 import type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
 import { xmlTextProblem } from "./xmlText";
 
@@ -44,17 +47,49 @@ export type ParagraphEditInput =
     | { op: "insert_after" | "insert_before"; anchor: string; text: string; like?: string; reason?: string }
     | { op: "delete"; paragraph: string; reason?: string };
 
-/** A native Word comment on ONE passage of the body (`anchor` finds it; it must occur once). */
-export interface CommentEditInput {
-    anchor: string;
-    /** Plain text: never read as markdown, never a link or a field. */
-    text: string;
+/**
+ * One operation on the file's native Word comments: a comment on ONE passage of
+ * the body (`anchor` finds it; it must occur once), a reply to a comment, or
+ * marking a comment's thread resolved. `comment_id` is the comment's `w:id` in
+ * the file as it was read. `text` is plain: never markdown, a link or a field.
+ * `audience` writes the mark of who the comment is for (docxAudience.ts).
+ */
+export type CommentEditInput =
+    | { op?: "add"; anchor: string; text: string; audience?: CommentAudience }
+    | { op: "reply"; comment_id: string; text: string; audience?: CommentAudience }
+    | { op: "resolve"; comment_id: string };
+
+/** A pending change of LiTT, as an export looks for it in the file to write its reason next to it. */
+export interface ExportChange {
+    insId: string | null;
+    delId: string | null;
+    insertedText: string;
+    deletedText: string;
+    reason: string;
+}
+
+/** What an export of a Word file leaves in it, and what it could not add. */
+export interface ExportCounts {
+    commentsKept: number;
+    commentsRemoved: number;
+    /** Pending changes of LiTT found marked in the file. */
+    changesMarked: number;
+    changesWithoutReason: number;
+    reasonsAdded: number;
+    /** Reasons the reader of this file is not to see. */
+    reasonsWithheld: number;
+    /** Reasons whose change could not be found as recorded, or takes no comment. */
+    reasonsNotAdded: number;
 }
 
 export type DocxEditArgs =
-    | { kind: "edit"; author: string; edits: EditInput[]; formats: FormatEditInput[]; paragraphs?: ParagraphEditInput[]; comments?: CommentEditInput[] }
+    | { kind: "edit"; author: string; edits: EditInput[]; formats: FormatEditInput[]; paragraphs?: ParagraphEditInput[]; comments?: CommentEditInput[]; commentLocale?: UiLocale }
     | { kind: "resolve"; changeIds: string[]; mode: "accept" | "reject" }
-    | { kind: "cleanCopy"; comments: "keep" | "remove" };
+    | { kind: "cleanCopy"; comments: "keep" | "remove" }
+    /** The comments of the file, as a list. */
+    | { kind: "comments" }
+    /** The file an export sends: the comments `audience` may not read removed, then `reasons` added as comments. */
+    | { kind: "export"; audience: CommentAudience; changes: ExportChange[]; addReasons: boolean };
 
 export interface AppliedFormat {
     index: number;
@@ -70,7 +105,12 @@ export interface AppliedParagraph extends AppliedChange {
 
 export interface AppliedComment {
     index: number;
+    op?: "add" | "reply" | "resolve";
+    /** The passage of an added comment; "" otherwise. */
     anchor: string;
+    /** The comment a reply or a resolution names. */
+    comment_id?: string;
+    /** As written, mark included; "" for a resolution. */
     text: string;
     /** The author Word shows: the person's name and «(LiTT)». */
     author: string;
@@ -98,6 +138,11 @@ export interface DocxEditSummary {
     /** cleanCopy: how many tracked changes and comments the copy lost. */
     accepted?: number;
     commentsRemoved?: number;
+    /** comments: the list, and whether it is all of them. */
+    commentList?: DocxComment[];
+    commentListComplete?: boolean;
+    /** export: what the file that was made carries. */
+    exported?: ExportCounts;
 }
 
 const FORMAT_KEYS = ["paragraph", "find", "font_family", "font_size_pts", "bold", "italic", "like", "reason"] as const;
@@ -207,25 +252,75 @@ export function assistantCommentAuthor(person: string): string {
 
 const COMMENT_KEYS = ["anchor", "text"] as const;
 
+const unknownFields = (input: Record<string, unknown>, known: readonly string[]): string | null => {
+    const unknown = Object.keys(input).filter((key) => !known.includes(key));
+    return unknown.length ? `Unsupported field${unknown.length > 1 ? "s" : ""}: ${unknown.join(", ")}. Supported: ${known.join(", ")}.` : null;
+};
+
+const commentAnchor = (anchor: unknown): { anchor: string } | { reason: string } =>
+    typeof anchor !== "string" || !anchor.trim() || anchor.length > MAX_LOCATOR_CHARS
+        ? { reason: "anchor must be text that finds ONE passage of the document (up to 400 characters): the comment is attached to it." }
+        : { anchor };
+
+/** The words of a comment as one paragraph of plain text, or why they are refused. */
+function commentText(text: unknown): { text: string } | { reason: string } {
+    if (typeof text !== "string" || !text.trim()) return { reason: "text must be the words of the comment." };
+    if (text.length > MAX_COMMENT_CHARS) return { reason: `text is too long: at most ${MAX_COMMENT_CHARS} characters per comment.` };
+    const problem = xmlTextProblem(text, "text");
+    if (problem) return { reason: problem };
+    if (/[\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(text))
+        return { reason: "text has control or direction-override characters: a comment is plain text." };
+    // One paragraph of plain text: line breaks become spaces.
+    return { text: text.split(/[\r\n]+/).map((line) => line.trim()).filter(Boolean).join(" ") };
+}
+
 /** A comment edit as the op may receive it, or why it is refused (the text goes to the model). */
-export function validateCommentEdit(raw: unknown): { ok: true; edit: CommentEditInput } | { ok: false; reason: string } {
+export function validateCommentEdit(raw: unknown): { ok: true; edit: Extract<CommentEditInput, { anchor: string }> } | { ok: false; reason: string } {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, reason: "A comment edit must be an object." };
     const input = raw as Record<string, unknown>;
-    const unknown = Object.keys(input).filter((key) => !(COMMENT_KEYS as readonly string[]).includes(key));
-    if (unknown.length)
-        return { ok: false, reason: `Unsupported field${unknown.length > 1 ? "s" : ""}: ${unknown.join(", ")}. Supported: ${COMMENT_KEYS.join(", ")}.` };
-    const anchor = input.anchor;
-    if (typeof anchor !== "string" || !anchor.trim() || anchor.length > MAX_LOCATOR_CHARS)
-        return { ok: false, reason: "anchor must be text that finds ONE passage of the document (up to 400 characters): the comment is attached to it." };
-    const text = input.text;
-    if (typeof text !== "string" || !text.trim()) return { ok: false, reason: "text must be the words of the comment." };
-    if (text.length > MAX_COMMENT_CHARS) return { ok: false, reason: `text is too long: at most ${MAX_COMMENT_CHARS} characters per comment.` };
-    const problem = xmlTextProblem(text, "text");
-    if (problem) return { ok: false, reason: problem };
-    if (/[\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(text))
-        return { ok: false, reason: "text has control or direction-override characters: a comment is plain text." };
-    // One paragraph of plain text: line breaks become spaces.
-    return { ok: true, edit: { anchor, text: text.split(/[\r\n]+/).map((line) => line.trim()).filter(Boolean).join(" ") } };
+    const unknown = unknownFields(input, COMMENT_KEYS);
+    if (unknown) return { ok: false, reason: unknown };
+    const anchor = commentAnchor(input.anchor);
+    if ("reason" in anchor) return { ok: false, reason: anchor.reason };
+    const text = commentText(input.text);
+    if ("reason" in text) return { ok: false, reason: text.reason };
+    return { ok: true, edit: { ...anchor, ...text } };
+}
+
+const OPERATION_KEYS = {
+    add: ["op", "anchor", "text", "audience"],
+    reply: ["op", "comment_id", "text", "audience"],
+    resolve: ["op", "comment_id"],
+} as const;
+
+/**
+ * A comment operation a connected application asks for: add, reply or resolve,
+ * each new text with who it is for. The mark is written from `audience`, so the
+ * text may not start with one of its own.
+ */
+export function validateCommentOperation(raw: unknown): { ok: true; edit: CommentEditInput } | { ok: false; reason: string } {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, reason: "A comment edit must be an object." };
+    const input = raw as Record<string, unknown>;
+    const op = input.op;
+    if (op !== "add" && op !== "reply" && op !== "resolve") return { ok: false, reason: "op must be add, reply or resolve." };
+    const unknown = unknownFields(input, OPERATION_KEYS[op]);
+    if (unknown) return { ok: false, reason: unknown };
+    const id = input.comment_id;
+    if (op !== "add" && (typeof id !== "string" || !/^\d{1,12}$/.test(id)))
+        return { ok: false, reason: "comment_id must be the id of a comment, as list_document_comments gives it." };
+    if (op === "resolve") return { ok: true, edit: { op, comment_id: id as string } };
+    const audience = input.audience;
+    if (!(COMMENT_AUDIENCES as readonly unknown[]).includes(audience))
+        return { ok: false, reason: `audience is required: ${COMMENT_AUDIENCES.join(", ")}.` };
+    const text = commentText(input.text);
+    if ("reason" in text) return { ok: false, reason: text.reason };
+    if (commentMarkOf(text.text) !== null)
+        return { ok: false, reason: "Do not start the text with [Interno] or [Cliente]: audience writes that mark." };
+    const who = audience as CommentAudience;
+    if (op === "reply") return { ok: true, edit: { op, comment_id: id as string, ...text, audience: who } };
+    const anchor = commentAnchor(input.anchor);
+    if ("reason" in anchor) return { ok: false, reason: anchor.reason };
+    return { ok: true, edit: { op, ...anchor, ...text, audience: who } };
 }
 
 /**
@@ -266,7 +361,7 @@ export function assertXmlSafeArgs(args: DocxEditArgs): void {
     for (const edit of args.edits) check(edit.replace, "replace");
     for (const edit of args.formats) check(edit.font_family, "font_family");
     for (const edit of args.paragraphs ?? []) if (edit.op !== "delete") check(edit.text, "text");
-    for (const edit of args.comments ?? []) check(edit.text, "text");
+    for (const edit of args.comments ?? []) if (edit.op !== "resolve") check(edit.text, "text");
 }
 
 // ---- the packed answer: 4-byte big-endian length of the JSON summary, the summary, then the file ----

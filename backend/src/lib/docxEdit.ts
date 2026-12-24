@@ -13,6 +13,9 @@
 //   comment   native Word comments by the assistant (docxCommentEdits: plain text, «Name (LiTT)»).
 //   resolve   accept or reject single tracked changes by their w:id.
 //   cleanCopy every tracked change accepted; comments kept or removed.
+//   comments  the comments of the file as a list (docxNotes), nothing written.
+//   export    the file that leaves LiTT: the comments its reader may not see removed, and the
+//             reasons of the pending changes added as comments next to them.
 //
 // The engine (docxodus, WebAssembly) silently ignores fields it does not know
 // (`fontSize` for `fontSizePts`), so every field is checked HERE, before the
@@ -28,10 +31,25 @@ import {
     readZipTextBounded,
     resolveTrackedChange,
 } from "./docxTrackedChanges";
-import { assertXmlSafeArgs, MAX_TEXT_EDITS, packEditResult, type DocxEditArgs, type DocxEditSummary, type FormatEditInput, type ParagraphEditInput } from "./docxEditInput";
+import { commentMarkOf, mayRead, type CommentAudience } from "./docxAudience";
+import {
+    assertXmlSafeArgs,
+    assistantCommentAuthor,
+    ASSISTANT_COMMENT_INITIALS,
+    MAX_TEXT_EDITS,
+    packEditResult,
+    type DocxEditArgs,
+    type DocxEditSummary,
+    type ExportChange,
+    type ExportCounts,
+    type FormatEditInput,
+    type ParagraphEditInput,
+} from "./docxEditInput";
+import { readDocxComments } from "./docxNotes";
+import { validateDocxPackage } from "./docxpackagevalidation";
 import { finishInsertedParagraphs, paragraphRevisionIds, type InsertedParagraphJob } from "./docxParagraphEdits";
 import { stripInvalidXmlChars } from "./xmlText";
-import { addCommentTokens, finishCommentTexts, type CommentJob } from "./docxCommentEdits";
+import { addCommentTokens, finishCommentTexts, threadRoot, type CommentJob } from "./docxCommentEdits";
 
 // ---- inside the parser process ----
 
@@ -150,7 +168,9 @@ function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary:
         if (edit.op === "delete") {
             const target = onlyBodyParagraph(session, edit.paragraph, "paragraph");
             if (typeof target === "string") return refuse(target);
-            const shown = session.getAnchorInfo(target.id)?.textPreview ?? edit.paragraph;
+            const info = session.getAnchorInfo(target.id);
+            // The whole text, not the preview cut at 80 characters: it is what the change is recorded with.
+            const shown = info?.visibleText ?? info?.textPreview ?? edit.paragraph;
             const done = session.deleteBlock(target.id);
             if (!done.success) return refuse(`The paragraph could not be deleted${done.error ? `: ${done.error.message ?? done.error.code}` : "."}`);
             const markId = newParagraphMarkId(session, before, target.id);
@@ -199,6 +219,94 @@ function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary:
     return { jobs: finished, sources };
 }
 
+/** A file the ops below produced is refused unless it is a Word package LiTT accepts. */
+async function assertValidPackage(bytes: Uint8Array): Promise<void> {
+    if (!(await validateDocxPackage(new Uint8Array(bytes).buffer as ArrayBuffer))) throw new Error("docx_output_invalid: the produced file is not a valid Word package");
+}
+
+/** A reason as the one paragraph of plain text a comment holds. */
+const reasonText = (reason: string): string =>
+    stripInvalidXmlChars(reason).replace(/[\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").split(/[\r\n]+/).map((line) => line.trim()).filter(Boolean).join(" ");
+
+/**
+ * The comments `audience` may not read: the marked ones and the whole thread of
+ * a marked first comment. Both the engine's view and the reader's are asked
+ * (their marks and their threads), so neither alone lets one through.
+ */
+async function excludedComments(bytes: Uint8Array, session: Session, audience: CommentAudience): Promise<Set<string>> {
+    const excluded = new Set<string>();
+    if (audience === "internal") return excluded;
+    const read = await readDocxComments(Buffer.from(bytes), Number.MAX_SAFE_INTEGER);
+    if (!read.complete) throw new Error("export_comments_unread: the comments could not all be read");
+    const byReader = new Set(read.comments.filter((c) => !mayRead(audience, c.mark)).map((c) => c.id));
+    for (const c of read.comments) if (c.parentId !== null && byReader.has(c.parentId)) byReader.add(c.id);
+    const all = session.listComments();
+    const own = (c: (typeof all)[number]) => byReader.has(String(c.id)) || !mayRead(audience, commentMarkOf(c.text));
+    for (const c of all) if (own(c) || own(threadRoot(c, all))) excluded.add(c.anchorId);
+    return excluded;
+}
+
+/** Writes the reasons of the pending changes next to them. Counts what the file marks and what could not be added. */
+function addReasons(session: Session, changes: ExportChange[], audience: CommentAudience, add: boolean, counts: ExportCounts): CommentJob[] {
+    const revisions = changes.length ? session.listRevisions() : [];
+    const carrying = (id: string | null) => (id ? revisions.filter((r) => r.constituentIds.includes(id)) : []);
+    const date = new Date().toISOString();
+    const jobs: CommentJob[] = [];
+    changes.forEach((change, index) => {
+        if (carrying(change.insId).length || carrying(change.delId).length) counts.changesMarked++;
+        const reason = reasonText(change.reason);
+        if (!reason) return counts.changesWithoutReason++;
+        if (!add) return;
+        if (!mayRead(audience, commentMarkOf(reason))) return counts.reasonsWithheld++;
+        // On the insertion when there is one, else on the deletion; and only on the text that was recorded.
+        const [id, type, text] = change.insId ? [change.insId, "insert", change.insertedText] : [change.delId, "delete", change.deletedText];
+        // A paragraph's revision ends with its mark, shown as «¶».
+        const found = carrying(id).filter((r) => r.type === type && r.text.replace(/¶$/, "") === text);
+        if (found.length !== 1) return counts.reasonsNotAdded++;
+        const token = `LITTWHY${index}X${Math.random().toString(36).slice(2, 10)}`;
+        const done = session.addCommentToRevision(found[0].id, assistantCommentAuthor(found[0].author ?? ""), token, { initials: ASSISTANT_COMMENT_INITIALS, date });
+        if (!done.success) return counts.reasonsNotAdded++;
+        counts.reasonsAdded++;
+        jobs.push({ token, text: reason });
+    });
+    return jobs;
+}
+
+async function exportFile(input: Uint8Array, args: Extract<DocxEditArgs, { kind: "export" }>): Promise<{ summary: DocxEditSummary; bytes: Uint8Array }> {
+    const summary = emptySummary("export");
+    if (!(await bodyIsEditable(input))) return { summary: { ...summary, tooLarge: true }, bytes: new Uint8Array(0) };
+    const counts: ExportCounts = { commentsKept: 0, commentsRemoved: 0, changesMarked: 0, changesWithoutReason: 0, reasonsAdded: 0, reasonsWithheld: 0, reasonsNotAdded: 0 };
+    const { openDocxSession } = await loadEngine();
+    const session = openDocxSession(input);
+    let jobs: CommentJob[];
+    let bytes: Uint8Array;
+    try {
+        const before = session.listComments().length;
+        const excluded = await excludedComments(input, session, args.audience);
+        for (const anchorId of excluded) session.removeComment(anchorId);
+        const left = session.listComments();
+        // Fails closed: a comment that stays when it must go means nothing is made.
+        if (left.length !== before - excluded.size || left.some((c) => excluded.has(c.anchorId)))
+            throw new Error("export_comment_unremovable: a marked comment could not be removed");
+        counts.commentsKept = left.length;
+        counts.commentsRemoved = excluded.size;
+        jobs = addReasons(session, args.changes, args.audience, args.addReasons, counts);
+        bytes = session.save();
+    } finally {
+        session.close();
+    }
+    const worded = await finishCommentTexts(bytes, jobs);
+    if (worded.failed.length) throw new Error("comment_incomplete: a comment could not be completed");
+    if (args.audience !== "internal") {
+        // The produced file, read back: nothing its reader may not see is in it.
+        const read = await readDocxComments(Buffer.from(worded.bytes), Number.MAX_SAFE_INTEGER);
+        if (!read.complete || read.comments.some((c) => !mayRead(args.audience, c.mark)))
+            throw new Error("export_comment_unremovable: a marked comment is still in the file");
+    }
+    await assertValidPackage(worded.bytes);
+    return { summary: { ...summary, exported: counts }, bytes: worded.bytes };
+}
+
 /** The op: runs only in the parser process. Returns the packed result (see packEditResult). */
 export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Promise<Uint8Array> {
     // The one XML rule for every kind of text (xmlText.ts), before the file is opened.
@@ -212,6 +320,14 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
         summary.foundIds = out.foundIds;
         if (out.tooLarge) summary.tooLarge = true;
         return packEditResult(summary, out.bytes);
+    }
+    if (args.kind === "comments") {
+        const read = await readDocxComments(Buffer.from(bytes));
+        return packEditResult({ ...emptySummary("comments"), commentList: read.comments, commentListComplete: read.complete }, new Uint8Array(0));
+    }
+    if (args.kind === "export") {
+        const out = await exportFile(bytes, args);
+        return packEditResult(out.summary, out.bytes);
     }
     if (args.kind === "edit") {
         const summary = emptySummary("edit");
@@ -241,7 +357,7 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
                     session.setRevisionAuthor(args.author);
                     session.setTrackedChanges(1);
                     // Comments first: they refer to the text the model read, before this call moves anything.
-                    commentJobs = addCommentTokens(session, comments, args.author, summary.comments!, summary.commentErrors!);
+                    commentJobs = addCommentTokens(session, comments, args.author, args.commentLocale ?? "es-MX", summary.comments!, summary.commentErrors!);
                     applyFormats(session, args.formats, summary);
                     jobs = applyParagraphs(session, paragraphs, summary).jobs;
                     if (summary.formats.length || summary.paragraphs!.length || summary.comments!.length) bytes = session.save();
@@ -284,11 +400,15 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
         }
         if (args.comments === "remove") {
             const comments = session.listComments();
-            for (const comment of comments) if (session.removeComment(comment.anchorId).success) summary.commentsRemoved = (summary.commentsRemoved ?? 0) + 1;
+            for (const comment of comments) session.removeComment(comment.anchorId);
+            // Fails closed: a copy asked without comments carries none, or is not made.
+            if (session.listComments().length) throw new Error("clean_copy_unresolvable: a comment could not be removed");
+            if (comments.length) summary.commentsRemoved = comments.length;
         }
         bytes = session.save();
     } finally {
         session.close();
     }
+    await assertValidPackage(bytes);
     return packEditResult(summary, bytes);
 }

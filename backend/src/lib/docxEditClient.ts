@@ -5,11 +5,15 @@
 // Same signatures the XML rewriter had, so the writers of versions keep their shape.
 
 import { runIsolatedExtraction } from "./extraction/isolated";
-import { unpackEditResult, type AppliedComment, type AppliedParagraph, type CommentEditInput, type DocxEditArgs, type DocxEditSummary, type FormatEditInput, type ParagraphEditInput } from "./docxEditInput";
+import type { UiLocale } from "@mike/contracts";
+import type { CommentAudience } from "./docxAudience";
+import { unpackEditResult, type AppliedComment, type AppliedParagraph, type CommentEditInput, type DocxEditArgs, type DocxEditSummary, type ExportChange, type ExportCounts, type FormatEditInput, type ParagraphEditInput } from "./docxEditInput";
+import type { DocxComment } from "./docxNotes";
 import type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
 
 export type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
-export type { AppliedComment, AppliedParagraph, CommentEditInput, FormatEditInput, ParagraphEditInput } from "./docxEditInput";
+export type { AppliedComment, AppliedParagraph, CommentEditInput, ExportChange, ExportCounts, FormatEditInput, ParagraphEditInput } from "./docxEditInput";
+export type { DocxComment } from "./docxNotes";
 
 const asArrayBuffer = (bytes: Buffer): ArrayBuffer =>
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -40,7 +44,7 @@ export interface ApplyTrackedEditsResult {
 export async function applyTrackedEdits(
     bytes: Buffer,
     edits: EditInput[],
-    opts?: { author?: string; formats?: FormatEditInput[]; paragraphs?: ParagraphEditInput[]; comments?: CommentEditInput[] },
+    opts?: { author?: string; formats?: FormatEditInput[]; paragraphs?: ParagraphEditInput[]; comments?: CommentEditInput[]; commentLocale?: UiLocale },
 ): Promise<ApplyTrackedEditsResult> {
     const { summary, bytes: out } = await runEdit(bytes, {
         kind: "edit",
@@ -49,6 +53,7 @@ export async function applyTrackedEdits(
         formats: opts?.formats ?? [],
         paragraphs: opts?.paragraphs ?? [],
         comments: opts?.comments ?? [],
+        commentLocale: opts?.commentLocale,
     });
     return { bytes: out, changes: summary.changes, errors: summary.errors, matches: summary.matches ?? [], formats: summary.formats, formatErrors: summary.formatErrors, paragraphs: summary.paragraphs ?? [], paragraphErrors: summary.paragraphErrors ?? [], comments: summary.comments ?? [], commentErrors: summary.commentErrors ?? [] };
 }
@@ -69,4 +74,19 @@ export async function cleanCopyBytes(
 ): Promise<{ bytes: Buffer; accepted: number; commentsRemoved: number; tooLarge: boolean }> {
     const { summary, bytes: out } = await runEdit(bytes, { kind: "cleanCopy", comments });
     return { bytes: out, accepted: summary.accepted ?? 0, commentsRemoved: summary.commentsRemoved ?? 0, tooLarge: summary.tooLarge === true };
+}
+
+/** The comments of a Word file, and whether these are all of them. */
+export async function readCommentsBytes(bytes: Buffer): Promise<{ comments: DocxComment[]; complete: boolean }> {
+    const { summary } = await runEdit(bytes, { kind: "comments" });
+    return { comments: summary.commentList ?? [], complete: summary.commentListComplete === true };
+}
+
+/** The file an export sends (see the `export` op). `tooLarge` when the body is past the editable size. */
+export async function exportBytes(
+    bytes: Buffer,
+    ask: { audience: CommentAudience; changes: ExportChange[]; addReasons: boolean },
+): Promise<{ bytes: Buffer; counts?: ExportCounts; tooLarge: boolean }> {
+    const { summary, bytes: out } = await runEdit(bytes, { kind: "export", ...ask });
+    return { bytes: out, counts: summary.exported, tooLarge: summary.tooLarge === true };
 }
