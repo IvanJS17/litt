@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 const { extractPdfText } = vi.hoisted(() => ({ extractPdfText: vi.fn() }));
 
-vi.mock("../../../lib/pdfText", () => ({ extractPdfText }));
+vi.mock("../../pdfText", () => ({ extractPdfText }));
 
-import { extractPlaybookPdfStructure } from "../playbooks.word";
+import { extractPlaybookPdfStructure } from "../playbookStructure";
 
 describe("playbook PDF extraction", () => {
   it("cites each gap-separated block as a paragraph without crossing pages", async () => {

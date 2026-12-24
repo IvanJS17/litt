@@ -56,7 +56,7 @@ import {
   ExtractionLimitError,
   withExtractionRequest,
 } from "../../lib/extraction/isolated";
-import { withLargeFileTurn } from "../../lib/extraction/largeFile";
+import { wholeArrayBuffer, withLargeFileTurn } from "../../lib/extraction/largeFile";
 import type { ExtractionOp } from "../../lib/extraction/ops";
 import { loadActiveVersion } from "../../lib/documentVersions";
 import { buildDownloadUrl } from "../../lib/downloadTokens";
@@ -105,11 +105,8 @@ import {
 import { uploadFile } from "../../lib/storage";
 import { getFileStreamSource } from "../documents/documents.service";
 import { liveDbJobDedupeKeys } from "../../lib/dbq/enqueue";
-import {
-  extractPlaybookPdfStructure,
-  extractPlaybookWordStructure,
-  type PlaybookWordStructure,
-} from "./playbooks.word";
+import { DbJobDeferredError } from "../../lib/dbq/types";
+import type { PlaybookWordStructure } from "../../lib/extraction/playbookStructure";
 import {
   grantedPlaybookIds,
   hasPlaybookRole,
@@ -1813,6 +1810,43 @@ export async function beginPlaybookImport(
 /** Postgres unique_violation. */
 export const UNIQUE_VIOLATION = "23505";
 
+/** A file an import compiles: its size is known before it is downloaded. */
+export type PlaybookImportFile = {
+  size: number;
+  load: () => Promise<ArrayBuffer>;
+};
+
+/** A busy parser says nothing about the file: the job runs again later instead of failing. */
+export function parserBusyDeferral(): DbJobDeferredError {
+  return new DbJobDeferredError(
+    new Date(Date.now() + 30_000).toISOString(),
+    "document_extraction_busy",
+  );
+}
+
+/** What the import compiles, read in the isolated parser once a large file's turn comes. */
+async function readImportFile(
+  file: PlaybookImportFile,
+  fileType: "docx" | "pdf",
+): Promise<{ bytes: ArrayBuffer; structure: PlaybookWordStructure }> {
+  const tooLarge = (cause?: unknown) =>
+    new PlaybookRequestError("The document is too large to import.", 400, {
+      cause,
+      code: "request_too_large",
+    });
+  return withLargeFileTurn(file.size, () =>
+    withExtractionRequest(async (extract) => {
+      const bytes = await file.load();
+      const structure = await extract("playbookStructure", bytes, { fileType });
+      if ("tooLarge" in structure) throw tooLarge();
+      return { bytes, structure };
+    }),
+  ).catch((error: unknown) => {
+    if (error instanceof ExtractionBusyError) throw parserBusyDeferral();
+    throw error instanceof ExtractionLimitError ? tooLarge(error) : error;
+  });
+}
+
 /**
  * Compiles a recorded import from its file and saves the playbook. Safe to
  * run again for the same import, which is what a job re-claimed after its
@@ -1824,8 +1858,8 @@ export const UNIQUE_VIOLATION = "23505";
 export async function compilePlaybookImport(
   db: Db,
   work: PlaybookImportWork,
-  /** The file, or how to read it; a file that cannot be read fails the import. */
-  file: Buffer | (() => Promise<Buffer>),
+  /** The file, or how to find it; a file that cannot be read fails the import. */
+  file: Buffer | (() => Promise<PlaybookImportFile>),
   dependencies: PlaybookImportArgs["dependencies"] = {},
 ): Promise<Playbook> {
   const { attemptId, userId, model } = work;
@@ -1848,7 +1882,10 @@ export async function compilePlaybookImport(
       work.documentId ? [work.documentId] : [],
     );
     stage = enterImportStage("validating_file");
-    const buffer = typeof file === "function" ? await file() : file;
+    const source =
+      typeof file === "function"
+        ? await file()
+        : { size: file.byteLength, load: async () => wholeArrayBuffer(file) };
     const fileType = playbookImportFileType(work.filename);
     if (!fileType)
       throw new PlaybookRequestError(
@@ -1874,10 +1911,7 @@ export async function compilePlaybookImport(
 
     stage = enterImportStage("extracting_text");
     await updateImportAttempt(db, attemptId, { stage });
-    const structure =
-      fileType === "pdf"
-        ? await extractPlaybookPdfStructure(buffer)
-        : await extractPlaybookWordStructure(buffer);
+    const { bytes, structure } = await readImportFile(source, fileType);
     if (!structure.text) {
       throw new PlaybookRequestError(
         "This PDF has no text layer, so its content cannot be read. It is most likely scanned and needs OCR before it can be imported.",
@@ -1945,14 +1979,7 @@ export async function compilePlaybookImport(
 
     stage = enterImportStage("storing_source");
     await updateImportAttempt(db, attemptId, { stage });
-    await uploadFile(
-      storageKey,
-      buffer.buffer.slice(
-        buffer.byteOffset,
-        buffer.byteOffset + buffer.byteLength,
-      ) as ArrayBuffer,
-      PLAYBOOK_IMPORT_CONTENT_TYPES[fileType],
-    );
+    await uploadFile(storageKey, bytes, PLAYBOOK_IMPORT_CONTENT_TYPES[fileType]);
     uploadedStorageKey = storageKey;
 
     stage = enterImportStage("saving_playbook");
@@ -2034,6 +2061,8 @@ export async function compilePlaybookImport(
     if (recorded) await recordPlaybookImportAudit(db, work, { playbook });
     return playbook;
   } catch (error) {
+    // Deferred, not failed: the row stays running and the job comes back.
+    if (error instanceof DbJobDeferredError) throw error;
     if (uploadedStorageKey)
       await removePlaybookObjects([uploadedStorageKey], {
         stage: "import.cleanup",

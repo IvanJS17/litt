@@ -9,7 +9,7 @@
 // compilePlaybookImport), so two claims of one job cannot both record one.
 
 import { releaseFirmKeyJob, reserveIfFirmKey } from "../../lib/firmKeyJobs";
-import { deleteFile, downloadFile } from "../../lib/storage";
+import { deleteFile, downloadFile, headFile } from "../../lib/storage";
 import { currentConfirmedEmail } from "../../lib/confirmedEmail";
 import { safeError } from "../../lib/safeError";
 import { AppError } from "../../lib/appError";
@@ -34,6 +34,7 @@ import {
     INTERRUPTED_RUN_ERROR,
     MAX_PLAYBOOK_IMPORT_BYTES,
     playbookImportDocument,
+    type PlaybookImportFile,
     playbookImportJobKey,
     PlaybookRequestError,
     playbookReviewJobKey,
@@ -319,15 +320,19 @@ function clearStagedImport(payload: PlaybookImportJobPayload) {
 }
 
 /** The file an import compiles, or a reason written for the user. */
-async function readImportFile(
+async function findImportFile(
   db: Db,
   payload: PlaybookImportJobPayload,
-): Promise<Buffer> {
-  let bytes: ArrayBuffer | null;
+): Promise<PlaybookImportFile> {
+  const unreadable = () =>
+    new PlaybookRequestError("The uploaded playbook could not be read.");
+  let source: { key: string; size: number };
   if ("storageKey" in payload) {
     if (!isStagedPlaybookImportKey(payload.userId, payload.storageKey))
       throw new PlaybookRequestError("Upload the playbook before importing it.");
-    bytes = await downloadFile(payload.storageKey);
+    const stat = await headFile(payload.storageKey);
+    if (!stat) throw unreadable();
+    source = { key: payload.storageKey, size: stat.size };
   } else {
     const document = await playbookImportDocument(
       db,
@@ -335,13 +340,18 @@ async function readImportFile(
       payload.userEmail,
       payload.documentId,
     );
-    bytes = await downloadFile(document.storagePath);
+    source = { key: document.storagePath, size: document.size };
   }
-  if (!bytes)
-    throw new PlaybookRequestError("The uploaded playbook could not be read.");
-  if (bytes.byteLength > MAX_PLAYBOOK_IMPORT_BYTES)
+  if (source.size > MAX_PLAYBOOK_IMPORT_BYTES)
     throw new PlaybookRequestError("The uploaded playbook is too large.");
-  return Buffer.from(bytes);
+  return {
+    size: source.size,
+    load: async () => {
+      const bytes = await downloadFile(source.key);
+      if (!bytes) throw unreadable();
+      return bytes;
+    },
+  };
 }
 
 export async function handlePlaybookImport(db: Db, job: DbJob): Promise<void> {
@@ -351,7 +361,7 @@ export async function handlePlaybookImport(db: Db, job: DbJob): Promise<void> {
   const payload = row ? await actingNow(db, queued) : queued;
   if (row)
     await untilRecorded(db, "playbook_imports", payload.attemptId, () =>
-      compilePlaybookImport(db, payload, () => readImportFile(db, payload)),
+      compilePlaybookImport(db, payload, () => findImportFile(db, payload)),
     );
   // Reached only once the attempt has an outcome; a retry still needs the file.
   await clearStagedImport(payload);

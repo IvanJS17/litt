@@ -130,10 +130,13 @@ const RUNNERS: Array<[string, Runner]> = [
           db,
         });
         return (runDb) =>
-          compilePlaybookImport(runDb, { ...work, documentId: DOC }, async () => {
-            IMPORT_READ();
-            return Buffer.from(await docx());
-          }, { completeText });
+          compilePlaybookImport(runDb, { ...work, documentId: DOC }, async () => ({
+            size: 10,
+            load: async () => {
+              IMPORT_READ();
+              return docx();
+            },
+          }), { completeText });
       },
       read: () => IMPORT_READ.mock.calls.length,
     },

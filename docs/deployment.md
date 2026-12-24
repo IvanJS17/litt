@@ -484,11 +484,7 @@ worker (`src/worker.ts`) makes the same start-up check with the same message. A 
 started separately must not share the temporary directory and the reader user with a
 running API: each removes the reader's leftover scratch at its own start.
 
-More known limits. The API process itself still opens document content in a few
-operations, as `litt-api` (not root): applying or rejecting a tracked change in a
-`.docx`, the assistant's document edits and their publication, and the import of a
-playbook from a `.pdf` or `.docx`; these read document content inside the API process.
-A scratch directory whose creation finishes just after its bound can stay, empty, until
+More known limits. A scratch directory whose creation finishes just after its bound can stay, empty, until
 the next start. The number of removals running at once is bounded only by how fast jobs
 end, each for at most 10 s, and what a removal could not delete stays (readable by the
 reader user only) until the next start. The helper that ends a reader's group takes the

@@ -8,6 +8,7 @@ const { completeText, getUserApiKeys, recordAudit, storage } = vi.hoisted(() => 
   storage: {
     deleteFile: vi.fn(),
     downloadFile: vi.fn(),
+    headFile: vi.fn(),
     uploadFile: vi.fn(),
   },
 }));
@@ -29,6 +30,7 @@ vi.mock("../../../lib/storage", async (original) => ({
   ...storage,
 }));
 
+import { LARGE_FILE_BYTES, tryClaimLargeFile } from "../../../lib/extraction/largeFile";
 import { DbJobDeferredError, type DbJob } from "../../../lib/dbq/types";
 import { processClaimedJob } from "../../../lib/dbq/runner";
 import type { Db } from "../../../lib/supabase";
@@ -141,6 +143,7 @@ beforeEach(() => {
   getUserApiKeys.mockResolvedValue({ claude: "test-key" });
   completeText.mockResolvedValue(reviewed("Reviewed"));
   storage.deleteFile.mockResolvedValue(undefined);
+  storage.headFile.mockResolvedValue({ size: 100 });
   storage.uploadFile.mockResolvedValue(undefined);
   recordAudit.mockResolvedValue(undefined);
 });
@@ -684,10 +687,34 @@ describe("the playbook.import job", () => {
     expect(audited("playbook.imported")).toEqual([]);
   });
 
+  it("comes back later, with nothing downloaded, while another large file is read", async () => {
+    vi.stubEnv("EXTRACTION_TIMEOUT_MS", "1");
+    const { db, tables } = database([]);
+    tables.playbook_imports = [importRow()];
+    storage.headFile.mockResolvedValue({ size: LARGE_FILE_BYTES + 1 });
+    storage.downloadFile.mockResolvedValue(await sourceDocx());
+    completeText.mockResolvedValue(compiled("Standards"));
+    const release = tryClaimLargeFile()!;
+    try {
+      await expect(
+        handlePlaybookImport(db, job("playbook.import", importPayload)),
+      ).rejects.toBeInstanceOf(DbJobDeferredError);
+    } finally {
+      release();
+      vi.unstubAllEnvs();
+    }
+    expect(storage.downloadFile).not.toHaveBeenCalled();
+    expect(storage.deleteFile).not.toHaveBeenCalled();
+    expect(tables.playbook_imports[0]).toMatchObject({ status: "running" });
+
+    await handlePlaybookImport(db, job("playbook.import", importPayload));
+    expect(tables.playbook_imports[0]).toMatchObject({ status: "completed" });
+  });
+
   it("records a failed import with the stage it stopped at", async () => {
     const { db, tables } = database([]);
     tables.playbook_imports = [importRow()];
-    storage.downloadFile.mockResolvedValue(null);
+    storage.headFile.mockResolvedValue(null);
 
     await handlePlaybookImport(db, job("playbook.import", importPayload));
 
