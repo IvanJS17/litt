@@ -91,12 +91,14 @@ export async function emailOf(call: McpCall): Promise<string | undefined> {
 
 export const compareDocumentsTool = defineMcpTool({
     name: "compare_documents",
-    title: "Compare two Word documents",
+    title: "Compare two Word documents or versions",
     description:
-        "Compares the current version of an original Word document with the current version of another (the negotiated one) and saves the differences as a NEW Word document with tracked changes, next to the original. Neither source changes. Both must be Word files in the same matter, the person must be able to download both and edit where the original lives. No AI model is used.",
+        "Compares an original Word document (its current version unless version_id names another) with another Word document of the same matter (against_document_id: its current version) or with another version of the SAME document (against_version_id), and saves the differences as a NEW Word document with tracked changes, next to the original: what is struck was in the original, what is inserted is in the other. For what changed since a version that was sent, give that one as version_id and the later one as against_version_id. Give exactly one of against_document_id and against_version_id. Neither source changes. The person must be able to download both and edit where the original lives. Read the differences with read_document on the new document with view: \"marked\"; text the comparison marks as moved is not shown by any view. No AI model is used.",
     inputSchema: z.object({
         document_id: idSchema("document_id").describe("The original document."),
-        against_document_id: idSchema("against_document_id").describe("The other document, compared against the original."),
+        version_id: idSchema("version_id").optional().describe("The version of the original (default: its current version)."),
+        against_document_id: idSchema("against_document_id").optional().describe("Another document, compared against the original."),
+        against_version_id: idSchema("against_version_id").optional().describe("Another version of the same document (see list_document_versions)."),
     }),
     scope: "litt.write",
     lane: "write",
@@ -104,18 +106,22 @@ export const compareDocumentsTool = defineMcpTool({
     readOnly: false,
     destructive: false,
     audit: "strict",
-    auditRefs: (args) => ({ documentId: args.document_id }),
+    auditRefs: (args) => ({ documentId: args.document_id, versionId: args.version_id ?? null }),
     resolveWorkspace: async (args, call) => {
-        // Both documents must be ones this connection covers.
-        const other = await documentWorkspace(call, args.against_document_id);
+        // Every document named must be one this connection covers.
+        const other = args.against_document_id ? await documentWorkspace(call, args.against_document_id) : undefined;
         const base = await documentWorkspace(call, args.document_id);
-        if (other !== base) throw new McpToolError("compare_not_supported", "These documents cannot be compared.");
+        if (other !== undefined && other !== base) throw new McpToolError("compare_not_supported", "These documents cannot be compared.");
         return base;
     },
     handler: async (args, call) => {
+        if ((args.against_document_id === undefined) === (args.against_version_id === undefined))
+            throw new McpToolError("invalid_arguments", "Give exactly one of against_document_id and against_version_id.");
         const result = await compareDocuments(call.db, {
             documentId: args.document_id,
+            versionId: args.version_id,
             againstDocumentId: args.against_document_id,
+            againstVersionId: args.against_version_id,
             userId: call.principal.userId,
             userEmail: await emailOf(call),
         });
@@ -129,7 +135,7 @@ export const compareDocumentsTool = defineMcpTool({
             matter_id: result.data.project_id,
             folder_id: result.data.folder_id,
             url: documentUrl(result.data.project_id),
-            note: "A new Word document with the differences as tracked changes; the two sources are unchanged.",
+            note: "A new Word document with the differences as tracked changes; the sources are unchanged. read_document with view: \"marked\" shows them.",
         });
     },
 });
