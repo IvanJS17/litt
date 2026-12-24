@@ -22,7 +22,19 @@ export type UploadSessionRow = {
   expires_at: string;
   created_at: string;
   updated_at: string;
+  /** The connected application that opened the session; null for the web. */
+  via_client_id?: string | null;
 };
+
+/**
+ * A save made in the web editor: it names the version it was made on and no
+ * connected application sent it. A connected application's base version is only
+ * the guard against a document that moved on.
+ */
+export const isEditorSave = (
+  destination: Record<string, unknown>,
+  viaClientId: string | null | undefined,
+): boolean => !!destination.base_version_id && !viaClientId;
 
 export type UploadSessionFileRow = UploadSessionFile & {
   session_id: string;

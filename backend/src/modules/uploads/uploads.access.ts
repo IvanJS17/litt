@@ -32,6 +32,7 @@ import type {
 import {
   failure,
   internalFailure,
+  isEditorSave,
   type UploadOutcome,
 } from "./uploads.shared";
 
@@ -50,7 +51,10 @@ export async function validateDestinationAccess(
   // Later steps ask only about authority. What the manifest says about the
   // destination's state (folders, the version it was based on, the file type)
   // was settled at the opening, and a retry after a commit must not trip on it.
-  { authorityOnly = false }: { authorityOnly?: boolean } = {},
+  {
+    authorityOnly = false,
+    viaClientId,
+  }: { authorityOnly?: boolean; viaClientId?: string } = {},
 ): Promise<UploadOutcome> {
   const destination = manifest.destination as Record<string, unknown>;
 
@@ -194,8 +198,12 @@ export async function validateDestinationAccess(
     if (manifest.purpose === "document_version_create") {
       const baseVersionId = destination.base_version_id as string | undefined;
       if (authorityOnly || !baseVersionId) return { ok: true };
-      // An editor save: only a DOCX, and only on top of the current version.
-      if (manifest.files[0].file_type !== "docx")
+      // An editor save: only a DOCX. With or without the editor, a base
+      // version is only written on top of while it is the current one.
+      if (
+        isEditorSave(destination, viaClientId) &&
+        manifest.files[0].file_type !== "docx"
+      )
         return failure(400, {
           detail: "Only Word documents can be saved from the editor.",
         });

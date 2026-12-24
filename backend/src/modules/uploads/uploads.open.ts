@@ -23,6 +23,11 @@ export async function openUploadSession(
     /** The raw manifest, exactly as the web client sends it. */
     body: unknown;
     hourlySessionLimit: number;
+    /**
+     * The connected application sending the file, as the server knows it (never
+     * from the manifest); the web route leaves it out.
+     */
+    viaClientId?: string;
   },
 ): Promise<UploadResult<Record<string, unknown>>> {
   const sessionId = randomUUID();
@@ -41,6 +46,7 @@ export async function openUploadSession(
     args.userId,
     args.userEmail,
     db,
+    { viaClientId: args.viaClientId },
   );
   if (!access.ok) return access;
 
@@ -64,6 +70,7 @@ export async function openUploadSession(
     space: space.space,
     manifest,
     hourlySessionLimit: args.hourlySessionLimit,
+    viaClientId: args.viaClientId,
   });
   if (!created.ok) return created;
   return { ok: true, data: { ...created.data, ...notice } };

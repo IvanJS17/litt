@@ -8814,6 +8814,7 @@
         "list_document_changes": "See a document's pending changes",
         "list_document_comments": "See a document's comments",
         "get_document_outline": "See a document's outline",
+        "set_document_version_label": "Label a version of a document",
         "resolve_document_changes": "Accept or reject tracked changes",
         "list_matter_tree": "List a matter's folders and documents",
         "create_folder": "Create a folder in a matter",
