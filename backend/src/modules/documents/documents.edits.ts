@@ -10,6 +10,7 @@ import {
     StorageQuotaExceededError,
 } from "../../lib/storageQuota";
 import { resolveTrackedChange } from "../../lib/docxEditClient";
+import { selectAllByKey } from "../../lib/batchedQuery";
 import { withLargeFileTurn } from "../../lib/extraction/largeFile";
 import { ExtractionBusyError } from "../../lib/extraction/limits";
 import { buildDownloadUrl } from "../../lib/downloadTokens";
@@ -23,6 +24,56 @@ import { isVersionConflict } from "./documents.markdown";
 // devLog comes from lib/chat/types (a leaf file — importing the whole chat
 // barrel here just for a logger would be a heavy dependency edge).
 import { devLog } from "../../lib/log";
+
+// ---------------------------------------------------------------------------
+// The other pending changes of a document, for a decision
+// ---------------------------------------------------------------------------
+
+type ChangeMarks = { id: string; del_w_id: string | null; ins_w_id: string | null };
+
+/** The `w:id`s that mark a recorded change in the file. */
+export const wIdsOf = (row: Omit<ChangeMarks, "id">): string[] =>
+    [row.del_w_id, row.ins_w_id].filter((v): v is string => typeof v === "string" && v.length > 0);
+
+/**
+ * The document's pending changes that are not being decided. The file is resolved with their ids, so
+ * deciding a paragraph does not take their marks as its own.
+ */
+export async function otherPendingChanges(db: Db, documentId: string, decidedEditIds: readonly string[]): Promise<ChangeMarks[]> {
+    const rows = await selectAllByKey<ChangeMarks>("other pending changes", () =>
+        db.from("document_edits").select("id, del_w_id, ins_w_id").eq("document_id", documentId).eq("status", "pending"),
+    );
+    return rows.filter((row) => !decidedEditIds.includes(row.id));
+}
+
+/**
+ * Closes as rejected the other pending changes whose marks all left the file with a paragraph the
+ * decision removed (their text no longer exists), with that decision's person, channel and version.
+ * A change with a mark still in the file stays pending.
+ */
+export async function closeRemovedChanges(
+    db: Db,
+    params: { documentId: string; others: ChangeMarks[]; removedIds: readonly string[]; userId: string; via: ResolveVia; versionId: string },
+): Promise<{ closedIds: string[]; error: unknown }> {
+    const gone = new Set(params.removedIds);
+    const closedIds = params.others
+        .filter((row) => wIdsOf(row).length > 0 && wIdsOf(row).every((id) => gone.has(id)))
+        .map((row) => row.id);
+    if (closedIds.length === 0) return { closedIds, error: null };
+    const { error } = await db
+        .from("document_edits")
+        .update({
+            status: "rejected",
+            resolved_at: new Date().toISOString(),
+            resolved_by: params.userId,
+            resolved_via: params.via,
+            resolved_version_id: params.versionId,
+        })
+        .eq("document_id", params.documentId)
+        .eq("status", "pending")
+        .in("id", closedIds);
+    return { closedIds, error };
+}
 
 // ---------------------------------------------------------------------------
 // Accept / reject a tracked-change edit
@@ -175,22 +226,21 @@ async function resolveEditOnce(
     });
     if (!active || !latestPath) return { ok: false, detail: "No file to edit" };
 
-    const wIds = [edit.del_w_id, edit.ins_w_id].filter(
-        (v): v is string => typeof v === "string" && v.length > 0,
-    );
+    const wIds = wIdsOf(edit);
+    const others = await otherPendingChanges(db, documentId, [editId]);
     const resolved = await withLargeFileTurn(active.size_bytes, async () => {
         const raw = await downloadFile(latestPath);
         devLog(`[edit-resolution] downloaded bytes`, {
             byteLength: raw?.byteLength ?? 0,
         });
-        return raw && resolveTrackedChange(Buffer.from(raw), wIds, mode);
+        return raw && resolveTrackedChange(Buffer.from(raw), wIds, mode, others.flatMap(wIdsOf));
     }).catch((error: unknown) => {
         if (error instanceof ExtractionBusyError) return "busy" as const;
         throw error;
     });
     if (resolved === "busy") return EDITING_BUSY;
     if (!resolved) return { ok: false, detail: "Document bytes not available" };
-    const { bytes: resolvedBytes, found, tooLarge } = resolved;
+    const { bytes: resolvedBytes, found, removedIds, tooLarge } = resolved;
     if (tooLarge)
         return { ok: false, status: 413, detail: "The document is too large to edit here." };
     devLog(`[edit-resolution] resolveTrackedChange result`, {
@@ -269,6 +319,8 @@ async function resolveEditOnce(
         newStatus: mode === "accept" ? "accepted" : "rejected",
         statusErr,
     });
+    const closed = await closeRemovedChanges(db, { documentId, others, removedIds, userId, via, versionId: resultVersionId });
+    devLog(`[edit-resolution] closed with a removed paragraph`, closed);
     const { count: remainingPending } = await db
         .from("document_edits")
         .select("id", { count: "exact", head: true })

@@ -51,7 +51,8 @@ was made from.
   the person's name. One `document_edits` row each, keyed by the id of the paragraph mark, so
   accept/reject from the card decides the whole paragraph: accepting an insertion or rejecting
   a deletion keeps it as plain content; rejecting an insertion or accepting a deletion removes
-  the paragraph entirely (no empty paragraph left). See «Numbering» below.
+  the paragraph entirely (no empty paragraph left). See «Numbering» and «Deciding a paragraph that
+  holds other changes» below.
 - **Comment** (`edit_document.comment_edits`, up to 30 per call): `{anchor, text}`. A native Word
   comment (`w:comment`, not a tracked change: nothing to accept or reject; the person replies or
   deletes it in the editor or in Word). See «Comments» below. A connected application can also
@@ -99,6 +100,41 @@ under the `w:del` marks, so the redline still shows its number until the deletio
 Text inserted in one call cannot be used as an anchor in the same call (it is not in the file
 when the next op looks for it). Numbers typed into the text itself (and cross-references) are
 not Word's: the prompt tells the model to update those.
+
+## Deciding a paragraph that holds other changes
+
+A paragraph proposed as inserted or deleted is a **container**: it is decided by the id of its paragraph
+mark, and deciding it decides only what is its own (`resolveContainer`, `lib/docxTrackedChanges.ts`). Both
+decision routes (the web card, `documents.edits.ts`, and the batch of the connected tools,
+`documents.editResolution.ts`) give the resolver the ids of the document's other pending changes
+(`del_w_id` / `ins_w_id` of the `pending` rows that are not being decided).
+
+- **Its own marks:** the paragraph mark, and every `w:ins` / `w:del` inside it, at any depth, of the same
+  kind and the same `w:author` that belongs to no other pending change.
+- **The paragraph stays** (an insertion accepted, a deletion rejected): only its own marks leave. An insertion
+  becomes text; a deletion reads as text again, also one nested in another person's insertion. Everything else
+  stays as it was, except what the same call asked for by id, which is decided like any change.
+- **The paragraph leaves** (an insertion rejected, a deletion accepted): it is removed whole, and the asked
+  ids inside count as decided. Another pending change whose marks were all inside is closed as `rejected` with
+  that decision's `resolved_by`, `resolved_via` and `resolved_version_id` (`closeRemovedChanges`), and the
+  connected tool names it in `closed_edit_ids`. A change with a mark still in the file stays pending. The web
+  route's answer has no new field; deciding a closed change there later answers `already_resolved` with
+  `rejected`.
+- A paragraph inserted by one person and then deleted by another carries two marks. Each change is recorded
+  with the id of its own mark and decided by it.
+
+**Proposing.** A paragraph that holds a pending insertion by the author of the edit (the mark of their own
+pending inserted paragraph included) is not deleted: the engine would erase that text without trace. The
+substitutions of a call are written first, so a substitution and the deletion of its paragraph in one call are
+refused too. Another person's pending marks, and the author's own pending deletion, do not prevent it.
+
+**Known limits.** A mark of the same kind and author that LiTT did not record (made in Word under the same
+name, for example) cannot be told apart from the paragraph's own: it leaves with the paragraph mark when the
+paragraph stays. A decision taken inside the viewer (right-click) is the editor's own; the rule applies to the
+decisions the server writes.
+
+Tests: `__tests__/integration/mcp.tools.routes.test.ts` (the connected tools and the web card),
+`lib/__tests__/docxEditParagraphs.test.ts` (the resolver on files the op made).
 
 ## Comments
 
@@ -153,7 +189,8 @@ asks to «format like» itself, or combines `like` with `find`. A paragraph edit
 for an unknown field (the supported ones are listed), an `op` that is not one of the three,
 text that is empty, longer than 5000 characters or has line breaks (one paragraph per op), an
 anchor/`like`/`paragraph` that is not found or matches several paragraphs («use a longer piece
-of text»), or one inside a table or content control. If the engine cannot record the change as
+of text»), or one inside a table or content control. A paragraph that holds a pending insertion of the
+same author is not deleted (see «Deciding a paragraph that holds other changes»). If the engine cannot record the change as
 a tracked one, the op undoes it and refuses. A body that
 inflates past 8 MB, or a package that lies about its size, is refused by the
 parser's limits (and text with a character XML cannot carry is refused, see below); `acceptAllRevisions` fails closed, so a clean copy is never half clean.
@@ -428,12 +465,8 @@ and the same routes as before). Nothing here adds a route, a table or a permissi
    On the server, deciding several changes at once (`resolveChanges`, used by the MCP tools and the batch
    decision) is ONE op call with every id of every change; the op says which ids it found
    (`foundIds`), and a change none of whose ids is in the file is refused as before (`changes_changed`),
-   nothing written. The words inside an inserted or deleted paragraph (`w:ins` or `w:del` of the SAME kind as the
-   paragraph mark) may be named together with the mark: they go the way the mark goes and are reported in
-   `foundIds`. In the kept case only words that are direct children of the paragraph are reported: a word of the
-   same kind nested inside another wrapper (a hyperlink, for example) is not. A call that names several ids fails
-   closed (`changes_changed`) rather than deciding wrongly. A change of the OTHER kind inside that paragraph is not decided by deciding the mark, so naming it
-   alongside is still refused with `changes_changed` (fail closed, on purpose; `docxTrackedChanges.test.ts`).
+   nothing written. Ids inside an inserted or deleted paragraph may be named together with its mark: each is
+   decided and reported in `foundIds` (see «Deciding a paragraph that holds other changes»).
 2. **Right-click Accept / Reject in read mode.** A person with `content.edit` (`canEdit`) who right-clicks a
    tracked change in the viewer while the toolbar is off gets «Aceptar cambio marcado» / «Rechazar cambio marcado»; the
    viewer lifts its read-only lock only for the length of that decision (`unlock` in

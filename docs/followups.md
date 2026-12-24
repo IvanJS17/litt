@@ -9,6 +9,19 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Deciding a proposed paragraph that holds other changes (2026-12-24)
+
+**Open:**
+
+- a mark of the same kind and author that LiTT did not record (made in Word under the same name, for example)
+  cannot be told apart from the paragraph's own and leaves with its mark when the paragraph stays;
+- the web does not say which changes a decision closed: the route's answer is the same as before, and deciding a
+  closed change later answers `already_resolved` with `rejected`;
+- a decision taken inside the viewer (right-click) is the editor's own: it closes no other change;
+- table rows proposed as inserted or deleted are not offered yet; their decision is to use the same container
+  rule (`resolveContainer`, `lib/docxTrackedChanges.ts`);
+- moved-text and format marks are outside the rule, and nothing is decided for marks LiTT did not record.
+
 ## Connected apps (MCP v2, layer 1c: new versions, labels, the matter's index) (2026-12-24)
 
 **Open:**

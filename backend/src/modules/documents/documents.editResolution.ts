@@ -21,7 +21,7 @@ import { failure, type ServiceResult } from "../../lib/serviceResult";
 import { isVersionHeld } from "../../lib/trainingRelease";
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
-import { writeResolvedVersion, type ResolveVia } from "./documents.edits";
+import { closeRemovedChanges, otherPendingChanges, wIdsOf, writeResolvedVersion, type ResolveVia } from "./documents.edits";
 
 /** The most changes one decision covers: each one is looked up in the file. */
 export const MAX_CHANGES_PER_DECISION = 100;
@@ -212,6 +212,8 @@ export type ResolvedChanges = {
     version_id: string;
     version_number: number;
     resolved_edit_ids: string[];
+    /** Other changes closed as rejected: they were inside a paragraph the decision removed. */
+    closed_edit_ids: string[];
     remaining_pending: number;
     training_held: boolean;
 };
@@ -263,11 +265,10 @@ export async function resolveChanges(
     // ONE pass over the file with every id of every change (a paragraph insert carries its mark and its
     // words, a substitution its deletion and insertion). The op says which ids it found: each change must
     // have at least one of its own, or it is not decided the way it was shown.
-    const wIdsOf = (row: (typeof found)[number]) =>
-        [row.del_w_id, row.ins_w_id].filter((v): v is string => typeof v === "string" && v.length > 0);
+    const others = await otherPendingChanges(db, documentId, editIds);
     const step = await withLargeFileTurn(active.size_bytes, async () => {
         const raw = await downloadFile(active.storage_path);
-        return raw && resolveTrackedChange(Buffer.from(raw), [...new Set(found.flatMap(wIdsOf))], mode);
+        return raw && resolveTrackedChange(Buffer.from(raw), [...new Set(found.flatMap(wIdsOf))], mode, others.flatMap(wIdsOf));
     }).catch((error: unknown) => {
         if (error instanceof ExtractionBusyError) return "busy" as const;
         throw error;
@@ -304,6 +305,8 @@ export async function resolveChanges(
         .eq("status", "pending")
         .in("id", editIds);
     if (statusError) return { ok: false, kind: "error", error: statusError };
+    const closed = await closeRemovedChanges(db, { documentId, others, removedIds: step.removedIds, userId, via, versionId: written.version.id });
+    if (closed.error) return { ok: false, kind: "error", error: closed.error };
     const { count } = await db
         .from("document_edits")
         .select("id", { count: "exact", head: true })
@@ -316,6 +319,7 @@ export async function resolveChanges(
             version_id: written.version.id,
             version_number: written.version.version_number,
             resolved_edit_ids: editIds,
+            closed_edit_ids: closed.closedIds,
             remaining_pending: count ?? 0,
             training_held: await isVersionHeld(db, written.version.id),
         },

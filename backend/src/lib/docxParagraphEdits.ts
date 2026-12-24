@@ -21,6 +21,7 @@ import {
     getZipEntry,
     MAX_EDITABLE_DOCUMENT_XML_BYTES,
     paragraphMark,
+    paragraphMarks,
     readZipTextBounded,
     setChildren,
     setZipEntry,
@@ -150,8 +151,9 @@ export async function paragraphRevisionIds(bytes: Uint8Array, markIds: string[])
     };
     for (const node of body) {
         if (elName(node) !== "w:p") continue;
-        const mark = paragraphMark(node);
-        if (!mark || !wanted.has(mark.id)) continue;
+        // Not only the first: a paragraph proposed by one and deleted by another carries two marks.
+        const mark = paragraphMarks(node).find((m) => wanted.has(m.id));
+        if (!mark) continue;
         const ids = new Set<string>([mark.id]);
         collect(node, ids);
         out[mark.id] = [...ids];

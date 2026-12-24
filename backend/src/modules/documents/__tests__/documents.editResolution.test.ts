@@ -61,6 +61,8 @@ function arrange() {
 const readTarget = [
   { table: "documents", data: DOC },
   { table: "document_edits", data: ROWS },
+  // The document's other pending changes, whose marks the file is resolved around.
+  { table: "document_edits", data: [] },
 ] as const;
 const newVersion = (error?: unknown) => [
   { table: "document_versions", data: [{ id: "v1", training_stage: null, training_author_user_id: null, content_sha256: "h0" }] },
@@ -127,12 +129,12 @@ describe("deciding several changes at once", () => {
     const result = await resolveChanges(fake.db, { ...base, mode: "accept", editIds: ["e1", "e2"] });
     expect(result).toEqual({
       ok: true,
-      data: { from_version_id: "v1", version_id: "v2", version_number: 5, resolved_edit_ids: ["e1", "e2"], remaining_pending: 0, training_held: false },
+      data: { from_version_id: "v1", version_id: "v2", version_number: 5, resolved_edit_ids: ["e1", "e2"], closed_edit_ids: [], remaining_pending: 0, training_held: false },
     });
     // Both changes were decided in ONE op call, with every id of both.
     expect(docx.resolveTrackedChange).toHaveBeenCalledTimes(1);
     expect([...docx.resolveTrackedChange.mock.calls[0][0]]).toEqual([1, 2, 3]);
-    expect(docx.resolveTrackedChange.mock.calls[0].slice(1)).toEqual([["d1", "i1", "i2"], "accept"]);
+    expect(docx.resolveTrackedChange.mock.calls[0].slice(1)).toEqual([["d1", "i1", "i2"], "accept", []]);
     // One object, one version on top of v1; no version row rewritten.
     expect(storage.uploadFile).toHaveBeenCalledOnce();
     expect([...new Uint8Array(storage.uploadFile.mock.calls[0][1])]).toEqual([5, 5, 5, 5]);
