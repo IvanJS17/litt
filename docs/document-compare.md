@@ -26,6 +26,13 @@ A connected application can also compare **two versions of one document**
 the result is named `<name> v2 vs v5 (cambios).docx`. The web route and dialog
 compare two different documents only.
 
+A connected application reads the result with `read_document` in view `marked`.
+The comparison detects moves (see «Known limitations»): a moved passage reads as
+`{moved from here: …}` where it was and `{moved to here: …}` where it is, and
+text inside a link or a content control as `{inside a link or control: …}`, with
+its insertions and deletions marked inside. The `final` and `original` views and
+the stored text of the compared document leave all of that out.
+
 ## The result
 
 - A document in the **folder of the base** (same project), version 1,

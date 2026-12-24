@@ -75,6 +75,9 @@ its first operation. A number that does not exist refuses that item and says the
 applications are given numbers; the assistant's schema has none. See «Reading by paragraph» in
 [mcp-server.md](mcp-server.md).
 
+For inserting next to a paragraph or deleting it, a paragraph of the body is a direct child of `w:body`, wherever
+the body is in the document (a page colour puts `w:background` before it). This holds for the assistant too.
+
 ## Numbering
 
 Word computes list numbers; nothing is typed. docxodus 17.2.0 inserts a bare paragraph with

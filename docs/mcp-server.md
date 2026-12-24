@@ -671,18 +671,33 @@ it is in the file's header; `assets/litt-icon-128.png` is the same image). No ot
 * **Lines.** `[n] text`, or `[n · label] text` when the engine gives the list number Word shows; the label is not
   part of the text. A wholly inserted or deleted paragraph says `[n inserted]` / `[n deleted]`. Empty paragraphs
   are not written and keep their numbers.
-* **Views.** `final` (default) is the stored text of today, character for character (what `find` searches);
-  `original` has the deletions and not the insertions; `marked` has both, as `{--deleted--}` and
-  `{++inserted++}`. Document text is not escaped in `marked`, which is for reading. Text tracked as moved
-  (`w:moveFrom`, `w:moveTo`) is in no view. Comments and notes are not part of a numbered reading.
+* **Zones.** The text of a paragraph is either **body** (what the edit matcher reads: the paragraph's own runs
+  and those directly in `w:ins` or `w:del`), **moved from here** (`w:moveFrom`), **moved to here** (`w:moveTo`) or
+  **inside a link or control** (any other element of the paragraph that wraps runs: a link, an inline content
+  control, a simple field, a smart tag, custom XML). `paragraphPieces` (`lib/docxTrackedChanges.ts`) tells them
+  apart; it does not enter runs.
+* **Views.** `final` (default) is the stored text of today, character for character (what `find` searches), and
+  `original` has the deletions and not the insertions: both are the body zone only. `marked` has every zone in
+  file order: `{--deleted--}` and `{++inserted++}`, and around the other zones `{moved from here: …}`,
+  `{moved to here: …}` and `{inside a link or control: …}`, with the changes marked inside. A replacement is
+  written old first. Removing the other zones and the deletions from `marked` gives `final`; removing them and the
+  insertions gives `original`. Document text is not escaped in `marked`, which is for reading. Comments and notes
+  are not part of a numbered reading; the text of equations and text boxes is in no view.
+* **Marked-only text.** When the version has text outside the body zone, every numbered answer of `read_document`
+  (in any view) and every outline says, outside the untrusted block: `marked_only_paragraphs` (how many
+  paragraphs of the whole document), `marked_only_paragraph_numbers` (the first 50) and `marked_only_notice`
+  (that text is only in `marked`, and `find` does not reach it). The notice says nothing about other operations:
+  each one answers with its own reason. Without such text the three fields are absent.
 * **Paging.** By paragraph: `limit_chars` as in the plain reading, `from_paragraph` / `to_paragraph`, and
   `next_paragraph` (null at the end). A paragraph longer than the limit is cut and named in `cut_paragraph`.
   `offset` is refused here. A range that does not exist is `invalid_arguments` with the one there is; another file
   type is `not_a_word_document`.
 * **The outline** carries at most 40,000 characters per reply (headers and footers at most 10,000 of them,
   `headers_and_footers_cut` when more), paged the same way. A heading level is the `w:outlineLvl` of the
-  paragraph or of its style (not followed through `w:basedOn`). Headers and footers have no number and cannot be
-  edited from a connection.
+  paragraph or of its style (not followed through `w:basedOn`). A line shows the start of the `final` text; a
+  paragraph with marked-only text says so and is listed even when its `final` text is empty. Headers and footers
+  have no number and cannot be edited from a connection, so they come with all their text that is not deleted, of
+  every zone and without marks.
 * **Same treatment as the plain reading.** Access, the connection's fence, a pasante's unapproved version, one
   marked block of untrusted data for everything that comes from the file (list numbers included) and egress
   recorded before anything is returned. The documents module opens the file only in the isolated parser process
