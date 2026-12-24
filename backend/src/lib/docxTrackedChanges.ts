@@ -14,7 +14,7 @@
  * (accepting that insertion) before the new change is emitted.
  */
 
-import { widenForDisplay } from "./docxEditDisplay";
+import { isWordChar, widenToWords } from "./docxEditDisplay";
 import JSZip from "jszip";
 import { XMLParser, XMLBuilder } from "fast-xml-parser";
 
@@ -60,6 +60,11 @@ export interface EditInput {
     context_before: string;
     context_after: string;
     reason?: string;
+    /**
+     * Which appearance of `find` (with its context as given) to change, counted in document
+     * order: a number from 1, or "all". Without it the appearance has to be the only one.
+     */
+    occurrence?: number | "all";
 }
 
 export interface AppliedChange {
@@ -73,7 +78,9 @@ export interface AppliedChange {
     contextBefore: string;
     contextAfter: string;
     reason?: string;
-    /** The substitution widened to the whole word or figure around it (docxEditDisplay.ts); absent when shown as it is. */
+    /** The index, among the edits of the call, of the text edit that made this change. */
+    editIndex?: number;
+    /** The same texts as the change, sent when it was widened to whole words (docxEditDisplay.ts). */
     displayDeleted?: string;
     displayInserted?: string;
 }
@@ -87,6 +94,8 @@ export interface ApplyTrackedEditsResult {
     bytes: Buffer;
     changes: AppliedChange[];
     errors: EditError[];
+    /** Per edit: how many places its `find` and context matched. */
+    matches: number[];
 }
 
 // ---------------------------------------------------------------------------
@@ -199,11 +208,15 @@ interface RunSlot {
      * the char stream but left in place via their surrounding w:r.
      */
     textNodes: { wtEl: XNode; text: string; paraStart: number; paraEnd: number }[];
+    /** The run's other content (tab, break, note reference, picture…), each at its text offset. */
+    objects: { el: XNode; at: number }[];
 }
 
 interface Flattened {
     paraText: string;
     runs: RunSlot[];          // order corresponds to their paragraph position
+    /** Offsets of paraText where something that is not text sits: no word goes across one. */
+    breaks: number[];
     /** Built on first use by charMaps(); only edited paragraphs need it. */
     maps?: CharMaps;
 }
@@ -222,12 +235,14 @@ interface CharMaps {
  */
 function flattenParagraph(paraChildren: XNode[]): Flattened {
     const runs: RunSlot[] = [];
+    const breaks: number[] = [];
     let paraText = "";
 
     const processRun = (rEl: XNode, topChildIdx: number) => {
         const rKids = elChildren(rEl);
         let rPr: XNode | null = null;
         const textNodes: RunSlot["textNodes"] = [];
+        const objects: RunSlot["objects"] = [];
         for (const rk of rKids) {
             const name = elName(rk);
             if (name === "w:rPr") {
@@ -242,10 +257,13 @@ function flattenParagraph(paraChildren: XNode[]): Flattened {
                     paraEnd: start + txt.length,
                 });
                 paraText += txt;
+            } else if (name) {
+                if (!ZERO_WIDTH.has(name)) breaks.push(paraText.length);
+                // A field's characters and code are not carried into a rewritten run.
+                if (name !== "w:fldChar" && name !== "w:instrText") objects.push({ el: rk, at: paraText.length });
             }
-            // other run children (w:tab, w:br, w:sym, …) are left alone
         }
-        runs.push({ childIndex: topChildIdx, rPr, textNodes });
+        runs.push({ childIndex: topChildIdx, rPr, textNodes, objects });
     };
 
     for (let ci = 0; ci < paraChildren.length; ci++) {
@@ -259,13 +277,23 @@ function flattenParagraph(paraChildren: XNode[]): Flattened {
             // whole when a new edit touches any of these runs.
             for (const inner of elChildren(child)) {
                 if (elName(inner) === "w:r") processRun(inner, ci);
+                else breaks.push(paraText.length);
             }
+        } else if (name && name !== "w:del" && !ZERO_WIDTH.has(name)) {
+            // A link, a content control, a simple field, an equation: its text is not in paraText.
+            breaks.push(paraText.length);
         }
         // w:del: skip entirely — accepted view excludes deleted text.
     }
 
-    return { paraText, runs };
+    return { paraText, runs, breaks };
 }
+
+/** Markers that take no room on the page: a word can go across them. */
+const ZERO_WIDTH = new Set([
+    "w:pPr", "w:proofErr", "w:lastRenderedPageBreak", "w:commentReference",
+    "w:bookmarkStart", "w:bookmarkEnd", "w:commentRangeStart", "w:commentRangeEnd", "w:permStart", "w:permEnd",
+]);
 
 /** Per-character maps for a paragraph, filled span-by-span into typed arrays. */
 function charMaps(flat: Flattened): CharMaps {
@@ -312,7 +340,7 @@ interface PlannedChange {
  * "replace this substring with that substring" card per edit, so only the
  * common prefix and suffix are trimmed and the rest is one span.
  */
-function collapseDiff(find: string, replace: string): { deleted: string; inserted: string; leadingEq: number; trailingEq: number } {
+function collapseDiff(find: string, replace: string): { leadingEq: number; trailingEq: number } {
     // Find leading/trailing common substrings so the tracked range is minimal
     let leading = 0;
     const minLen = Math.min(find.length, replace.length);
@@ -324,9 +352,43 @@ function collapseDiff(find: string, replace: string): { deleted: string; inserte
     ) {
         trailing++;
     }
-    const deleted = find.slice(leading, find.length - trailing);
-    const inserted = replace.slice(leading, replace.length - trailing);
-    return { deleted, inserted, leadingEq: leading, trailingEq: trailing };
+    return { leadingEq: leading, trailingEq: trailing };
+}
+
+/**
+ * The change that replacing paraText[findStart, findEnd) makes: the minimal diff, widened to
+ * whole words and figures (docxEditDisplay.ts) within the plain text around it.
+ */
+function changeInWords(
+    flat: Flattened,
+    findStart: number,
+    findEnd: number,
+    replace: string,
+): { start: number; end: number; inserted: string; widened: boolean } {
+    const { paraText, breaks } = flat;
+    const { leadingEq, trailingEq } = collapseDiff(paraText.slice(findStart, findEnd), replace);
+    const start = findStart + leadingEq;
+    const end = findEnd - trailingEq;
+    const inserted = replace.slice(leadingEq, replace.length - trailingEq);
+    // Typed right where an object sits, the text belongs to the word it continues, if any.
+    const continues =
+        start === end &&
+        breaks.includes(start) &&
+        isWordChar((i) => paraText[i] ?? "", start - 1) &&
+        isWordChar((i) => inserted[i] ?? "", 0);
+    let from = 0;
+    let to = paraText.length;
+    for (const at of breaks) {
+        if ((continues ? at < start : at <= start) && at > from) from = at;
+        if (at >= end && at < to) to = at;
+    }
+    const clamp = (offset: number) => Math.max(0, Math.min(offset, to) - from);
+    const change = widenToWords(paraText.slice(from, to), clamp(findStart), clamp(findEnd), {
+        start: start - from,
+        end: end - from,
+        inserted,
+    });
+    return { ...change, start: change.start + from, end: change.end + from };
 }
 
 // ---------------------------------------------------------------------------
@@ -391,6 +453,21 @@ function reconstructParagraph(
     // Walk [spanStart, spanEnd) in paraText, producing a new children array.
     const newRunGroup: XNode[] = [];
 
+    // What the rewritten runs hold besides text, put back where it was.
+    const objects = flat.runs
+        .slice(firstRunIdx, lastRunIdx + 1)
+        .flatMap((slot, i) => slot.objects.map((o) => ({ ...o, rPr: slot.rPr, runIdx: firstRunIdx + i })));
+    let nextObject = 0;
+    /** The objects that come before offset `pos` of run `runIdx` (and at it, when `including`). */
+    const putObjects = (into: XNode[], runIdx: number, pos: number, including = true) => {
+        for (; nextObject < objects.length; nextObject++) {
+            const o = objects[nextObject];
+            if (o.runIdx > runIdx) return;
+            if (o.runIdx === runIdx && (including ? o.at > pos : o.at >= pos)) return;
+            into.push(makeEl("w:r", [...(o.rPr ? [cloneNode(o.rPr)] : []), cloneNode(o.el)]));
+        }
+    };
+
     // Helper: get the rPr for the run containing paragraph offset `pos`
     // (clamped to the touched span). Used to inherit formatting for
     // insertions that fall exactly on a boundary.
@@ -419,7 +496,11 @@ function reconstructParagraph(
             }
             const slot = flat.runs[runIdx];
             const rPr = slot.rPr;
+            // An object inside the fragment cuts it.
+            const cut = slot.objects.find((o) => o.at > i && o.at < j);
+            if (cut) j = cut.at;
             const slice = flat.paraText.slice(i, j);
+            putObjects(newRunGroup, runIdx, i);
             newRunGroup.push(buildRun(rPr, slice, "w:t"));
             i = j;
         }
@@ -442,7 +523,12 @@ function reconstructParagraph(
                 j++;
             }
             const slot = flat.runs[runIdx];
+            const cut = slot.objects.find((o) => o.at > i && o.at < j);
+            if (cut) j = cut.at;
             const slice = flat.paraText.slice(i, j);
+            // One inside the deleted range goes with it; one right before it stays outside.
+            if (i === a) putObjects(newRunGroup, runIdx, i);
+            else putObjects(inner, runIdx, i);
             inner.push(buildRun(slot.rPr, slice, "w:delText"));
             i = j;
         }
@@ -473,6 +559,9 @@ function reconstructParagraph(
     for (const p of plan) {
         // Untouched slice before this edit
         emitNormal(cursor, p.deleteStart);
+        // Inserted text continues the text before it; at the start of a paragraph it comes after its tab.
+        if (p.insertedText && p.deleteStart < flat.paraText.length)
+            putObjects(newRunGroup, charRun[p.deleteStart], p.deleteStart, p.deleteStart === 0);
         // Insertion fires at the edit boundary
         if (p.insertedText) emitIns(p.deleteStart, p.insertedText, p.insWId!);
         // Deletion wraps the span
@@ -481,6 +570,7 @@ function reconstructParagraph(
         cursor = p.deleteEnd;
     }
     emitNormal(cursor, spanEnd);
+    putObjects(newRunGroup, lastRunIdx, Number.MAX_SAFE_INTEGER);
 
     // Replace only the w:r children that the edits touch; preserve any other
     // interleaved elements (bookmarks, existing tracked-changes, w:sdt …) at
@@ -566,24 +656,24 @@ function normalizeWs(input: string): Normalized {
 }
 
 /**
- * Locate the unique position in `hayNorm` where `findNorm` appears AND is
- * preceded by `ctxBeforeNorm` AND followed by `ctxAfterNorm`. The context
- * check compares in place (`startsWith` at an offset) rather than against a
- * concatenation, so boundary-whitespace collapsing doesn't matter, and never
- * copies a substring. Returns the normalized [start, end) range of the
- * `find` portion, or a structured error.
+ * The positions in `hayNorm` where `findNorm` appears preceded by
+ * `ctxBeforeNorm` and followed by `ctxAfterNorm`, in order and without
+ * overlapping one another, and whether there is more than one (an overlapping
+ * second place counts). The context check compares in place (`startsWith` at an
+ * offset) rather than against a concatenation, so boundary-whitespace
+ * collapsing doesn't matter, and never copies a substring.
  *
  * Candidates always come from `indexOf` on a non-empty needle: `findNorm`
  * itself, or — for a pure insertion, where `findNorm` is empty — whichever
- * context side is present. Scanning stops at the second candidate because
- * the verdict is already "ambiguous".
+ * context side is present. The scan steps over each match, so it costs in
+ * proportion to the text however many there are.
  */
-function findUniqueAnchor(
+function findAnchors(
     hayNorm: string,
     findNorm: string,
     ctxBeforeNorm: string,
     ctxAfterNorm: string,
-): { start: number; end: number } | { error: "none" | "ambiguous" } {
+): { positions: number[]; ambiguous: boolean } {
     const checkCtx = (pos: number): boolean => {
         if (ctxBeforeNorm) {
             const start = pos - ctxBeforeNorm.length;
@@ -609,25 +699,28 @@ function findUniqueAnchor(
             // Empty find, no context: every one of the hay.length + 1
             // positions matches, so only an empty paragraph is unique.
             return hayNorm.length === 0
-                ? { start: 0, end: 0 }
-                : { error: "ambiguous" };
+                ? { positions: [0], ambiguous: false }
+                : { positions: [], ambiguous: true };
         }
     }
 
-    let found = -1;
+    const positions: number[] = [];
+    let overlapping = false;
     for (let from = 0; ; ) {
         const idx = hayNorm.indexOf(needle, from);
         if (idx < 0) break;
-        const pos = idx + shift;
-        if (checkCtx(pos)) {
-            if (found >= 0) return { error: "ambiguous" };
-            found = pos;
+        if (!checkCtx(idx + shift)) {
+            from = idx + 1;
+            continue;
         }
-        from = idx + 1;
+        positions.push(idx + shift);
+        from = idx + Math.max(1, findNorm.length);
+        if (positions.length === 1) {
+            const next = hayNorm.indexOf(needle, idx + 1);
+            overlapping = next >= 0 && next < from && checkCtx(next + shift);
+        }
     }
-
-    if (found < 0) return { error: "none" };
-    return { start: found, end: found + findNorm.length };
+    return { positions, ambiguous: overlapping || positions.length > 1 };
 }
 
 /** Map a normalized [start, end) range back to the original string range. */
@@ -840,7 +933,7 @@ export async function readZipTextBounded(entry: JSZip.JSZipObject, maxBytes: num
 export async function applyTrackedEdits(
     bytes: Buffer,
     edits: EditInput[],
-    opts?: { author?: string },
+    opts?: { author?: string; maxChanges?: number },
 ): Promise<ApplyTrackedEditsResult> {
     const author = opts?.author ?? "LiTT";
     const now = new Date().toISOString();
@@ -851,7 +944,7 @@ export async function applyTrackedEdits(
     const docXmlRaw = await readZipTextBounded(docXmlFile, MAX_EDITABLE_DOCUMENT_XML_BYTES);
     if (docXmlRaw === null) {
         const reason = DOCUMENT_TOO_LARGE_TO_EDIT;
-        return { bytes, changes: [], errors: edits.map((_, index) => ({ index, reason })) };
+        return { bytes, changes: [], errors: edits.map((_, index) => ({ index, reason })), matches: edits.map(() => 0) };
     }
 
     const parser = createParser();
@@ -900,10 +993,15 @@ export async function applyTrackedEdits(
         normalizeWs(p.flat.paraText),
     );
 
+    type Hit = { paraIdx: number; normStart: number; normEnd: number };
+
     let nextWId = maxTrackedId(tree) + 1;
     const plansPerParagraph = new Map<number, PlannedChange[]>();
     const appliedChanges: AppliedChange[] = [];
     const errors: EditError[] = [];
+    const matches = edits.map(() => 0);
+    // Where each edit goes, found before anything is planned: «all» can name too many places.
+    const targets: Hit[][] = edits.map(() => []);
 
     for (let editIdx = 0; editIdx < edits.length; editIdx++) {
         const edit = edits[editIdx];
@@ -911,16 +1009,19 @@ export async function applyTrackedEdits(
         const replace = edit.replace ?? "";
         const ctxBefore = edit.context_before ?? "";
         const ctxAfter = edit.context_after ?? "";
+        const occurrence = edit.occurrence;
+        const refuse = (reason: string) => errors.push({ index: editIdx, reason });
 
         if (!find && !replace) {
-            errors.push({ index: editIdx, reason: "Empty edit." });
+            refuse("Empty edit.");
             continue;
         }
         if (!find && !ctxBefore && !ctxAfter) {
-            errors.push({
-                index: editIdx,
-                reason: "Pure insertion requires context_before or context_after.",
-            });
+            refuse("Pure insertion requires context_before or context_after.");
+            continue;
+        }
+        if (occurrence !== undefined && occurrence !== "all" && !(Number.isInteger(occurrence) && occurrence >= 1)) {
+            refuse('occurrence must be a whole number from 1, or "all".');
             continue;
         }
 
@@ -928,147 +1029,142 @@ export async function applyTrackedEdits(
         const ctxBeforeNorm = normalizeWs(ctxBefore).norm;
         const ctxAfterNorm = normalizeWs(ctxAfter).norm;
 
+        /** Every paragraph searched with the given context sides, in document order. */
+        const tryStrategy = (cb: string, ca: string): { hits: Hit[]; ambiguous: boolean } => {
+            const hits: Hit[] = [];
+            let ambiguous = false;
+            for (let pi = 0; pi < paragraphs.length; pi++) {
+                const r = findAnchors(paraNorms[pi].norm, findNorm, cb, ca);
+                if (r.ambiguous) ambiguous = true;
+                for (const start of r.positions)
+                    hits.push({ paraIdx: pi, normStart: start, normEnd: start + findNorm.length });
+            }
+            return { hits, ambiguous: ambiguous || hits.length > 1 };
+        };
+        const notFound = `Could not locate find="${truncate(find, 80)}" in the document. Re-read the document and copy context verbatim (including punctuation & whitespace).`;
+
+        // With `occurrence`, the appearances are those of find with the context as given.
+        if (occurrence !== undefined) {
+            const { hits } = tryStrategy(ctxBeforeNorm, ctxAfterNorm);
+            matches[editIdx] = hits.length;
+            if (hits.length === 0) refuse(notFound);
+            else if (occurrence === "all") targets[editIdx] = hits;
+            else if (occurrence > hits.length)
+                refuse(`occurrence ${occurrence} does not exist: find="${truncate(find, 80)}" with that context has ${hits.length} match(es).`);
+            else targets[editIdx] = [hits[occurrence - 1]];
+            continue;
+        }
+
         // Strategy:
         //   1) find + full context  (strictest — preferred)
         //   2) find + half context  (drop whichever context side is shorter)
         //   3) find alone           (only if globally unique across doc)
         // At each stage we scan every paragraph. "Unique across the doc"
         // means exactly one paragraph yields exactly one match.
-        type Hit = { paraIdx: number; normStart: number; normEnd: number };
-
-        /**
-         * Search every paragraph with the given context sides. If any
-         * paragraph returns a match AND no paragraph is internally ambiguous,
-         * return the collected hits; otherwise signal ambiguous.
-         */
-        const tryStrategy = (
-            cb: string,
-            ca: string,
-        ): { kind: "ok"; hits: Hit[] } | { kind: "ambiguous" } => {
-            const hits: Hit[] = [];
-            let ambiguous = false;
-            for (let pi = 0; pi < paragraphs.length; pi++) {
-                const r = findUniqueAnchor(
-                    paraNorms[pi].norm,
-                    findNorm,
-                    cb,
-                    ca,
-                );
-                if ("error" in r) {
-                    if (r.error === "ambiguous") ambiguous = true;
-                    continue;
-                }
-                hits.push({ paraIdx: pi, normStart: r.start, normEnd: r.end });
-            }
-            if (ambiguous || hits.length > 1) return { kind: "ambiguous" };
-            return { kind: "ok", hits };
-        };
-
-        let selected: Hit | null = null;
         const attempts = [
             { cb: ctxBeforeNorm, ca: ctxAfterNorm },
             { cb: ctxBeforeNorm, ca: "" },
             { cb: "", ca: ctxAfterNorm },
             { cb: "", ca: "" }, // find-only
         ];
+        // The strictest strategy that found several places: how many, and whether with the whole context.
+        let several: { count: number; exact: boolean } | null = null;
         let sawAmbiguous = false;
-        for (const { cb, ca } of attempts) {
-            const r = tryStrategy(cb, ca);
-            if (r.kind === "ambiguous") {
+        for (let i = 0; i < attempts.length; i++) {
+            const r = tryStrategy(attempts[i].cb, attempts[i].ca);
+            if (r.ambiguous) {
                 sawAmbiguous = true;
+                if (!several && r.hits.length) several = { count: r.hits.length, exact: i === 0 };
                 continue;
             }
             if (r.hits.length === 1) {
-                selected = r.hits[0];
+                targets[editIdx] = r.hits;
                 break;
             }
         }
-
-        if (!selected) {
-            errors.push({
-                index: editIdx,
-                reason: sawAmbiguous
-                    ? `Ambiguous match for find="${truncate(find, 80)}". Add longer context_before / context_after so the anchor is unique.`
-                    : `Could not locate find="${truncate(find, 80)}" in the document. Re-read the document and copy context verbatim (including punctuation & whitespace).`,
-            });
+        if (targets[editIdx].length) {
+            matches[editIdx] = 1;
             continue;
         }
-
-        const hit = selected;
-        const paraIdx = hit.paraIdx;
-        const paraNorm = paraNorms[paraIdx];
-        const origLen = paragraphs[paraIdx].flat.paraText.length;
-        const { start: findStart, end: findEnd } = mapNormRangeToOriginal(
-            paraNorm,
-            origLen,
-            hit.normStart,
-            hit.normEnd,
-        );
-
-        // Use the actual original text in that range as `deletedText` —
-        // this preserves the document's whitespace/quote style rather than
-        // the normalized needle the LLM provided.
-        const originalFind = paragraphs[paraIdx].flat.paraText.slice(
-            findStart,
-            findEnd,
-        );
-
-        const { deleted, inserted, leadingEq } = collapseDiff(
-            originalFind,
-            replace,
-        );
-        const minStart = findStart + leadingEq;
-        const minEnd = minStart + deleted.length;
-        void findEnd;
-
-        // Widen against the paragraph's REAL text around the minimal diff, not the agent's context.
-        const paraText = paragraphs[paraIdx].flat.paraText;
-        const widened = widenForDisplay(deleted, inserted, paraText.slice(0, minStart), paraText.slice(minEnd));
-
-        const changeId = `mike-${editIdx}-${Date.now()}`;
-        const plan: PlannedChange = {
-            editIndex: editIdx,
-            deleteStart: minStart,
-            deleteEnd: minEnd,
-            deletedText: deleted,
-            insertedText: inserted,
-            contextBefore: edit.context_before ?? "",
-            contextAfter: edit.context_after ?? "",
-            reason: edit.reason,
-            changeId,
-            delWId: deleted ? String(nextWId++) : undefined,
-            insWId: inserted ? String(nextWId++) : undefined,
-        };
-
-        // Check for overlap with earlier plans in the same paragraph.
-        const existing = plansPerParagraph.get(paraIdx) ?? [];
-        const overlap = existing.some(
-            (p) => !(plan.deleteEnd <= p.deleteStart || plan.deleteStart >= p.deleteEnd),
-        );
-        if (overlap) {
-            errors.push({
-                index: editIdx,
-                reason: "Overlaps a previous edit in the same paragraph.",
-            });
-            continue;
-        }
-
-        existing.push(plan);
-        existing.sort((a, b) => a.deleteStart - b.deleteStart);
-        plansPerParagraph.set(paraIdx, existing);
-
-        appliedChanges.push({
-            id: changeId,
-            delId: plan.delWId,
-            insId: plan.insWId,
-            deletedText: plan.deletedText,
-            insertedText: plan.insertedText,
-            contextBefore: plan.contextBefore,
-            contextAfter: plan.contextAfter,
-            reason: plan.reason,
-            ...(widened ?? {}),
-        });
+        matches[editIdx] = several?.count ?? 0;
+        if (!sawAmbiguous) refuse(notFound);
+        else if (several?.exact)
+            refuse(`Ambiguous match for find="${truncate(find, 80)}": ${several.count} matches. Add longer context_before / context_after so the anchor is unique, or set occurrence (1 to ${several.count}, or "all").`);
+        else
+            refuse(`Ambiguous match for find="${truncate(find, 80)}"${several ? `: ${several.count} matches, none with exactly that context` : ""}. Add longer context_before / context_after so the anchor is unique, or set occurrence with a context that matches.`);
     }
+
+    const planned = targets.reduce((sum, hits) => sum + hits.length, 0);
+    if (opts?.maxChanges !== undefined && planned > opts.maxChanges && edits.some((e) => e.occurrence === "all")) {
+        const reason = `This call would make ${planned} changes and one call makes at most ${opts.maxChanges}. Nothing was changed.`;
+        return { bytes, changes: [], errors: edits.map((_, index) => ({ index, reason })), matches };
+    }
+
+    for (let editIdx = 0; editIdx < edits.length; editIdx++) {
+        const edit = edits[editIdx];
+        for (const [nth, hit] of targets[editIdx].entries()) {
+            const { paraIdx } = hit;
+            const flat = paragraphs[paraIdx].flat;
+            const { start: findStart, end: findEnd } = mapNormRangeToOriginal(
+                paraNorms[paraIdx],
+                flat.paraText.length,
+                hit.normStart,
+                hit.normEnd,
+            );
+            // The document's own text is what gets replaced — its whitespace
+            // and quote style, not the normalized needle the caller sent.
+            const change = changeInWords(flat, findStart, findEnd, edit.replace ?? "");
+            const deleted = flat.paraText.slice(change.start, change.end);
+            const inserted = change.inserted;
+
+            const changeId = `mike-${editIdx}${nth ? `.${nth}` : ""}-${Date.now()}`;
+            const plan: PlannedChange = {
+                editIndex: editIdx,
+                deleteStart: change.start,
+                deleteEnd: change.end,
+                deletedText: deleted,
+                insertedText: inserted,
+                contextBefore: edit.context_before ?? "",
+                contextAfter: edit.context_after ?? "",
+                reason: edit.reason,
+                changeId,
+                delWId: deleted ? String(nextWId++) : undefined,
+                insWId: inserted ? String(nextWId++) : undefined,
+            };
+
+            // Check for overlap with earlier plans in the same paragraph, on the widened ranges.
+            const existing = plansPerParagraph.get(paraIdx) ?? [];
+            const overlap = existing.some(
+                (p) => !(plan.deleteEnd <= p.deleteStart || plan.deleteStart >= p.deleteEnd),
+            );
+            if (overlap) {
+                errors.push({
+                    index: editIdx,
+                    reason: "Overlaps a previous edit in the same paragraph: both change the same word or figure. Send them as one edit.",
+                });
+                continue;
+            }
+
+            existing.push(plan);
+            // An insertion goes before a change that starts where it does.
+            existing.sort((a, b) => a.deleteStart - b.deleteStart || a.deleteEnd - b.deleteEnd);
+            plansPerParagraph.set(paraIdx, existing);
+
+            appliedChanges.push({
+                id: changeId,
+                delId: plan.delWId,
+                insId: plan.insWId,
+                deletedText: plan.deletedText,
+                insertedText: plan.insertedText,
+                contextBefore: plan.contextBefore,
+                contextAfter: plan.contextAfter,
+                reason: plan.reason,
+                editIndex: editIdx,
+                ...(change.widened ? { displayDeleted: deleted, displayInserted: inserted } : {}),
+            });
+        }
+    }
+    errors.sort((a, b) => a.index - b.index);
 
     // Apply plans per paragraph.
     for (const [paraIdx, plan] of plansPerParagraph) {
@@ -1092,7 +1188,7 @@ export async function applyTrackedEdits(
         type: "nodebuffer",
         compression: "DEFLATE",
     });
-    return { bytes: outBuf, changes: appliedChanges, errors };
+    return { bytes: outBuf, changes: appliedChanges, errors, matches };
 }
 
 // ---------------------------------------------------------------------------

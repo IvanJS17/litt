@@ -305,6 +305,67 @@ function countBodyBytesRead() {
     return { state, restore: () => spy.mockRestore() };
 }
 
+describe("tracked changes cover whole words and figures", () => {
+    const PLAIN = "El plazo vence el 30 de noviembre de 2026";
+    const BOLD = " y cubre la entrega de los proyectos. El proyecto sigue vigente.";
+    const original = () =>
+        makeDocx(
+            `<w:p><w:r><w:t xml:space="preserve">${PLAIN}</w:t><w:tab/></w:r>` +
+                `<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">${BOLD}</w:t></w:r></w:p>`,
+        );
+
+    it("strikes and inserts whole words, and rejecting gives back the original exactly", async () => {
+        const result = await applyTrackedEdits(await original(), [
+            { find: "30 de noviembre de 2026", replace: "23 de diciembre de 2026", context_before: "vence el ", context_after: "" },
+            { find: "de los proyectos", replace: "del proyecto Alfa", context_before: "entrega ", context_after: "." },
+            { find: "proyecto", replace: "proyectos", context_before: "El ", context_after: " sigue" },
+        ]);
+
+        expect(result.errors).toEqual([]);
+        const made = [
+            ["30 de noviembre", "23 de diciembre"],
+            ["de los proyectos", "del proyecto Alfa"],
+            ["proyecto", "proyectos"],
+        ];
+        expect(result.changes.map((c) => [c.deletedText, c.insertedText])).toEqual(made);
+        expect(result.changes.map((c) => [c.displayDeleted, c.displayInserted])).toEqual(made);
+        const xml = await readDocumentXml(result.bytes);
+        const marked = (tag: string, text: string) =>
+            [...xml.matchAll(new RegExp(`<w:${tag} [^>]*>.*?</w:${tag}>`, "g"))].map((m) =>
+                [...m[0].matchAll(new RegExp(`<w:${text}[^>]*>([^<]*)</w:${text}>`, "g"))].map((t) => t[1]).join(""),
+            );
+        expect(marked("del", "delText")).toEqual(made.map(([deleted]) => deleted));
+        expect(marked("ins", "t")).toEqual(made.map(([, inserted]) => inserted));
+
+        const ids = result.changes.flatMap((c) => [c.delId!, c.insId!]);
+        const rejected = await resolveTrackedChange(result.bytes, ids, "reject");
+        await expect(extractDocxBodyText(rejected.bytes)).resolves.toBe(PLAIN + BOLD);
+        expect(await readDocumentXml(rejected.bytes)).toContain("<w:tab>");
+        const accepted = await resolveTrackedChange(result.bytes, ids, "accept");
+        await expect(extractDocxBodyText(accepted.bytes)).resolves.toBe(
+            "El plazo vence el 23 de diciembre de 2026 y cubre la entrega del proyecto Alfa. El proyectos sigue vigente.",
+        );
+        expect(await readDocumentXml(accepted.bytes)).toContain("<w:tab>");
+    });
+
+    it('changes every appearance with occurrence "all", and only the second with 2', async () => {
+        const line = "La Parte A paga en diez días.";
+        const bytes = await makeDocx(para(line) + para(line) + para(line));
+        const edit = { find: "diez", replace: "quince", context_before: "en ", context_after: " días" };
+
+        const every = await applyTrackedEdits(bytes, [{ ...edit, occurrence: "all" as const }]);
+        expect(every.errors).toEqual([]);
+        expect(every.changes).toHaveLength(3);
+        expect(new Set(every.changes.map((c) => c.id)).size).toBe(3);
+
+        const second = await applyTrackedEdits(bytes, [{ ...edit, occurrence: 2 }]);
+        expect(second.changes).toHaveLength(1);
+        await expect(extractDocxBodyText(second.bytes)).resolves.toBe(
+            [line, line.replace("diez", "quince"), line].join("\n"),
+        );
+    });
+});
+
 describe("accepting, rejecting and listing tracked changes on a very large document body", () => {
     const filler = para("Filler text that repeats and therefore compresses to almost nothing. ".repeat(40));
     const BUDGET = 8 * 1024 * 1024;
