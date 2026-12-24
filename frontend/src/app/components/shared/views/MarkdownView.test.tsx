@@ -92,6 +92,20 @@ describe("MarkdownView reading", () => {
         expect(mocks.listDocumentVersions).not.toHaveBeenCalled();
     });
 
+    it("marks the cited text as it is shown and brings it into view, again when asked", async () => {
+        serve("# Contrato\n\nPrimer párrafo.\n\n1. La **renta** es de [$8,000.00](https://example.com/a) al mes.\n");
+        const painted: string[] = [];
+        vi.stubGlobal("Highlight", class { constructor(...ranges: Range[]) { painted.push(ranges.map(String).join("")); } });
+        vi.stubGlobal("CSS", { highlights: { set: vi.fn(), delete: vi.fn() } });
+        const scrolled = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+        const quotes = [{ quote: "1. La **renta** es de [$8,000.00](https://example.com/a) al mes." }];
+        const { rerender } = await open({ canEdit: false, quotes, quoteFocusKey: 1 });
+        expect(painted).toEqual(["La renta es de $8,000.00 al mes"]);
+        rerender(<MarkdownView documentId="doc" quotes={quotes} quoteFocusKey={2} />);
+        expect(scrolled).toHaveBeenCalledTimes(2);
+        vi.unstubAllGlobals();
+    });
+
     it("offers no Edit to someone who cannot upload versions", async () => {
         await open({ canEdit: false });
         expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
