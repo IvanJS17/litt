@@ -505,7 +505,9 @@ export async function handleDocumentSummary(db: Db, job: DbJob): Promise<void> {
     // key would pay, the work is refused and never moved (AGENTS rule 7).
     const selected = await validateSelectedModel(row.model, userId, db, orgId);
     if (!selected.ok) return fail(selected.body.code === "missing_api_key" ? KIND_KEY_REQUIRED : KIND_MODEL_REQUIRED);
-    if (usageKeySource(selected.model, selected.apiKeys) !== row.key_source) return fail(KIND_NOT_STARTED);
+    const keySource = usageKeySource(selected.model, selected.apiKeys);
+    if (keySource === "env") return fail(KIND_KEY_REQUIRED);
+    if (keySource !== row.key_source) return fail(KIND_NOT_STARTED);
 
     let text: string;
     try {

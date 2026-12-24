@@ -30,7 +30,7 @@ vi.mock("../../../middleware/auth", () => ({
 vi.mock("../../documents/documents.service", () => ({ getScanReadingState: vi.fn(), requestScanReading: vi.fn() }));
 vi.mock("../../tabular/tabular.service", async () => ({
   savedTabularModel: async () => "claude-sonnet-5-5",
-  validateSelectedModel: async () => ({ ok: true, model: "claude-sonnet-5-5", apiKeys: {} }),
+  validateSelectedModel: async () => ({ ok: true, model: "claude-sonnet-5-5", apiKeys: { claude: "synthetic-key", keySources: { claude: "org" } } }),
   createTextQuoteCheck: (await vi.importActual<typeof import("../../tabular/tabular.citationSupport")>("../../tabular/tabular.citationSupport")).createTextQuoteCheck,
 }));
 import { extractWithLandingAi } from "../../../lib/ocr/landingaiExtract";
@@ -96,7 +96,7 @@ function world() {
   const tables = {
     documents: [{ id: "d1", user_id: "u1", project_id: null, org_id: null, skill_id: null, current_version_id: "v1", archived_at: null, trashed_at: null }],
     document_versions: [{ ...version, document_id: "d1", deleted_at: null }],
-    document_version_summaries: [{ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1", model: "claude-sonnet-5-5", key_source: "env" }] as Record<string, unknown>[],
+    document_version_summaries: [{ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1", model: "claude-sonnet-5-5", key_source: "org" }] as Record<string, unknown>[],
   };
   const { db } = tableDb(tables, { unique: { document_version_summaries: [["version_id"]] } });
   mocks.db.current = db;

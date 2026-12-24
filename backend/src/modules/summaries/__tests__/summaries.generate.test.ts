@@ -197,13 +197,17 @@ describe("the job", () => {
     expect(tables.document_version_summaries[0]).toMatchObject({ status: "ready", ...asked });
   });
 
-  it("is refused, with no model call, when another key than the one of the request would pay", async () => {
+  it.each([
+    ["another key than the one of the request", "user", "org", "summary_unavailable"],
+    ["the installation's key", "env", "env", "summary_key_required"],
+  ])("is refused, with no model call, when %s would pay", async (_case, requested, current, error_kind) => {
     const { db, tables } = world();
-    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1", ...asked, key_source: "user" });
+    mocks.validate.mockResolvedValue({ ok: true, model: asked.model, apiKeys: { claude: "synthetic-key", keySources: { claude: current } } });
+    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1", ...asked, key_source: requested });
     await handleDocumentSummary(db, job);
     expect(mocks.reserve).not.toHaveBeenCalled();
     expect(mocks.complete).not.toHaveBeenCalled();
-    expect(tables.document_version_summaries[0]).toMatchObject({ status: "failed", error_kind: "summary_unavailable" });
+    expect(tables.document_version_summaries[0]).toMatchObject({ status: "failed", error_kind });
   });
 
   it("says it could not start when its version cannot be read", async () => {
