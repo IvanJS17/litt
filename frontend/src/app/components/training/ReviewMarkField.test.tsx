@@ -65,7 +65,8 @@ describe("ReviewMarkField", () => {
       const onPresent = vi.fn();
       const { unmount } = render(<ReviewMarkField orgId={ORG} scope="request_type" targetId="t-1" name="Contratos" onPresent={onPresent} />);
       await screen.findByRole("checkbox", { name: "Review work: Contratos" });
-      expect(onPresent).toHaveBeenLastCalledWith(true);
+      // The component tells its list in an effect, which runs after the render that shows the box.
+      await waitFor(() => expect(onPresent).toHaveBeenLastCalledWith(true));
       unmount();
       mocks.get.mockRejectedValue(new Error("403"));
       const refused = vi.fn();
