@@ -125,6 +125,20 @@ describe("a second event while the process winds down", () => {
     expect(effects.exit).toHaveBeenCalledWith(1);
   });
 
+  it("does not take the same error, arriving again as a rejection, for a further one", () => {
+    const target = new EventEmitter();
+    const effects = fakeEffects();
+    installUnexpectedErrorHandlers({ stop: () => new Promise<void>(() => {}), effects, target });
+
+    const first = new Error("first");
+    const second = new Error("second");
+    target.emit("uncaughtException", first);
+    target.emit("unhandledRejection", first, Promise.resolve());
+    target.emit("uncaughtException", second);
+
+    expect(effects.logError.mock.calls.map((call) => call[1])).toEqual([first, second]);
+  });
+
   it("keeps exit code 1 when a termination signal arrives during the wind-down", async () => {
     const target = new EventEmitter();
     const effects = fakeEffects();

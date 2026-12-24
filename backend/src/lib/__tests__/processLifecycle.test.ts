@@ -4,6 +4,7 @@ import express from "express";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   closeHttpServer,
+  connectionsCheckingIntervalMs,
   createShutdown,
   failBoot,
   listenOrFail,
@@ -20,6 +21,12 @@ function fakeEffects() {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("connectionsCheckingIntervalMs", () => {
+  it("follows the header timeout and never waits more than five seconds", () => {
+    expect([2_000, 20_000, 2_147_483_647].map(connectionsCheckingIntervalMs)).toEqual([500, 5_000, 5_000]);
+  });
 });
 
 describe("failBoot (MIKE-BACKEND-2 / -3)", () => {

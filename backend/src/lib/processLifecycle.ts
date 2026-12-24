@@ -200,12 +200,14 @@ export function installUnexpectedErrorHandlers({
   target = process,
   deadlineMs = 5_000,
 }: UnexpectedErrorOptions = {}): void {
+  let first: unknown;
   let furtherLogged = false;
   const handle = (error: unknown) => {
     if (unexpectedErrorSeen(effects)) {
       // The wind-down is already running and is not restarted; a later error
-      // is still written to the log, once.
-      if (!furtherLogged) {
+      // is still written to the log, once. The first error arriving again (an
+      // exception that is also a rejection) is not a further one.
+      if (!furtherLogged && error !== first) {
         furtherLogged = true;
         try {
           effects.logError("[process] further unexpected error", loggable(error));
@@ -216,6 +218,7 @@ export function installUnexpectedErrorHandlers({
       return;
     }
     crashed.add(effects);
+    first = error;
     try {
       reportError(error, {
         level: "fatal",

@@ -41,9 +41,11 @@ export interface WorkerDescriptor {
  */
 export const WORKER_REGISTRY: WorkerDescriptor[] = [
     {
+        // Not only with ASYNC_DOCUMENT_CONVERSION: enqueueConversion delivers
+        // here whenever Redis is the driver, and the assistant's files always
+        // use it.
         name: "document-conversion",
-        enabled: () =>
-            process.env.ASYNC_DOCUMENT_CONVERSION === "true" && redisEnabled(),
+        enabled: redisEnabled,
         create: createConversionWorker,
         stop: stopConversionWorker,
         closeQueue: closeConversionQueue,

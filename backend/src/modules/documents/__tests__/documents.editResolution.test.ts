@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { scriptedDb } from "../../../__tests__/helpers/scriptedDb";
+import { ExtractionBusyError } from "../../../lib/extraction/limits";
 
 const storage = vi.hoisted(() => ({
   downloadFile: vi.fn(),
@@ -150,6 +151,16 @@ describe("deciding several changes at once", () => {
     expect(await resolveChanges(fake.db, { ...base, expectedVersionId: "v0", mode: "accept", editIds: ["e1"] }))
       .toMatchObject({ ok: false, kind: "conflict", code: "document_version_conflict" });
     expect(storage.downloadFile).not.toHaveBeenCalled();
+    expect(storage.uploadFile).not.toHaveBeenCalled();
+    fake.done();
+  });
+
+  it("asks to try again when the file's turn does not come, and writes nothing", async () => {
+    arrange();
+    docx.resolveTrackedChange.mockReset();
+    docx.resolveTrackedChange.mockRejectedValue(new ExtractionBusyError());
+    const fake = scriptedDb([...readTarget]);
+    expect(await resolveChanges(fake.db, { ...base, mode: "accept", editIds: ["e1", "e2"] })).toMatchObject({ ok: false, kind: "unavailable" });
     expect(storage.uploadFile).not.toHaveBeenCalled();
     fake.done();
   });

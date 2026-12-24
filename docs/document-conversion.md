@@ -147,6 +147,12 @@ runs beside a large reading.
   tabular row, before the download (they wait up to `EXTRACTION_TIMEOUT_MS`,
   180 s, holding no file). The jobs that do it (search text, text precompute,
   summary) are deferred instead.
+- A large file that is not converted takes its turn before it is downloaded too
+  (`withLargeFileTurn`, same wait): a tracked edit, accepting or rejecting
+  changes, a clean copy, a Word or PDF → Markdown conversion, and a playbook's
+  review, sources and draft attachments.
+- The PDF view of a file the assistant generates or copies is the queue's work
+  (`enqueueConversion`): the answer does not wait for LibreOffice.
 - The claim comes before the request slots: its holder does not queue for one,
   since those holding them may be waiting for the claim.
 
@@ -164,9 +170,10 @@ What a caller holds while it waits for its turn:
 |---|---|
 | Jobs: search text, text precompute, summary, scan, email | none (deferred before downloading) |
 | Assistant's read and tabular row of a `.doc`/`.ppt`; tabular row of a large file | none (waits before downloading) |
+| Tracked edit, accept or reject, clean copy, Markdown conversion and playbook reading of a large file | none (waits before downloading) |
 | Upload's Office → PDF rendition | none (the file is on disk) |
 | Preview with no stored PDF, Word → PDF, Markdown → PDF, a new version's rendition, the queued conversion job | none (waits before downloading) |
-| A conversion of bytes the caller has anyway (up to 50 MiB): the assistant's copy of an Office document and the files it generates | that source, up to 30 s for its turn (plus 30 s for the claim when it is 25 MiB or less); one running and at most 9 waiting per thread |
+| A playbook import of a large file | that file (up to 50 MiB), up to 180 s; it is a background job |
 
 What this does not cover: parses of files of 25 MiB or less that do not run
 LibreOffice, a Word comparison of small files (~360–390 MB, `compose.yaml`) and

@@ -56,6 +56,7 @@ import {
   ExtractionLimitError,
   withExtractionRequest,
 } from "../../lib/extraction/isolated";
+import { withLargeFileTurn } from "../../lib/extraction/largeFile";
 import type { ExtractionOp } from "../../lib/extraction/ops";
 import { loadActiveVersion } from "../../lib/documentVersions";
 import { buildDownloadUrl } from "../../lib/downloadTokens";
@@ -2528,23 +2529,25 @@ async function loadReviewDocument(
   if (!version) throw missing();
   const filename = version.filename?.trim() || "Untitled document";
   const isDocx = version.file_type === "docx" || /\.docx$/i.test(filename);
-  if (!isDocx) return { filename, isDocx, text: null, notes: "", orgId };
-  const current = await loadCurrentVersionBytes(documentId, db, version.id);
-  if (!current) throw missing();
-  // The accepted body text the tracked-change matcher anchors against, exactly:
-  // no fallback reader, so a quote located here is found again when applied.
-  const bytes = current.bytes.buffer.slice(
-    current.bytes.byteOffset,
-    current.bytes.byteOffset + current.bytes.byteLength,
-  ) as ArrayBuffer;
-  const text = await readDocumentTextInParser("docxBodyText", bytes);
-  // Comments and notes are context added to the review, never a reason for it to fail.
-  const notes = await readDocumentTextInParser("docxNotes", bytes).catch(() => "");
-  return {
-    filename, isDocx, text, notes,
-    version: { id: version.id, storagePath: current.storage_path },
-    orgId,
-  };
+  if (!isDocx) return { filename, text: null, notes: "", version: null, orgId };
+  return withLargeFileTurn(version.size_bytes, async () => {
+    const current = await loadCurrentVersionBytes(documentId, db, version.id);
+    if (!current) throw missing();
+    // The accepted body text the tracked-change matcher anchors against, exactly:
+    // no fallback reader, so a quote located here is found again when applied.
+    const bytes = current.bytes.buffer.slice(
+      current.bytes.byteOffset,
+      current.bytes.byteOffset + current.bytes.byteLength,
+    ) as ArrayBuffer;
+    const text = await readDocumentTextInParser("docxBodyText", bytes);
+    // Comments and notes are context added to the review, never a reason for it to fail.
+    const notes = await readDocumentTextInParser("docxNotes", bytes).catch(() => "");
+    return {
+      filename, isDocx, text, notes,
+      version: { id: version.id, storagePath: current.storage_path },
+      orgId,
+    };
+  });
 }
 
 /**

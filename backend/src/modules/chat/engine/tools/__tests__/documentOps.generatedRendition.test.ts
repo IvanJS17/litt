@@ -1,13 +1,9 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ConversionJobData } from "../../../../../lib/queue/conversionQueue";
 
-// persistGeneratedFile (exercised through generatePpt) is where a generated
-// PPTX pays for LibreOffice. These tests pin the flag contract:
-//   - flag off  → inline conversion, exactly as before the queue existed
-//   - flag on   → no inline LibreOffice; the rendition rides the conversion
-//                 queue, keyed on the new versionId, finalize: false
-//   - flag on + enqueue failure → degrade to "usable document, no rendition"
-//                 (the sync path's historical conversion-failure behavior)
+// The PDF view of a generated PPTX (persistGeneratedFile, exercised through
+// generatePpt) is the conversion queue's work, keyed on the new versionId with
+// finalize: false; when it cannot be queued the document stays usable.
 
 // Each stub carries the signature of the function it replaces, so the
 // assertions below can read `mock.calls[n][m]` as the real argument type
@@ -54,7 +50,6 @@ vi.mock("../../../../../lib/supabase", () => ({
   createServerSupabase: vi.fn(),
 }));
 
-import { ExtractionBusyError } from "../../../../../lib/extraction/limits";
 import {
   STORAGE_QUOTA_EXCEEDED_CODE,
   STORAGE_QUOTA_EXCEEDED_DETAIL,
@@ -115,39 +110,8 @@ beforeEach(() => {
   requireStorageRoom.mockResolvedValue(undefined);
 });
 
-afterEach(() => {
-  delete process.env.ASYNC_DOCUMENT_CONVERSION;
-});
-
 describe("generatePpt rendition path", () => {
-  it("flag off: converts inline and stores the rendition on the version", async () => {
-    process.env.ASYNC_DOCUMENT_CONVERSION = "false";
-    const db = makeDb();
-
-    const out = await generatePpt("Deck", SLIDES, "user-1", db as never, { projectId: null, orgId: null, userEmail: null });
-
-    expect(out).not.toHaveProperty("error");
-    expect(docxToPdf).toHaveBeenCalledTimes(1);
-    expect(enqueueConversion).not.toHaveBeenCalled();
-    const version = db.inserts.find((i) => i.table === "document_versions");
-    expect(version?.payload.pdf_storage_path).toMatch(/^converted-pdfs\//);
-  });
-
-  it("flag off: a busy converter queues the conversion instead of leaving the version rendition-less", async () => {
-    process.env.ASYNC_DOCUMENT_CONVERSION = "false";
-    docxToPdf.mockRejectedValueOnce(new ExtractionBusyError());
-    const db = makeDb();
-
-    const out = await generatePpt("Deck", SLIDES, "user-1", db as never, { projectId: null, orgId: null, userEmail: null });
-
-    expect(out).not.toHaveProperty("error");
-    const version = db.inserts.find((i) => i.table === "document_versions");
-    expect(version?.payload.pdf_storage_path).toBeNull();
-    expect(enqueueConversion).toHaveBeenCalledTimes(1);
-  });
-
-  it("flag on: skips LibreOffice and enqueues a conversion for the new version", async () => {
-    process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+  it("runs no LibreOffice and enqueues a conversion for the new version", async () => {
     const db = makeDb();
 
     const out = await generatePpt("Deck", SLIDES, "user-1", db as never, { projectId: null, orgId: null, userEmail: null });
@@ -171,8 +135,7 @@ describe("generatePpt rendition path", () => {
     expect(job.pdfKey).toBe("converted-pdfs/user-1/doc-db-1.pdf");
   });
 
-  it("flag on: a failed enqueue degrades to a usable document with no rendition", async () => {
-    process.env.ASYNC_DOCUMENT_CONVERSION = "true";
+  it("a failed enqueue degrades to a usable document with no rendition", async () => {
     enqueueConversion.mockRejectedValueOnce(new Error("redis down"));
     const db = makeDb();
 
@@ -183,7 +146,6 @@ describe("generatePpt rendition path", () => {
   });
 
   it("never converts or enqueues for spreadsheets (xlsx is served raw)", async () => {
-    process.env.ASYNC_DOCUMENT_CONVERSION = "true";
     const db = makeDb();
     const { generateExcel } = await import("../documentOps.js");
 

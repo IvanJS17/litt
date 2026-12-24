@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { scriptedDb } from "../../../__tests__/helpers/scriptedDb";
+import { ExtractionBusyError } from "../../../lib/extraction/limits";
 
 const storage = vi.hoisted(() => ({
   downloadFile: vi.fn(),
@@ -279,6 +280,15 @@ describe("resolving a tracked edit", () => {
     expect(storage.uploadFile).toHaveBeenCalledTimes(5);
     expect(storage.deleteFileBestEffort.mock.calls).toEqual(storage.uploadFile.mock.calls.map(([key]) => [key, "edit-resolution-conflict"]));
     expect(fake.calls.some(call => call.table === "document_edits" && call.op === "update")).toBe(false);
+    fake.done();
+  });
+
+  it("asks the person to try again when the file's turn does not come, and writes nothing", async () => {
+    arrange();
+    docx.resolveTrackedChange.mockRejectedValue(new ExtractionBusyError());
+    const fake = scriptedDb([...read]);
+    expect(await run(fake.db)).toEqual({ ok: false, status: 503, code: "edit_unavailable", detail: "Editing is busy. Try again in a moment." });
+    expect(storage.uploadFile).not.toHaveBeenCalled();
     fake.done();
   });
 

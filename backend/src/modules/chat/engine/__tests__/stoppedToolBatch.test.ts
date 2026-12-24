@@ -482,8 +482,6 @@ describe("a write that waited past the turn's stop", () => {
       pdf_storage_path: null,
     });
     downloadFile.mockImplementation(() => afterWait(new ArrayBuffer(8)));
-    // Deferred conversion keeps LibreOffice out of the path under test.
-    vi.stubEnv("ASYNC_DOCUMENT_CONVERSION", "true");
     const pending = runOne(
       "replicate_document",
       { doc_id: "doc-0", new_filename: "Lease copy.docx" },
@@ -491,7 +489,6 @@ describe("a write that waited past the turn's stop", () => {
     );
     await vi.advanceTimersByTimeAsync(WAIT);
     const result = await pending;
-    vi.unstubAllEnvs();
 
     expect(downloadFile).toHaveBeenCalledTimes(1);
     expect(uploadFile).not.toHaveBeenCalled();

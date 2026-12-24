@@ -24,17 +24,17 @@ Sections below that say a PR is pending or a test is flaky were written before t
   check (in #644); a scan too large to read has its own card, an earlier version replaced in place lends no summary,
   `.ppt` is summarized like `.pptx`, and the token figure in the documentation follows the code's constant.
 - The reading on upload no longer has a page limit (#625).
+- A tracked edit, a decision on changes, a clean copy, a Markdown conversion and a playbook's reading of a source
+  over 25 MiB wait for their turn before they download it, and the assistant's files get their PDF view from the queue.
+- A summary runs on the model and the key of the moment it was requested, and a row left `generating` without its
+  job ends as a start that failed ([`document-summary.md`](document-summary.md)).
 
 **Still open:**
 
-- The summary's model and key are resolved when the job runs, not when it is requested: a change of the tabular
-  review model in between is used (always the person's own, and the card names it).
 - A summary paid by the installation's key (`key_source` `env`) is possible, as in tabular review. Whether «no
   platform key» also rules that out is an owner question.
-- A process that dies between claiming the summary row and queuing its job leaves it `generating`; and
-  `loadActiveVersion` ignores the error of its query, so a passing database failure does the same.
-- A playbook review, a Markdown conversion or a Word edit of a source over 25 MiB downloads it before it waits
-  for the large-file claim ([`document-ocr.md`](document-ocr.md)).
+- A playbook import of a source over 25 MiB downloads it before it waits for the large-file claim: its job keeps
+  the file to store it ([`document-conversion.md`](document-conversion.md)).
 
 ## Current open items (2026-12-01)
 

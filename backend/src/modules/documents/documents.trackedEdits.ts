@@ -21,6 +21,7 @@ import { reportError } from "../../lib/observability/report";
 import type { Db } from "../../lib/supabase";
 import { profileAttributionName } from "../../lib/userLookup";
 import { ExtractionBusyError, ExtractionLimitError } from "../../lib/extraction/isolated";
+import { withLargeFileTurn } from "../../lib/extraction/largeFile";
 import { isVersionConflict } from "./documents.markdown";
 import {
   activateDocumentVersion,
@@ -163,15 +164,7 @@ export async function applyTrackedEditsToDocument(params: {
   let versionFilename =
     activeVersion?.filename?.trim() || "Untitled document";
 
-  let raw: ArrayBuffer | null;
-  try {
-    raw = activeVersion ? await downloadFile(activeVersion.storage_path) : null;
-  } catch (error) {
-    reportError(error, { tags: { component: "documents", operation: "documents.edit" } });
-    return { ok: false, error: "Could not load document bytes." };
-  }
-  if (!raw || !activeVersion) return { ok: false, error: "Could not load document bytes." };
-  const current = { bytes: Buffer.from(raw), storage_path: activeVersion.storage_path };
+  if (!activeVersion) return { ok: false, error: "Could not load document bytes." };
 
   const { data: authorProfile } = await db
     .from("user_profiles")
@@ -180,10 +173,16 @@ export async function applyTrackedEditsToDocument(params: {
     .maybeSingle();
   const author = profileAttributionName(authorProfile, "LiTT");
 
-  let applied: Awaited<ReturnType<typeof applyTrackedEdits>>;
+  let applied: Awaited<ReturnType<typeof applyTrackedEdits>> | null;
   try {
-    // The file is opened in the isolated parser process, never here.
-    applied = await applyTrackedEdits(current.bytes, edits, { author, formats: params.formats, paragraphs: params.paragraphs, comments: params.comments });
+    applied = await withLargeFileTurn(activeVersion.size_bytes, async () => {
+      const raw = await downloadFile(activeVersion.storage_path).catch((error: unknown) => {
+        reportError(error, { tags: { component: "documents", operation: "documents.edit" } });
+        return null;
+      });
+      // The file is opened in the isolated parser process, never here.
+      return raw && applyTrackedEdits(Buffer.from(raw), edits, { author, formats: params.formats, paragraphs: params.paragraphs, comments: params.comments });
+    });
   } catch (error) {
     if (error instanceof ExtractionLimitError) return { ok: false, error: "The document is too large to edit here." };
     if (error instanceof ExtractionBusyError)
@@ -191,6 +190,7 @@ export async function applyTrackedEditsToDocument(params: {
     reportError(error, { tags: { component: "documents", operation: "documents.edit" } });
     return { ok: false, error: "The document could not be edited." };
   }
+  if (!applied) return { ok: false, error: "Could not load document bytes." };
   const { bytes: editedBytes, changes: textChanges, errors, formats, formatErrors, paragraphs = [], paragraphErrors = [], comments = [], commentErrors = [] } = applied;
   // A paragraph insert or delete is one pending change like a substitution: its id is the one of the paragraph mark.
   const changes = [...textChanges, ...paragraphs];
@@ -243,7 +243,7 @@ export async function applyTrackedEditsToDocument(params: {
   if (reuseVersion) {
     // Reuse the version number, but never overwrite bytes an extraction job
     // may be reading. Publish the new path/hash together after storage succeeds.
-    if (activeVersion?.id !== reuseVersion.versionId || current.storage_path !== reuseVersion.storagePath) {
+    if (activeVersion.id !== reuseVersion.versionId || activeVersion.storage_path !== reuseVersion.storagePath) {
       return { ok: false, error: "This document changed. Read the latest version and try again." };
     }
     newPath = `documents/${userId}/${documentId}/edits/${crypto.randomUUID().replace(/-/g, "")}.docx`;

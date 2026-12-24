@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 import { createServerSupabase, type Db } from "../../lib/supabase";
 import { downloadFile, headFile, uploadFile } from "../../lib/storage";
 import { removePlaybookObjects } from "./playbooks.reporting";
+import { withLargeFileTurn } from "../../lib/extraction/largeFile";
 import { getFileStreamSource } from "../documents/documents.service";
 import {
   editablePlaybook,
@@ -133,13 +134,16 @@ async function addPlaybookSourceLoaded(
   file: {
     filename: string;
     fileType: PlaybookSourceFileType;
+    size: number;
     load: () => Promise<ArrayBuffer>;
   },
 ): Promise<PublicPlaybookSource> {
   await assertRoomForSource(db, playbook.id);
-  const { bytes, text } = await readDocumentInParser(
-    file.fileType === "pdf" ? "pdfForModel" : "docxText",
-    file.load,
+  const { bytes, text } = await withLargeFileTurn(file.size, () =>
+    readDocumentInParser(
+      file.fileType === "pdf" ? "pdfForModel" : "docxText",
+      file.load,
+    ),
   );
   return addPlaybookSourceBytes(db, playbook, userId, {
     filename: file.filename,
@@ -235,6 +239,7 @@ export async function addPlaybookSourceFromUpload(
   return addPlaybookSourceLoaded(db, playbook, userId, {
     filename: upload.filename,
     fileType,
+    size: stat.size,
     load: async () => {
       const bytes = await downloadFile(upload.storageKey);
       if (!bytes)
@@ -269,6 +274,7 @@ export async function addPlaybookSourceFromDocument(
   return addPlaybookSourceLoaded(db, playbook, userId, {
     filename: source.filename,
     fileType,
+    size: source.size,
     load: async () => {
       const bytes = await downloadFile(source.storagePath);
       if (!bytes) throw new PlaybookRequestError("The document could not be read.");

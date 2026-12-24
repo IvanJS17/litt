@@ -26,7 +26,7 @@ import type {
 import { AppError } from "../../lib/appError";
 import { ConversionError, docxToPdf } from "../../lib/convert";
 import { CONVERSION_WAIT_MS } from "../../lib/conversionLimits";
-import { withClaimBeforeRead } from "../../lib/extraction/largeFile";
+import { withClaimBeforeRead, withLargeFileTurn } from "../../lib/extraction/largeFile";
 import { CONVERSION_MAX_SOURCE_BYTES, CONVERSION_SOURCE_TOO_LARGE_CODE } from "../../lib/conversionLimits";
 import { wholeArrayBuffer } from "../../lib/extraction/largeFile";
 import type { LocalFile } from "../../lib/localFile";
@@ -448,7 +448,7 @@ export async function convertDocument(
     try {
         converted = takesLibreOffice
             ? await withClaimBeforeRead(version.size_bytes, CONVERSION_WAIT_MS, readAndProduce)
-            : await readAndProduce();
+            : await withLargeFileTurn(version.size_bytes, readAndProduce);
     } catch (error) {
         logError("document-convert", safeError(error));
         return conversionFailure(error);

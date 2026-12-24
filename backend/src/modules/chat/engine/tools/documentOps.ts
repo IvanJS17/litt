@@ -20,7 +20,7 @@ import {
 // keeps calling it by its tool-facing name.
 export { applyTrackedEditsToDocument as runEditDocument, loadCurrentVersionBytes };
 import { downloadFileIfAvailable, extractedTextKey, generatedDocKey, uploadFile } from "../../../../lib/storage";
-import { convertedPdfKey, docxToPdf } from "../../../../lib/convert";
+import { convertedPdfKey } from "../../../../lib/convert";
 import { enqueueConversion } from "../../../../lib/queue/conversionQueue";
 import { enqueueDbJob } from "../../../../lib/dbq/enqueue";
 import type { Db } from "../../../../lib/supabase";
@@ -1086,38 +1086,8 @@ async function persistGeneratedFile(params: {
     contentTypeForDocumentType(extension),
   );
 
-  // PPTX is the only generated type that pays for LibreOffice here (XLSX is
-  // never converted — spreadsheets are served raw). With the async flag on,
-  // the rendition rides the conversion queue instead: the document is
-  // inserted without one and a job fills it in with retries — closing the
-  // sync path's silent failure mode where a LibreOffice hiccup left the doc
-  // permanently rendition-less.
-  let pdfStoragePath: string | null = null;
-  let deferRenditionToQueue =
-    shouldConvertToPdf(extension) &&
-    process.env.ASYNC_DOCUMENT_CONVERSION === "true";
-  if (shouldConvertToPdf(extension) && !deferRenditionToQueue) {
-    try {
-      const pdfBuf = await docxToPdf(buffer);
-      const pdfKey = convertedPdfKey(userId, docId);
-      await uploadFile(
-        pdfKey,
-        pdfBuf.buffer.slice(
-          pdfBuf.byteOffset,
-          pdfBuf.byteOffset + pdfBuf.byteLength,
-        ) as ArrayBuffer,
-        "application/pdf",
-      );
-      pdfStoragePath = pdfKey;
-    } catch (err) {
-      // A busy converter is retry-later: the conversion queue fills it in.
-      if (err instanceof ExtractionBusyError) deferRenditionToQueue = true;
-      devLog(`[generate_${extension}] Office→PDF conversion failed:`, err);
-    }
-  }
-
   const downloadUrl = buildDownloadUrl(key, filename);
-  // The upload and rendition can take a while: ask again before the row.
+  // The upload can take a while: ask again before the row.
   if (!(await mayAddDocumentHere(db, destination))) return { ok: false as const, error: NOT_ALLOWED_TO_ADD };
   const { data: docRow, error: docErr } = await db
     .from("documents")
@@ -1141,7 +1111,7 @@ async function persistGeneratedFile(params: {
       authorship: { kind: "author", userId },
       document_id: documentId,
       storage_path: key,
-      pdf_storage_path: pdfStoragePath,
+      pdf_storage_path: null,
       source: "generated",
       version_number: 1,
       filename,
@@ -1157,14 +1127,14 @@ async function persistGeneratedFile(params: {
   }
   const versionId = versionRow.id as string;
 
-
-
-  if (deferRenditionToQueue) {
+  if (shouldConvertToPdf(extension)) {
+    // The PDF view is the conversion queue's work: the answer does not wait for
+    // LibreOffice, and the file is not kept in memory for its turn.
     // Deduped on convert:<versionId>, retried with backoff.
     // finalizeDocumentStatus: false — the document was inserted "ready" and
     // is downloadable from its raw bytes; a rendition failure must not flip
-    // it to "error". Enqueue failure degrades to the sync path's
-    // conversion-failure behavior: a usable document with no rendition.
+    // it to "error". When the job cannot be queued the document stays usable
+    // and its preview is converted when it is opened.
     try {
       await enqueueConversion({
         documentId,
