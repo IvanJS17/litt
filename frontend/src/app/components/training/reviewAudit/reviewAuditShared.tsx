@@ -7,7 +7,7 @@ import type {
     TrainingAuditMark,
     TrainingLintWarning,
 } from "@/app/lib/mikeApi";
-import { preprocessCitations } from "@/app/components/tabular/citation-utils";
+import { preprocessCitations, withRealPages } from "@/app/components/tabular/citation-utils";
 
 // LiTT training layer 3, bulk review designer (docs/training.md): pieces the
 // junior's page and the mentor's section share. The answers, passages and
@@ -18,10 +18,11 @@ export const AUDIT_MARKS: readonly TrainingAuditMark[] = ["correct", "incomplete
 /** The server's limit for a note. */
 export const AUDIT_NOTE_MAX_CHARS = 500;
 
-/** A reasoning split into its prose and the passages it cites. */
-export function splitReasoning(reasoning: string | null): { prose: string; passages: { page?: number; quote: string }[] } {
+/** A reasoning split into its prose and the passages it cites; `filename` is the row's, which says whether they have a page. */
+export function splitReasoning(reasoning: string | null, filename: string | null): { prose: string; passages: { page?: number; quote: string }[] } {
     if (!reasoning) return { prose: "", passages: [] };
-    const { processed, citations } = preprocessCitations(reasoning);
+    const { processed, citations: marked } = preprocessCitations(reasoning);
+    const citations = withRealPages(marked, () => filename ?? undefined);
     return {
         prose: processed.replace(/§\d+§/g, "").replace(/[ \t]+\n/g, "\n").replace(/\s{2,}/g, " ").trim(),
         passages: citations.map((citation) => ({ page: citation.page, quote: citation.quote })),
@@ -84,7 +85,7 @@ export function ColumnList({ columns }: { columns: readonly TrainingAuditColumn[
 export function AuditCellBody({ cell }: { cell: TrainingAuditCell }) {
     const t = useTranslations("training.criterion.audit");
     if (cell.withheld) return <p className="text-sm text-gray-500">{t("cell.withheld")}</p>;
-    const { prose, passages } = splitReasoning(cell.reasoning);
+    const { prose, passages } = splitReasoning(cell.reasoning, cell.row_label);
     return (
         <div className="min-w-0 space-y-3 text-sm">
             <div className="min-w-0 space-y-1">

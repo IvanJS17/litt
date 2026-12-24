@@ -32,6 +32,8 @@ Sections below that say a PR is pending or a test is flaky were written before t
 
 **Still open:**
 
+- A citation of a file without pages names none on screen, but the text of a table's cell still carries `page:1` in its
+  marker, and `read_tabular_cells` and the account export give that text as stored.
 - A playbook import keeps its file (up to 50 MiB) in memory until its rules are compiled, to store it then
   ([`document-conversion.md`](document-conversion.md)).
 

@@ -74,7 +74,7 @@ const CHECK_OPEN = id(50);
 const CHECK_SECRET = id(51);
 
 const CITATION = {
-    ref: 1, filename: "contrato.docx", page: 3, verified: true,
+    ref: 1, filename: "contrato.pdf", page: 3, verified: true,
     quotes: [{ verification: { verified: true, source_excerpt: "El plazo es de tres años." } }],
 };
 const conclusion = (over: Record<string, unknown> = {}) => ({
@@ -172,7 +172,7 @@ describe("the person's routes", () => {
         expect(res.body.checks[0]).toMatchObject({ id: CHECK_OPEN, chat_id: OPEN_CHAT, message_id: MSG_OPEN, status: "ready" });
         expect(res.body.checks[0].conclusions[0]).toMatchObject({
             status: "backed",
-            passage: { ref: 1, title: "contrato.docx", page: 3, excerpt: "El plazo es de tres años." },
+            passage: { ref: 1, title: "contrato.pdf", page: 3, excerpt: "El plazo es de tres años." },
         });
         expect(res.body.checks[0].conclusions[1]).toMatchObject({ status: "unbacked", passage: null });
     });

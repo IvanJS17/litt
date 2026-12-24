@@ -152,6 +152,11 @@ describe("cite_sources", () => {
     expect(check?.({ citations: [JSON.parse(example!)] }).success).toBe(true);
   });
 
+  it("shows the model a page only for a file that has pages", () => {
+    expect(citationReminder("doc-0", "Lease.pdf", "Lease.pdf")).toContain('"page": "1"');
+    expect(citationReminder("doc-0", "Lease.docx", "Lease.docx")).not.toContain('"page"');
+  });
+
   it("refuses numbers that cannot be positive integer answer markers", async () => {
     const { rec, readSourceText } = setup();
     const result = JSON.parse(await rec.record({

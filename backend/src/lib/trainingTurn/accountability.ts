@@ -23,6 +23,7 @@
 // skipped for answers with nothing to account for.
 
 import type { TrainingStage } from "@mike/contracts";
+import { documentSuffix, hasPageMarks } from "../documentTypes";
 import { legalReferences } from "../legalReferences";
 import { unwrapFencedJsonBlock } from "../modelJsonFence";
 import { completeText, type UserApiKeys } from "../llm";
@@ -124,7 +125,9 @@ export function readBackingCitations(raw: unknown): BackingCitation[] {
         const title = [citation.filename, citation.doc_name, document?.title].find(
             (value): value is string => typeof value === "string" && value.trim() !== "",
         );
-        const page = typeof citation.page === "number" || typeof citation.page === "string" ? citation.page : null;
+        // A stored citation of a file without pages may still carry a number: it is not a place in it.
+        const paged = hasPageMarks(documentSuffix(title ?? ""));
+        const page = paged && (typeof citation.page === "number" || typeof citation.page === "string") ? citation.page : null;
         const verified = citation.verified === true;
         let excerpt: string | null = null;
         if (verified) {
