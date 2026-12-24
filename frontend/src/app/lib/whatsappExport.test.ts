@@ -1,6 +1,6 @@
 import JSZip from "jszip";
-import { describe, expect, it } from "vitest";
-import { readWhatsappExport, WHATSAPP_CHAT_MAX_CHARS } from "./whatsappExport";
+import { describe, expect, it, vi } from "vitest";
+import { readWhatsappExport, WHATSAPP_CHAT_MAX_CHARS, WHATSAPP_EXPORT_MAX_BYTES } from "./whatsappExport";
 
 async function zipOf(files: Record<string, string>, name = "Chat de WhatsApp - Ana.zip") {
     const zip = new JSZip();
@@ -38,6 +38,17 @@ describe("readWhatsappExport", () => {
         expect(entries.map((entry) => entry.relativePath)).toEqual(["WhatsApp/WhatsApp.md", "WhatsApp/WhatsApp (2).md"]);
         expect(await entries[0].file.text()).toContain("**5/3/24, 2:02 p. m.** Los mensajes están cifrados.\n\n**5/3/24, 14:03** Ana: x");
         expect(await entries[1].file.text()).toBe(`# WhatsApp\n\n**5/3/24, 14:04** Luis: ${"y".repeat(200)}\n`);
+    });
+
+    it("does not open an export too big for the browser, nor unpack one with more files than an upload takes", async () => {
+        const big = new File(["x"], "chat.zip");
+        Object.defineProperty(big, "size", { value: WHATSAPP_EXPORT_MAX_BYTES + 1 });
+        const read = vi.spyOn(big, "arrayBuffer");
+        await expect(readWhatsappExport(big)).rejects.toThrow("too large");
+        expect(read).not.toHaveBeenCalled();
+
+        const many = Object.fromEntries(Array.from({ length: 501 }, (_, index) => [`${index}.jpg`, ""]));
+        await expect(readWhatsappExport(await zipOf({ "_chat.txt": "[05/03/24, 14:02:11] Ana: hola", ...many }))).rejects.toThrow("too many");
     });
 
     it("refuses a file that is not an exported chat", async () => {

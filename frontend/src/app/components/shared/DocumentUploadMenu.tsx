@@ -31,7 +31,7 @@ export function DocumentUploadMenu({
     const t = useTranslations();
     const TriggerButton = toolbar ? TabPillButtonUI : HeaderButtonUI;
     const triggerDisabled =
-        disabled || (!onSavedFiles && !onUploadFiles && !onUploadFolder);
+        disabled || (!onSavedFiles && !onUploadFiles && !onUploadFolder && !onImportWhatsapp);
 
     return (
         <Dropdown>
