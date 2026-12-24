@@ -1,13 +1,12 @@
 // What a lawyer decides on is the whole word or figure, not the digits the machine found
-// different: the viewer marks «2,5» → «3,0» inside «$12,500.00», and the card says
-// «$12,500.00» → «$13,000.00».
+// different: «$12,500.00» → «$13,000.00».
 //
 // The card does NOT work that out. The server's rewriter knows the paragraph's real text around
-// the minimal diff and sends the widened pair (`display_deleted` / `display_inserted`, only for
-// a substitution). Guessing from the agent's `context_before` / `context_after` was wrong twice:
-// that context surrounds what the agent searched, not the diff (the card read «$2,5» → «$3,0»),
-// and gluing a word to an insertion painted it as a replacement. A change from before the server
-// sent them is shown as the plain minimal diff, never widened by a guess.
+// the minimal diff, widens the change itself and sends it (`display_deleted` / `display_inserted`
+// when it had to widen). Guessing from the agent's `context_before` / `context_after` was wrong
+// twice: that context surrounds what the agent searched, not the diff (the card read «$2,5» →
+// «$3,0»), and gluing a word to an insertion painted it as a replacement. A change stored before
+// the server widened is shown as it was stored, never widened by a guess.
 
 export interface ShownEdit {
     deleted_text: string;

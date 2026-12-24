@@ -216,7 +216,7 @@ describe("prepareDocumentReviewEdits", () => {
     expect(result).not.toBeNull();
     expect(result!.edits.map(change => [change.finding_index, change.deleted_text, change.inserted_text, change.reason])).toEqual([
       [2, "30", "45", "Replace 30 days"],
-      [0, "en", "welve", "Replace ten dollars"],
+      [0, "ten", "twelve", "Replace ten dollars"],
       [9, "Confidential information remains protected.", "", "Replace Confidential information remains protected."],
     ]);
     expect(new Set(result!.edits.map(change => change.id)).size).toBe(3);

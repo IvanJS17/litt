@@ -767,7 +767,7 @@ describe("a review thread and the connection's workspaces", () => {
         const token = await connect();
         const turn = await read(token);
         expect(turn.raw).not.toContain("$10,000 MXN");
-        expect(turn.data).toMatchObject({ code: "content_outside_connection" });
+        expect(turn.data).toMatchObject({ code: "content_source_unknown" });
     });
 
     describe("an answer already stored is judged by what it was built from", () => {
@@ -812,7 +812,7 @@ describe("a review thread and the connection's workspaces", () => {
             const token = await connect();
             // The service already hides a message of unknown sources from every reader; the next one inherits the doubt.
             expect((await turn(token, OLD)).code).toBe("not_found");
-            expect((await turn(token, NEXT)).data).toMatchObject({ code: "content_outside_connection" });
+            expect((await turn(token, NEXT)).data).toMatchObject({ code: "content_source_unknown" });
             expect((await turn(token, WEB_ANSWER)).data.answer).toContain("$10,000 MXN");
         });
 
