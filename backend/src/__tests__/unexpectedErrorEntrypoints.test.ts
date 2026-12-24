@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -25,6 +25,18 @@ writeFileSync(
     "        statusCode: 500,",
     '        responseBody: "reply-text-PLANTED",',
     "      });",
+    "    }",
+    // The supervisor's signal just before the error, or just after it was handled. Every exit the process asks for
+    // is written down, and the first one is what ends it: a later "exit 0" would otherwise go unseen.
+    '    if (process.env.PROBE_KIND?.startsWith("signal")) {',
+    "      const exit = process.exit.bind(process);",
+    "      let first;",
+    "      process.exit = (code) => {",
+    "        process.stderr.write(`[asked to exit ${code}]\\n`);",
+    "        first ??= setTimeout(() => exit(code), 500);",
+    "      };",
+    '      if (process.env.PROBE_KIND === "signal-before") process.emit("SIGTERM");',
+    '      else queueMicrotask(() => process.emit("SIGTERM"));',
     "    }",
     '    throw new TypeError("probe-plain-failure");',
     "  });",
@@ -91,4 +103,18 @@ describe.each([["src/index.ts"], ["src/worker.ts"]])("%s", (entry) => {
   }, 60_000);
 });
 
-process.on("exit", () => rmSync(workDir, { recursive: true, force: true }));
+// Each entry point has its own shutdown on a signal: the error decides the exit code there too.
+it.each([
+  ["src/index.ts", "signal-before"],
+  ["src/index.ts", "signal-after"],
+  ["src/worker.ts", "signal-before"],
+  ["src/worker.ts", "signal-after"],
+])("%s never asks for exit code 0 when a termination signal meets the error (%s)", async (entry, kind) => {
+  const { code, stderr } = await run(entry, kind);
+  expect(stderr).toContain("process.unexpected_error");
+  expect(stderr).toContain("[asked to exit 1]");
+  expect(stderr).not.toContain("[asked to exit 0]");
+  expect(code).toBe(1);
+}, 60_000);
+
+afterAll(() => rmSync(workDir, { recursive: true, force: true }));
