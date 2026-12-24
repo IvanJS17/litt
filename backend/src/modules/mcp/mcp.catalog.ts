@@ -73,6 +73,7 @@ import {
     resolveDocumentChangesTool,
 } from "./mcp.tools.documentChanges";
 import { listDocumentCommentsTool } from "./mcp.tools.documentComments";
+import { getDocumentOutlineTool } from "./mcp.tools.documentOutline";
 import {
     createSplitDocumentsTool,
     getCaseFileSplitStateTool,
@@ -182,6 +183,7 @@ export const MCP_TOOLS: readonly AnyMcpTool[] = [
     listDocumentChangesTool,
     resolveDocumentChangesTool,
     listDocumentCommentsTool,
+    getDocumentOutlineTool,
     listMatterTreeTool,
     createFolderTool,
     moveDocumentsTool,

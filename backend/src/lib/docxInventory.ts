@@ -20,7 +20,7 @@ export type DocxInventory = {
 };
 
 /** A part larger than this is not read: the counts that depend on it stay 0. */
-const MAX_PART_BYTES = 64 * 1024 * 1024;
+export const MAX_PART_BYTES = 64 * 1024 * 1024;
 
 const count = (xml: string, pattern: RegExp) => xml.match(pattern)?.length ?? 0;
 

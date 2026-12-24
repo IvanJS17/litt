@@ -81,6 +81,8 @@ export function addCommentTokens(
     locale: UiLocale,
     applied: AppliedComment[],
     refused: { index: number; reason: string }[],
+    /** The engine's anchor of a paragraph number, or why there is none. */
+    numbered: (paragraph: number) => { id: string } | string,
 ): CommentJob[] {
     const author = assistantCommentAuthor(person);
     const date = new Date().toISOString();
@@ -108,12 +110,18 @@ export function addCommentTokens(
             return applied.push({ index, op: "reply", anchor: "", comment_id: edit.comment_id, text, author });
         }
         const shown = edit.anchor.slice(0, 60);
-        const hits = session.findAllByText(edit.anchor);
+        let hits: { id: string }[];
+        if (edit.paragraph === undefined) hits = session.findAllByText(edit.anchor);
+        else {
+            const named = numbered(edit.paragraph);
+            if (typeof named === "string") return refuse(named);
+            hits = [named];
+        }
         if (hits.length === 0) return refuse(`anchor not found: "${shown}".`);
         if (hits.length > 1) return refuse(`anchor is ambiguous (${hits.length} paragraphs contain "${shown}"): use a longer piece of text.`);
         const paragraph = paragraphOwnText(session.getAnchorInfo(hits[0].id)) ?? "";
         const start = paragraph.indexOf(edit.anchor);
-        if (start < 0) return refuse(`anchor not found in the text of its paragraph: "${shown}" (numbers the list shows are not part of the text).`);
+        if (start < 0) return refuse(`anchor not found in the text of ${edit.paragraph === undefined ? "its paragraph" : `paragraph ${edit.paragraph}`}: "${shown}" (numbers the list shows are not part of the text).`);
         if (paragraph.indexOf(edit.anchor, start + 1) >= 0) return refuse(`anchor occurs more than once in its paragraph ("${shown}"): use a longer piece of text.`);
         const done = session.addComment(hits[0].id, { start, length: edit.anchor.length }, author, token, opts);
         if (!done.success) return refuse(`The comment could not be added${why(done)}`);

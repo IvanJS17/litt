@@ -65,6 +65,8 @@ export interface EditInput {
      * order: a number from 1, or "all". Without it the appearance has to be the only one.
      */
     occurrence?: number | "all";
+    /** Only this paragraph is searched (its number, from 1: see `bodyParagraphs`); `occurrence` counts inside it. */
+    paragraph?: number;
 }
 
 export interface AppliedChange {
@@ -287,6 +289,76 @@ function flattenParagraph(paraChildren: XNode[]): Flattened {
     }
 
     return { paraText, runs, breaks };
+}
+
+/** A stretch of a paragraph's text: untouched, inserted by a tracked change, or deleted by one. */
+export type ParagraphPiece = { kind: "same" | "ins" | "del"; text: string };
+
+/**
+ * A paragraph's text with its tracked changes told apart, in order, under the
+ * rules of `flattenParagraph` about what is text: without the deleted pieces it
+ * is the accepted view, without the inserted ones it is the original. Moved
+ * text (w:moveFrom, w:moveTo) is in neither.
+ */
+export function paragraphPieces(paraChildren: XNode[]): ParagraphPiece[] {
+    const pieces: ParagraphPiece[] = [];
+    const run = (rEl: XNode, kind: ParagraphPiece["kind"]) => {
+        for (const rk of elChildren(rEl)) {
+            if (elName(rk) === (kind === "del" ? "w:delText" : "w:t")) pieces.push({ kind, text: getTextContent(rk) });
+        }
+    };
+    for (const child of paraChildren) {
+        const name = elName(child);
+        if (name === "w:r") run(child, "same");
+        else if (name === "w:ins" || name === "w:del")
+            for (const inner of elChildren(child)) if (elName(inner) === "w:r") run(inner, name === "w:ins" ? "ins" : "del");
+    }
+    return pieces;
+}
+
+// ---------------------------------------------------------------------------
+// The paragraphs of a document, in the order they are numbered
+// ---------------------------------------------------------------------------
+
+export type WalkedParagraph = {
+    node: XNode;
+    /** Its element path (1-based index among element children at each level): what the engine calls `elementPath`. */
+    path: string;
+    inTable: boolean;
+};
+
+const PARAGRAPH_CONTAINERS = new Set(["w:tbl", "w:tr", "w:tc", "w:sdt", "w:sdtContent"]);
+
+const isElement = (n: XNode): boolean => elName(n)?.startsWith("?") === false;
+
+/** The w:p elements under `nodes` (the children of the element at `path`), into tables and content controls. */
+export function paragraphsIn(nodes: XNode[], path: string): WalkedParagraph[] {
+    const out: WalkedParagraph[] = [];
+    const collect = (children: XNode[], parent: string, inTable: boolean) => {
+        children.filter(isElement).forEach((node, index) => {
+            const name = elName(node) as string;
+            const here = `${parent}/*[${index + 1}]`;
+            if (name === "w:p") out.push({ node, path: here, inTable });
+            else if (PARAGRAPH_CONTAINERS.has(name)) collect(elChildren(node), here, inTable || name === "w:tbl");
+        });
+    };
+    collect(nodes, path, false);
+    return out;
+}
+
+/**
+ * The paragraphs of the body; a paragraph's number is its position here, from 1.
+ * One walk for the reader, the matcher and whoever names a paragraph by number.
+ * Null when the document has no w:body.
+ */
+export function bodyParagraphs(tree: XNode[]): WalkedParagraph[] | null {
+    for (const top of tree) {
+        if (elName(top) !== "w:document") continue;
+        const parts = elChildren(top).filter(isElement);
+        const index = parts.findIndex((c) => elName(c) === "w:body");
+        if (index >= 0) return paragraphsIn(elChildren(parts[index]), `/*[1]/*[${index + 1}]`);
+    }
+    return null;
 }
 
 /** Markers that take no room on the page: a word can go across them. */
@@ -823,30 +895,7 @@ export async function extractDocxBodyText(bytes: Buffer): Promise<string> {
     const docXmlRaw = await docXmlFile.async("string");
     const parser = createParser();
     const tree = parser.parse(docXmlRaw) as XNode[];
-    const bodyChildren = findBody(tree);
-    if (!bodyChildren) return "";
-
-    const lines: string[] = [];
-    const collect = (nodes: XNode[]) => {
-        for (const n of nodes) {
-            const name = elName(n);
-            if (!name) continue;
-            if (name === "w:p") {
-                const flat = flattenParagraph(elChildren(n));
-                lines.push(flat.paraText);
-            } else if (
-                name === "w:tbl" ||
-                name === "w:tr" ||
-                name === "w:tc" ||
-                name === "w:sdt" ||
-                name === "w:sdtContent"
-            ) {
-                collect(elChildren(n));
-            }
-        }
-    };
-    collect(bodyChildren);
-    return lines.join("\n");
+    return (bodyParagraphs(tree) ?? []).map((p) => flattenParagraph(elChildren(p.node)).paraText).join("\n");
 }
 
 /**
@@ -956,32 +1005,13 @@ export async function applyTrackedEdits(
     const parser = createParser();
     const tree = parser.parse(docXmlRaw) as XNode[];
 
-    const bodyChildren = findBody(tree);
-    if (!bodyChildren) throw new Error("w:body missing from document.xml");
+    const walked = bodyParagraphs(tree);
+    if (!walked) throw new Error("w:body missing from document.xml");
 
-    // Build paragraph table (only w:p at the top level of the body — does not
-    // recurse into tables; for tables, w:p also appears inside w:tbl > w:tr >
-    // w:tc so we need to traverse deeper).
-    const paragraphs: ParagraphRef[] = [];
-    const collectParagraphs = (nodes: XNode[]) => {
-        for (const n of nodes) {
-            const name = elName(n);
-            if (!name) continue;
-            if (name === "w:p") {
-                const kids = elChildren(n);
-                const flat = flattenParagraph(kids);
-                paragraphs.push({
-                    paraNode: n,
-                    paraChildren: kids,
-                    flat,
-                    globalStart: 0, // set below
-                });
-            } else if (name === "w:tbl" || name === "w:tr" || name === "w:tc" || name === "w:sdt" || name === "w:sdtContent") {
-                collectParagraphs(elChildren(n));
-            }
-        }
-    };
-    collectParagraphs(bodyChildren);
+    const paragraphs: ParagraphRef[] = walked.map(({ node }) => {
+        const kids = elChildren(node);
+        return { paraNode: node, paraChildren: kids, flat: flattenParagraph(kids), globalStart: 0 /* set below */ };
+    });
 
     // Assign global offsets (paragraphs joined by "\n" so context can
     // straddle a paragraph boundary, though edits themselves must stay
@@ -1030,16 +1060,21 @@ export async function applyTrackedEdits(
             refuse('occurrence must be a whole number from 1, or "all".');
             continue;
         }
+        const only = edit.paragraph;
+        if (only !== undefined && !(Number.isInteger(only) && only >= 1 && only <= paragraphs.length)) {
+            refuse(`paragraph ${only} does not exist: paragraphs run from 1 to ${paragraphs.length}.`);
+            continue;
+        }
 
         const findNorm = normalizeWs(find).norm;
         const ctxBeforeNorm = normalizeWs(ctxBefore).norm;
         const ctxAfterNorm = normalizeWs(ctxAfter).norm;
 
-        /** Every paragraph searched with the given context sides, in document order. */
+        /** Every paragraph searched (the named one alone, when there is one) with the given context sides, in document order. */
         const tryStrategy = (cb: string, ca: string): { hits: Hit[]; ambiguous: boolean } => {
             const hits: Hit[] = [];
             let ambiguous = false;
-            for (let pi = 0; pi < paragraphs.length; pi++) {
+            for (let pi = only === undefined ? 0 : only - 1; pi < (only ?? paragraphs.length); pi++) {
                 const r = findAnchors(paraNorms[pi].norm, findNorm, cb, ca);
                 if (r.ambiguous) ambiguous = true;
                 for (const start of r.positions)

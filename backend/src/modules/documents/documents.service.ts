@@ -15,6 +15,7 @@
 //   documents.versions.ts  — version lifecycle (list/create/rename/delete)
 //   documents.edits.ts     — tracked-change ids + accept/reject edits
 //   documents.comments.ts  — the Word comments of a version, as a list
+//   documents.paragraphs.ts — a Word version read by paragraph number
 //   documents.trackedEdits.ts — apply tracked-change edits as a new version
 //   documents.trainingApproval.ts — approve a pasante's sealed version
 //   documents.authorship.ts — estimated authorship of a version (training)
@@ -76,6 +77,7 @@ export {
 } from "./documents.edits";
 
 export { listDocumentComments, type ListedComment } from "./documents.comments";
+export { readDocumentParagraphs } from "./documents.paragraphs";
 
 export {
     isChangeInstant,
