@@ -11,6 +11,7 @@
 export const MAX_DISPLAY_GLUE = 60;
 const LEADING_MARKS = new Set([..."([{\"'«“‘¿¡"]);
 const TRAILING_MARKS = new Set([..."\".,;:!?)]}'»”’…"]);
+const CURRENCY = /\p{Sc}/u;
 /** Between two digits these belong to the figure: 12,500.00, 1'500,000. */
 const FIGURE_MARKS = new Set([...".,'’"]);
 const SPACE = /\s/u;
@@ -21,9 +22,13 @@ const DIGIT = /\p{Nd}/u;
 /** The character at an index; "" outside the text. */
 type CharAt = (index: number) => string;
 
+/** A letter or a digit, or a sign that is part of a figure: a separator, its currency, its «%». */
 export function isWordChar(at: CharAt, index: number): boolean {
   const char = at(index);
-  return WORD.test(char) || (FIGURE_MARKS.has(char) && DIGIT.test(at(index - 1)) && DIGIT.test(at(index + 1)));
+  if (WORD.test(char)) return true;
+  if (CURRENCY.test(char)) return DIGIT.test(at(index + 1));
+  if (char === "%") return DIGIT.test(at(index - 1));
+  return FIGURE_MARKS.has(char) && DIGIT.test(at(index - 1)) && DIGIT.test(at(index + 1));
 }
 
 const splitsWord = (at: CharAt, position: number) => isWordChar(at, position - 1) && isWordChar(at, position);
