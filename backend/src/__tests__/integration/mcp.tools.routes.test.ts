@@ -1082,6 +1082,49 @@ describe("edit_document with paragraphs and comments", () => {
         expect(second).toMatchObject({ text: "[Cliente] Queda en quince.", parentId: "0", resolved: true });
     });
 
+    it("refuses a call with nothing in its three lists, and writes nothing", async () => {
+        store(await contract());
+        as("owner");
+        const token = await connect();
+
+        const refused = await callTool(token, "edit_document", onPublic);
+
+        expect(refused.code).toBe("invalid_arguments");
+        expect(h.written).toEqual([]);
+        expect(newVersions()).toEqual([]);
+    });
+
+    it("dry_run answers whether each comment and paragraph applies, writes nothing and repeats no document text", async () => {
+        store(await contract());
+        as("owner");
+        const token = await connect();
+
+        const tried = await callTool(token, "edit_document", {
+            ...onPublic,
+            dry_run: true,
+            comment_edits: [{ op: "add", anchor: "diez días", text: "Confirmar.", audience: "internal" }],
+            paragraph_edits: [{ op: "delete", paragraph: "Cláusula inexistente" }],
+        });
+
+        expect(tried.data.comment_edits).toEqual([{ index: 0, applicable: true }]);
+        expect(tried.data.paragraph_edits).toEqual([{ index: 0, applicable: false, reason: expect.stringContaining("not found") }]);
+        expect(tried.data.content).toBeNull();
+        expect(tried.raw).not.toMatch(/Parte A|guardan reserva|Firmas/);
+        expect(h.written).toEqual([]);
+        expect(newVersions()).toEqual([]);
+    });
+
+    it("refuses a comment that does not say who it is for, and writes nothing", async () => {
+        store(await contract());
+        as("owner");
+        const token = await connect();
+
+        const refused = await callTool(token, "edit_document", { ...onPublic, comment_edits: [{ op: "add", anchor: "diez días", text: "Confirmar." }] });
+
+        expect(h.written).toEqual([]);
+        expect(refused.ok).toBe(false);
+    });
+
     it("neither writes nor lists the comments of a pasante's version nobody approved", async () => {
         h.bytes.set("p/3", await word(["Borrador: cláusula primera."], [{ id: 0, on: "Borrador: cláusula primera.", runs: ["Pendiente."] }]));
         acceptWrites();
@@ -1235,6 +1278,21 @@ describe("export_document variants", () => {
         expect(await extractTrackedChangeIds(file)).toEqual([]);
         expect(await commentsOf(file)).toEqual([]);
         expect((await extractDocxBodyText(file)).split("\n").filter(Boolean)).toEqual(["La Parte A paga en quince días.", "La entrega es en sobre sellado.", "Fin."]);
+    });
+
+    it("adds reasons only to the current version: an older one sends nothing and records no export", async () => {
+        await proposed(["Plazo acordado", "", ""]);
+        const older = "cccccccc-0000-4000-8000-000000000009";
+        const current = tables().document_versions.find((v) => v.id === VERSION_PUBLIC)!;
+        tables().document_versions.push({ ...current, id: older });
+        as("owner");
+        const token = await connect();
+
+        const out = await callTool(token, "export_document", { document_id: DOC_PUBLIC, version_id: older, variant: "with_reasons" });
+
+        expect(out.code).toBe("document_version_conflict");
+        expect(out.data.confirm_token).toBeUndefined();
+        expect(sentActions()).toEqual([]);
     });
 
     it("refuses a variant of a file that is not Word, and nothing leaves", async () => {
