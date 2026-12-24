@@ -49,7 +49,7 @@ import { readDocxComments } from "./docxNotes";
 import { validateDocxPackage } from "./docxpackagevalidation";
 import { finishInsertedParagraphs, paragraphRevisionIds, type InsertedParagraphJob } from "./docxParagraphEdits";
 import { stripInvalidXmlChars } from "./xmlText";
-import { addCommentTokens, finishCommentTexts, threadRoot, type CommentJob } from "./docxCommentEdits";
+import { addCommentTokens, finishCommentTexts, paragraphOwnText, threadRoot, type CommentJob } from "./docxCommentEdits";
 
 // ---- inside the parser process ----
 
@@ -168,9 +168,8 @@ function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary:
         if (edit.op === "delete") {
             const target = onlyBodyParagraph(session, edit.paragraph, "paragraph");
             if (typeof target === "string") return refuse(target);
-            const info = session.getAnchorInfo(target.id);
-            // The whole text, not the preview cut at 80 characters: it is what the change is recorded with.
-            const shown = info?.visibleText ?? info?.textPreview ?? edit.paragraph;
+            // The whole text of the paragraph: it is what the change is recorded with.
+            const shown = paragraphOwnText(session.getAnchorInfo(target.id)) ?? edit.paragraph;
             const done = session.deleteBlock(target.id);
             if (!done.success) return refuse(`The paragraph could not be deleted${done.error ? `: ${done.error.message ?? done.error.code}` : "."}`);
             const markId = newParagraphMarkId(session, before, target.id);

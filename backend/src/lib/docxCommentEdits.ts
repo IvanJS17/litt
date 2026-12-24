@@ -17,7 +17,7 @@ import { getZipEntry, MAX_EDITABLE_DOCUMENT_XML_BYTES, readZipTextBounded, setZi
 /** The part of the engine's session this step uses (structural, so no engine import is needed here). */
 export interface CommentSession {
     findAllByText(needle: string): { id: string }[];
-    getAnchorInfo(anchorId: string): { textPreview?: string; visibleText?: string } | null;
+    getAnchorInfo(anchorId: string): ParagraphInfo | null;
     addComment(
         anchorId: string,
         span: { start: number; length: number } | null,
@@ -31,6 +31,19 @@ export interface CommentSession {
 }
 
 type CommentResult = { success: boolean; error?: { code?: string; message?: string } };
+type ParagraphInfo = { textPreview?: string; visibleText?: string; autoNumberPrefix?: string };
+
+/**
+ * A paragraph's own text, whole: what its comments' positions and its tracked
+ * changes are counted in. The engine's preview is cut at 80 characters, and its
+ * visible text starts with the list number, which is not part of the text.
+ */
+export function paragraphOwnText(info: ParagraphInfo | null): string | undefined {
+    const text = info?.visibleText;
+    if (text === undefined) return info?.textPreview;
+    const number = info?.autoNumberPrefix ? `${info.autoNumberPrefix} ` : "";
+    return text.startsWith(number) ? text.slice(number.length) : text;
+}
 export type SessionComment = { anchorId: string; id: number; text: string; parentAnchorId?: string };
 
 /** The first comment of the thread `comment` is in. */
@@ -98,9 +111,7 @@ export function addCommentTokens(
         const hits = session.findAllByText(edit.anchor);
         if (hits.length === 0) return refuse(`anchor not found: "${shown}".`);
         if (hits.length > 1) return refuse(`anchor is ambiguous (${hits.length} paragraphs contain "${shown}"): use a longer piece of text.`);
-        // The whole paragraph: the engine's preview is cut at 80 characters.
-        const info = session.getAnchorInfo(hits[0].id);
-        const paragraph = info?.visibleText ?? info?.textPreview ?? "";
+        const paragraph = paragraphOwnText(session.getAnchorInfo(hits[0].id)) ?? "";
         const start = paragraph.indexOf(edit.anchor);
         if (start < 0) return refuse(`anchor not found in the text of its paragraph: "${shown}" (numbers the list shows are not part of the text).`);
         if (paragraph.indexOf(edit.anchor, start + 1) >= 0) return refuse(`anchor occurs more than once in its paragraph ("${shown}"): use a longer piece of text.`);
