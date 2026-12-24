@@ -994,7 +994,7 @@ describe("answers and the connection's workspaces", () => {
         const token = await connect({ workspaces: [ORG] });
         for (const turn of [id(1), id(2)]) {
             const out = await callTool(token, "get_chat_turn", { chat_id: WEB_CHAT, turn_id: turn });
-            expect(out.data, turn).toMatchObject({ code: "content_outside_connection" });
+            expect(out.data, turn).toMatchObject({ code: "content_source_unknown" });
             expect(out.data.answer).toBeUndefined();
         }
     });
@@ -1090,10 +1090,10 @@ describe("answers and the connection's workspaces", () => {
             const token = await connect();
             const turn = await turnOf(token, id(1));
             expect(turn.raw).not.toContain(HELD_WORDS);
-            expect(turn.data).toMatchObject({ code: "content_outside_connection" });
+            expect(turn.data).toMatchObject({ code: "content_source_unknown" });
             const chat = await callTool(token, "get_chat", { chat_id: WEB_CHAT, limit: 30 });
             expect(chat.raw).not.toContain(HELD_WORDS);
-            expect(messageOf(chat, id(1))).toMatchObject({ withheld_outside_connection: true });
+            expect(messageOf(chat, id(1))).toMatchObject({ withheld_source_unknown: true });
         });
 
         it("judges a read of a skill's file that carries its document by that document: held while a trainee's, released once approved", async () => {
@@ -1137,7 +1137,7 @@ describe("answers and the connection's workspaces", () => {
             for (const turn of [id(1), id(2)]) {
                 const out = await turnOf(token, turn);
                 expect(out.raw, turn).not.toContain(HELD_WORDS);
-                expect(out.data).toMatchObject({ code: "content_outside_connection" });
+                expect(out.data).toMatchObject({ code: "content_source_unknown" });
             }
         });
     });
@@ -1366,7 +1366,7 @@ describe("answers and the connection's workspaces", () => {
             try {
                 const out = await turnOf(token, id(1));
                 expect(out.raw).not.toContain(HELD_WORDS);
-                expect(out.data).toMatchObject({ code: "content_outside_connection" });
+                expect(out.data).toMatchObject({ code: "content_source_unknown" });
             } finally {
                 db.from = original;
             }
