@@ -2310,6 +2310,7 @@
       "cost_changed": "El costo estimado subió desde que lo confirmaste. Revisa el nuevo costo y confirma de nuevo.",
       "cost_not_acknowledged": "Muestra el costo estimado y confirma con la persona antes de enviar el documento a LandingAI.",
       "document_version_conflict": "Este documento cambió desde que lo abriste. Recárgalo para continuar.",
+      "edit_unavailable": "La edición no está disponible en este momento. Inténtalo de nuevo en un momento.",
       "email_address_invalid": "Escribe un correo electrónico válido.",
       "extraction_output_invalid": "La IA no respondió con el formato esperado, así que no se guardó nada. Inténtalo de nuevo.",
       "extraction_provider_failed": "El proveedor de IA no pudo responder. No se guardó nada. Inténtalo de nuevo en un momento.",

@@ -234,6 +234,17 @@ describe("a row that says it is generating", () => {
     expect(await getDocumentSummary(db, args)).toMatchObject({ ok: true, data: expected });
     expect(tables.document_version_summaries[0]).toMatchObject(expected);
   });
+
+  it("is answered as it is now when its job finished while the job was looked for", async () => {
+    const { db, tables } = world();
+    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1", ...asked, updated_at: claimedAgo(120_000) });
+    mocks.live.mockImplementation(async () => {
+      Object.assign(tables.document_version_summaries[0], { status: "failed", error_kind: "summary_failed", updated_at: claimedAgo(0) });
+      return new Set();
+    });
+    expect(await getDocumentSummary(db, args)).toMatchObject({ ok: true, data: { status: "failed" } });
+    expect(tables.document_version_summaries[0]).toMatchObject({ error_kind: "summary_failed" });
+  });
 });
 
 describe("a scanned document", () => {
