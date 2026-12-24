@@ -203,7 +203,8 @@ describe("createCitation", () => {
     ])("a citation of %s has page %s, whatever the model says", (filename, page) => {
         const [parsed] = parseCitations('[{"ref": 1, "doc_id": "doc-1", "page": 1, "quote": "q"}]');
         const citation = createCitation(parsed, { "doc-1": { document_id: "uuid-aaa", filename } });
-        expect([citation?.page, citation?.quotes[0].page, citation?.document.quotes[0].target.page]).toEqual([page, page, page]);
+        expect(citation).toHaveProperty("page", page);
+        expect([citation?.quotes[0].page, citation?.document.quotes[0].target.page]).toEqual([page, page]);
     });
 
     it("falls back to the raw doc_id as filename when unresolvable", () => {
