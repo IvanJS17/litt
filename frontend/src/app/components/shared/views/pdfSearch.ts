@@ -133,18 +133,22 @@ const SEARCH_HIGHLIGHT_CURRENT = "pdf-search-current";
 const highlightRegistry = (): HighlightRegistry | null =>
     typeof CSS === "undefined" ? null : ((CSS as unknown as { highlights?: HighlightRegistry }).highlights ?? null);
 
-export function clearSearchHighlights() {
+/** Paint `ranges` as the named highlight (`::highlight(name)` in globals.css); none clears it. */
+export function paintRanges(name: string, ranges: readonly Range[]) {
     const registry = highlightRegistry();
-    registry?.delete(SEARCH_HIGHLIGHT);
-    registry?.delete(SEARCH_HIGHLIGHT_CURRENT);
+    const Highlight = (globalThis as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
+    if (!registry) return;
+    if (ranges.length && Highlight) registry.set(name, new Highlight(...ranges));
+    else registry.delete(name);
+}
+
+export function clearSearchHighlights() {
+    paintRanges(SEARCH_HIGHLIGHT, []);
+    paintRanges(SEARCH_HIGHLIGHT_CURRENT, []);
 }
 
 /** Paint every match softly and the current one strongly (`::highlight(pdf-search)` in globals.css). */
 export function paintSearchHighlights(all: readonly Range[], current: Range | null) {
-    const registry = highlightRegistry();
-    const Highlight = (globalThis as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
-    if (!registry || !Highlight) return;
-    registry.set(SEARCH_HIGHLIGHT, new Highlight(...all));
-    if (current) registry.set(SEARCH_HIGHLIGHT_CURRENT, new Highlight(current));
-    else registry.delete(SEARCH_HIGHLIGHT_CURRENT);
+    paintRanges(SEARCH_HIGHLIGHT, all);
+    paintRanges(SEARCH_HIGHLIGHT_CURRENT, current ? [current] : []);
 }

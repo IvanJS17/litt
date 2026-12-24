@@ -97,4 +97,16 @@ describe("a scanned page in the viewer", () => {
         await waitFor(() => expect(layer(1)?.querySelectorAll("[data-scan-word]")).toHaveLength(2));
         expect(layer(2)?.querySelector("[data-scan-word]") ?? null).toBeNull();
     });
+
+    it("finds a citation once the words arrive, on a page other than the cited one", async () => {
+        mocks.words = null as never;
+        const view = () => <PdfView doc={{ document_id: "doc" }} quotes={[{ page: 2, quote: "Escritura pública" }]} />;
+        const { container, rerender } = render(view());
+        await waitFor(() => expect(container.querySelector('[data-page="2"] .pdf-text-layer')).not.toBeNull());
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
+        expect(container.querySelector(".pdf-text-highlight")).toBeNull();
+        mocks.words = new Map([[1, [[0.1, 0.2, 0.5, 0.3, "Escritura"], [0.55, 0.2, 0.7, 0.3, "pública"]]]]);
+        rerender(view());
+        await waitFor(() => expect([...container.querySelectorAll('[data-page="1"] .pdf-text-highlight')].map((node) => node.textContent)).toEqual(["Escritura", "pública"].map((word) => expect.stringContaining(word))));
+    });
 });

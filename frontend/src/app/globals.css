@@ -498,6 +498,12 @@ html[data-text-size="xlarge"] {
     color: inherit;
 }
 
+/* The cited text of a formatted document (Markdown), in the PDF viewer's citation fill. */
+::highlight(document-quote) {
+    background-color: var(--pdf-highlight-background);
+    color: inherit;
+}
+
 .pdf-text-layer ::selection {
     background-color: var(--pdf-selection-background);
     color: transparent;

@@ -278,6 +278,8 @@ export function PdfView({
     // clear), every re-render (zoom, resize) and every document change.
     const highlightRequestRef = useRef(0);
     const quoteListRef = useRef<QuoteEntry[]>([]);
+    /** Whether the last search for the citation found it. */
+    const quoteMarkedRef = useRef(false);
     const zoomRef = useRef(1.0);
     const currentPageRef = useRef(1);
     // renderPDF wipes the container and rebuilds renderedPagesRef across many
@@ -394,7 +396,7 @@ export function PdfView({
                 if (target) {
                     await target.ensureRendered();
                     if (pages !== renderedPagesRef.current || !isCurrent()) return null;
-                    if (await highlightQuote(target.textDivs, entry.quote, target.readingOrder)) {
+                    if (await highlightQuote(target.textDivs, entry.quote, target.readingOrder, { whole: true })) {
                         hits.set(index, entry.page!);
                         continue;
                     }
@@ -406,16 +408,23 @@ export function PdfView({
                 for (const [index, page] of pages.entries()) {
                     matcher.scan(await page.searchText(), index + 1);
                     if (pages !== renderedPagesRef.current || !isCurrent()) return null;
-                    if (matcher.pages.size === missing.length) break;
+                    if (matcher.whole.size === missing.length) break;
                 }
-                for (const [index, pageNumber] of matcher.pages) {
-                    const page = pages[pageNumber - 1];
-                    await page.ensureRendered();
-                    if (pages !== renderedPagesRef.current || !isCurrent()) return null;
-                    if (await highlightQuote(page.textDivs, missing[index].entry.quote, page.readingOrder)) hits.set(missing[index].index, pageNumber);
+                for (const [position, { entry, index }] of missing.entries()) {
+                    // The page that has it whole; else the cited page, then the first one with its start.
+                    for (const pageNumber of new Set([matcher.whole.get(position), entry.page, matcher.partial.get(position)])) {
+                        const page = pageNumber ? pages[pageNumber - 1] : undefined;
+                        if (!page) continue;
+                        await page.ensureRendered();
+                        if (pages !== renderedPagesRef.current || !isCurrent()) return null;
+                        if (!(await highlightQuote(page.textDivs, entry.quote, page.readingOrder))) continue;
+                        hits.set(index, pageNumber!);
+                        break;
+                    }
                 }
             }
             const firstHitPage = [...hits].sort(([a], [b]) => a - b)[0]?.[1] ?? null;
+            quoteMarkedRef.current = firstHitPage !== null;
             return firstHitPage;
         },
         [],
@@ -467,7 +476,6 @@ export function PdfView({
         const spans = appendScanTextLayer(entry.layer, words, entry.viewport);
         for (const span of spans) entry.textDivs.push(span);
         entry.readingOrder = undefined;
-        sourceTextRef.current.set(pageNumber, Promise.resolve(normalizePdfQuoteText(words.map((word) => word[4]).join(" "))));
     }, []);
 
     // Paint the search matches on every drawn page and return the range of the current one. The ranges are
@@ -514,13 +522,6 @@ export function PdfView({
         const words = scanWordsRef.current?.get(pageNumber);
         return words ? scanLineTexts(words, entry.viewport).join(" ") : "";
     }, []);
-
-    // The words may arrive after the pages are drawn: add them to the pages that already are.
-    useEffect(() => {
-        scanWordsRef.current = scanWords;
-        renderedPagesRef.current.forEach((entry, index) => applyScanWords(entry, index + 1));
-        paintSearch();
-    }, [scanWords, applyScanWords, paintSearch]);
 
     const renderPDF = useCallback(
         async (
@@ -607,13 +608,14 @@ export function PdfView({
                 let pending: Promise<void> | undefined;
                 const entry: RenderedPage = {
                     page, viewport, wrapper, canvas, textDivs: [], readingOrder: undefined,
-                    searchText: () => {
+                    searchText: async () => {
                         let cached = sourceTextRef.current.get(pageNum);
                         if (!cached) {
                             cached = collectTextItemGeometry(page.streamTextContent()).then(normalizedPageText);
                             sourceTextRef.current.set(pageNum, cached);
                         }
-                        return cached;
+                        // A scanned page has the words of its reading, drawn or not.
+                        return (await cached) || normalizePdfQuoteText((scanWordsRef.current?.get(pageNum) ?? []).map((word) => word[4]).join(" "));
                     },
                     ensureRendered: () => {
                         if (!pending) {
@@ -765,6 +767,16 @@ export function PdfView({
         },
         [applyHighlights, paintSearch, scrollToHighlightOnPage],
     );
+
+    // The words may arrive after the pages are drawn: add them to the pages that already are, and look again
+    // for a citation that had nothing to be found in.
+    useEffect(() => {
+        scanWordsRef.current = scanWords;
+        renderedPagesRef.current.forEach((entry, index) => applyScanWords(entry, index + 1));
+        paintSearch();
+        if (scanWords && renderedPagesRef.current.length && quoteListRef.current.length && !quoteMarkedRef.current)
+            void rehighlightQuotes(quoteListRef.current);
+    }, [scanWords, applyScanWords, paintSearch, rehighlightQuotes]);
 
     // Trackpad pinch-to-zoom (wheel + ctrlKey)
     useEffect(() => {

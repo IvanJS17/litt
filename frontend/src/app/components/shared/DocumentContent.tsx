@@ -493,6 +493,8 @@ export function DocumentContent({
                             canEdit={canEdit}
                             rounded={false}
                             refetchKey={refetchKey}
+                            quotes={viewerQuotes}
+                            quoteFocusKey={quoteFocusKey}
                             onCloseGuardReady={onCloseGuardReady}
                             onSaved={(saved) => onVersionChange?.(saved)}
                         />
