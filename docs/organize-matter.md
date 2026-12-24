@@ -61,8 +61,8 @@ Papelera, and:
 
 * once when an upload session that created documents in the matter ends as `completed` (the web and connected
   applications, in the name of the uploader);
-* after a connected application's `create_note_document`, `convert_document` or `compare_documents` made a document
-  in the matter.
+* after a connected application's `create_note_document`, `convert_document`, `compare_documents` or
+  `create_split_documents` made a document in the matter.
 
 A rewrite that loses the race to another one is left to the other and not reported. Like any version it carries the
 pasante seal of the person it is written for, and one made from a held index stays held (docs/training.md). It is out of
@@ -82,7 +82,8 @@ No second factor: moving a folder is outside AGENTS rule 1.
 
 * Uploads made in the web app do not go to «Por clasificar» (they would hide new files inside a folder for everyone
   who uses the matter); extending it there is an owner decision and one call.
-* The index is not rewritten when a document arrives by e-mail or WhatsApp, or is made by LiTT's assistant, a split or
-  a web action other than an upload; it follows the next of the events above (docs/followups.md).
+* The index is not rewritten when a document arrives by e-mail or WhatsApp, or is made by LiTT's assistant or by a web
+  action other than an upload (a note, a conversion, a comparison, a split); it follows the next of the events above
+  (docs/followups.md).
 * The assistant offers the plan when asked; a reminder when «Por clasificar» is not empty is a prompt change.
 * The web chat shows the plan as the assistant's text; a card with an Apply button is a frontend slice.

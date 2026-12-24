@@ -91,7 +91,7 @@ export async function emailOf(call: McpCall): Promise<string | undefined> {
 }
 
 /** The matter's index follows a document a tool put in it; it never fails the call. */
-async function indexMatter(call: McpCall, projectId: string | null | undefined): Promise<void> {
+export async function indexMatter(call: McpCall, projectId: string | null | undefined): Promise<void> {
     if (projectId) await refreshMatterIndex(call.db, { projectId, userId: call.principal.userId, userEmail: await emailOf(call) });
 }
 

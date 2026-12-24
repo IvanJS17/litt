@@ -12,7 +12,7 @@ import { PARAGRAPH_VIEWS, paragraphLine } from "../../lib/docxEditInput";
 import { loadActiveVersion } from "../../lib/documentVersions";
 import { isVersionHeld, assertVersionReleasable } from "../../lib/trainingRelease";
 import { TRAINING_APPROVAL_REQUIRED_CODE } from "../../lib/httpError";
-import { getProjectDirectoryLevel, refreshMatterIndex } from "../projects/projects.service";
+import { getProjectDirectoryLevel } from "../projects/projects.service";
 import {
     createNoteDocument,
     findDocumentText,
@@ -26,7 +26,7 @@ import { recordMcpEgress } from "./mcp.calls";
 import { registeredClientNames } from "./mcp.clients";
 import { mcpConfig } from "./mcp.config";
 import { defineMcpTool, mcpText, McpToolError, type McpCall } from "./mcp.tools";
-import { refuse } from "./mcp.tools.documentOps";
+import { indexMatter, refuse } from "./mcp.tools.documentOps";
 import {
     cursorSchema,
     decodeCursor,
@@ -513,12 +513,7 @@ export const createNoteDocumentTool = defineMcpTool({
                     throw new McpToolError(created.code ?? "invalid_request", created.detail);
             }
         }
-        // The matter's index follows the new document; it never fails the call.
-        await refreshMatterIndex(call.db, {
-            projectId: created.data.project_id,
-            userId: call.principal.userId,
-            userEmail: await call.userEmail(),
-        });
+        await indexMatter(call, created.data.project_id);
         return mcpText({
             document_id: created.data.document_id,
             version_id: created.data.version_id,

@@ -20,8 +20,8 @@ Sections below that say a PR is pending or a test is flaky were written before t
 - no label at upload time, no structured «sent to» or «sent on» fields (layer 4, counterparty version), no count of
   changes and comments when an upload ends, no replacement of a version, no filling of older rows;
 - a replacement of a version's file keeps the `created_by` and `via_client_id` recorded when the version was created;
-- the matter's index is not rewritten for a document that arrives by e-mail or WhatsApp, is made by LiTT's assistant,
-  by a split (`create_split_documents` from a connected application included) or by a web action other than an upload;
+- the matter's index is not rewritten for a document that arrives by e-mail or WhatsApp, is made by LiTT's assistant
+  or by a web action other than an upload (a note, a conversion, a comparison, a split);
 - refreshes started by uploads are put in turn inside one worker process only: two processes, or an upload and a tool,
   ending at the same moment on a matter that has no index yet can each create one;
 - the index is written in the uploader's name, so a pasante's upload makes a sealed index version, and later rewrites
