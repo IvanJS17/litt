@@ -1472,6 +1472,14 @@ create table if not exists public.document_versions (
   deleted_at timestamptz,
   deleted_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
+  -- A person's own one-line name for the version.
+  label text,
+  -- Who wrote its content; null for a copy, imported material and older rows.
+  created_by uuid references auth.users(id) on delete set null,
+  -- The connected application its uploaded file arrived through.
+  via_client_id text,
+  constraint document_versions_label_check
+    check (label is null or char_length(label) between 1 and 120),
   constraint document_versions_source_check
     check (source = any (array[
       'upload'::text,
@@ -1515,6 +1523,8 @@ create table if not exists public.upload_sessions (
   -- must never block deleting a firm or an account.
   quota_org_id uuid,
   quota_user_id uuid,
+  -- The connected application that opened the session; null for the web.
+  via_client_id text,
   constraint upload_sessions_purpose_check check (
     purpose in (
       'document_create',
@@ -7699,7 +7709,7 @@ begin
   insert into public.document_versions(
     id, document_id, storage_path, pdf_storage_path, source, version_number,
     filename, file_type, size_bytes, page_count, textless_page_count,
-    content_sha256, training_author_user_id, training_stage
+    content_sha256, training_author_user_id, training_stage, created_by, via_client_id
   ) values (
     v_id, p_document_id, p_version->>'storage_path', p_version->>'pdf_storage_path',
     coalesce(p_version->>'source', 'upload'), v_number,
@@ -7707,7 +7717,8 @@ begin
     (p_version->>'size_bytes')::integer, (p_version->>'page_count')::integer,
     (p_version->>'textless_page_count')::integer,
     p_version->>'content_sha256',
-    (p_version->>'training_author_user_id')::uuid, p_version->>'training_stage'
+    (p_version->>'training_author_user_id')::uuid, p_version->>'training_stage',
+    (p_version->>'created_by')::uuid, p_version->>'via_client_id'
   ) returning * into v_row;
   if p_activate then
     update public.documents set current_version_id = v_id, updated_at = now()
@@ -30321,5 +30332,6 @@ insert into public.schema_migrations (filename) values
   ('20261222_05_litt_firm_key_job_release.sql'),
   ('20261222_06_litt_api_key_usage_credits.sql'),
   ('20261222_07_litt_firm_key_job_release_lock.sql'),
-  ('20261224_01_litt_document_edit_reason.sql')
+  ('20261224_01_litt_document_edit_reason.sql'),
+  ('20261224_02_litt_version_label_and_origin.sql')
 on conflict (filename) do nothing;

@@ -40,6 +40,7 @@ export type PreparedReviewEdits = {
     // LiTT (docs/training.md): a pasante's review edit is sealed like any
     // other version they author; create_document_version reads both keys.
     training_author_user_id?: string; training_stage?: "pasante";
+    created_by?: string;
   };
   edits: {
     id: string; finding_index: number; change_id: string;
@@ -145,6 +146,8 @@ export async function prepareDocumentReviewEdits(db: Db, args: {
       id, storage_path: path, source: "assistant_edit", filename: previous?.filename?.trim() || "Untitled document",
       file_type: "docx", size_bytes: edited.bytes.byteLength, page_count: null,
       content_sha256: contentSha256(edited.bytes),
+      // This version does not go through createDocumentVersion, which records it for the others.
+      created_by: args.userId,
       ...(seal.training_stage
         ? { training_author_user_id: seal.training_author_user_id!, training_stage: seal.training_stage }
         : {}),

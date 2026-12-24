@@ -24,6 +24,11 @@ begin
     'id', v2, 'filename', 'two.docx', 'source', 'user_upload',
     'storage_path', 'test/two.docx', 'pdf_storage_path', 'test/two.pdf'));
   assert (result->>'version_number')::int = 2, 'version number allocation';
+  -- Who wrote a version and the application its file arrived through are stored as given.
+  result := public.create_document_version(other_doc, jsonb_build_object(
+    'storage_path', 'test/origin.docx', 'created_by', actor, 'via_client_id', 'app-alfa'));
+  assert (select created_by = actor and via_client_id = 'app-alfa' and label is null
+    from public.document_versions where id = (result->>'id')::uuid), 'version origin';
   assert (select current_version_id = v2 from public.documents where id = doc), 'atomic activation';
   perform public.create_document_version(doc, jsonb_build_object('id', v1, 'filename', 'retry.pdf'));
   assert (select current_version_id = v2 from public.documents where id = doc), 'retry must not reactivate old version';
