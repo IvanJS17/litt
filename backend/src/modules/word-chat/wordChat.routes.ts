@@ -34,6 +34,7 @@ import { Router, type Response } from "express";
 import { requireAuth } from "../../middleware/auth";
 import { asyncRoute, routerErrorHandler } from "../../middleware/asyncRoute";
 import { createServerSupabase } from "../../lib/supabase";
+import { wordAddinOrigin } from "../../lib/origins";
 import {
   AssistantStreamError,
   assistantStreamErrorPayload,
@@ -308,6 +309,13 @@ wordChatRouter.get("/", requireAuth, asyncRoute(async (req, res) => {
 }));
 
 // GET /word-chat/:chatId?document_id=<embedded document UUID>
+// The add-in's own server names the file; the web only knows this address.
+wordChatRouter.get("/manifest", requireAuth, (_req, res) => {
+  const origin = wordAddinOrigin();
+  if (!origin) return void res.status(404).json({ detail: "The Word add-in is not available here." });
+  res.redirect(302, `${origin}/manifest.xml`);
+});
+
 wordChatRouter.get("/:chatId", requireAuth, asyncRoute(async (req, res) => {
   const userId = res.locals.userId as string;
   const parsedDocumentId = parseDocumentId(req.query.document_id);

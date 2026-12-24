@@ -7,8 +7,9 @@ Para instalarlo, el administrador de Microsoft 365 usa su manifiesto (archivo XM
 
 **https://word.litt.asteroitt.com/manifest.xml**
 
-Antes de empezar, abra ese vínculo en el navegador. Debe mostrar texto XML.
-Si muestra un error, no continúe y avise a LiTT.
+Antes de empezar, abra ese vínculo en el navegador. Debe descargarse el archivo
+`litt-word.xml`. Si muestra un error, no continúe y avise a LiTT. Dentro de LiTT, la
+guía «Complemento de Word» (página de ayuda) ofrece el mismo archivo.
 
 ## Requisitos
 
@@ -27,15 +28,13 @@ Si muestra un error, no continúe y avise a LiTT.
 1. Inicie sesión en el **Centro de administración de Microsoft 365**.
 2. En el menú izquierdo, seleccione **... Mostrar todo** > **Configuración** >
    **Aplicaciones integradas**.
-3. En la parte superior de esa página, seleccione el vínculo **Complementos**
-   (*Add-ins*).
-4. Seleccione **Implementar complemento** (*Deploy Add-in*) y después **Siguiente**.
-5. Elija subir un complemento personalizado (*upload a custom add-in*), no la
-   tienda de Office.
-6. En *Choose how to upload app*, elija la opción de dar un **vínculo** al
-   manifiesto (*provide a URL for the manifest*), pegue
-   `https://word.litt.asteroitt.com/manifest.xml` y seleccione **Cargar** (*Upload*).
-7. Elija a quién se asigna:
+3. Seleccione **Cargar aplicaciones personalizadas** (*Upload custom apps*).
+4. En **Tipo de aplicación**, elija **Complemento de Office**.
+5. En **Elige cómo cargar la aplicación**, suba el archivo `litt-word.xml` con
+   **Elegir archivo**, o dé la dirección
+   `https://word.litt.asteroitt.com/manifest.xml` y seleccione **Validar**.
+6. Seleccione **Siguiente**.
+7. En **Agregar usuarios**, elija a quién se asigna:
    - **Solo yo** (*Just me*): para probar con su cuenta.
    - **Usuarios o grupos específicos** (*Specific users/groups*): el grupo piloto.
    - **Todos** (*Everyone*): toda la organización. Úselo solo después de la prueba.
@@ -43,10 +42,9 @@ Si muestra un error, no continúe y avise a LiTT.
    complemento queda implementado. Si lo asignó solo a usted, después use
    *Change who has access to add-in* para ampliarlo.
 
-El manifiesto de LiTT es del tipo «solo complemento» (XML). Microsoft indica que ese
-tipo se implementa desde **Complementos** dentro de Aplicaciones integradas, como en
-estos pasos. Sus instrucciones para el manifiesto unificado de Microsoft 365, que LiTT
-no usa, son otras.
+El manifiesto de LiTT es del tipo «solo complemento» (XML); por eso el tipo es
+**Complemento de Office** y no **Aplicación de Teams**, que es para el manifiesto
+unificado de Microsoft 365.
 
 **Recomendación:** empiece con usted y un grupo piloto de pocas personas
 (abogados y TI). Si funciona, amplíe a más usuarios y al final a todo el
@@ -114,15 +112,17 @@ sustituye la implementación del administrador.
    Settings*).
 3. En el cuadro *Office Add-ins*, seleccione **Cargar mi complemento** (*Upload My
    Add-in*).
-4. Con **Examinar** (*Browse*), elija el archivo `manifest.xml` descargado de
+4. Con **Examinar** (*Browse*), elija el archivo `litt-word.xml` descargado de
    https://word.litt.asteroitt.com/manifest.xml y seleccione **Cargar** (*Upload*).
 
 Queda guardado solo en ese navegador; si borra la caché, hay que cargarlo de
 nuevo. Para Mac y Windows, consulte la documentación oficial de Office Add-ins
 sobre *sideload*.
 
-## Fuentes consultadas (consultadas el 7 de noviembre de 2026)
+## Fuentes consultadas (7 de noviembre de 2026; los pasos de instalación, 24 de diciembre de 2026)
 
+- Office Add-ins en el Centro de administración (pasos vigentes):
+  https://learn.microsoft.com/es-es/microsoft-365/admin/manage/office-addins
 - Deploy Office Add-ins in the Microsoft 365 admin center:
   https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-deployment-of-add-ins
 - Determine if centralized deployment of Office Add-ins works for your organization:

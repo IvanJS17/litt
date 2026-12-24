@@ -300,6 +300,20 @@ describe("Word chat history routes", () => {
     resetDbState();
   });
 
+  it("sends a signed-in person to the add-in's manifest, and says so where there is no add-in", async () => {
+    vi.stubEnv("WORD_ADDIN_URL", "https://word.example.com/");
+    try {
+      const found = await request(app).get("/word-chat/manifest").set(...AUTH);
+      expect(found.status).toBe(302);
+      expect(found.headers.location).toBe("https://word.example.com/manifest.xml");
+      vi.stubEnv("WORD_ADDIN_URL", "");
+      vi.stubEnv("NODE_ENV", "production");
+      expect((await request(app).get("/word-chat/manifest").set(...AUTH)).status).toBe(404);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("returns an empty list when the document row genuinely does not exist", async () => {
     dbState.document = { data: null, error: null };
 

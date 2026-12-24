@@ -152,6 +152,8 @@ interface ServerChatDetailOut {
 }
 
 export const API_BASE = "/api";
+/** Sends the browser to the Word add-in's manifest, which downloads as a file. */
+export const WORD_ADDIN_MANIFEST_URL = `${API_BASE}/word-chat/manifest`;
 /**
  * Every API call goes through the same cookie-session fetch wrapper so
  * authentication and request behavior stay consistent.

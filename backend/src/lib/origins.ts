@@ -33,16 +33,26 @@ export function requestOriginIsTrusted(
   }
 }
 
+/** Where this deployment serves the Word add-in, or null when it has none. */
+export function wordAddinOrigin(env: NodeJS.ProcessEnv = process.env): string | null {
+  const configured =
+    env.WORD_ADDIN_URL?.trim() ||
+    (env.NODE_ENV === "production" ? "" : "https://localhost:3200");
+  try {
+    return new URL(configured).origin;
+  } catch {
+    return null;
+  }
+}
+
 export function requestOriginIsWordAddin(
   origin: string | undefined,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  const configured =
-    env.WORD_ADDIN_URL?.trim() ||
-    (env.NODE_ENV === "production" ? "" : "https://localhost:3200");
+  const configured = wordAddinOrigin(env);
   if (!origin || !configured) return false;
   try {
-    return new URL(origin).origin === new URL(configured).origin;
+    return new URL(origin).origin === configured;
   } catch {
     return false;
   }

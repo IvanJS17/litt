@@ -1172,7 +1172,7 @@ rest).
 
 Every feature explains itself the same way, from one catalog (`guides.<id>.*`
 in the interface catalog, ids in `components/guides/guideCatalog.ts`): the
-thirteen feature guides (`legal_sources` among them) and the two role guides (`pupil`, `mentor`). One generic
+fourteen feature guides (`legal_sources` among them; `word_addin` also links to the add-in's file) and the two role guides (`pupil`, `mentor`). One generic
 `FeatureGuideModal` renders any of them (a dialog on a desktop, a bottom sheet
 on a phone, the shared `Modal`); a new guide is its texts plus its id, never a
 component. A test fails if an id lacks its es-MX or en-US text.

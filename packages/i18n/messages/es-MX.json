@@ -2969,7 +2969,8 @@
       "openGuide": "Ver la guía",
       "navLabel": "Ayuda",
       "hintLegalSources": "Tu despacho encendió ContextLex MX. Conecta tu cuenta para que el asistente pueda citar leyes y jurisprudencia.",
-      "hintRetainerReport": "El Word para el cliente solo lleva resultados. Los conteos internos por tipo, complejidad y nivel están en Panel."
+      "hintRetainerReport": "El Word para el cliente solo lleva resultados. Los conteos internos por tipo, complejidad y nivel están en Panel.",
+      "downloadWordAddin": "Descargar el archivo del complemento"
     },
     "chat": {
       "title": "Asistente",
@@ -3612,6 +3613,54 @@
         "s5": {
           "heading": "Qué no hace",
           "body": "No es asesoría legal: es soporte para revisión. No consulta ContextLex MX si tu despacho no lo encendió o si no conectaste tu cuenta. Si ContextLex MX falla, la respuesta lleva el aviso «no verificado: falla de ContextLex MX», y el modelo no lo puede quitar."
+        }
+      }
+    },
+    "word_addin": {
+      "title": "Complemento de Word",
+      "summary": "LiTT dentro de Microsoft Word: preguntas al asistente sobre el documento que tienes abierto y decides, uno por uno, los cambios que propone.",
+      "sections": {
+        "s1": {
+          "heading": "Úsalo cuando",
+          "body": "Trabajas el documento en Word y no quieres salir de ahí para consultar al asistente, usar una skill o revisar cambios."
+        },
+        "s2": {
+          "heading": "Para todo el despacho (Windows, Mac y navegador)",
+          "body": "Lo hace una sola vez quien administra Microsoft 365 en tu despacho.",
+          "items": {
+            "i1": "Descarga el archivo del complemento con el botón de arriba.",
+            "i2": "En el centro de administración de Microsoft 365, entra a Configuración › Aplicaciones integradas › Cargar aplicaciones personalizadas.",
+            "i3": "Elige el tipo «Complemento de Office» y sube el archivo.",
+            "i4": "Escoge quién lo recibe: todo el despacho, algunas personas o solo tú. Puede tardar hasta 24 horas en aparecerles en Word.",
+            "i5": "Pide una suscripción de Microsoft 365 para empresas que incluya correo de Exchange."
+          }
+        },
+        "s3": {
+          "heading": "Solo para ti, en Word para el navegador",
+          "items": {
+            "i1": "Descarga el archivo del complemento y abre un documento en Word para el navegador.",
+            "i2": "Entra a Inicio › Complementos › Más configuración › Cargar mi complemento y sube el archivo.",
+            "i3": "Queda guardado en ese navegador: si borras sus datos o usas otro, se sube de nuevo."
+          }
+        },
+        "s4": {
+          "heading": "Solo para ti, en Mac",
+          "items": {
+            "i1": "Descarga el archivo del complemento.",
+            "i2": "En Finder, oprime Cmd + Shift + G y abre ~/Library/Containers/com.microsoft.Word/Data/Documents. Copia el archivo en la carpeta wef; si no existe, créala.",
+            "i3": "Cierra Word y vuelve a abrirlo. El complemento está en Inicio › Complementos."
+          }
+        },
+        "s5": {
+          "heading": "Cómo empezar",
+          "items": {
+            "i1": "Abre LiTT desde la pestaña Inicio de Word e inicia sesión con tu cuenta de siempre.",
+            "i2": "En los ajustes del panel elige tu espacio: personal o el de tu despacho. Cada chat se queda en el espacio donde empezó."
+          }
+        },
+        "s6": {
+          "heading": "Qué no hace",
+          "body": "No funciona en el teléfono ni en el iPad. En Word para Windows, Microsoft no deja que una persona suba el archivo por su cuenta: hace falta la instalación para todo el despacho."
         }
       }
     },
