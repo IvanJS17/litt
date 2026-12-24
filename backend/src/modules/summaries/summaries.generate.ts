@@ -229,21 +229,21 @@ const CLAIM_GRACE_MS = 60_000;
 /**
  * A process that ends between claiming the row and queuing its job leaves a row that says «generating» and that nobody
  * will finish. It ends here as a start that failed. A job moves its row before it ends, so a row whose job is live, or
- * has just finished, is left alone (`updated_at`: so is one that was claimed again meanwhile).
+ * has just finished, is left alone (`updated_at`: so is one that was claimed again meanwhile). True when the row that
+ * was read may no longer be the stored one, whoever changed it.
  */
 async function endRowWithoutJob(db: Db, row: Row): Promise<boolean> {
     if (!(Date.now() - Date.parse(row.updated_at) >= CLAIM_GRACE_MS)) return false;
     const key = documentSummaryJobKey(row.version_id, row.source_revision);
     if ((await liveDbJobDedupeKeys(db, [key])).has(key)) return false;
-    const { data, error } = await db
+    const { error } = await db
         .from("document_version_summaries")
         .update({ status: "failed", error_kind: KIND_NOT_STARTED, updated_at: new Date().toISOString() })
         .eq("version_id", row.version_id)
         .eq("status", "generating")
-        .eq("updated_at", row.updated_at)
-        .select("version_id");
+        .eq("updated_at", row.updated_at);
     if (error) throw error;
-    return (data ?? []).length > 0;
+    return true;
 }
 
 /**

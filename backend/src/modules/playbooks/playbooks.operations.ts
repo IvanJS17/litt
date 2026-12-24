@@ -2543,7 +2543,7 @@ async function loadReviewDocument(
     // Comments and notes are context added to the review, never a reason for it to fail.
     const notes = await readDocumentTextInParser("docxNotes", bytes).catch(() => "");
     return {
-      filename, isDocx, text, notes,
+      filename, text, notes,
       version: { id: version.id, storagePath: current.storage_path },
       orgId,
     };
