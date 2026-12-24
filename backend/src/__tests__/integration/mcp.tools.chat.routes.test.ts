@@ -149,6 +149,7 @@ import {
     PROJECT_PRIVATE,
     PROJECT_PUBLIC,
     VERSION_HELD,
+    VERSION_PRIVATE,
     VERSION_PUBLIC,
     type PersonName,
 } from "../helpers/mcpToolsWorld";
@@ -1029,6 +1030,20 @@ describe("answers and the connection's workspaces", () => {
         expect(message).toMatchObject({ withheld_source_unknown: true, edited_documents_withheld: 2 });
         expect(message.edited_documents).toEqual([{ document_id: DOC_PUBLIC, version_id: LATER, changes: 3 }]);
         expect(chat.raw).not.toContain("TEXTO-TACHADO");
+    });
+
+    it("only counts an edit whose version is another document's", async () => {
+        const edit = (document_id: string, version_id: string) => ({
+            type: "doc_edited", filename: "contrato.docx", document_id, version_id, version_number: 1, annotations: [{}],
+        });
+        answer(id(1), [edit(DOC_PRIVATE, VERSION_PRIVATE), edit(DOC_PUBLIC, VERSION_PRIVATE), { type: "content", text: "Listo." }]);
+        as("owner");
+        const token = await connect({ workspaces: [ORG] });
+
+        const { chat } = await both(token, id(1));
+
+        expect(messageOf(chat, id(1))).toMatchObject({ edited_documents_withheld: 1 });
+        expect(messageOf(chat, id(1)).edited_documents).toEqual([{ document_id: DOC_PRIVATE, version_id: VERSION_PRIVATE, changes: 1 }]);
     });
 
     it("a reply to a new message in a chat whose earlier answers drew on such a document is withheld too", async () => {

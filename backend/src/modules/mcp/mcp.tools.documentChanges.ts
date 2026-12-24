@@ -27,6 +27,7 @@ import { z } from "zod";
 import { loadActiveVersion } from "../../lib/documentVersions";
 import { DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import { reportError } from "../../lib/observability/report";
+import { isUuid } from "../../lib/uuid";
 import type { ServiceFailure } from "../../lib/serviceResult";
 import { assertVersionReleasable } from "../../lib/trainingRelease";
 import { TRAINING_APPROVAL_REQUIRED_CODE } from "../../lib/httpError";
@@ -45,10 +46,9 @@ import { documentUrl, emailOf } from "./mcp.tools.documentOps";
 import { recordEgressOrFail } from "./mcp.tools.documents";
 import {
     cursorSchema,
-    decodeCursor,
     documentWorkspace,
-    encodeCursor,
     idSchema,
+    invalidCursor,
     loadDocument,
     notFound,
     serviceFailure,
@@ -314,6 +314,40 @@ export const editDocumentTool = defineMcpTool({
 // list_document_changes
 // ---------------------------------------------------------------------------
 
+// The cursor names the last change shown, not a position: changes decided between two pages move positions.
+type ChangesCursor = { after: { createdAt: string; id: string }; shown: number };
+
+/** A timestamp with its zone, as the database writes it. */
+const CURSOR_TIME = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** An instant that exists: `2026-02-30` has the shape and the database would fail on it. */
+function isInstant(value: string): boolean {
+    const day = CURSOR_TIME.exec(value)?.[1];
+    if (!day || Number.isNaN(Date.parse(value))) return false;
+    const midnight = new Date(`${day}T00:00:00Z`);
+    return !Number.isNaN(midnight.getTime()) && midnight.toISOString().startsWith(day);
+}
+
+const encodeChangesCursor = (createdAt: string, id: string, shown: number): string =>
+    Buffer.from(JSON.stringify({ c: createdAt, i: id, n: shown }), "utf8").toString("base64url");
+
+/** The cursor is the client's and goes into a filter: only this exact shape is accepted. */
+function decodeChangesCursor(cursor: string | undefined): ChangesCursor | null {
+    if (!cursor) return null;
+    try {
+        const { c, i, n } = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as { c?: unknown; i?: unknown; n?: unknown };
+        if (
+            typeof c === "string" && isInstant(c) &&
+            typeof i === "string" && isUuid(i) &&
+            typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 100_000
+        )
+            return { after: { createdAt: c, id: i }, shown: n };
+    } catch {
+        // falls through to the refusal below
+    }
+    throw invalidCursor();
+}
+
 export const listDocumentChangesTool = defineMcpTool({
     name: "list_document_changes",
     title: "List a document's pending tracked changes",
@@ -328,12 +362,12 @@ export const listDocumentChangesTool = defineMcpTool({
     auditRefs: (args) => ({ documentId: args.document_id }),
     resolveWorkspace: (args, call) => documentWorkspace(call, args.document_id),
     handler: async (args, call) => {
-        const offset = decodeCursor(args.cursor);
+        const cursor = decodeChangesCursor(args.cursor);
         const listed = await listPendingChanges(call.db, {
             documentId: args.document_id,
             userId: call.principal.userId,
             userEmail: await emailOf(call),
-            offset,
+            after: cursor?.after,
         });
         if (!listed.ok) refuseChanges(listed, "list document changes");
         const data = listed.data;
@@ -349,7 +383,9 @@ export const listDocumentChangesTool = defineMcpTool({
             await requireReleasable(call, args.document_id, data.version_id);
             await recordEgressOrFail(call, args.document_id, data.version_id, characters);
         }
-        const next = offset + shown.length;
+        // Numbered on from what the earlier pages showed.
+        const before = cursor?.shown ?? 0;
+        const last = shown.length < data.changes.length ? data.changes[shown.length - 1] : undefined;
         return mcpText({
             document_id: args.document_id,
             version_id: data.version_id,
@@ -360,17 +396,17 @@ export const listDocumentChangesTool = defineMcpTool({
             shown: shown.length,
             proposed_by: "LiTT",
             changes: shown.map((c, i) => ({
-                number: offset + i + 1,
+                number: before + i + 1,
                 edit_id: c.shown.edit_id,
                 ...(c.total > MAX_SHOWN_CHANGE_CHARS ? { clipped: true, total_chars: c.total } : {}),
             })),
-            content: shown.length ? untrusted(shown.map((c, i) => listedLine(offset + i + 1, c.shown)).join("\n")) : null,
-            next_cursor: next < data.total ? encodeCursor(next) : null,
+            content: shown.length ? untrusted(shown.map((c, i) => listedLine(before + i + 1, c.shown)).join("\n")) : null,
+            next_cursor: last ? encodeChangesCursor(last.created_at, last.edit_id, before + shown.length) : null,
             notice: UNTRUSTED_NOTICE,
             next_step: !data.total
                 ? "There are no pending changes."
                 : !shown.length
-                  ? "No pending change is left from this cursor on: some were decided after it was given. Call list_document_changes again without cursor."
+                  ? `No pending change is left after this cursor. ${data.total} are pending: call list_document_changes again without cursor to list them from the first.`
                   : data.can_resolve
                     ? "To accept or reject, call resolve_document_changes with the edit_ids (or all: true)."
                     : "The person cannot decide these changes here (they need permission to edit the document, and a Word file).",
