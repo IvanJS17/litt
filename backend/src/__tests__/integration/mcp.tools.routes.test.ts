@@ -68,6 +68,7 @@ vi.mock("../../modules/mcp/mcp.catalog.js", async (importOriginal) => {
 
 import JSZip from "jszip";
 import { app } from "../../app";
+import { getMatterTree } from "../../modules/projects/projects.service";
 import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
 import {
     buildWorld,
@@ -793,5 +794,37 @@ describe("list_document_changes", () => {
         expect(long.length).toBeGreaterThan(200);
         expect(out.data.content).toContain(`delete «${long}», insert «La Parte B.», reason «Cambia quién entrega»`);
         expect(out.data).toMatchObject({ pending_count: 1, shown: 1, next_cursor: null });
+    });
+});
+
+describe("a matter with its index", () => {
+    it("get_matter and list_matter_tree count the same documents and say whether the index is current, writing nothing", async () => {
+        const INDEX = "bbbbbbbb-0000-4000-8000-00000000000f";
+        const INDEX_VERSION = "cccccccc-0000-4000-8000-00000000000f";
+        tables().documents.push({ id: INDEX, project_id: PROJECT_PUBLIC, org_id: ORG, user_id: PEOPLE.owner.id, status: "ready", folder_id: null, library_kind: "file", archived_at: null, trashed_at: null, current_version_id: INDEX_VERSION, created_at: "2026-11-07T10:00:00Z" });
+        tables().document_versions.push({ id: INDEX_VERSION, document_id: INDEX, filename: "00 - Índice del asunto.md", file_type: "md", deleted_at: null });
+        for (const doc of tables().documents) doc.trashed_at ??= null;
+        const project = tables().projects.find((p) => p.id === PROJECT_PUBLIC)!;
+        Object.assign(project, { index_document_id: INDEX, index_tree_hash: "written-from-an-older-tree" });
+        as("owner");
+        const token = await connect();
+        const read = async () => ({
+            matter: (await callTool(token, "get_matter", { matter_id: PROJECT_PUBLIC })).data,
+            tree: (await callTool(token, "list_matter_tree", { matter_id: PROJECT_PUBLIC })).data,
+        });
+
+        const stale = await read();
+        expect(stale.matter.document_count).toBe(stale.tree.total_documents);
+        expect(stale.matter.document_count).toBe(2);
+        expect(stale.matter.index).toEqual({ document_id: INDEX, up_to_date: false });
+        expect(stale.tree.index).toEqual(stale.matter.index);
+        expect(project.index_tree_hash).toBe("written-from-an-older-tree");
+        expect(h.written).toEqual([]);
+
+        const tree = await getMatterTree(h.state!.db as Db, { projectId: PROJECT_PUBLIC, userId: PEOPLE.owner.id, userEmail: PEOPLE.owner.email });
+        project.index_tree_hash = tree.ok ? tree.data.hash : null;
+        const current = await read();
+        expect(current.matter.index).toEqual({ document_id: INDEX, up_to_date: true });
+        expect(current.tree.index).toEqual(current.matter.index);
     });
 });

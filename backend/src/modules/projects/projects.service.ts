@@ -62,6 +62,7 @@ export {
 
 export {
   getMatterTree,
+  getMatterDocumentSummary,
   proposeOrganization,
   applyOrganization,
   organizeDirectly,

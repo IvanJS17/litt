@@ -47,12 +47,20 @@ export const PLAN_CHANGED_CODE = "plan_changed";
 // Reading the tree
 // ---------------------------------------------------------------------------
 
-type MatterTree = Tree & { matterName: string; matterNumber: string | null };
+type MatterTree = Tree & { matterName: string; matterNumber: string | null; indexTreeHash: string | null };
+
+export type MatterIndexState = { document_id: string | null; up_to_date: boolean };
+
+/** Whether the matter's index was written from the tree as it is now. */
+const indexState = (tree: MatterTree): MatterIndexState => ({
+  document_id: tree.indexDocumentId,
+  up_to_date: tree.indexDocumentId !== null && tree.indexTreeHash === treeHash(tree),
+});
 
 async function loadTree(db: Db, projectId: string): Promise<MatterTree> {
   const { data: project, error } = await db
     .from("projects")
-    .select("name, cm_number, index_document_id")
+    .select("name, cm_number, index_document_id, index_tree_hash")
     .eq("id", projectId)
     .maybeSingle();
   if (error) throw error;
@@ -82,11 +90,12 @@ async function loadTree(db: Db, projectId: string): Promise<MatterTree> {
       )
     ).map((v) => [v.id, v]),
   );
-  const row = project as { name?: string | null; cm_number?: string | null; index_document_id?: string | null } | null;
+  const row = project as { name?: string | null; cm_number?: string | null; index_document_id?: string | null; index_tree_hash?: string | null } | null;
   return {
     matterName: row?.name ?? "",
     matterNumber: row?.cm_number ?? null,
     indexDocumentId: row?.index_document_id ?? null,
+    indexTreeHash: row?.index_tree_hash ?? null,
     folders: folders.map((f) => ({
       id: f.id as string,
       name: f.name as string,
@@ -118,15 +127,29 @@ async function organizerAccess(db: Db, actor: Actor): Promise<ServiceResult<null
 export async function getMatterTree(
   db: Db,
   actor: Actor,
-): Promise<ServiceResult<MatterTree & { canOrganize: boolean; hash: string }>> {
+): Promise<ServiceResult<MatterTree & { canOrganize: boolean; hash: string; index: MatterIndexState }>> {
   const access = await checkProjectAccess(actor.projectId, actor.userId, actor.userEmail, db);
   if (!access.ok) return failure("not_found", "Project not found");
   try {
     const tree = await loadTree(db, actor.projectId);
-    return ok({ ...tree, canOrganize: can(access.projectRole, "docs.organize"), hash: treeHash(tree) });
+    return ok({ ...tree, canOrganize: can(access.projectRole, "docs.organize"), hash: treeHash(tree), index: indexState(tree) });
   } catch (error) {
     return internalFailure(error);
   }
+}
+
+/**
+ * How many documents a matter holds, counted as its tree counts them (the index
+ * is not one), and the state of its index. Reads only: the index is not rewritten.
+ */
+export async function getMatterDocumentSummary(
+  db: Db,
+  actor: Actor,
+): Promise<ServiceResult<{ document_count: number; index: MatterIndexState }>> {
+  const tree = await getMatterTree(db, actor);
+  if (!tree.ok) return tree;
+  const { documents, indexDocumentId, index } = tree.data;
+  return ok({ document_count: documents.filter((d) => d.id !== indexDocumentId).length, index });
 }
 
 // ---------------------------------------------------------------------------
@@ -541,8 +564,7 @@ export async function refreshMatterIndex(db: Db, actor: Actor): Promise<boolean>
   try {
     const tree = await loadTree(db, actor.projectId);
     const hash = treeHash(tree);
-    const { data: row } = await db.from("projects").select("index_tree_hash").eq("id", actor.projectId).maybeSingle();
-    if (tree.indexDocumentId && (row as { index_tree_hash?: string | null } | null)?.index_tree_hash === hash) return false;
+    if (tree.indexDocumentId && tree.indexTreeHash === hash) return false;
     const markdown = renderMatterIndex(tree, { matterName: tree.matterName, matterNumber: tree.matterNumber, now: new Date() });
     let documentId = tree.indexDocumentId;
     if (documentId) {
