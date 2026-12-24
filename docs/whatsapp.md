@@ -4,8 +4,8 @@
 with the Compose profile `whatsapp`). Slice 1 links a number, shows its status and the groups it is
 in, and lets an owner or admin assign each group to one matter. **Slice 3 (W-3, below): the messages
 and files of an ASSIGNED group reach LiTT**: in an iguala they feed Donna, in any other matter they
-become matter material. Images and voice notes are stored as documents and read or transcribed with the firm's own key ([`media.md`](media.md)). A real phone pairing has not been
-run; it is an owner test. **Donna does write in a group in one case:** the group door (layer 6, «Donna answers in the group» below) replies only when the matter's switch «Donna responde en este grupo» is on, only to an authorized person of the client who mentions her or replies to her, and sends the answer a lawyer approved in a «Consulta del cliente» request; everything else from W-3 is unchanged (LiTT reads, stores and makes requests).
+become matter material. Images and voice notes are stored as documents and read or transcribed with the firm's own key ([`media.md`](media.md)). The first
+firm linked its phone on 2026-12-08. **Donna does write in a group in one case:** the group door (layer 6, «Donna answers in the group» below) replies only when the matter's switch «Donna responde en este grupo» is on, only to an authorized person of the client who mentions her or replies to her, and sends the answer a lawyer approved in a «Consulta del cliente» request; everything else from W-3 is unchanged (LiTT reads, stores and makes requests).
 
 A firm links **its own WhatsApp number** to LiTT the way WhatsApp Web is linked: it buys a prepaid
 SIM in the firm's name, installs WhatsApp on any phone, and scans a code shown in **Ajustes del
@@ -286,6 +286,21 @@ The worker runs with `mem_limit: 768m` and `EXTRACTION_MAX_MEMORY_MB=512` for th
 
 **Left.** The antivirus decision. Known small gap: a batch whose writer lost access waits until retention clears it, with no notice yet in Settings.
 
+
+## Import an exported chat (W-0)
+
+A matter's «Subir» menu has «Importar chat de WhatsApp», for whoever may add documents. It takes the file WhatsApp makes
+with «Exportar chat» (a `.zip` with or without attachments, or Android's plain `.txt`). It needs no linked number and works
+with `WHATSAPP_ENABLED` off.
+
+- **Opened in the browser** (`frontend/src/app/lib/whatsappExport.ts`): what reaches the server is an ordinary folder
+  upload, with its permission, types, limits and storage check. There is no route, table or migration of its own.
+- **Result:** one folder named after the file, with the conversation as Markdown (a new document every 400,000
+  characters, between messages) and the attachments beside it.
+- **Dates stay as the phone wrote them.** Whether the day or the month goes first depends on that phone.
+- **Attachments** follow the matter's own list of types; the table says when some were left out (videos, contacts). At most
+  500 files, like any folder. Pictures and recordings are read as in any upload ([`media.md`](media.md)).
+- **It is material, not a petition:** the import makes no Donna request, in an iguala either.
 
 ## Donna answers in the group (layer 6, C6-5)
 

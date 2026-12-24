@@ -104,6 +104,7 @@ import {
     type DocumentUploadFolderPathResolution,
     type DocumentUploadProgressEntry,
 } from "@/app/lib/documentDirectoryUpload";
+import { readWhatsappExport } from "@/app/lib/whatsappExport";
 import { settleWithConcurrency } from "@mike/client";
 import { isStepUpCancelled } from "@/app/lib/stepUpRunner";
 import { appendMissingById, indexById } from "@/app/lib/idCollections";
@@ -271,6 +272,8 @@ interface DocTableProps {
     onAddDocumentsActionChange?: (action: (() => void) | null) => void;
     onUploadFilesActionChange?: (action: (() => void) | null) => void;
     onUploadFolderActionChange?: (action: (() => void) | null) => void;
+    /** A matter only: brings in the file WhatsApp makes with «Exportar chat». */
+    onImportWhatsappActionChange?: (action: (() => void) | null) => void;
     onCreateFolderActionChange?: (action: (() => void) | null) => void;
     onFolderViewBackActionChange?: (action: (() => void) | null) => void;
     onFolderViewChange?: (path: DocTableFolderBreadcrumb[]) => void;
@@ -471,6 +474,7 @@ export function DocTable({
     onAddDocumentsActionChange,
     onUploadFilesActionChange,
     onUploadFolderActionChange,
+    onImportWhatsappActionChange,
     onCreateFolderActionChange,
     onFolderViewBackActionChange,
     onFolderViewChange,
@@ -529,6 +533,7 @@ export function DocTable({
     const serverQueryActive = serverDocuments !== null;
     const documentUploadInputRef = useRef<HTMLInputElement>(null);
     const directoryUploadInputRef = useRef<HTMLInputElement>(null);
+    const whatsappImportInputRef = useRef<HTMLInputElement>(null);
     const tableRootRef = useRef<HTMLDivElement>(null);
     const selectionAnchorKeyRef = useRef<string | null>(null);
     const autoLoadTriggeredRef = useRef(false);
@@ -612,6 +617,16 @@ export function DocTable({
         onUploadFolderActionChange?.(openUploadFolder);
         return () => onUploadFolderActionChange?.(null);
     }, [onUploadFolderActionChange, openUploadFolder]);
+
+    const openImportWhatsapp = useCallback(() => {
+        if (loadingRef.current) return;
+        whatsappImportInputRef.current?.click();
+    }, []);
+
+    useEffect(() => {
+        onImportWhatsappActionChange?.(openImportWhatsapp);
+        return () => onImportWhatsappActionChange?.(null);
+    }, [onImportWhatsappActionChange, openImportWhatsapp]);
 
     // Version-history expansion (per-doc). versionsByDocId caches fetched
     // versions so toggling closed + open again doesn't refetch. loadingIds
@@ -2072,6 +2087,24 @@ export function DocTable({
             documentUploadEntriesFromFiles(files),
             baseFolderId,
         );
+    }
+
+    async function handleWhatsappExport(file: File | undefined) {
+        if (!file) return;
+        let entries: DocumentUploadEntry[];
+        try {
+            entries = await readWhatsappExport(file);
+        } catch (error) {
+            notifyError(
+                new UserVisibleError(
+                    t("documents.table.errors.whatsappNotRead"),
+                    { kind: "validation", cause: error },
+                ),
+                { action: t("documents.table.actions.importWhatsappChat") },
+            );
+            return;
+        }
+        await handleCollectionUploadEntries(entries);
     }
 
     async function handleDroppedCollectionDataTransfer(
@@ -4596,6 +4629,17 @@ export function DocTable({
                     );
                     event.target.value = "";
                     void handleCollectionUploadEntries(entries);
+                }}
+            />
+            <input
+                ref={whatsappImportInputRef}
+                type="file"
+                accept=".zip,.txt"
+                className="hidden"
+                onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    void handleWhatsappExport(file);
                 }}
             />
             <UploadOverlay
