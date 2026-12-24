@@ -1427,10 +1427,30 @@ const controlled = (inner: string) => `<w:sdt><w:sdtContent>${inner}</w:sdtConte
 const NOTICE =
     'Some text of this version is shown only in view "marked": text moved with tracked changes, and text inside a link or a control. Views final and original leave it out, and the find of a substitution does not reach it.';
 
+const ZONE_OPENINGS = ["{moved from here: ", "{moved to here: ", "{inside a link or control: "];
+
+/** A marked line without its zones outside the body: each one runs from its opening to the brace that closes it. */
+function withoutZones(text: string): string {
+    let out = "";
+    let at = 0;
+    while (at < text.length) {
+        const opening = ZONE_OPENINGS.find((o) => text.startsWith(o, at));
+        if (!opening) {
+            out += text[at++];
+            continue;
+        }
+        at += opening.length;
+        for (let depth = 1; at < text.length && depth > 0; at++) {
+            if (text[at] === "{") depth++;
+            else if (text[at] === "}") depth--;
+        }
+    }
+    return out;
+}
+
 /** A marked line without the zones outside the body and without one kind of change, the other one unwrapped. */
 const bodyOnly = (text: string, without: "deletions" | "insertions") =>
-    text
-        .replace(/\{(?:moved from here|moved to here|inside a link or control): (?:\{\+\+.*?\+\+\}|\{--.*?--\}|[^{}])*\}/g, "")
+    withoutZones(text)
         .replace(without === "deletions" ? /\{--.*?--\}/g : /\{\+\+.*?\+\+\}/g, "")
         .replace(without === "deletions" ? /\{\+\+(.*?)\+\+\}/g : /\{--(.*?)--\}/g, "$1");
 
