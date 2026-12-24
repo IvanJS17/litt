@@ -338,14 +338,17 @@ describe("tracked changes cover whole words and figures", () => {
         expect(marked("ins", "t")).toEqual(made.map(([, inserted]) => inserted));
 
         const ids = result.changes.flatMap((c) => [c.delId!, c.insId!]);
+        /** The text as it reads, with a tab character where the tab sits. */
+        const shown = async (docx: Buffer) =>
+            [...(await readDocumentXml(docx)).matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:tab\/?>/g)].map((m) => m[1] ?? "\t").join("");
         const rejected = await resolveTrackedChange(result.bytes, ids, "reject");
         await expect(extractDocxBodyText(rejected.bytes)).resolves.toBe(PLAIN + BOLD);
-        expect(await readDocumentXml(rejected.bytes)).toContain("<w:tab>");
+        expect(await shown(rejected.bytes)).toBe(`${PLAIN}\t${BOLD}`);
         const accepted = await resolveTrackedChange(result.bytes, ids, "accept");
-        await expect(extractDocxBodyText(accepted.bytes)).resolves.toBe(
-            "El plazo vence el 23 de diciembre de 2026 y cubre la entrega del proyecto Alfa. El proyectos sigue vigente.",
-        );
-        expect(await readDocumentXml(accepted.bytes)).toContain("<w:tab>");
+        const decided = "El plazo vence el 23 de diciembre de 2026";
+        const rest = " y cubre la entrega del proyecto Alfa. El proyectos sigue vigente.";
+        await expect(extractDocxBodyText(accepted.bytes)).resolves.toBe(decided + rest);
+        expect(await shown(accepted.bytes)).toBe(`${decided}\t${rest}`);
     });
 
     it("keeps a footnote reference that shares the run with the widened word, once and in place", async () => {
@@ -389,6 +392,20 @@ describe("tracked changes cover whole words and figures", () => {
         await expect(extractDocxBodyText(second.bytes)).resolves.toBe(
             [line, line.replace("diez", "quince"), line].join("\n"),
         );
+    });
+
+    it('writes nothing when occurrence "all" would make more changes than one call may, and says how many there were', async () => {
+        const bytes = await makeDocx(para("La Parte A paga en diez días.").repeat(4));
+
+        const result = await applyTrackedEdits(
+            bytes,
+            [{ find: "diez", replace: "quince", context_before: "en ", context_after: " días", occurrence: "all" }],
+            { maxChanges: 3 },
+        );
+
+        expect(result.changes).toEqual([]);
+        expect(result.bytes).toBe(bytes);
+        expect(result.errors).toEqual([{ index: 0, reason: expect.stringContaining("would make 4 changes") }]);
     });
 });
 

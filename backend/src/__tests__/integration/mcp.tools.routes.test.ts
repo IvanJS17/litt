@@ -68,6 +68,7 @@ vi.mock("../../modules/mcp/mcp.catalog.js", async (importOriginal) => {
 
 import JSZip from "jszip";
 import { app } from "../../app";
+import { applyTrackedEdits } from "../../lib/docxTrackedChanges";
 import { getMatterTree } from "../../modules/projects/projects.service";
 import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
 import {
@@ -914,6 +915,45 @@ describe("list_document_changes", () => {
         const all = await callTool(token, "resolve_document_changes", { document_id: DOC_PUBLIC, action: "accept", all: true });
         expect(all.code).toBe("too_many_changes");
         expect(all.data.detail).toContain("There are 102 changes");
+    });
+
+    it("a page is cut by the size of its text, and the next one starts at the first change it did not show", async () => {
+        // Five changes of 15,000 characters: two fit in a reply.
+        tables().document_edits = pendingChanges(5).map((row) => ({ ...row, inserted_text: "a".repeat(15_000) }));
+        as("owner");
+        const token = await connect();
+
+        const first = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC });
+        expect(first.data).toMatchObject({ pending_count: 5, shown: 2, next_cursor: expect.any(String) });
+        const second = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC, cursor: first.data.next_cursor });
+
+        expect(second.data.changes[0]).toEqual({ number: 3, edit_id: id(3) });
+    });
+
+    it("a change past the first hundred of a Word file is decided by the confirmation", async () => {
+        await storeContract();
+        const zip = await JSZip.loadAsync(h.bytes.get("p/1")!);
+        const body = "<w:p><w:r><w:t>La Parte A paga en diez días.</w:t></w:r></w:p>".repeat(102);
+        zip.file("word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`);
+        const edited = await applyTrackedEdits(await zip.generateAsync({ type: "nodebuffer" }), [
+            { find: "diez", replace: "quince", context_before: "en ", context_after: " días", occurrence: "all" },
+        ]);
+        h.bytes.set("p/1", edited.bytes);
+        tables().document_edits = pendingChanges(102).map((row, i) => ({
+            ...row,
+            del_w_id: edited.changes[i].delId,
+            ins_w_id: edited.changes[i].insId,
+        }));
+        vi.stubEnv("DOWNLOAD_SIGNING_SECRET", "test-signing-secret");
+        as("owner");
+        const token = await connect();
+        const asked = { document_id: DOC_PUBLIC, action: "accept", edit_ids: [id(102)] };
+
+        const shown = await callTool(token, "resolve_document_changes", asked);
+        const done = await callTool(token, "resolve_document_changes", { ...asked, confirm: shown.data.confirm_token });
+
+        expect(done.data).toMatchObject({ decided: 1, version_id: "new-version", remaining_pending: 101 });
+        expect(tables().document_edits.filter((row) => row.status === "accepted").map((row) => row.id)).toEqual([id(102)]);
     });
 });
 
