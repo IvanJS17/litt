@@ -1419,6 +1419,30 @@ async function rawWord(body: string, beforeBody = "") {
 }
 const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const para = (...inner: string[]) => `<w:p>${inner.join("")}</w:p>`;
+/** A whole Word package written by hand: this body, and a footnote, an endnote and a comment after the separators Word always writes. */
+async function wordWithNotes(body: string) {
+    const type = "application/vnd.openxmlformats-officedocument.wordprocessingml";
+    const relation = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const packaged = "http://schemas.openxmlformats.org/package/2006";
+    const parts = ["footnotes", "endnotes", "comments"];
+    const notes = (tag: string, text: string) =>
+        `<w:${tag}s ${W}>${["separator", "continuationSeparator"].map((kind, at) => `<w:${tag} w:type="${kind}" w:id="${at - 1}"><w:p><w:r><w:${kind}/></w:r></w:p></w:${tag}>`).join("")}<w:${tag} w:id="1">${para(run(text))}</w:${tag}></w:${tag}s>`;
+    const zip = new JSZip();
+    zip.file(
+        "[Content_Types].xml",
+        `<?xml version="1.0"?><Types xmlns="${packaged}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${type}.document.main+xml"/>${parts.map((part) => `<Override PartName="/word/${part}.xml" ContentType="${type}.${part}+xml"/>`).join("")}</Types>`,
+    );
+    zip.file("_rels/.rels", `<?xml version="1.0"?><Relationships xmlns="${packaged}/relationships"><Relationship Id="rId1" Type="${relation}/officeDocument" Target="word/document.xml"/></Relationships>`);
+    zip.file(
+        "word/_rels/document.xml.rels",
+        `<?xml version="1.0"?><Relationships xmlns="${packaged}/relationships">${parts.map((part, at) => `<Relationship Id="rId${at + 1}" Type="${relation}/${part}" Target="${part}.xml"/>`).join("")}</Relationships>`,
+    );
+    zip.file("word/document.xml", `<?xml version="1.0"?><w:document ${W}><w:body>${body}</w:body></w:document>`);
+    zip.file("word/footnotes.xml", `<?xml version="1.0"?>${notes("footnote", "Nota al pie.")}`);
+    zip.file("word/endnotes.xml", `<?xml version="1.0"?>${notes("endnote", "Nota final.")}`);
+    zip.file("word/comments.xml", `<?xml version="1.0"?><w:comments ${W}><w:comment w:id="0" w:author="Revisora Prueba">${para(run("Comentario."))}</w:comment></w:comments>`);
+    return zip.generateAsync({ type: "nodebuffer" });
+}
 const tracked = (tag: "ins" | "del" | "moveFrom" | "moveTo", inner: string) => `<w:${tag} w:id="${tag.length}0" w:author="Ana Prueba">${inner}</w:${tag}>`;
 const struck = (text: string) => tracked("del", `<w:r><w:delText xml:space="preserve">${text}</w:delText></w:r>`);
 const linked = (inner: string) => `<w:hyperlink w:anchor="x">${inner}</w:hyperlink>`;
@@ -1796,5 +1820,56 @@ describe("reading and editing a Word document by paragraph", () => {
         expect(done.data).toMatchObject({ version_id: "new-version", applied: 2 });
         expect(await writtenLines()).toEqual(["Uno.", "", "Tres.", "Cuatro."]);
         expect(tables().document_edits).toContainEqual(expect.objectContaining({ deleted_text: "Dos.", status: "pending" }));
+    });
+
+    it("takes for a paragraph of the body none of a footnote, an endnote or a comment, and still those of the body", async () => {
+        const sized = (text: string, size: number) =>
+            `<w:p><w:pPr><w:rPr><w:sz w:val="${size}"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="${size}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+        store(await wordWithNotes(sized("Cuerpo uno.", 20) + sized("Cuerpo dos.", 28)));
+        as("owner");
+        const token = await connect();
+        const OUTSIDE = ["Nota al pie.", "Nota final.", "Comentario."];
+        const asked: [string, Record<string, unknown>[]][] = [
+            ["the paragraph to look like", OUTSIDE.map((like) => ({ op: "insert_after", anchor: "Cuerpo dos.", like, text: "Nuevo." }))],
+            ["anchor", OUTSIDE.map((anchor) => ({ op: "insert_after", anchor, text: "Nuevo." }))],
+            ["paragraph", OUTSIDE.map((paragraph) => ({ op: "delete", paragraph }))],
+        ];
+
+        for (const [what, paragraph_edits] of asked) {
+            const refused = await callTool(token, "edit_document", { ...onPublic, paragraph_edits });
+            expect(h.written, what).toEqual([]);
+            for (const at of OUTSIDE.keys()) expect(refused.data.detail, what).toContain(`paragraph_edits[${at}]: ${what} is inside a table or a content control`);
+        }
+
+        const done = await callTool(token, "edit_document", { ...onPublic, paragraph_edits: [{ op: "insert_after", anchor: "Cuerpo dos.", like: "Cuerpo uno.", text: "Nuevo." }] });
+
+        expect(done.data).toMatchObject({ version_id: "new-version", applied: 1 });
+        const xml = await (await JSZip.loadAsync(written())).file("word/document.xml")!.async("string");
+        // The new paragraph copies the one it was asked to look like, the first of the body.
+        expect(xml.split("</w:p>").find((paragraph) => paragraph.includes("Nuevo."))).toContain('<w:sz w:val="20"');
+    });
+
+    it("takes for a paragraph of the body none that the same part holds outside its body", async () => {
+        const STRAY = "Fuera del cuerpo.";
+        store(await rawWord(para(run("Uno.")) + para(run("Dos.")), `<w:customXml w:element="x">${para(run(STRAY))}</w:customXml>`));
+        as("owner");
+        const token = await connect();
+
+        const refused = await callTool(token, "edit_document", {
+            ...onPublic,
+            paragraph_edits: [
+                { op: "insert_after", anchor: "Dos.", like: STRAY, text: "Tres." },
+                { op: "delete", paragraph: STRAY },
+            ],
+        });
+
+        expect(h.written).toEqual([]);
+        expect(refused.data.detail).toContain("paragraph_edits[0]: the paragraph to look like is inside a table or a content control");
+        expect(refused.data.detail).toContain("paragraph_edits[1]: paragraph is inside a table or a content control");
+
+        const done = await callTool(token, "edit_document", { ...onPublic, paragraph_edits: [{ op: "delete", paragraph: 1 }] });
+
+        expect(done.data).toMatchObject({ version_id: "new-version", applied: 1 });
+        expect(tables().document_edits).toContainEqual(expect.objectContaining({ deleted_text: "Uno.", status: "pending" }));
     });
 });
