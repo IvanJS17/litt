@@ -53,11 +53,14 @@ was made from.
   the paragraph entirely (no empty paragraph left). See «Numbering» below.
 - **Comment** (`edit_document.comment_edits`, up to 30 per call): `{anchor, text}`. A native Word
   comment (`w:comment`, not a tracked change: nothing to accept or reject; the person replies or
-  deletes it in the editor or in Word). See «Comments» below.
+  deletes it in the editor or in Word). See «Comments» below. A connected application can also
+  reply to a comment and resolve its thread, and says who each comment is for (`audience`); see
+  «Word comments» in [mcp-server.md](mcp-server.md).
 - **Clean copy** (`POST /single-documents/:id/clean-copy`, body
   `{comments: "keep" | "remove"}`): a NEW document (version 1, source
   `converted`, `… (copia limpia).docx`) from the current version with every
-  tracked change accepted. The original does not change.
+  tracked change accepted. The original does not change. Asked without comments, it is not made
+  when one cannot be removed, and the file is validated like every other Word file LiTT produces.
 
 ## Numbering
 

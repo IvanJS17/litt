@@ -309,8 +309,9 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `get_case_file_split_state` | `litt.read` | read-only | `getSplitState` (`GET …/split`): pages, characters, **estimated cost**, unread scanned pages, `too_large`, `key_available`, the document types (names). Computed inside LiTT: nothing is sent to LandingAI. A held pasante version is `training_approval_required`, as on the web. |
 | `propose_case_file_split` | `litt.write` | additive, strict audit | `proposeSplit` (`POST …/split`): **sends the document's text to LandingAI** with the person's key and returns the proposed groups `{pages, type, identifier}` (identifier as untrusted data). Stores and creates nothing. **Needs `acknowledge_cost: true`.** `split_needs_scan_reading` while scanned pages are unread; LandingAI's refusals as `ocr_key_invalid` / `ocr_no_credits` / `ocr_unavailable`. One synchronous call (≈9 s for 34 pages, 120 s timeout). |
 | `create_split_documents` | `litt.write` | additive, strict audit | `createSplitDocuments` (`POST …/split/create`, 201): one NEW PDF per confirmed group `{pages, name, type}` in the original's folder (`source = 'split'`, version 1); the original does not change; any reading already paid for is copied at no cost. `version_id` must be the one proposed on: otherwise `document_version_conflict`. `split_invalid_groups` for bad pages, names or types. Nothing is sent. |
-| `edit_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | `applyTrackedEditsToDocument` (the engine of the chat's `edit_document`): substitutions `{find, replace, context_before, context_after, reason?, occurrence?}` (≤ 50) become tracked changes over whole words and figures in a NEW version of a Word document; the previous version stays and the text is not final until the changes are accepted. `occurrence` (a number from 1, or `"all"`) picks among several appearances. **All or nothing**: one edit that cannot be applied stops the call (`edit_not_applied`, naming every one that failed) and nothing is written. `dry_run: true` writes nothing and shows what each edit would strike and insert. **Needs `base_version_id`** (the version read): another current version is `document_version_conflict`, nothing written. Edit rights (`forbidden`), a stranger or another firm `not_found`, a person in any training stage (pasante or junior) `training_stage_refused`. Returns the new `version_id`, one `edit_id` per change and a summary; no document text (except in `dry_run`, as untrusted data). See «Proposing changes». |
+| `edit_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | `applyTrackedEditsToDocument` (the engine of the chat's `edit_document`), one NEW version of a Word document; the previous version stays. A call brings at least one item of three lists: `edits` (substitutions `{find, replace, context_before, context_after, reason?, occurrence?}`, ≤ 50, tracked over whole words and figures), `paragraph_edits` (≤ 50, the shape the assistant uses: `insert_after` / `insert_before` with `anchor`, `text`, `like?`, or `delete` with `paragraph`; tracked, each a pending change with its `reason`) and `comment_edits` (≤ 30: `add` with `anchor`, `text`, `audience`; `reply` with `comment_id`, `text`, `audience`; `resolve` with `comment_id`). `occurrence` (a number from 1, or `"all"`) picks among several appearances. **All or nothing**: one item that cannot be applied stops the call (`edit_not_applied`, naming every one that failed with its list and position, as `comment_edits[1]`) and nothing is written. `dry_run: true` writes nothing and answers for each item. **Needs `base_version_id`** (the version read): another current version is `document_version_conflict`. A pasante's unapproved version is `training_approval_required`, for a write as for `dry_run`. Edit rights (`forbidden`), a stranger or another firm `not_found`, a person in any training stage (pasante or junior) `training_stage_refused`. No document text in the answer (except the substitutions of `dry_run`, as untrusted data). See «Proposing changes» and «Word comments». |
 | `list_document_changes` | `litt.read` | read-only, strict audit | The pending changes LiTT recorded for the document (`document_edits`; never the revisions another author left in the Word file): `edit_id`, and the whole deleted and inserted text with the reason of each as one untrusted block, oldest first, at most 50 changes and 40,000 characters of change text (deleted, inserted and reason) per reply, with `can_resolve`. A change larger than that comes alone, cut, with `clipped: true` and `total_chars`. `pending_count` is every pending change of the document, with or without cursor. The cursor names the last change shown (its time and id) and how many were shown, not a position: the next page is the pending changes that follow it, so deciding changes between two pages skips none, and `number` continues across pages. `next_cursor` is given only when a pending change is left after the last one shown. A cursor with nothing left after it answers `shown: 0`, `next_cursor: null` and, while changes are still pending, a `next_step` that says how many and to list again without cursor. A cursor of any other shape is `invalid_cursor`. The text that leaves is recorded as egress; a pasante's unapproved version is not listed. |
+| `list_document_comments` | `litt.read` | read-only, strict audit | The Word comments of a version (the current one by default) in document order: id, author, date, commented text, text, `audience` (`internal`, `client` or null), resolved, and replies; see «Word comments». |
 | `resolve_document_changes` | `litt.write` | `destructiveHint: true`, `idempotentHint: true`, strict audit | Accepts or rejects up to 20 pending changes (`edit_ids` or `all: true`) in two steps inside the chat; see «Accepting and rejecting changes». |
 | `list_matter_tree` | `litt.read` | read-only | The matter's folders (id, name, parent, `por_clasificar`) and its documents, 100 per page, with `index` (`document_id`, `up_to_date`); see «Organizing a matter's files». |
 | `create_folder` | `litt.write` | additive, strict audit | `createProjectFolder`, the web's rule (`docs.organize`); updates the matter's index. |
@@ -319,7 +320,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `propose_organization` | `litt.read` | read-only | A plan (new folders, moves, renames) by file name or the client's own `operations`, a numbered text and a `confirm_token`. Writes nothing. |
 | `apply_organization` | `litt.write` | `destructiveHint: true`, strict audit | Applies the confirmed plan: same operations, the token, an unchanged matter. |
 | `undo_last_organization` | `litt.write` | `destructiveHint: true`, strict audit | Reverts the last applied change by its ledger row; an item changed since is left. |
-| `export_document` | `litt.write` | `destructiveHint: false`, `idempotentHint: true`, strict audit | Takes ONE document's file (a version; the current one by default) out of LiTT into the conversation, in two steps inside the chat; see «Exporting one document». |
+| `export_document` | `litt.write` | `destructiveHint: false`, `idempotentHint: true`, strict audit | Takes ONE document's file (a version; the current one by default) out of LiTT into the conversation, in two steps inside the chat. For a Word file: `variant` (`original`, `with_reasons`, `clean`) and `audience` (`internal`, `client`, `counterparty`); see «Exporting one document». |
 | `share_matter` | `litt.write` | `destructiveHint: true`, strict audit, `mfa: aal2` | Gives (`add`, with a `role`) or takes away (`remove`) one firm member's access to a matter through `grantProjectAccess` / `revokeProjectAccess`, the services behind `POST` and `DELETE /projects/:id/access`. Only owners of the matter; only firm workspaces; the person must be a member of the same firm, otherwise `not_found` (a stranger and an unknown address answer the same). See «Second factor». |
 | `share_chat` | `litt.write` | `destructiveHint: true`, strict audit, `mfa: aal2` | The same for a conversation (`grantChatAccess` / `revokeChatAccess`); a conversation of a matter answers `access_inherited` (use `share_matter`). |
 | `create_playbook` | `litt.write` | additive (`destructiveHint: false`), strict audit, `mfa: aal2` | `createPlaybook`, the service behind `POST /playbooks`: a playbook with one blank rule, private unless `visibility: organization` (firms only). Returns `id`, `content_hash`, `url`. Firm playbooks are refused to a person in training. |
@@ -619,17 +620,41 @@ it is in the file's header; `assets/litt-icon-128.png` is the same image). No ot
   one says how many there are. With a number from 1 it is that appearance in document order, counting with the
   context exactly as given; with `"all"` each appearance is its own change, with its own `edit_id` and the same
   reason. A call that would make more than 200 changes writes nothing and says how many.
-* **All or nothing.** When any edit cannot be located, or overlaps another in the same word, nothing is
-  written (no version, no rows, no stored bytes) and `edit_not_applied` lists every failed edit by its
-  zero-based index with its reason (each reason cut at 300 characters). There is no option to apply a part.
-  The assistant in LiTT and in Word still apply what they find.
-* **`dry_run`.** Writes nothing. Per edit: `located`, `matches`, the number of changes and, as untrusted data,
-  the text that would be struck and inserted (at most 40,000 characters; `changes_not_shown` counts the
-  rest). That text leaves LiTT, so it is recorded as egress first, and a pasante's unapproved version is
-  refused.
+* **All or nothing**, over the three lists. When any item cannot be applied (a substitution that is not located
+  or overlaps another in the same word, a paragraph or anchor that is not found once, a `comment_id` the version
+  does not have), nothing is written (no version, no rows, no stored bytes) and `edit_not_applied` lists every
+  failed item by its list and zero-based index with its reason (each reason cut at 300 characters). There is no
+  option to apply a part. The assistant in LiTT and in Word still apply what they find.
+* **Paragraphs.** A paragraph inserted or deleted is a pending change like a substitution: it has its reason,
+  appears in `list_document_changes` and is decided with `resolve_document_changes`
+  (see [document-editing.md](document-editing.md)). Format changes are not offered: they leave no row and no
+  reason, so they could not be listed or decided here.
+* **`dry_run`.** Writes nothing. Per substitution: `located`, `matches`, the number of changes and, as untrusted
+  data, the text that would be struck and inserted (at most 40,000 characters; `changes_not_shown` counts the
+  rest). That text leaves LiTT, so it is recorded as egress first. A paragraph or comment item answers only
+  `applicable` or the reason: no document text.
+* **Held versions.** A pasante's unapproved version is refused (`training_approval_required`) before anything is
+  tried, for a write as for `dry_run`: even how many places match says something about its text.
 * **The reason is kept** with each change (`document_edits.reason`, at most 2000 characters, migration
   `20261224_01_litt_document_edit_reason.sql`), for every caller of `applyTrackedEditsToDocument`. A
   playbook review publishes through its own database function and does not store it there.
+
+### Word comments (`mcp.tools.documentComments.ts`, `edit_document.comment_edits`)
+
+* **Who a comment is for.** `audience` is required on every comment and reply a connection writes: `internal` (the
+  firm), `client` (firm and client) or `counterparty` (anyone who receives the file). The mark is part of the
+  comment: its text starts with `[Interno]` or `[Cliente]` (`[Internal]`, `[Client]`), in the language of the
+  person's profile, as the clean copy's name; `counterparty` writes none. It counts within the 2,000 characters.
+  Reading recognizes both languages in any case, only at the start of the text, so a comment a person typed that
+  way in Word counts the same. `lib/docxAudience.ts` is the one place that writes and reads it.
+* **Writing.** The author is the person and «(LiTT)»; the text is plain text, never markdown. A reply to a reply
+  joins the thread. Resolving marks the whole thread. Comments are not changes: no row, nothing to accept or
+  reject. `comment_id` is the id `list_document_comments` gives for `base_version_id`.
+* **Reading.** `list_document_comments` asks the documents module, which opens the file in the isolated parser
+  with the reader `read_document` uses (`lib/docxNotes.ts`, at most 500 comments; `truncated` when there are
+  more). Every word a person wrote, names included, comes in one untrusted block of at most 40,000 characters
+  (and 100 comments) per reply, continued with a cursor bound to the version. What leaves is recorded as egress
+  first. A pasante's unapproved version is not listed.
 
 ### Accepting and rejecting changes (`mcp.tools.documentChanges.ts`)
 
@@ -682,7 +707,7 @@ revisions another author left inside the file (a counterparty's redline) are nev
   apprentice, annotations, audit), `documents.editResolution.test.ts` (the batch: one version, stale version,
   changes no longer pending or in the file, viewer, stranger), `documents.edits.test.ts` (the web accept: new
   version, old one untouched, `resolved_by` / `resolved_via`), `wordChat.routes.test.ts` (Word records who and
-  where), `mcp.catalog.test.ts` (classification, 77 tools, no delete or download tool).
+  where), `mcp.catalog.test.ts` (classification, 78 tools, no delete or download tool).
 
 ### Exporting one document (`mcp.tools.exportDocument.ts`)
 
@@ -690,14 +715,31 @@ revisions another author left inside the file (a counterparty's redline) are nev
 document already sends its text to the client's AI; what is new is the file, so it has its own confirmation and its
 own record (decision Q4 of the plan «Claude como LiTT»).
 
-* **One document, never the case file.** The tool takes a `document_id`, an optional `version_id` and the token. It
-  has no matter, folder or list argument and builds no archive: the whole matter cannot leave this way, and
-  `mcp.catalog.test.ts` pins the three arguments. The web's zip download is not reachable from a tool.
+* **One document, never the case file.** The tool takes a `document_id`, an optional `version_id`, `variant` and
+  `audience`, and the token. It has no matter, folder or list argument and builds no archive: the whole matter
+  cannot leave this way, and `mcp.tools.exportDocument.test.ts` pins the arguments. The web's zip download is not
+  reachable from a tool.
+* **Variants (Word only).** With `variant: original` and `audience: internal`, the defaults, the stored file
+  leaves as it is, never opened. Otherwise `documents.download.ts` makes the file in memory, in the isolated
+  parser; it is stored nowhere and makes no version. Another file type is `not_a_word_document`.
+  * `audience: client` removes the comments marked `[Interno]`, `counterparty` those marked `[Interno]` or
+    `[Cliente]`; a thread whose first comment is marked goes whole. A marked comment that cannot be removed, or
+    comments that cannot all be read, stop the export.
+  * `variant: with_reasons` (current version only) adds one comment per pending change that has a reason, on its
+    insertion (on its deletion when nothing was inserted), by the author of that change and «(LiTT)». A reason
+    that starts with a mark follows the audience rule. A reason is added only when the revision carrying the
+    change's `w:id` has exactly the recorded text; otherwise it is counted in `reasons_not_added`. That is the
+    case of consecutive inserted or deleted paragraphs, which the engine reports as one revision.
+  * `variant: clean` accepts every change and removes every comment (`… (copia limpia).docx`, or `(clean copy)`);
+    what the engine cannot resolve stops the export. The reasons file is named `… (con motivos).docx`.
+  * Every file made passes `validateDocxPackage` and the export's size limit.
 * **Two steps, inside the chat.** Without `confirm` it sends nothing: it answers the file that would leave (name,
-  version, size) and a `confirm_token` (`mcp.tickets.ts`, kind `document_export`), valid 10 minutes, bound to the
-  person, the connection (grant), the workspace, the document and its version. The tool's description and
+  version, size; for a file that is made, `contents`: comments kept and removed, reasons added, withheld and not
+  added, pending changes marked and without reason) and a `confirm_token` (`mcp.tickets.ts`, kind
+  `document_export`), valid 10 minutes, bound to the person, the connection (grant), the workspace, the document,
+  its version, the variant and the audience. The second step makes the file again, the same way. The tool's description and
   `next_step` tell the client's AI to say which file would leave and ask the person. The second call carries the
-  token. A different person, connection, document or version is `confirmation_invalid`; an old token
+  token. A different person, connection, document, version, variant or audience is `confirmation_invalid`; an old token
   `confirmation_expired`; a document with a new current version, or a version whose content hash changed,
   `document_version_conflict`. In each, no file is read into the reply and no export is recorded.
 * **Limit, stated plainly.** `confirm` can be written by the model; the server's guarantees are the exact version
@@ -714,11 +756,12 @@ own record (decision Q4 of the plan «Claude como LiTT»).
   file's SHA-256. [VERIFICAR] with a real Claude and ChatGPT how each presents an embedded file.
 * **Recorded.** Every call writes the strict `mcp.export_document` audit row before running. The second step also
   inserts an `audit_events` row `mcp.document_exported` (`surface = 'mcp'`, `exported_via: 'mcp'`): grant, client,
-  document, version, byte count, SHA-256 and the file's extension; never the name or the bytes. It is written before
+  document, version, variant, audience, byte count and SHA-256 of the bytes that leave, and the file's extension;
+  never the name or the bytes. It is written before
   the file is returned; with no record, nothing leaves (`audit_unavailable`).
-* **No stored bytes.** The bytes are read from storage and returned; nothing is written to storage, so the storage
+* **No stored bytes.** The bytes are read from storage (or made in memory) and returned; nothing is written to storage, so the storage
   limit (AGENTS rule 15) is not asked for. `keepReadableDerived` (rule 2) does not apply: the file is the stored
-  document, not content computed from documents.
+  document, or that document with its own recorded reasons, not content computed from other documents.
 * **MFA.** The tool is on no route that asks for the second factor and calls none of the guarded services; exporting a
   file does not change who can reach something (AGENTS rule 1).
 * **Tests.** `mcp.tools.exportDocument.test.ts` (two steps, binding, expiry, stale version and hash, record before
