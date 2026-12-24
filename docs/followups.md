@@ -17,8 +17,10 @@ Sections below that say a PR is pending or a test is flaky were written before t
   `reasons_not_added`);
 - with two pending deletions, a row and one inside it, rejecting the inner one first reads its text as live again
   while the outer row is still pending deletion (the end result after deciding both is right);
-- the text given for the merged column of a row inserted inside a vertically merged block is written in a
-  continuation cell, which Word does not show on its own (read in the file the engine writes, not in Word);
+- text for a merged column is refused below the last row of a merged block too, although the engine would give
+  the new row a cell of its own there;
+- two `insert_after` of the same row (or of the same paragraph) in one call land in the reverse order of the
+  call;
 - the ids a row or paragraph is looked for in the editor by still include the same author's other pending changes
   inside it.
 

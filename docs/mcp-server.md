@@ -635,7 +635,9 @@ it is in the file's header; `assets/litt-icon-128.png` is the same image). No ot
 * **Table rows.** `row_edits` deletes a row, or inserts one next to it, naming it by the number of a paragraph
   in it. Each is one pending change: `list_document_changes` shows the row's cells joined by ` | ` as the text
   deleted or inserted, and `resolve_document_changes` decides it. Changing the text of a cell is a substitution
-  with the paragraph's number. What is refused and how a row is decided: «Table rows» in
+  with the paragraph's number. The numbers are those of `base_version_id` also when the same call inserts
+  paragraphs or rows. A new row takes no text in a column merged downwards (Word would not show it), except
+  above the row where the merge starts: that position is sent as `""`. What else is refused and how a row is decided: «Table rows» in
   [document-editing.md](document-editing.md).
 * **`dry_run`.** Writes nothing. Per substitution: `located`, `matches`, the number of changes and, as untrusted
   data, the text that would be struck and inserted (at most 40,000 characters; `changes_not_shown` counts the

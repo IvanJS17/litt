@@ -148,7 +148,8 @@ LiTT and in Word has no rows.
 
 - **Naming the row.** `paragraph` is the number of a paragraph that is in the row (see «Paragraph numbers»); in
   a table inside a cell it names the inner table's row. Every row of a call is located in the file as it was
-  read, with the anchors taken when the session opens.
+  read, also when the same call inserts paragraphs or rows before it: the cell anchors are taken when the
+  session opens.
 - **What is written.** The row mark in `w:trPr`, the mark of each paragraph of the row and, for a deletion, its
   text in `w:del`, all in the person's name.
 - **A new row** has the cells of the row it goes next to, with their cell properties; each paragraph takes the
@@ -166,8 +167,12 @@ LiTT and in Word has no rows.
   author (also one made earlier in the same call: a substitution, or a row inserted in a table inside it);
   deleting a row that would leave its table with none of the rows it had when read, not counting those with a
   pending deletion and those this call deletes (a row inserted by an earlier call counts, one inserted by this
-  call does not); deleting the same row twice; more texts than the row has cells; a new row with no text; and
-  what the engine refuses, with its message (today, a row where a vertical merge starts).
+  call does not); deleting the same row twice; more texts than the row has cells; a new row with no text; text
+  for a position whose cell in the reference row is part of a vertical merge (`w:vMerge`), because Word does not
+  show what a continuation cell holds: that position is left empty (the one exception is `insert_before` of the
+  row where the merge starts, whose new cell is a cell of its own); and what the engine refuses, with its
+  message (today, deleting a row where a vertical merge starts). Completing the texts fails closed too: no
+  version is written if one of a new row's texts would land in a continuation cell.
 - **Deciding.** A row is a container like a paragraph: the same `resolveContainer`, with the marks of its
   `w:trPr`. See «Deciding a paragraph that holds other changes»; everything there holds for a row. A table that a
   decision leaves without any row is removed. A pending row inside the decided one (a table inside a cell) keeps
@@ -177,8 +182,10 @@ LiTT and in Word has no rows.
 
 - With two pending deletions, a row and one inside it, rejecting the inner one first reads its text as live
   again although the outer row is still pending deletion; deciding the outer row then gives the right result.
-- A row inserted inside a vertically merged block gets a continuation cell in the merged column. The text given
-  for that cell is written in the file; Word shows the merged cell there (not checked in Word).
+- Text for a merged column is also refused below the last row of a merged block (`insert_after`), where the
+  engine would give the new row a cell of its own.
+- Two `insert_after` of the same row in one call land in the reverse order of the call, as two paragraphs
+  inserted after the same one do.
 - An export with reasons does not put a row change's reason in the margin: it is counted in `reasons_not_added`.
 
 Tests: `__tests__/integration/mcp.tools.routes.test.ts` («table rows»), `lib/__tests__/docxEditRows.test.ts`.
