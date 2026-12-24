@@ -356,6 +356,14 @@ function collapseDiff(find: string, replace: string): { leadingEq: number; trail
 }
 
 /**
+ * Whether text typed at `at` starts a word there, rather than continuing what comes before
+ * (a suffix, punctuation, a space): where an object sits at `at`, it goes after the object.
+ */
+function opensWord(paraText: string, at: number, inserted: string): boolean {
+    return isWordChar((i) => inserted[i] ?? "", 0) && !isWordChar((i) => paraText[i] ?? "", at - 1);
+}
+
+/**
  * The change that replacing paraText[findStart, findEnd) makes: the minimal diff, widened to
  * whole words and figures (docxEditDisplay.ts) within the plain text around it.
  */
@@ -370,18 +378,16 @@ function changeInWords(
     const start = findStart + leadingEq;
     const end = findEnd - trailingEq;
     const inserted = replace.slice(leadingEq, replace.length - trailingEq);
-    // Typed right where an object sits, the text belongs to the word it continues, if any.
-    const continues =
-        start === end &&
-        breaks.includes(start) &&
-        isWordChar((i) => paraText[i] ?? "", start - 1) &&
-        isWordChar((i) => inserted[i] ?? "", 0);
+    // Typed right where an object sits, the text is judged with one side of it.
+    const onBreak = start === end && breaks.includes(start);
+    const after = onBreak && opensWord(paraText, start, inserted);
     let from = 0;
     let to = paraText.length;
     for (const at of breaks) {
-        if ((continues ? at < start : at <= start) && at > from) from = at;
-        if (at >= end && at < to) to = at;
+        if ((onBreak && !after ? at < start : at <= start) && at > from) from = at;
+        if ((after ? at > end : at >= end) && at < to) to = at;
     }
+    if (onBreak && !after) to = start;
     const clamp = (offset: number) => Math.max(0, Math.min(offset, to) - from);
     const change = widenToWords(paraText.slice(from, to), clamp(findStart), clamp(findEnd), {
         start: start - from,
@@ -559,9 +565,10 @@ function reconstructParagraph(
     for (const p of plan) {
         // Untouched slice before this edit
         emitNormal(cursor, p.deleteStart);
-        // Inserted text continues the text before it; at the start of a paragraph it comes after its tab.
+        // An object right here comes before new text that replaces what follows it or that opens a
+        // word there; anything else continues the text before it.
         if (p.insertedText && p.deleteStart < flat.paraText.length)
-            putObjects(newRunGroup, charRun[p.deleteStart], p.deleteStart, p.deleteStart === 0);
+            putObjects(newRunGroup, charRun[p.deleteStart], p.deleteStart, p.deletedText !== "" || opensWord(flat.paraText, p.deleteStart, p.insertedText));
         // Insertion fires at the edit boundary
         if (p.insertedText) emitIns(p.deleteStart, p.insertedText, p.insWId!);
         // Deletion wraps the span
@@ -715,10 +722,9 @@ function findAnchors(
         }
         positions.push(idx + shift);
         from = idx + Math.max(1, findNorm.length);
-        if (positions.length === 1) {
-            const next = hayNorm.indexOf(needle, idx + 1);
-            overlapping = next >= 0 && next < from && checkCtx(next + shift);
-        }
+        if (positions.length === 1)
+            for (let next = hayNorm.indexOf(needle, idx + 1); !overlapping && next >= 0 && next < from; next = hayNorm.indexOf(needle, next + 1))
+                overlapping = checkCtx(next + shift);
     }
     return { positions, ambiguous: overlapping || positions.length > 1 };
 }
@@ -1089,9 +1095,9 @@ export async function applyTrackedEdits(
         matches[editIdx] = several?.count ?? 0;
         if (!sawAmbiguous) refuse(notFound);
         else if (several?.exact)
-            refuse(`Ambiguous match for find="${truncate(find, 80)}": ${several.count} matches. Add longer context_before / context_after so the anchor is unique, or set occurrence (1 to ${several.count}, or "all").`);
+            refuse(`Ambiguous match for find="${truncate(find, 80)}": ${several.count} match(es). Add longer context_before / context_after so the anchor is unique, or set occurrence (1 to ${several.count}, or "all").`);
         else
-            refuse(`Ambiguous match for find="${truncate(find, 80)}"${several ? `: ${several.count} matches, none with exactly that context` : ""}. Add longer context_before / context_after so the anchor is unique, or set occurrence with a context that matches.`);
+            refuse(`Ambiguous match for find="${truncate(find, 80)}"${several ? `: ${several.count} match(es), none with exactly that context` : ""}. Add longer context_before / context_after so the anchor is unique, or set occurrence with a context that matches.`);
     }
 
     const planned = targets.reduce((sum, hits) => sum + hits.length, 0);
