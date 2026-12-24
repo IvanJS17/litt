@@ -136,7 +136,10 @@ async function routeOrBlock(db: Db, target: Target, userId: string): Promise<{ r
     const orgId = target.doc.org_id;
     const selected = await validateSelectedModel(await savedTabularModel(db, userId, orgId), userId, db, orgId);
     if (!selected.ok) return { blocked: selected.body.code === "missing_api_key" ? "key_required" : "model_required" };
-    return { route: { model: selected.model, key_source: usageKeySource(selected.model, selected.apiKeys) } };
+    const key_source = usageKeySource(selected.model, selected.apiKeys);
+    // Owner decision of 2026-12-22: the person's key or the firm's pays a summary, never the installation's.
+    if (key_source === "env") return { blocked: "key_required" };
+    return { route: { model: selected.model, key_source } };
 }
 
 function recordOf(row: Row, version: { id: string; version_number: number | null }): SummaryRecord | null {

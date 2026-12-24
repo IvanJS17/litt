@@ -91,8 +91,11 @@ describe("who gets a summary", () => {
 });
 
 describe("opening a document", () => {
-  it("without a key says so as a state and calls no model", async () => {
-    mocks.validate.mockResolvedValue({ ok: false, status: 422, body: { code: "missing_api_key" } });
+  it.each([
+    ["without a key", { ok: false, status: 422, body: { code: "missing_api_key" } }],
+    ["with only the installation's key", { ok: true, model: "claude-sonnet-5-5", apiKeys: { claude: "synthetic-key", keySources: { claude: "env" } } }],
+  ])("%s says so as a state and calls no model", async (_case, resolved) => {
+    mocks.validate.mockResolvedValue(resolved);
     const { db, tables } = world();
     const result = await requestDocumentSummary(db, { ...args, auto: true });
     expect(result).toMatchObject({ ok: true, data: { status: "none", blocked: "key_required" } });
