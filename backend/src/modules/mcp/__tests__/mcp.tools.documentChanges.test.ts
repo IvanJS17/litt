@@ -95,7 +95,7 @@ const change = (id: string, del: string, ins: string) => ({
     context_after: "",
     reason: "",
 });
-const RESOLVED = { from_version_id: V1, version_id: V2, version_number: 5, resolved_edit_ids: [E1, E2], remaining_pending: 1, training_held: false };
+const RESOLVED = { from_version_id: V1, version_id: V2, version_number: 5, resolved_edit_ids: [E1, E2], closed_edit_ids: [], remaining_pending: 1, training_held: false };
 
 beforeEach(() => {
     process.env.DOWNLOAD_SIGNING_SECRET = "test-signing-secret";
