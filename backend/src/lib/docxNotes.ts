@@ -263,8 +263,10 @@ function commentsSection(comments: DocxComment[]): string {
  * `complete` is false when the file has comments, or their threading, that
  * this did not read (a part past the size bound, more comments than `limit`):
  * a caller that must see every comment refuses then.
+ * `placed` is false when the body is past the size bound: the comments are
+ * there, without the text they point at or their order in the document.
  */
-export async function readDocxComments(bytes: Buffer, limit = MAX_COMMENTS): Promise<{ comments: DocxComment[]; complete: boolean }> {
+export async function readDocxComments(bytes: Buffer, limit = MAX_COMMENTS): Promise<{ comments: DocxComment[]; complete: boolean; placed: boolean }> {
     const zip = await JSZip.loadAsync(bytes);
     const commentsTree = await readPart(zip, "word/comments.xml");
     const threadsTree = await readPart(zip, "word/commentsExtended.xml");
@@ -272,12 +274,13 @@ export async function readDocxComments(bytes: Buffer, limit = MAX_COMMENTS): Pro
     const unread = (tree: XNode[] | null, path: string) => tree === null && getZipEntry(zip, path) !== null;
     const total = commentsTree ? rootChildren(commentsTree, "w:comments").filter((c) => elName(c) === "w:comment").length : 0;
     const complete = total === comments.length && !unread(commentsTree, "word/comments.xml") && !unread(threadsTree, "word/commentsExtended.xml");
-    if (comments.length === 0) return { comments: [], complete };
+    if (comments.length === 0) return { comments: [], complete, placed: true };
     const document = await readPart(zip, "word/document.xml");
     const walked = document ? walkDocument(document, new Set(comments.map((c) => c.id))) : null;
     return {
         comments: structured(comments, readThreads(threadsTree), walked?.anchors ?? new Map(), walked?.commentOrder ?? new Map()),
         complete,
+        placed: !unread(document, "word/document.xml"),
     };
 }
 

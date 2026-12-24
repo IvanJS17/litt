@@ -129,7 +129,7 @@ export const listDocumentCommentsTool = defineMcpTool({
             comments: shown.map((c) => ({ id: c.id, reply_to: c.replyTo, audience: c.audience, resolved: c.resolved })),
             content: shown.length ? untrusted(lines.join("\n")) : null,
             next_cursor: next < all.length ? encodeCommentsCursor({ offset: next, versionId: data.version_id }) : null,
-            ...(data.truncated ? { truncated: true, truncated_notice: "The file has more comments than LiTT lists." } : {}),
+            ...(data.truncated ? { truncated: true, truncated_notice: "LiTT could not read the whole file: some comments, or the text they point at and their order, are missing." } : {}),
             notice: UNTRUSTED_NOTICE,
             next_step: all.length
                 ? "To reply to a comment or resolve its thread, call edit_document with comment_edits, its id and this version_id as base_version_id."
