@@ -9,8 +9,10 @@
 // from where (resolved_by, resolved_via) and the version the decision made.
 
 import { ensureDocAccess } from "../../lib/access";
+import { selectAllByKey } from "../../lib/batchedQuery";
 import { resolveTrackedChange } from "../../lib/docxEditClient";
 import { loadActiveVersion } from "../../lib/documentVersions";
+import type { ExportChange } from "../../lib/docxEditClient";
 import { withLargeFileTurn } from "../../lib/extraction/largeFile";
 import { ExtractionBusyError } from "../../lib/extraction/limits";
 import { downloadFile } from "../../lib/storage";
@@ -18,6 +20,7 @@ import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import { failure, type ServiceResult } from "../../lib/serviceResult";
 import { isVersionHeld } from "../../lib/trainingRelease";
 import type { Db } from "../../lib/supabase";
+import { isUuid } from "../../lib/uuid";
 import { writeResolvedVersion, type ResolveVia } from "./documents.edits";
 
 /** The most changes one decision covers: each one is looked up in the file. */
@@ -74,6 +77,41 @@ async function openDocument(
     return { ok: true, doc: doc as DocRow, canEdit: can(access.projectRole, "content.edit") };
 }
 
+/** A timestamp with its zone, as the database writes it. */
+const CURSOR_TIME = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-](\d{2}):(\d{2}))$/;
+
+/**
+ * An instant that exists and PostgreSQL accepts: `2026-02-30` has the shape and
+ * the database would fail on it, as on the year 0000 or an offset past ±15:59.
+ */
+export function isChangeInstant(value: string): boolean {
+    const match = CURSOR_TIME.exec(value);
+    const day = match?.[1];
+    if (!match || !day || day.startsWith("0000") || Number.isNaN(Date.parse(value))) return false;
+    if (match[3] !== "Z" && (Number(match[4]) > 15 || Number(match[5]) > 59)) return false;
+    const midnight = new Date(`${day}T00:00:00Z`);
+    return !Number.isNaN(midnight.getTime()) && midnight.toISOString().startsWith(day);
+}
+
+/** The pending changes of a document with the `w:id`s that mark them in the file, for an export with their reasons. */
+export async function readPendingChangeMarks(db: Db, documentId: string): Promise<ExportChange[]> {
+    type Row = { id: string; ins_w_id: string | null; del_w_id: string | null; inserted_text: string | null; deleted_text: string | null; reason: string | null };
+    const rows = await selectAllByKey<Row>("pending change marks", () =>
+        db
+            .from("document_edits")
+            .select("id, ins_w_id, del_w_id, inserted_text, deleted_text, reason")
+            .eq("document_id", documentId)
+            .eq("status", "pending"),
+    );
+    return rows.map((r) => ({
+        insId: r.ins_w_id,
+        delId: r.del_w_id,
+        insertedText: r.inserted_text ?? "",
+        deletedText: r.deleted_text ?? "",
+        reason: r.reason ?? "",
+    }));
+}
+
 /**
  * The pending changes of a document, oldest first, with the current version
  * they are decided on. `can_resolve` says whether this person may decide them.
@@ -82,7 +120,7 @@ async function openDocument(
  * whatever was decided before it; `total` still counts all.
  * With `editIds`, the list and `total` are only those of them that are pending,
  * wherever they fall in the whole list.
- * `after` goes into a filter as written: the caller accepts only a timestamp and a uuid.
+ * `after` goes into a filter as written: only a timestamp the database accepts and a uuid get there.
  */
 export async function listPendingChanges(
     db: Db,
@@ -111,6 +149,8 @@ export async function listPendingChanges(
     if (!active) return failure("not_found", "No file to read");
     const ids = params.editIds ? [...new Set(params.editIds)] : null;
     const { after } = params;
+    if (after && !(isChangeInstant(after.createdAt) && isUuid(after.id)))
+        return failure("validation", "That page position is not valid.", "invalid_cursor");
     const pending = db
         .from("document_edits")
         .select(

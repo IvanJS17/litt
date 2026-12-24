@@ -27,13 +27,17 @@ export const CLEAN_COPY_UNREADABLE_CODE = "clean_copy_unreadable";
 export const CLEAN_COPY_UNAVAILABLE_CODE = "clean_copy_unavailable";
 
 const MAX_FILENAME_CHARS = 200;
-const SUFFIX: Record<MethodologyLocale, string> = { "es-MX": "copia limpia", "en-US": "clean copy" };
+// The names of the files made from a version: the clean copy, and the export with reasons.
+const SUFFIX: Record<MethodologyLocale, { clean: string; reasons: string }> = {
+  "es-MX": { clean: "copia limpia", reasons: "con motivos" },
+  "en-US": { clean: "clean copy", reasons: "with reasons" },
+};
 const stem = (name: string | null) => (name ?? "").trim().replace(/\.[a-z0-9]{1,6}$/i, "") || "Untitled document";
 
 /** `name (copia limpia).docx`, then `… (2).docx`… until it differs from every name taken. */
-export function cleanCopyFilename(base: string | null, locale: MethodologyLocale, taken: ReadonlySet<string>): string {
+export function cleanCopyFilename(base: string | null, locale: MethodologyLocale, taken: ReadonlySet<string>, kind: "clean" | "reasons" = "clean"): string {
     for (let counter = 1; ; counter++) {
-        const tail = ` (${SUFFIX[locale]})${counter > 1 ? ` (${counter})` : ""}.docx`;
+        const tail = ` (${SUFFIX[locale][kind]})${counter > 1 ? ` (${counter})` : ""}.docx`;
         const candidate = `${stem(base).slice(0, MAX_FILENAME_CHARS - tail.length).trimEnd()}${tail}`;
         if (!taken.has(candidate.toLowerCase())) return candidate;
     }
