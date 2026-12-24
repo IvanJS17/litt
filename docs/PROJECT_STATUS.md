@@ -11,14 +11,17 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261224b`, tag `prod-20261224b`, commit `4a0979d9c` (full SHA
-  `4a0979d9c80ad0f8f808ce1847ddf53fe68122dd`, the merge of #670), deployed on 2026-12-24. Previous deploy:
-  `20261224a` (`af5851d7a`), whose images stay on the server for a rollback. Checked on the server after the deploy: the
-  public health address, `RELEASE_SHA` and the running images give that commit; the other domains of the shared proxy
-  answer as before; 384 migrations, none applied; no error line in the backend since it started; a made-up `.docx` and
-  `.pptx` convert to PDF. Not checked: any signed-in flow.
-- **Merged and not deployed:** nothing that runs in production; the change that updates this file touches documents and
-  one test.
+- **Deploy:** `20261224c`, tag `prod-20261224c`, commit `2105a61c3` (full SHA
+  `2105a61c3ce3cbfc3cee27f1fd0407af286b03cf`, the merge of #673), deployed on 2026-12-24, with one migration
+  (`20261224_01_litt_document_edit_reason.sql`). Previous deploy: `20261224b` (`4a0979d9c`), whose images stay
+  on the server for a rollback. Checked on the server after the deploy: the public health address,
+  `RELEASE_SHA` and the running images give that commit; the other domains of the shared proxy answer as
+  before; 385 migrations, the new one applied, and `document_edits.reason` exists with its length check; no
+  error line in the backend since it started; the deployed engine, run inside the container on a made-up Word
+  file, marks whole words and changes every appearance with `occurrence: "all"`. Not checked: any signed-in
+  flow, nor a session from a connected AI app.
+- **Merged and not deployed:** the change that updates this file: the cursor of
+  `list_document_changes`, the count of tracked changes in the mentor's review, tests and documents.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -68,6 +71,9 @@
     turns and the installation's key never pays a summary; #667, the guide to install the Word add-in, with its file;
     #668, an exported WhatsApp chat imported into a matter, and #671, its size limit; #672, Word and PowerPoint files no
     longer store a PDF; #670, only a source with pages is cited by page.
+  - `20261224c` (`2105a61c3`, 2026-12-24, with a migration): #673, connected apps (MCP v2, layer 0):
+    tracked changes by whole word in the engine, `edit_document` all or nothing with `dry_run` and `occurrence`,
+    whole changes with their stored reason, the documents each chat answer edited, one document count per matter.
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,

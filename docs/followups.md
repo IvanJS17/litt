@@ -9,6 +9,29 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Connected apps (MCP v2, layer 0) (2026-12-24)
+
+**Closed:**
+
+- `list_document_changes` pages by the last change shown, not by position, so deciding changes between two pages
+  skips none (#673).
+- The mentor's review counts the accepted, rejected and pending changes of the chat; it always showed 0 (#673).
+- Tests for the change limit of `occurrence: "all"`, a list cut by its text budget, an edit that names another
+  document's version, the place of a tab in a rewritten run and the decision on a change past the first hundred
+  of a Word file (#673).
+
+**Open:**
+
+- the 2,000-character check of `document_edits.reason` is exercised only by CI's database jobs (#673);
+- `findAnchors` collects every match even without `occurrence`; measure before changing (#673);
+- the withheld-fields text for an answer of unknown source says «or no longer exist» while a deleted document
+  reports `content_outside_connection` (#673; wording);
+- **(unverified)** the audit log pages with a counted range (`backend/src/lib/auditExport.ts`): a page after the
+  last one should answer an error instead of an empty page; read in the code, not run;
+- versions written by an edit before `20261224c` may have lost a footnote reference that shared a run with the
+  edited text (reproduced with the engine of `d0299c3a5`; tabs, breaks and images go through the same code and
+  were only read). Whether to compare counts in production is the owner's decision.
+
 ## Summary and large files (2026-12-23)
 
 **Closed:**
