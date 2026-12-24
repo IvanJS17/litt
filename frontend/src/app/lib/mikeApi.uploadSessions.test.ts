@@ -1109,7 +1109,7 @@ describe("direct upload sessions", () => {
             name: "an editor save: a new version on top of its base, no PDF generation",
             run: (file: File) => saveDocxVersion("document-1", "version-1", file),
             purpose: "document_version_create",
-            destination: { document_id: "document-1", base_version_id: "version-1", generate_pdf: false },
+            destination: { document_id: "document-1", base_version_id: "version-1" },
         },
     ])(
         "uses an upload session for $name",

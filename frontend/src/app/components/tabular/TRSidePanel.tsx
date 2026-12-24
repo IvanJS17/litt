@@ -167,7 +167,6 @@ export function TRSidePanel({
     const documentViewType = resolveDocumentViewType({
         filename: doc?.filename,
         fileType: doc?.file_type,
-        preferPdfForWord: Boolean(doc?.pdf_storage_path),
     });
     const [documentPaneOpen, setDocumentPaneOpen] = useState(
         displayDocument && !!doc,

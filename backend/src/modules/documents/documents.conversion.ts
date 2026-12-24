@@ -12,7 +12,7 @@ import { createServerSupabase, type Db } from "../../lib/supabase";
 import { documentStillWorkable } from "./documents.jobStanding";
 
 /**
- * Convert one uploaded DOCX/DOC to PDF and finalize the document.
+ * Convert one stored .doc/.ppt to PDF and finalize the document.
  *
  * Extracted from the worker callback so it can be unit-tested with injected
  * deps. Mirrors the synchronous upload path's semantics: a *conversion*

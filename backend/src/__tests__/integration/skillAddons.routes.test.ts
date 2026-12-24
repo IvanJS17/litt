@@ -219,9 +219,9 @@ describe("skill add-on catalog routes", () => {
       if (table === "mike_skill_assets") {
         return queryReturning([
           {
-            filename: "Precedent.docx",
-            file_type: "docx",
-            storage_path: "mike-workflows/c0a7a1e1-0000-4000-8000-000000000001/precedent.docx",
+            filename: "Precedent.doc",
+            file_type: "doc",
+            storage_path: "mike-workflows/c0a7a1e1-0000-4000-8000-000000000001/precedent.doc",
             size_bytes: 9,
           },
         ]);
@@ -252,7 +252,7 @@ describe("skill add-on catalog routes", () => {
 
     expect(response.status, JSON.stringify(response.body)).toBe(201);
     expect(downloadFile).toHaveBeenCalledWith(
-      "mike-workflows/c0a7a1e1-0000-4000-8000-000000000001/precedent.docx",
+      "mike-workflows/c0a7a1e1-0000-4000-8000-000000000001/precedent.doc",
     );
     expect(uploadFile).toHaveBeenCalledTimes(2);
     expect(insertedDocuments).toEqual([
@@ -264,8 +264,8 @@ describe("skill add-on catalog routes", () => {
     ]);
     expect(insertedVersions).toEqual([
       expect.objectContaining({
-        filename: "Precedent.docx",
-        file_type: "docx",
+        filename: "Precedent.doc",
+        file_type: "doc",
         version_number: 1,
         pdf_storage_path: expect.stringMatching(
           /^converted-pdfs\/u1\/.+\.pdf$/,

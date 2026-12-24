@@ -41,7 +41,7 @@ import { asReportableError, withResponseStatus } from "../../lib/httpError";
 import {
   isMarkdownDocumentType,
   isMediaDocumentType,
-  shouldConvertToPdf,
+  requiresLibreOfficeTextExtraction,
 } from "../../lib/documentTypes";
 import { mediaFitsItsType } from "../../lib/media/signatures";
 import { uploadJobWallClockMs } from "../../lib/runtimeConfig";
@@ -467,7 +467,7 @@ async function buildPdfRendition(args: {
   sourceStoragePath: string;
 }): Promise<string | null> {
   if (args.fileType === "pdf") return args.sourceStoragePath;
-  if (!shouldConvertToPdf(args.fileType)) return null;
+  if (!requiresLibreOfficeTextExtraction(args.fileType)) return null;
   try {
     markStage("conversion");
     // LibreOffice holds a large source outside this process: not beside another large reading. Busy requeues the upload.
@@ -858,22 +858,19 @@ async function processNewDocumentVersion(
   );
   await requireWritableDestination(db, session, file, holdsJob);
   await copyFile(file.sealed_storage_path, sourcePath);
-  // An editor save (base_version_id) only persists the source: no eager PDF.
+  // An editor save names the version it was made on.
   const baseVersionId = session.destination.base_version_id as
     | string
     | undefined;
-  const pdfPath =
-    session.destination.generate_pdf === false && file.file_type !== "pdf"
-      ? null
-      : await buildPdfRendition({
-          sourceFilePath: artifact.filePath,
-          workingDirectory: artifact.directory,
-          fileType: file.file_type,
-          userId: session.user_id,
-          documentId,
-          versionSlug,
-          sourceStoragePath: sourcePath,
-        });
+  const pdfPath = await buildPdfRendition({
+    sourceFilePath: artifact.filePath,
+    workingDirectory: artifact.directory,
+    fileType: file.file_type,
+    userId: session.user_id,
+    documentId,
+    versionSlug,
+    sourceStoragePath: sourcePath,
+  });
   const pdfCounts =
     file.file_type === "pdf" ? await readPdfCounts(artifact.filePath) : null;
   const pageCount = pdfCounts?.pageCount ?? null;
@@ -995,20 +992,17 @@ async function processReplacementDocumentVersion(
   );
   await holdsJob?.();
   await copyFile(file.sealed_storage_path, sourcePath);
-  // Editor saves only persist the source. Clearing the previous rendition in
-  // the same update prevents serving stale PDF content; lifecycle cleanup
-  // retires that object. An uploaded PDF is already its own rendition.
-  const pdfPath = session.destination.generate_pdf === false && file.file_type !== "pdf"
-    ? null
-    : await buildPdfRendition({
-        sourceFilePath: artifact.filePath,
-        workingDirectory: artifact.directory,
-        fileType: file.file_type,
-        userId: session.user_id,
-        documentId,
-        versionSlug,
-        sourceStoragePath: sourcePath,
-      });
+  // The same update replaces or clears the previous rendition, so stale PDF
+  // content is never served; lifecycle cleanup retires that object.
+  const pdfPath = await buildPdfRendition({
+    sourceFilePath: artifact.filePath,
+    workingDirectory: artifact.directory,
+    fileType: file.file_type,
+    userId: session.user_id,
+    documentId,
+    versionSlug,
+    sourceStoragePath: sourcePath,
+  });
   const pdfCounts =
     file.file_type === "pdf" ? await readPdfCounts(artifact.filePath) : null;
   const pageCount = pdfCounts?.pageCount ?? null;

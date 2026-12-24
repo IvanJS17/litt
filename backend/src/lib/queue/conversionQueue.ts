@@ -18,9 +18,9 @@ export interface ConversionJobData {
     versionId: string;
     /** Owner — used to derive the converted-PDF storage key. */
     userId: string;
-    /** Storage key of the uploaded original (the DOCX/DOC). */
+    /** Storage key of the original (the .doc/.ppt). */
     storagePath: string;
-    /** "docx" | "doc". */
+    /** "doc" | "ppt". */
     fileType: string;
     /**
      * Storage key the rendition should be written to. Version flows use a

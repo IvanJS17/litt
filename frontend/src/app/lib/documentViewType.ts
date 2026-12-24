@@ -13,7 +13,7 @@ export interface ResolveDocumentViewTypeOptions {
   fileType?: string | null;
   /** Legacy .doc files require a PDF rendition because DocxView cannot parse them. */
   legacyDocViewType?: LegacyDocViewType;
-  /** Some stored Word documents have a generated PDF preview. */
+  /** For a source served only as a PDF (a skill add-on asset's display URL). */
   preferPdfForWord?: boolean;
 }
 
