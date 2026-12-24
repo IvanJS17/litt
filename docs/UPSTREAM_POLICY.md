@@ -20,8 +20,8 @@ taken only under the rules of §42.1; the rows above keep their dates as history
 were reviewed and ported by hand (PR #528, ledger [§36](UPSTREAM_COMPATIBILITY_LEDGER.md)); the pin
 above stays at the cycle 14 tip.
 
-**Next intake:** the weekly read-only intake runs every Monday at 9:00
-(America/Mexico_City); the next one is **Monday 2026-12-14**. It lists
+**Weekly intake:** a read-only intake runs every Monday at 9:00
+(America/Mexico_City). It lists
 `origin/main..upstream/main` to show how far upstream is from the pin, classifies what is new and asks
 the owner which topics to adapt; it merges nothing.
 
