@@ -25,7 +25,8 @@
   document read and edited by numbered paragraph, in its final, original or marked view, its outline with headers
   and footers (`get_document_outline`) and `compare_documents` between two versions of one document. The marked view
   also shows moved text and text inside links and controls, and paragraphs of a file with a page colour can be
-  inserted and deleted (by the assistant too).
+  inserted and deleted (by the assistant too). Also merged and not deployed, from other changes: #677 and #679, a
+  citation is marked where the assistant read it.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
