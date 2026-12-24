@@ -204,8 +204,8 @@ describe("MCP catalog", () => {
 
     it("the one export is a single document behind a confirmation", () => {
         const exporter = MCP_TOOLS.find((t) => t.name === "export_document")!;
-        // One document and its token; nothing that names a matter, a folder or a list.
-        expect(Object.keys(exporter.inputSchema.shape).sort()).toEqual(["confirm", "document_id", "version_id"]);
+        // One document, which version and variant of it, for whom, and its token; nothing that names a matter, a folder or a list.
+        expect(Object.keys(exporter.inputSchema.shape).sort()).toEqual(["audience", "confirm", "document_id", "variant", "version_id"]);
         // It leaves the system, so it is no read: write lane, strict audit, never destructive.
         expect(exporter).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, audit: "strict" });
         // No tool takes a list of documents, a folder or a whole matter in order to hand files out.

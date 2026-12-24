@@ -978,26 +978,31 @@ describe("list_document_changes", () => {
 // ---------------------------------------------------------------------------
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"';
-const paragraph = (text: string) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
-
 type FileComment = { id: number; on: string; runs: string[]; replyTo?: number };
 
-/** A whole Word package: its paragraphs, and comments as Word writes them (threads included). */
-async function word(paragraphs: string[], comments: FileComment[] = []) {
+/** A whole Word package: its paragraphs (those in `numbered` as list items), and comments as Word writes them (threads included). */
+async function word(paragraphs: string[], comments: FileComment[] = [], numbered: string[] = []) {
     const paraId = (id: number) => String(id + 1).padStart(8, "0");
     const body = paragraphs.map((text) => {
         const here = comments.filter((c) => c.on === text);
-        return `<w:p>${here.map((c) => `<w:commentRangeStart w:id="${c.id}"/>`).join("")}<w:r><w:t xml:space="preserve">${text}</w:t></w:r>${here.map((c) => `<w:commentRangeEnd w:id="${c.id}"/><w:r><w:commentReference w:id="${c.id}"/></w:r>`).join("")}</w:p>`;
+        const list = numbered.includes(text) ? `<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>` : "";
+        return `<w:p>${list}${here.map((c) => `<w:commentRangeStart w:id="${c.id}"/>`).join("")}<w:r><w:t xml:space="preserve">${text}</w:t></w:r>${here.map((c) => `<w:commentRangeEnd w:id="${c.id}"/><w:r><w:commentReference w:id="${c.id}"/></w:r>`).join("")}</w:p>`;
     }).join("");
     const types = "http://schemas.openxmlformats.org/package/2006/relationships";
     const office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     const main = "application/vnd.openxmlformats-officedocument.wordprocessingml";
     const zip = new JSZip();
-    zip.file("[Content_Types].xml", `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${main}.document.main+xml"/>${comments.length ? `<Override PartName="/word/comments.xml" ContentType="${main}.comments+xml"/><Override PartName="/word/commentsExtended.xml" ContentType="${main}.commentsExtended+xml"/>` : ""}</Types>`);
+    const parts = [
+        ...(comments.length ? [["comments", `${office}/comments`], ["commentsExtended", "http://schemas.microsoft.com/office/2011/relationships/commentsExtended"]] : []),
+        ...(numbered.length ? [["numbering", `${office}/numbering`]] : []),
+    ];
+    zip.file("[Content_Types].xml", `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${main}.document.main+xml"/>${parts.map(([name]) => `<Override PartName="/word/${name}.xml" ContentType="${main}.${name}+xml"/>`).join("")}</Types>`);
     zip.file("_rels/.rels", `<?xml version="1.0"?><Relationships xmlns="${types}"><Relationship Id="rId1" Type="${office}/officeDocument" Target="word/document.xml"/></Relationships>`);
     zip.file("word/document.xml", `<?xml version="1.0"?><w:document ${W}><w:body>${body}</w:body></w:document>`);
+    if (parts.length) zip.file("word/_rels/document.xml.rels", `<?xml version="1.0"?><Relationships xmlns="${types}">${parts.map(([name, type], i) => `<Relationship Id="rId${i + 1}" Type="${type}" Target="${name}.xml"/>`).join("")}</Relationships>`);
+    if (numbered.length)
+        zip.file("word/numbering.xml", `<?xml version="1.0"?><w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`);
     if (comments.length) {
-        zip.file("word/_rels/document.xml.rels", `<?xml version="1.0"?><Relationships xmlns="${types}"><Relationship Id="rId1" Type="${office}/comments" Target="comments.xml"/><Relationship Id="rId2" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/></Relationships>`);
         zip.file("word/comments.xml", `<?xml version="1.0"?><w:comments ${W}>${comments.map((c) => `<w:comment w:id="${c.id}" w:author="Revisora Prueba" w:date="2026-03-04T10:00:00Z"><w:p w14:paraId="${paraId(c.id)}">${c.runs.map((r) => `<w:r><w:t xml:space="preserve">${r}</w:t></w:r>`).join("")}</w:p></w:comment>`).join("")}</w:comments>`);
         zip.file("word/commentsExtended.xml", `<?xml version="1.0"?><w15:commentsEx ${W}>${comments.map((c) => `<w15:commentEx w15:paraId="${paraId(c.id)}"${c.replyTo === undefined ? "" : ` w15:paraIdParent="${paraId(c.replyTo)}"`} w15:done="0"/>`).join("")}</w15:commentsEx>`);
     }
@@ -1024,7 +1029,7 @@ const substitute = (find: string, replace: string, before: string, after: string
 describe("edit_document with paragraphs and comments", () => {
     beforeEach(signing);
     const LONG = `Las partes guardan reserva ${"sobre cuanto conozcan con motivo del convenio y ".repeat(3)}durante el plazo adicional pactado.`;
-    const contract = () => word(["La Parte A paga en diez días.", LONG, "Firmas."]);
+    const contract = () => word(["La Parte A paga en diez días.", LONG, "Firmas."], [], [LONG]);
     const asked = (anchor: string) => ({
         ...onPublic,
         edits: [substitute("diez", "quince", "en ", " días")],
@@ -1155,7 +1160,7 @@ describe("export_document variants", () => {
     /** The file with tracked changes and their rows, as edit_document leaves them. */
     async function proposed(reasons: [string, string, string], comments: FileComment[] = []) {
         const edited = await applyWordEdits(
-            await word(CONTRACT, comments),
+            await word(CONTRACT, comments, [CONTRACT[2]]),
             [substitute("diez", "quince", "en ", " días"), substitute("cerrado", "sellado", "sobre ", ".")],
             { author: "Ana Prueba", paragraphs: [{ op: "delete", paragraph: "TERCERA.-" }] },
         );
