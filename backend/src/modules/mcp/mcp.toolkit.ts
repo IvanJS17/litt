@@ -58,12 +58,15 @@ export function decodeCursor(cursor: string | undefined): number {
     } catch {
         // falls through to the refusal below
     }
-    throw new McpToolError(
+    throw invalidCursor();
+}
+
+export const invalidCursor = (): McpToolError =>
+    new McpToolError(
         "invalid_cursor",
         "That page cursor is not valid.",
         "Use the next_cursor returned by the previous call, or leave cursor empty for the first page.",
     );
-}
 
 // ---------------------------------------------------------------------------
 // The grant's workspaces fence every resource.

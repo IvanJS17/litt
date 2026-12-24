@@ -21,15 +21,17 @@ const order = (a: unknown, b: unknown): number => {
     return x < y ? -1 : x > y ? 1 : 0;
 };
 
-/** One condition of a PostgREST `or(...)` list: `column.eq|lt|like.value` (`*` is `like`'s wildcard), or a nested `and(...)` of them. */
+/** One condition of a PostgREST `or(...)` list: `column.eq|gt|lt|like.value` (`*` is `like`'s wildcard; a value may come in double quotes), or a nested `and(...)` of them. */
 const orTerm = (term: string): ((row: Row) => boolean) => {
     if (term.startsWith("and(") && term.endsWith(")")) {
         const all = splitOr(term.slice(4, -1)).map(orTerm);
         return (row) => all.every((one) => one(row));
     }
-    const [, column, operator, value] = /^(\w+)\.(eq|lt|like)\.(.*)$/.exec(term) ?? [];
+    const [, column, operator, written] = /^(\w+)\.(eq|gt|lt|like)\.(.*)$/.exec(term) ?? [];
     if (!column) throw new Error(`memoryDb: or term unsupported: ${term}`);
+    const value = written.replace(/^"(.*)"$/, "$1");
     if (operator === "eq") return (row) => String(row[column] ?? "") === value;
+    if (operator === "gt") return (row) => row[column] != null && order(row[column], value) > 0;
     if (operator === "lt") return (row) => row[column] != null && order(row[column], value) < 0;
     const pattern = new RegExp(`^${value.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
     return (row) => typeof row[column] === "string" && pattern.test(row[column] as string);

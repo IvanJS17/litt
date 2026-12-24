@@ -836,7 +836,7 @@ describe("list_document_changes", () => {
     });
 
     const id = (n: number) => `66666666-0000-4000-8000-${String(n).padStart(12, "0")}`;
-    /** So many pending changes of the public document, oldest first. */
+    /** So many pending changes of the public document, oldest first; four share each instant, as the edits of one call do. */
     const pendingChanges = (count: number) =>
         Array.from({ length: count }, (_, i) => ({
             id: id(i + 1),
@@ -847,29 +847,40 @@ describe("list_document_changes", () => {
             inserted_text: `nuevo ${i + 1}`,
             reason: "",
             status: "pending",
-            created_at: new Date(Date.UTC(2026, 10, 5, 10, 0, i)).toISOString(),
+            // The form the database answers with: microseconds and an offset.
+            created_at: `2026-11-05T10:00:${String(Math.floor(i / 4)).padStart(2, "0")}.123456+00:00`,
         }));
 
-    it("a cursor that outlived the changes decided after it opens an empty page with the real count, not an error", async () => {
-        tables().document_edits = pendingChanges(60);
+    it("a cursor skips no change when some of those already shown are decided before the next page", async () => {
+        tables().document_edits = pendingChanges(120);
         as("owner");
         const token = await connect();
         const first = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC });
-        expect(first.data).toMatchObject({ pending_count: 60, shown: 50 });
+        expect(first.data).toMatchObject({ pending_count: 120, shown: 50 });
 
-        // Forty are decided in LiTT: twenty are left, fewer than where the cursor points. PostgREST answers
-        // a counted range that starts past the last row with 416 PGRST103, which the in-memory database does not do.
-        for (const row of tables().document_edits.slice(0, 40)) row.status = "accepted";
-        h.state!.failNext("document_edits", "select", { code: "PGRST103", message: "Requested range not satisfiable" });
-        const stale = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC, cursor: first.data.next_cursor });
+        for (const row of tables().document_edits.slice(0, 20)) row.status = "accepted";
+        const second = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC, cursor: first.data.next_cursor });
+        expect(second.data.changes[0]).toEqual({ number: 51, edit_id: id(51) });
+        expect(second.data).toMatchObject({ pending_count: 100, shown: 50, next_cursor: expect.any(String) });
 
-        expect(stale.ok).toBe(true);
-        expect(stale.data).toMatchObject({ pending_count: 20, shown: 0, changes: [], content: null, next_cursor: null });
-        expect(stale.data.next_step).toContain("again without cursor");
+        // Everything after the first page is decided too: nothing is left after that cursor.
+        for (const row of tables().document_edits.slice(50)) row.status = "rejected";
+        const empty = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC, cursor: first.data.next_cursor });
+        expect(empty.data).toMatchObject({ pending_count: 30, shown: 0, changes: [], content: null, next_cursor: null });
+        expect(empty.data.next_step).toBe(
+            "No pending change is left after this cursor. 30 are pending: call list_document_changes again without cursor to list them from the first.",
+        );
 
-        // Any other failure of that reading stays a failure.
+        // A failure of the reading stays a failure.
         h.state!.failNext("document_edits", "select", { code: "57014", message: "canceling statement due to statement timeout" });
-        expect((await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC })).ok).toBe(false);
+        expect((await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC, cursor: first.data.next_cursor })).ok).toBe(false);
+
+        // Only the exact shape of a cursor is accepted: not a date without time and zone, nor a position.
+        const cursorOf = (value: object) => Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
+        const misshapen = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC, cursor: cursorOf({ c: "2026-11-05", i: id(50), n: 50 }) });
+        expect(misshapen.code).toBe("invalid_cursor");
+        const position = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC, cursor: cursorOf({ o: 50 }) });
+        expect(position.code).toBe("invalid_cursor");
     });
 
     it("a change past the first hundred is listed by the cursor and can then be decided, and 'all' counts every pending one", async () => {
