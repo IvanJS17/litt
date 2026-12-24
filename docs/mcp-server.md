@@ -613,7 +613,7 @@ it is in the file's header; `assets/litt-icon-128.png` is the same image). No ot
 
 * **Whole words and figures.** A tracked change never starts or ends inside a word or a figure: the engine
   widens the minimal difference (`30 de noviembre` → `23 de diciembre`, `proyecto` → `proyectos`), and the
-  file, the stored texts and the card say the same. Inserting or deleting whole words stays a pure insertion
+  file, the stored texts and the card say the same. A figure includes its currency sign and «%». Inserting or deleting whole words stays a pure insertion
   or deletion. A run longer than 60 characters is not a word and is left as it is.
 * **`occurrence`.** Without it the appearance of `find` (with its context) must be the only one; an ambiguous
   one says how many there are. With a number from 1 it is that appearance in document order, counting with the

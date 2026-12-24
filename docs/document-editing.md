@@ -433,7 +433,8 @@ and the same routes as before). Nothing here adds a route, a table or a permissi
 
 - **A tracked substitution covers whole words and figures** (2026-12-24). The rewriter knows the paragraph's
   real text around the minimal diff, so when an edge of it falls inside a word or figure it widens the CHANGE
-  there (`lib/docxEditDisplay.ts`, linear, at most 60 characters a side, without the sentence's punctuation):
+  there (`lib/docxEditDisplay.ts`, linear, at most 60 characters a side, without the sentence's punctuation; a figure
+  includes its currency sign and «%»):
   the `w:del` / `w:ins` marks, `document_edits.deleted_text` / `inserted_text` and the card say the same.
   An insertion or deletion of whole words stays pure; one inside a word (`proyecto` → `proyectos`) marks the
   whole word. A tab, a break, a link or a note reference ends a word, and the rewritten runs keep them.
