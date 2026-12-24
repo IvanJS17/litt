@@ -284,6 +284,12 @@ export function ProjectDocumentsView({ projectId, folderId = null }: Props) {
         },
         [setDocumentUploadHeaderAction],
     );
+    const handleImportWhatsappActionChange = useCallback(
+        (action: (() => void) | null) => {
+            setDocumentUploadHeaderAction("importWhatsapp", action);
+        },
+        [setDocumentUploadHeaderAction],
+    );
     const handleFolderBackActionChange = useCallback(
         (action: (() => void) | null) => {
             setFolderBackAction(() => action);
@@ -387,6 +393,11 @@ export function ProjectDocumentsView({ projectId, folderId = null }: Props) {
                 onUploadFolderActionChange={
                     canDo("content.edit")
                         ? handleUploadFolderActionChange
+                        : undefined
+                }
+                onImportWhatsappActionChange={
+                    canDo("content.edit")
+                        ? handleImportWhatsappActionChange
                         : undefined
                 }
                 onCreateFolderActionChange={handleCreateFolderActionChange}

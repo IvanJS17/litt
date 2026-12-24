@@ -9,16 +9,18 @@ describe("DocumentUploadMenu", () => {
         const onSavedFiles = vi.fn();
         const onUploadFiles = vi.fn();
         const onUploadFolder = vi.fn();
+        const onImportWhatsapp = vi.fn();
         render(
             <DocumentUploadMenu
                 onSavedFiles={onSavedFiles}
                 onUploadFiles={onUploadFiles}
                 onUploadFolder={onUploadFolder}
+                onImportWhatsapp={onImportWhatsapp}
             />,
         );
 
         await user.click(screen.getByRole("button", { name: "Upload" }));
-        expect(screen.getAllByRole("menuitem")).toHaveLength(3);
+        expect(screen.getAllByRole("menuitem")).toHaveLength(4);
         await user.click(screen.getByRole("menuitem", { name: "Saved Documents" }));
         expect(onSavedFiles).toHaveBeenCalledOnce();
 
@@ -31,6 +33,10 @@ describe("DocumentUploadMenu", () => {
             screen.getByRole("menuitem", { name: "Upload folder" }),
         );
         expect(onUploadFolder).toHaveBeenCalledOnce();
+
+        await user.click(screen.getByRole("button", { name: "Upload" }));
+        await user.click(screen.getByRole("menuitem", { name: "Import WhatsApp chat" }));
+        expect(onImportWhatsapp).toHaveBeenCalledOnce();
     });
 
     it("omits saved files when the caller does not support them", async () => {

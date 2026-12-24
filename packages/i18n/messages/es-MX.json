@@ -1211,6 +1211,7 @@
         "downloadSelectedFiles": "descargar los archivos seleccionados",
         "downloadThisDocument": "descargar este documento",
         "downloadVersion": "descargar esta versión",
+        "importWhatsappChat": "importar este chat",
         "loadVersionHistory": "cargar el historial de versiones",
         "moveDocs": "{count, plural, one {mover el documento} other {mover esos documentos}}",
         "moveDocsOutOfFolder": "{count, plural, one {mover el documento fuera de su carpeta} other {mover esos documentos fuera de sus carpetas}}",
@@ -1277,7 +1278,8 @@
         "notSavedAsVersion": "No se pudo guardar este documento como una nueva versión.",
         "selectedNotDownloaded": "No se pudieron descargar los archivos y carpetas seleccionados.",
         "uploadLimit": "Puedes subir hasta {max} documentos compatibles a la vez. No se subió nada.",
-        "versionNotUploaded": "No se pudo subir esta versión. Inténtalo de nuevo."
+        "versionNotUploaded": "No se pudo subir esta versión. Inténtalo de nuevo.",
+        "whatsappNotRead": "No se pudo leer este chat. Elige el archivo que hace WhatsApp con «Exportar chat» (.zip o .txt). Si trae muchos archivos, expórtalo sin ellos."
       },
       "expandName": "Expandir {name}",
       "extensionChange": "Las extensiones de archivo no se pueden cambiar aquí.",
@@ -3013,7 +3015,8 @@
             "i2": "Sube los archivos del asunto para que LiTT extraiga su capa de texto e indexe su contenido.",
             "i3": "Abre el visor para comparar versiones, editar en línea con el asistente o iniciar revisiones.",
             "i4": "Al aceptar o rechazar cambios marcados, LiTT crea una versión nueva y conserva la que los tenía, para que puedas comparar las dos.",
-            "i5": "Al eliminar un documento de un asunto va a la papelera del asunto: lo restauras con un clic y nada se borra solo. Eliminarlo definitivamente se hace desde la papelera."
+            "i5": "Al eliminar un documento de un asunto va a la papelera del asunto: lo restauras con un clic y nada se borra solo. Eliminarlo definitivamente se hace desde la papelera.",
+            "i6": "Para guardar una conversación de WhatsApp, expórtala en tu teléfono con «Exportar chat» y entra a Subir › Importar chat de WhatsApp. Queda en su propia carpeta: la conversación como documento y sus archivos aparte, hasta 500. Las fotos y notas de voz se leen con la llave de tu despacho, como cualquier otra que subas; los videos no se guardan."
           }
         }
       }
@@ -9159,7 +9162,8 @@
       "savedDocuments": "Documentos guardados",
       "upload": "Subir",
       "uploadDocuments": "Subir documentos",
-      "uploadFolder": "Subir carpeta"
+      "uploadFolder": "Subir carpeta",
+      "importWhatsapp": "Importar chat de WhatsApp"
     },
     "documentVersionPicker": {
       "chooseDocumentVersion": "Elige la versión del documento",

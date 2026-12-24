@@ -124,6 +124,30 @@ describe("DocTable failure reporting", () => {
         vi.clearAllMocks();
     });
 
+    it("uploads an exported WhatsApp chat as its own folder, and says so when the file is not one", async () => {
+        const uploadDocuments = vi.fn(async (inputs: Array<{ file: File; clientId: string; folderId?: string | null }>) =>
+            inputs.map(({ file, clientId }) => ({
+                clientId, filename: file.name, status: "completed" as const, result: makeDoc("chat-1", file.name), errorCode: null,
+            })),
+        );
+        const resolveFolderPath = vi.fn(async (segments: string[]) => ({
+            conflict: false as const, folder_id: "folder-chat", resolved_name: segments[0], folders: [],
+        }));
+        const { container } = render(
+            <Harness documents={[]} operations={makeOperations({ uploadDocuments, resolveFolderPath } as never)} />,
+        );
+        const input = container.querySelector<HTMLInputElement>('input[accept=".zip,.txt"]')!;
+
+        fireEvent.change(input, { target: { files: [new File(["una nota"], "nota.txt")] } });
+        expect(await screen.findByText(/This chat could not be read/)).toBeInTheDocument();
+        expect(uploadDocuments).not.toHaveBeenCalled();
+
+        fireEvent.change(input, { target: { files: [new File(["5/3/24, 14:03 - Ana: hola"], "Chat con Ana.txt")] } });
+        await waitFor(() => expect(uploadDocuments).toHaveBeenCalledOnce());
+        expect(resolveFolderPath.mock.calls[0][0]).toEqual(["Chat con Ana"]);
+        expect(uploadDocuments.mock.calls[0][0].map(({ file }) => file.name)).toEqual(["Chat con Ana.md"]);
+    });
+
     it("restores the rows and names the files when a bulk delete fails", async () => {
         const user = userEvent.setup();
         let actions: DocTableSelectionActions | null = null;
