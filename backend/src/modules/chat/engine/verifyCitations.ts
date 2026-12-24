@@ -299,7 +299,7 @@ export function verifyQuoteAgainstSource(
   };
 }
 
-type DocQuoteEntry = { page: number | string; quote: string };
+type DocQuoteEntry = { page?: number | string; quote: string };
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -350,7 +350,7 @@ export async function verifyDocumentCitationAnnotation(
   const entries: DocQuoteEntry[] = Array.isArray(a.quotes)
     ? (a.quotes as DocQuoteEntry[])
     : typeof a.quote === "string"
-      ? [{ page: (a.page as number | string) ?? 1, quote: a.quote }]
+      ? [{ page: a.page as number | string | undefined, quote: a.quote }]
       : [];
   if (!entries.length) return annotation;
 

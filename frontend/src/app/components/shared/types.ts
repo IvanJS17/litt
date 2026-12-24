@@ -458,7 +458,7 @@ export type QuoteVerification = {
 };
 
 export type DocumentCitationQuote = {
-  page: number | string;
+  page?: number | string;
   quote: string;
   verification?: QuoteVerification;
   /**
@@ -479,7 +479,7 @@ export type DocumentCitation = {
   version_number?: number | null;
   filename: string;
   /** Legacy single-quote fields. Prefer `quotes` for new citations. */
-  page: number | string;
+  page?: number | string;
   quote: string;
   sheet?: string;
   cell?: string;
@@ -521,6 +521,14 @@ export function panelDocumentType(filename: string): PanelDocumentType {
   return "pdf";
 }
 
+/**
+ * Whether a citation of this file has a page to name: only a text read with page marks does, a PDF's and that of the old
+ * .doc and .ppt, read through one (the server's `hasPageMarks`). Citations stored earlier say page 1 for any other file.
+ */
+export function isCitedByPage(filename: string): boolean {
+  return ["pdf", "doc", "ppt"].includes(filename.split(".").pop()?.toLowerCase() ?? "");
+}
+
 function legacyCaseSubdocumentId(clusterId: number, opinionId: number): string {
   return `case:${clusterId}:opinion:${opinionId}`;
 }
@@ -546,8 +554,12 @@ export function panelDocumentFromCitation(
         : getDocumentCitationQuotes(citation);
     return {
       ...citation.document,
-      quotes: citation.document.quotes.map((quote, index) => {
+      quotes: citation.document.quotes.map((stored, index) => {
         const verifiedQuote = citationQuotes[index];
+        const quote =
+          citation.kind === "case" || isCitedByPage(citation.filename)
+            ? stored
+            : { ...stored, target: { ...stored.target, page: undefined } };
         return verifiedQuote
           ? {
               ...quote,
@@ -669,22 +681,22 @@ export function expandDocumentQuoteEntry(entry: {
     typeof entry.page === "number"
       ? entry.page
       : parseInt(String(entry.page), 10);
-  if (!Number.isFinite(pageNum)) return [];
-  return [{ page: pageNum, quote: entry.quote }];
+  // With no page the viewer looks for the quote in the whole document.
+  return [Number.isFinite(pageNum) ? { page: pageNum, quote: entry.quote } : { quote: entry.quote }];
 }
 
 function getDocumentCitationQuotes(a: Citation): DocumentCitationQuote[] {
   if (a.kind === "case") return [];
-  if (Array.isArray(a.quotes) && a.quotes.length) {
-    return a.quotes.filter((entry) => entry.quote.trim().length > 0);
-  }
-  return [{ page: a.page, quote: a.quote, sheet: a.sheet, cell: a.cell }];
+  const quotes = Array.isArray(a.quotes) && a.quotes.length
+    ? a.quotes.filter((entry) => entry.quote.trim().length > 0)
+    : [{ page: a.page, quote: a.quote, sheet: a.sheet, cell: a.cell }];
+  return isCitedByPage(a.filename) ? quotes : quotes.map((entry) => ({ ...entry, page: undefined }));
 }
 
 /**
  * Format the page(s) of a citation for display, e.g. "Page 3" or "Page 41-42".
- * Spreadsheets have no meaningful page locator, so this returns "" for them —
- * callers join with `.filter(Boolean)` so the locator is simply omitted.
+ * A source with no pages (Word, Markdown, a legal source) gives "" and the
+ * caller omits the locator.
  */
 export function formatCitationPage(a: Citation, t: AppTranslate): string {
   if (a.kind === "case") {
@@ -701,11 +713,10 @@ export function formatCitationPage(a: Citation, t: AppTranslate): string {
     return cells.join(", ");
   }
   const pages = Array.from(
-    new Set(quotes.map((q) => String(q.page)).filter(Boolean)),
+    new Set(quotes.map((q) => String(q.page ?? "")).filter(Boolean)),
   );
   if (pages.length > 1) return t("shared.types.pages", { pages: pages.join(", ") });
-  if (pages.length === 1) return t("shared.types.page", { page: pages[0] });
-  return t("shared.types.page", { page: a.page });
+  return pages.length === 1 ? t("shared.types.page", { page: pages[0] }) : "";
 }
 
 /**

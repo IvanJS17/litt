@@ -120,6 +120,14 @@ export function requiresLibreOfficeTextExtraction(
   return normalized === "doc" || normalized === "ppt";
 }
 
+/**
+ * Whether the text read from a file of this type carries `[Page N]` marks, so that a citation of it has a page to name:
+ * a PDF, and the two types read through one. A Word, PowerPoint, Excel or Markdown file has none.
+ */
+export function hasPageMarks(fileType: string | null | undefined) {
+  return (fileType ?? "").toLowerCase() === "pdf" || requiresLibreOfficeTextExtraction(fileType);
+}
+
 export function contentTypeForDocumentType(fileType: string | null | undefined) {
   switch ((fileType ?? "").toLowerCase()) {
     case "pdf":

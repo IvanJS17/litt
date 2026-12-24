@@ -51,6 +51,7 @@ const stored = [
         // The handle the document had in the turn that cited it.
         doc_id: "doc-7",
         document_id: "document-2",
+        filename: "lease.pdf",
         quotes: [
             {
                 page: 3,

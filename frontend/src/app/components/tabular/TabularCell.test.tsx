@@ -4,6 +4,14 @@ import type { TabularCell as TabularCellData } from "../shared/types";
 import { TabularCell } from "./TabularCell";
 
 describe("TabularCell", () => {
+    it("names no page for a Word file: its marker always says one", () => {
+        const onCitationClick = vi.fn();
+        const cell = { id: "cell-1", status: "done", content: { summary: "A [[document:doc-2||page:1||quote:Exact language]]", flag: "grey", reasoning: "" } } as TabularCellData;
+        render(<TabularCell cell={cell} sourceFilename={() => "lease.docx"} onExpand={vi.fn()} onCitationClick={onCitationClick} />);
+        fireEvent.click(screen.getByTitle('"Exact language"'));
+        expect(onCitationClick).toHaveBeenCalledWith(undefined, "Exact language", 1, undefined, undefined, "doc-2");
+    });
+
     it("passes the cited source document through the click handler", () => {
         const onCitationClick = vi.fn();
         const cell = {
@@ -19,6 +27,7 @@ describe("TabularCell", () => {
 
         render(
             <TabularCell
+                sourceFilename={() => "lease.pdf"}
                 cell={cell}
                 onExpand={vi.fn()}
                 onCitationClick={onCitationClick}
@@ -52,7 +61,7 @@ describe("TabularCell citation review hint", () => {
 
     it("shows the hint after the listed citation only", () => {
         const { container } = render(
-            <TabularCell cell={cell} reviewRefs={[2]} onExpand={vi.fn()} />,
+            <TabularCell sourceFilename={() => "lease.pdf"} cell={cell} reviewRefs={[2]} onExpand={vi.fn()} />,
         );
         const hints = container.querySelectorAll("[data-citation-review-hint]");
         expect(hints).toHaveLength(1);
@@ -62,7 +71,7 @@ describe("TabularCell citation review hint", () => {
     });
 
     it("shows nothing without a listed ref", () => {
-        const { container } = render(<TabularCell cell={cell} onExpand={vi.fn()} />);
+        const { container } = render(<TabularCell sourceFilename={() => "lease.pdf"} cell={cell} onExpand={vi.fn()} />);
         expect(container.querySelector("[data-citation-review-hint]")).toBeNull();
     });
 });
@@ -80,7 +89,7 @@ describe("TabularCell collapsed citation review hint", () => {
 
     it("draws the hint beside, not inside, the clamped text", () => {
         const { container } = render(
-            <TabularCell cell={longCell} reviewRefs={[1]} onExpand={vi.fn()} />,
+            <TabularCell sourceFilename={() => "lease.pdf"} cell={longCell} reviewRefs={[1]} onExpand={vi.fn()} />,
         );
         const hint = container.querySelector("[data-citation-review-hint]");
         expect(hint).not.toBeNull();
@@ -90,7 +99,7 @@ describe("TabularCell collapsed citation review hint", () => {
 
     it("ignores refs the cell does not have", () => {
         const { container } = render(
-            <TabularCell cell={longCell} reviewRefs={[7]} onExpand={vi.fn()} />,
+            <TabularCell sourceFilename={() => "lease.pdf"} cell={longCell} reviewRefs={[7]} onExpand={vi.fn()} />,
         );
         expect(container.querySelector("[data-citation-review-hint]")).toBeNull();
     });

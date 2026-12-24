@@ -1,5 +1,8 @@
 "use client";
 
+import type { AppTranslate } from "@/i18n/Translate";
+import { isCitedByPage } from "../shared/types";
+
 const INLINE_METADATA_RE = /\[\[((?:[^\[\]]|\[[^\]]*\])+)\]\]/g;
 
 export interface ParsedCitation {
@@ -8,6 +11,27 @@ export interface ParsedCitation {
     sheet?: string;
     cell?: string;
     quote: string;
+}
+
+/** The file behind a citation: its document's, or the row's own when the citation names none. */
+export type SourceFilename = (documentId: string | undefined) => string | undefined;
+
+/** A marker always carries a page, also for a file that has none to name: those lose it here, before anything shows it. */
+export function withRealPages(citations: ParsedCitation[], filenameOf: SourceFilename): ParsedCitation[] {
+    return citations.map((citation) =>
+        isCitedByPage(filenameOf(citation.documentId) ?? "") ? citation : { ...citation, page: undefined },
+    );
+}
+
+/** Where the citation is in its source: the cell of a spreadsheet, the page of a file with pages, or null. */
+export function citationLocation(citation: ParsedCitation, t: AppTranslate): string | null {
+    if (citation.sheet && citation.cell) return `${citation.sheet}!${citation.cell}`;
+    return citation.page ? t("shared.types.page", { page: citation.page }) : null;
+}
+
+export function citationTitle(citation: ParsedCitation, t: AppTranslate): string {
+    const location = citationLocation(citation, t);
+    return location ? `${location}: "${citation.quote}"` : `"${citation.quote}"`;
 }
 
 /**

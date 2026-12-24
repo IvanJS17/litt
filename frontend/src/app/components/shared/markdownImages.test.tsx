@@ -130,7 +130,7 @@ const SURFACES: [string, (md: string) => ReactElement, (() => void)?][] = [
             />
         ),
     ],
-    ["table cell", (md) => <TabularCell cell={cellWith(md)} onExpand={vi.fn()} onCitationClick={vi.fn()} />],
+    ["table cell", (md) => <TabularCell sourceFilename={() => undefined} cell={cellWith(md)} onExpand={vi.fn()} onCitationClick={vi.fn()} />],
     [
         "skill picker preview",
         (md) => (
