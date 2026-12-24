@@ -14,7 +14,6 @@
 
 import { z } from "zod";
 import { filterAccessibleDocumentIds } from "../../lib/access";
-import { selectInBatches } from "../../lib/batchedQuery";
 import { withReadableChatTitles } from "../../lib/chatReadAccess";
 import { can } from "../../lib/permissions";
 import { documentSuffix, hasPageMarks } from "../../lib/documentTypes";
@@ -38,6 +37,7 @@ import {
     type StartChatTurnFailure,
     type ToolCapability,
 } from "../chat/chat.service";
+import { documentIdsOfVersions } from "../documents/documents.service";
 import { createMcpChatSink, turnErrorMessage } from "./mcp.chatSink";
 import { recordMcpChatEgress } from "./mcp.calls";
 import { clientNameOf } from "./mcp.grants";
@@ -157,12 +157,7 @@ async function editedDocumentsByMessage(call: McpCall, answers: readonly Record<
     const covered = new Set(openable.filter((id) => !outside.has(id)));
     const inReach = candidates.filter((c) => covered.has(c.documentId));
     // The stored event names the version: it has to be one of that document's.
-    const versions = await selectInBatches<{ id: string; document_id: string }>(
-        "edited document versions",
-        inReach.map((c) => c.versionId),
-        (batch) => call.db.from("document_versions").select("id, document_id").in("id", batch),
-    );
-    const documentOfVersion = new Map(versions.map((version) => [version.id, version.document_id]));
+    const documentOfVersion = await documentIdsOfVersions(call.db, inReach.map((c) => c.versionId));
     const held = await heldSources(call.db, inReach);
     return new Map(
         read.map((message) => {
