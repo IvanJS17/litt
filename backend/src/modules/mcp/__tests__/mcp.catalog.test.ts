@@ -140,8 +140,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 77 tools: 60 up to the tracked changes, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) and the three of the Papelera", () => {
-        expect(MCP_TOOLS).toHaveLength(77);
+    it("offers 78 tools: 60 up to the tracked changes, the list of a document's Word comments, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) and the three of the Papelera", () => {
+        expect(MCP_TOOLS).toHaveLength(78);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
@@ -204,8 +204,8 @@ describe("MCP catalog", () => {
 
     it("the one export is a single document behind a confirmation", () => {
         const exporter = MCP_TOOLS.find((t) => t.name === "export_document")!;
-        // One document and its token; nothing that names a matter, a folder or a list.
-        expect(Object.keys(exporter.inputSchema.shape).sort()).toEqual(["confirm", "document_id", "version_id"]);
+        // One document, which version and variant of it, for whom, and its token; nothing that names a matter, a folder or a list.
+        expect(Object.keys(exporter.inputSchema.shape).sort()).toEqual(["audience", "confirm", "document_id", "variant", "version_id"]);
         // It leaves the system, so it is no read: write lane, strict audit, never destructive.
         expect(exporter).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, audit: "strict" });
         // No tool takes a list of documents, a folder or a whole matter in order to hand files out.

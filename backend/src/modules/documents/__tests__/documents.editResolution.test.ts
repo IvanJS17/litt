@@ -99,6 +99,16 @@ describe("listing the pending changes", () => {
     fake.done();
   });
 
+  it("refuses a page position of the wrong shape without querying the changes", async () => {
+    arrange();
+    const fake = scriptedDb([{ table: "documents", data: DOC }]);
+
+    const listed = await listPendingChanges(fake.db, { ...base, after: { createdAt: "2026-11-05T10:00:00Z", id: "e1),status.neq.pending" } });
+
+    expect(listed).toMatchObject({ ok: false, kind: "validation", code: "invalid_cursor" });
+    expect(fake.calls.map((call) => call.table)).toEqual(["documents"]);
+  });
+
   it("tells a viewer they cannot decide, and a stranger that the document does not exist", async () => {
     arrange();
     perm.can.mockReturnValue(false);

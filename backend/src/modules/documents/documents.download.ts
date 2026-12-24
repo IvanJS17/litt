@@ -1,8 +1,17 @@
 // Read/serve paths for documents: inline display bytes, zip bundling, signed
-// download URLs, and the raw source bytes of a version.
+// download URLs, the raw source bytes of a version, and the file a connected
+// application exports (as stored, or a Word file made for one reader).
 
 import { createHash } from "node:crypto";
 import { downloadFile, getSignedUrl, headFile } from "../../lib/storage";
+import type { CommentAudience } from "../../lib/docxAudience";
+import { cleanCopyBytes, exportBytes, type ExportChange } from "../../lib/docxEditClient";
+import { ExtractionBusyError, ExtractionLimitError } from "../../lib/extraction/isolated";
+import { withLargeFileTurn } from "../../lib/extraction/largeFile";
+import { readAnnexLocale } from "../../lib/methodology/locale";
+import { reportError } from "../../lib/observability/report";
+import { cleanCopyFilename, CLEAN_COPY_UNREADABLE_CODE } from "./documents.cleanCopy";
+import { readPendingChangeMarks, VERSION_CHANGED_CODE } from "./documents.editResolution";
 import {
     attachActiveVersionPaths,
     loadActiveVersion,
@@ -454,24 +463,57 @@ export async function getDownloadUrl(
  */
 export const DOCUMENT_EXPORT_MAX_BYTES = 5 * 1024 * 1024;
 
+/** `original`: the stored file; `with_reasons`: with each pending change's reason in the margin; `clean`: every change accepted, no comments. */
+export const EXPORT_VARIANTS = ["original", "with_reasons", "clean"] as const;
+export type ExportVariant = (typeof EXPORT_VARIANTS)[number];
+
+/** What a Word file made for an export carries. A count is null when it cannot be told (changes of an older version). */
+export type DocumentExportContents = {
+    comments_kept: number;
+    comments_removed: number;
+    pending_changes_marked: number | null;
+    pending_changes_without_reason: number | null;
+    reasons_added: number;
+    /** Reasons this reader is not to see. */
+    reasons_withheld: number;
+    /** Reasons whose change is not in the file as recorded, or takes no comment. */
+    reasons_not_added: number;
+};
+
 export type DocumentExportFile = {
     document_id: string;
     version_id: string;
     version_number: number | null;
-    /** The name the web's download gives the file. */
+    /** The name the web's download gives the file (a variant has its own). */
     filename: string;
     file_type: string | null;
     size_bytes: number;
     content_sha256: string | null;
+    /** Only of a file that is made, not the stored one. */
+    contents?: DocumentExportContents;
 };
 
-type ExportAsk = { documentId: string; userId: string; userEmail: string | undefined; versionId?: string | null };
+type ExportAsk = {
+    documentId: string;
+    userId: string;
+    userEmail: string | undefined;
+    versionId?: string | null;
+    variant?: ExportVariant;
+    /** Who the file is for: comments and reasons not for them are left out. */
+    audience?: CommentAudience;
+};
+
+/** The stored file goes out as it is, never opened. */
+const asStored = (ask: ExportAsk) => (ask.variant ?? "original") === "original" && (ask.audience ?? "internal") === "internal";
+
+type Active = NonNullable<Awaited<ReturnType<typeof loadActiveVersion>>>;
+type Located = { ok: true; file: DocumentExportFile; storagePath: string; active: Active };
 
 async function locateExport(
     db: Db,
     ask: ExportAsk,
 ): Promise<
-    | { ok: true; file: DocumentExportFile; storagePath: string }
+    | Located
     | { ok: false; kind: "not_found"; detail: string }
     | ServiceFailure
 > {
@@ -488,6 +530,7 @@ async function locateExport(
     return {
         ok: true,
         storagePath: active.storage_path,
+        active,
         file: {
             document_id: ask.documentId,
             version_id: active.id,
@@ -500,9 +543,105 @@ async function locateExport(
     };
 }
 
+const exportTooLarge = () =>
+    failure(
+        "validation",
+        "This file is larger than a conversation can carry. Download it in LiTT.",
+        "file_too_large",
+    );
+
+async function storedBytes(
+    located: Located,
+): Promise<{ ok: true; bytes: Buffer } | { ok: false; kind: "not_found"; detail: string } | ServiceFailure> {
+    if (located.file.size_bytes > DOCUMENT_EXPORT_MAX_BYTES) return exportTooLarge();
+    let buffer: ArrayBuffer | null;
+    try {
+        buffer = await downloadFile(located.storagePath);
+    } catch (error) {
+        return internalFailure(error);
+    }
+    if (!buffer) return { ok: false, kind: "not_found", detail: "Document bytes not available" };
+    if (buffer.byteLength > DOCUMENT_EXPORT_MAX_BYTES) return exportTooLarge();
+    return { ok: true, bytes: Buffer.from(buffer) };
+}
+
+type Made = { bytes: Buffer; filename: string; contents: DocumentExportContents };
+
 /**
- * What exporting this document's file would send, without reading it: the
- * first step of the confirmation inside the chat. One document, one version.
+ * The Word file a variant or a narrower audience sends, made in memory from the
+ * stored one and never stored. The one path for what step 1 announces and what
+ * step 2 sends.
+ */
+async function makeExportFile(
+    db: Db,
+    ask: ExportAsk,
+    located: Located,
+): Promise<{ ok: true; made: Made } | { ok: false; kind: "not_found"; detail: string } | ServiceFailure> {
+    const { active } = located;
+    const variant = ask.variant ?? "original";
+    const audience = ask.audience ?? "internal";
+    if ((active.file_type ?? "").toLowerCase() !== "docx")
+        return failure("validation", "Only a Word document can be exported with reasons, as a clean copy or for a narrower audience.", "not_a_word_document");
+    // The pending changes are those of the current version.
+    let current: boolean;
+    let changes: ExportChange[] = [];
+    try {
+        current = (await loadActiveVersion(ask.documentId, db))?.id === active.id;
+        if (variant === "with_reasons" && !current)
+            return failure("conflict", "Reasons can only be added to the current version of the document.", VERSION_CHANGED_CODE);
+        if (variant !== "clean" && current) changes = await readPendingChangeMarks(db, ask.documentId);
+    } catch (error) {
+        return internalFailure(error);
+    }
+    let made: Awaited<ReturnType<typeof exportBytes>> | Awaited<ReturnType<typeof cleanCopyBytes>> | null;
+    try {
+        const read = await withLargeFileTurn(active.size_bytes, async () => {
+            const stored = await storedBytes(located);
+            if (!stored.ok) return stored;
+            return {
+                ok: true as const,
+                made: variant === "clean"
+                    ? await cleanCopyBytes(stored.bytes, "remove")
+                    : await exportBytes(stored.bytes, { audience, changes, addReasons: variant === "with_reasons" }),
+            };
+        });
+        if (!read.ok) return read;
+        made = read.made;
+    } catch (error) {
+        if (error instanceof ExtractionLimitError) return exportTooLarge();
+        if (error instanceof ExtractionBusyError) return failure("unavailable", "Export is busy. Try again in a moment.");
+        reportError(error, { tags: { component: "documents", operation: "documents.export" } });
+        // Fails closed: nothing is sent when the file asked for cannot be made whole.
+        return failure("validation", "This document could not be prepared for that export, so nothing was sent.", CLEAN_COPY_UNREADABLE_CODE);
+    }
+    if (made.tooLarge || made.bytes.byteLength > DOCUMENT_EXPORT_MAX_BYTES) return exportTooLarge();
+    const counts = "counts" in made ? made.counts : undefined;
+    const filename = variant === "original"
+        ? located.file.filename
+        : cleanCopyFilename(active.filename, await readAnnexLocale(db, ask.userId), new Set(), variant === "clean" ? "clean" : "reasons");
+    return {
+        ok: true,
+        made: {
+            bytes: made.bytes,
+            filename,
+            contents: {
+                comments_kept: counts?.commentsKept ?? 0,
+                comments_removed: counts?.commentsRemoved ?? ("commentsRemoved" in made ? made.commentsRemoved : 0),
+                // A clean copy has nothing pending; an older version's pending changes are not on record.
+                pending_changes_marked: counts ? (current ? counts.changesMarked : null) : 0,
+                pending_changes_without_reason: counts ? (current ? counts.changesWithoutReason : null) : 0,
+                reasons_added: counts?.reasonsAdded ?? 0,
+                reasons_withheld: counts?.reasonsWithheld ?? 0,
+                reasons_not_added: counts?.reasonsNotAdded ?? 0,
+            },
+        },
+    };
+}
+
+/**
+ * What exporting this document would send: the first step of the confirmation
+ * inside the chat. The stored file is not read; a file that is made is made
+ * here the same way it will be sent, and only its counts leave.
  */
 export async function describeDocumentExport(
     db: Db,
@@ -514,12 +653,16 @@ export async function describeDocumentExport(
 > {
     const located = await locateExport(db, ask);
     if (!located.ok) return located;
-    return { ok: true, file: located.file };
+    if (asStored(ask)) return { ok: true, file: located.file };
+    const built = await makeExportFile(db, ask, located);
+    if (!built.ok) return built;
+    const { filename, contents, bytes } = built.made;
+    return { ok: true, file: { ...located.file, filename, contents, size_bytes: bytes.byteLength } };
 }
 
 /**
  * The bytes of that file. Every check runs again (access, seal, size); the
- * bytes are only read, never stored, so no storage is asked for.
+ * bytes are only read or made in memory, never stored, so no storage is asked for.
  */
 export async function readDocumentExport(
     db: Db,
@@ -531,25 +674,27 @@ export async function readDocumentExport(
 > {
     const located = await locateExport(db, ask);
     if (!located.ok) return located;
-    const tooLarge = failure(
-        "validation",
-        "This file is larger than a conversation can carry. Download it in LiTT.",
-        "file_too_large",
-    );
-    if (located.file.size_bytes > DOCUMENT_EXPORT_MAX_BYTES) return tooLarge;
-    let buffer: ArrayBuffer | null;
-    try {
-        buffer = await downloadFile(located.storagePath);
-    } catch (error) {
-        return internalFailure(error);
+    let out: { bytes: Buffer; filename: string; contents?: DocumentExportContents };
+    if (asStored(ask)) {
+        const stored = await storedBytes(located);
+        if (!stored.ok) return stored;
+        out = { bytes: stored.bytes, filename: located.file.filename };
+    } else {
+        const built = await makeExportFile(db, ask, located);
+        if (!built.ok) return built;
+        out = built.made;
     }
-    if (!buffer) return { ok: false, kind: "not_found", detail: "Document bytes not available" };
-    if (buffer.byteLength > DOCUMENT_EXPORT_MAX_BYTES) return tooLarge;
-    const bytes = Buffer.from(buffer);
+    const { bytes, filename, contents } = out;
     return {
         ok: true,
         bytes,
-        file: { ...located.file, size_bytes: bytes.byteLength, sha256: createHash("sha256").update(bytes).digest("hex") },
+        file: {
+            ...located.file,
+            filename,
+            ...(contents ? { contents } : {}),
+            size_bytes: bytes.byteLength,
+            sha256: createHash("sha256").update(bytes).digest("hex"),
+        },
     };
 }
 

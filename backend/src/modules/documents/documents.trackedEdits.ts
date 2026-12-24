@@ -20,6 +20,7 @@ import { deleteFileBestEffort, downloadFile, uploadFile } from "../../lib/storag
 import { reportError } from "../../lib/observability/report";
 import type { Db } from "../../lib/supabase";
 import { stripInvalidXmlChars } from "../../lib/xmlText";
+import { readAnnexLocale } from "../../lib/methodology/locale";
 import { profileAttributionName } from "../../lib/userLookup";
 import { ExtractionBusyError, ExtractionLimitError } from "../../lib/extraction/isolated";
 import { withLargeFileTurn } from "../../lib/extraction/largeFile";
@@ -66,12 +67,16 @@ export type SimulatedEdit = {
   changes: { deleted_text: string; inserted_text: string }[];
 };
 
+/** The list of the call an edit came in: what a refusal names it with. */
+export type EditList = "edits" | "format_edits" | "paragraph_edits" | "comment_edits";
+export type RefusedEdit = { list: EditList; index: number; reason: string };
+
 type EditRefusal = {
   ok: false;
   error: string;
   code?: string;
   /** With `allOrNothing`: every edit that could not be applied. */
-  failed?: { index: number; reason: string }[];
+  failed?: RefusedEdit[];
 };
 
 type EditParams = {
@@ -88,7 +93,7 @@ type EditParams = {
   formats?: FormatEditInput[];
   /** Tracked whole-paragraph inserts and deletes (numbering kept), validated by the caller. */
   paragraphs?: ParagraphEditInput[];
-  /** Native Word comments written by the assistant (anchor + plain text), validated by the caller. */
+  /** Operations on the file's native Word comments (add, reply, resolve), validated by the caller. */
   comments?: CommentEditInput[];
   db: Db;
   /** A long-running review must not apply suggestions to a newer document. */
@@ -120,7 +125,7 @@ type EditParams = {
   signal?: AbortSignal;
   /** Write nothing unless every edit, of every kind, can be applied. */
   allOrNothing?: boolean;
-  /** Write nothing: answer what each text edit would do. */
+  /** Write nothing: answer what each text edit would do, and which of the rest cannot be applied. */
   simulate?: boolean;
 };
 
@@ -140,19 +145,26 @@ type AppliedEdits = {
       /** Paragraphs inserted or deleted, tracked in the file; each one is also an annotation. */
       paragraph_errors: { index: number; reason: string }[];
       /** Comments written (native Word comments: no accept/reject), and the ones refused with their reason. */
-      comments: { index: number; anchor: string; text: string; author: string }[];
+      comments: { index: number; op?: "add" | "reply" | "resolve"; anchor: string; comment_id?: string; text: string; author: string }[];
       comment_errors: { index: number; reason: string }[];
       /** The version that was current before this turn's first edit (undo target). */
       previous_version_id: string;
 };
 
+type Simulation = {
+  ok: true;
+  simulated: SimulatedEdit[];
+  paragraph_errors: { index: number; reason: string }[];
+  comment_errors: { index: number; reason: string }[];
+};
+
 export function applyTrackedEditsToDocument(
   params: EditParams & { simulate: true },
-): Promise<{ ok: true; simulated: SimulatedEdit[] } | EditRefusal>;
+): Promise<Simulation | EditRefusal>;
 export function applyTrackedEditsToDocument(params: EditParams): Promise<AppliedEdits | EditRefusal>;
 export async function applyTrackedEditsToDocument(
   params: EditParams,
-): Promise<AppliedEdits | { ok: true; simulated: SimulatedEdit[] } | EditRefusal> {
+): Promise<AppliedEdits | Simulation | EditRefusal> {
   const { documentId, userId, userEmail, edits, db, reuseVersion } = params;
 
   const { data: doc } = await db
@@ -211,6 +223,10 @@ export async function applyTrackedEditsToDocument(
     .eq("user_id", userId)
     .maybeSingle();
   const author = profileAttributionName(authorProfile, "LiTT");
+  // The mark of who a comment is for is written in the person's language, as the clean copy's name is.
+  const commentLocale = params.comments?.some((c) => c.op !== "resolve" && c.audience)
+    ? await readAnnexLocale(db, userId)
+    : undefined;
 
   let applied: Awaited<ReturnType<typeof applyTrackedEdits>> | null;
   try {
@@ -220,7 +236,7 @@ export async function applyTrackedEditsToDocument(
         return null;
       });
       // The file is opened in the isolated parser process, never here.
-      return raw && applyTrackedEdits(Buffer.from(raw), edits, { author, formats: params.formats, paragraphs: params.paragraphs, comments: params.comments });
+      return raw && applyTrackedEdits(Buffer.from(raw), edits, { author, formats: params.formats, paragraphs: params.paragraphs, comments: params.comments, commentLocale });
     });
   } catch (error) {
     if (error instanceof ExtractionLimitError) return { ok: false, error: "The document is too large to edit here." };
@@ -247,9 +263,18 @@ export async function applyTrackedEditsToDocument(
             .map((c) => ({ deleted_text: c.deletedText, inserted_text: c.insertedText })),
         };
       }),
+      paragraph_errors: paragraphErrors,
+      comment_errors: commentErrors,
     };
   }
-  const failed = [...errors, ...formatErrors, ...paragraphErrors, ...commentErrors];
+  const named = (list: EditList, refused: readonly { index: number; reason: string }[]): RefusedEdit[] =>
+    refused.map(({ index, reason }) => ({ list, index, reason }));
+  const failed = [
+    ...named("edits", errors),
+    ...named("format_edits", formatErrors),
+    ...named("paragraph_edits", paragraphErrors),
+    ...named("comment_edits", commentErrors),
+  ];
   if (params.allOrNothing && failed.length > 0)
     return { ok: false, code: "edit_not_applied", error: failed[0].reason, failed };
   // A paragraph insert or delete is one pending change like a substitution: its id is the one of the paragraph mark.

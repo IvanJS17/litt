@@ -14,6 +14,7 @@
 //   documents.download.ts  — display bytes, zip bundling, signed URLs, raw file
 //   documents.versions.ts  — version lifecycle (list/create/rename/delete)
 //   documents.edits.ts     — tracked-change ids + accept/reject edits
+//   documents.comments.ts  — the Word comments of a version, as a list
 //   documents.trackedEdits.ts — apply tracked-change edits as a new version
 //   documents.trainingApproval.ts — approve a pasante's sealed version
 //   documents.authorship.ts — estimated authorship of a version (training)
@@ -56,7 +57,9 @@ export {
     describeDocumentExport,
     readDocumentExport,
     DOCUMENT_EXPORT_MAX_BYTES,
+    EXPORT_VARIANTS,
     getFileStreamSource,
+    type ExportVariant,
 } from "./documents.download";
 
 export {
@@ -72,7 +75,10 @@ export {
     resolveEdit,
 } from "./documents.edits";
 
+export { listDocumentComments, type ListedComment } from "./documents.comments";
+
 export {
+    isChangeInstant,
     listPendingChanges,
     resolveChanges,
     MAX_CHANGES_PER_DECISION,

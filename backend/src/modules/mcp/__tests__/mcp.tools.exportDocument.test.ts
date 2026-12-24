@@ -267,8 +267,8 @@ describe("export_document: a person in training", () => {
 });
 
 describe("export_document: one document, never the matter", () => {
-    it("takes one document id, an optional version and the token, and nothing that names a matter, a folder or a list", () => {
-        expect(Object.keys(tool.inputSchema.shape).sort()).toEqual(["confirm", "document_id", "version_id"]);
+    it("takes one document id, an optional version, variant and audience and the token, and nothing that names a matter, a folder or a list", () => {
+        expect(Object.keys(tool.inputSchema.shape).sort()).toEqual(["audience", "confirm", "document_id", "variant", "version_id"]);
         for (const [key, schema] of Object.entries(tool.inputSchema.shape as Record<string, { def?: { type?: string } }>))
             expect(["string", "optional"], key).toContain(schema.def?.type ?? "string");
     });

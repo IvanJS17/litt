@@ -9,6 +9,22 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Connected apps (MCP v2, layer 1a: Word comments and exports) (2026-12-24)
+
+**Open:**
+
+- the engine reports consecutive inserted (or deleted) paragraphs as ONE revision, so their reasons are not added
+  to an export with reasons (they are counted in `reasons_not_added`);
+- paragraphs deleted before this change keep the cut text the engine's preview gave them (80 characters), so
+  their reasons are not added either;
+- `list_document_comments` and `read_document` read `word/comments.xml` by name: a file whose comments part has
+  another name lists none (an export for a narrower audience still removes them, through the engine).
+
+**Out of scope of this slice:** format changes over the connection; withdrawing one's own comments or proposals;
+exporting several files and the firm's file names; panels; replying and resolving from LiTT's assistant; the
+connected-apps guide in the app, which does not yet mention comments or export variants; reading by paragraph,
+comparing versions, uploading a new version, version labels and table rows (later slices of layer 1).
+
 ## Connected apps (MCP v2, layer 0) (2026-12-24)
 
 **Closed:**
@@ -22,7 +38,8 @@ Sections below that say a PR is pending or a test is flaky were written before t
 
 **Open:**
 
-- the 2,000-character check of `document_edits.reason` is exercised only by CI's database jobs (#673);
+- no test exercises the 2,000-character check of `document_edits.reason`, CI's database jobs included (#673;
+  this line said before that they did);
 - `findAnchors` collects every match even without `occurrence`; measure before changing (#673);
 - the withheld-fields text for an answer of unknown source says «or no longer exist» while a deleted document
   reports `content_outside_connection` (#673; wording);

@@ -8812,6 +8812,7 @@
         "create_split_documents": "Create the documents of a split",
         "edit_document": "Edit a document with tracked changes",
         "list_document_changes": "See a document's pending changes",
+        "list_document_comments": "See a document's comments",
         "resolve_document_changes": "Accept or reject tracked changes",
         "list_matter_tree": "List a matter's folders and documents",
         "create_folder": "Create a folder in a matter",

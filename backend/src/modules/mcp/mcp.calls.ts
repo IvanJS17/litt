@@ -231,8 +231,8 @@ export async function recordMcpPlaybookStart(
 /**
  * A document's file left LiTT for the client's application (design: «Claude
  * como LiTT», export one document at a time): who, which grant, which document
- * and version, how many bytes and their hash, the file's extension. Never the
- * name or the bytes. It THROWS, and the tool writes it before the file is
+ * and version, which variant of it and for whom, how many bytes left and their
+ * hash, the file's extension. Never the name or the bytes. It THROWS, and the tool writes it before the file is
  * returned, so a file never leaves unrecorded.
  */
 export async function recordMcpExport(
@@ -242,6 +242,8 @@ export async function recordMcpExport(
         workspace: string | null;
         documentId: string;
         versionId: string;
+        variant: string;
+        audience: string;
         bytes: number;
         sha256: string;
         extension: string | null;
@@ -259,6 +261,8 @@ export async function recordMcpExport(
             workspace: args.workspace,
             exported_via: "mcp",
             version_id: args.versionId,
+            variant: args.variant,
+            audience: args.audience,
             bytes: args.bytes,
             sha256: args.sha256,
             filename_ext: args.extension,
