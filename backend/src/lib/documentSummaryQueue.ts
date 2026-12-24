@@ -12,9 +12,13 @@ export const DOCUMENT_SUMMARY_JOB = "document.summary";
 /** A retry after a timeout can bill the same document twice, so a job gets one attempt. */
 export const DOCUMENT_SUMMARY_MAX_ATTEMPTS = 1;
 
+/** One live job per version and bytes; also how a row is asked whether its job exists. */
+export const documentSummaryJobKey = (versionId: string, revision: string): string =>
+    `${DOCUMENT_SUMMARY_JOB}:${versionId}:${revision}`;
+
 /**
  * Queue the job for a summary row that is already `generating`. No key and no text in the payload:
- * the job resolves the model and its key and reads the text when it runs.
+ * the job takes the model from the row, and resolves its key and reads the text when it runs.
  */
 export async function enqueueDocumentSummary(
     db: Db,
@@ -29,7 +33,7 @@ export async function enqueueDocumentSummary(
             userId: args.userId,
             authorization: await readAuthorizationStamp(db, args.orgId),
         },
-        dedupeKey: `${DOCUMENT_SUMMARY_JOB}:${args.versionId}:${args.revision}`,
+        dedupeKey: documentSummaryJobKey(args.versionId, args.revision),
         maxAttempts: DOCUMENT_SUMMARY_MAX_ATTEMPTS,
     });
 }

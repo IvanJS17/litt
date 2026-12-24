@@ -96,7 +96,7 @@ function world() {
   const tables = {
     documents: [{ id: "d1", user_id: "u1", project_id: null, org_id: null, skill_id: null, current_version_id: "v1", archived_at: null, trashed_at: null }],
     document_versions: [{ ...version, document_id: "d1", deleted_at: null }],
-    document_version_summaries: [{ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1" }] as Record<string, unknown>[],
+    document_version_summaries: [{ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1", model: "claude-sonnet-5-5", key_source: "env" }] as Record<string, unknown>[],
   };
   const { db } = tableDb(tables, { unique: { document_version_summaries: [["version_id"]] } });
   mocks.db.current = db;

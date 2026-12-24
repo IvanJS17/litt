@@ -6,14 +6,14 @@ import type { DbJob } from "../../../lib/dbq/types";
 const mocks = vi.hoisted(() => ({
   access: vi.fn(), readable: vi.fn(), active: vi.fn(), released: vi.fn(), enqueue: vi.fn(), complete: vi.fn(),
   savedModel: vi.fn(), validate: vi.fn(), scanState: vi.fn(), scanStart: vi.fn(), textState: vi.fn(),
-  stamp: vi.fn(), assertStamp: vi.fn(), reserve: vi.fn(), download: vi.fn(),
+  stamp: vi.fn(), assertStamp: vi.fn(), reserve: vi.fn(), download: vi.fn(), live: vi.fn(),
 }));
 vi.mock("../../../lib/storage", () => ({ downloadFile: mocks.download }));
 vi.mock("../../../lib/firmKeyJobs", () => ({ reserveIfModelOnFirmKey: mocks.reserve }));
 vi.mock("../../../lib/access", () => ({ ensureDocAccess: mocks.access, keepReadableDerived: mocks.readable }));
 vi.mock("../../../lib/documentVersions", () => ({ loadActiveVersion: mocks.active }));
 vi.mock("../../../lib/trainingRelease", () => ({ assertVersionReleasable: mocks.released }));
-vi.mock("../../../lib/dbq/enqueue", () => ({ enqueueDbJob: mocks.enqueue }));
+vi.mock("../../../lib/dbq/enqueue", () => ({ enqueueDbJob: mocks.enqueue, liveDbJobDedupeKeys: mocks.live }));
 vi.mock("../../../lib/authorizationEpoch", () => ({ readAuthorizationStamp: mocks.stamp, assertAuthorizationStamp: mocks.assertStamp }));
 vi.mock("../../../lib/confirmedEmail", () => ({ currentConfirmedEmail: async () => "a@example.test" }));
 vi.mock("../../../lib/documentTextCache", () => ({ loadVersionTextState: mocks.textState, cachedTextForModel: (s: { text: string | null }) => s.text ?? "" }));
@@ -43,6 +43,9 @@ const MODEL_ANSWER = JSON.stringify({
   ],
 });
 
+/** What the row keeps from the request: the model and whose key pays. */
+const asked = { model: "claude-sonnet-5-5", key_source: "org" };
+
 function world(versions = [version("v1", 1, "r1")], current = "v1") {
   const tables = {
     documents: [{ id: "d1", user_id: "u1", project_id: null, org_id: "o1", skill_id: null, current_version_id: current, archived_at: null, trashed_at: null }],
@@ -59,7 +62,8 @@ beforeEach(() => {
   mocks.readable.mockImplementation(async (_db: unknown, _r: unknown, items: unknown[]) => items);
   mocks.released.mockResolvedValue({ ok: true, data: undefined });
   mocks.savedModel.mockResolvedValue("claude-sonnet-5-5");
-  mocks.validate.mockResolvedValue({ ok: true, model: "claude-sonnet-5-5", apiKeys: { claude: "synthetic-key", keySources: { claude: "org" } } });
+  mocks.validate.mockImplementation(async (model: string) => ({ ok: true, model, apiKeys: { claude: "synthetic-key", keySources: { claude: "org" } } }));
+  mocks.live.mockResolvedValue(new Set());
   mocks.stamp.mockResolvedValue({ orgId: "o1", epoch: 1 });
   mocks.reserve.mockResolvedValue({ ok: true });
   mocks.textState.mockResolvedValue({ revision: "r1", text: TEXT, textlessPageCount: 0 });
@@ -129,7 +133,7 @@ describe("the job", () => {
 
   it("keeps only what the text proves, on the person's model, recorded as its own feature", async () => {
     const { db, tables } = world();
-    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1" });
+    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1", ...asked });
     mocks.complete.mockResolvedValue(MODEL_ANSWER);
     await handleDocumentSummary(db, job);
     const call = mocks.complete.mock.calls[0][0];
@@ -143,7 +147,7 @@ describe("the job", () => {
 
   it("saves nothing when the reader lost the document during the model call (the second access check, alone)", async () => {
     const { db, tables } = world();
-    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1" });
+    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1", ...asked });
     mocks.complete.mockResolvedValue(MODEL_ANSWER);
     // The job never opens the document through the routes: its only readable check is the one after the model answered.
     mocks.readable.mockResolvedValue([]);
@@ -154,7 +158,7 @@ describe("the job", () => {
 
   it("counts against the member's monthly limit on the firm's key and calls no model once it is reached", async () => {
     const { db, tables } = world();
-    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1" });
+    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1", ...asked });
     mocks.reserve.mockResolvedValue({ ok: false, status: 409, code: "firm_key_monthly_limit", detail: "límite" });
     await handleDocumentSummary(db, job);
     expect(mocks.reserve).toHaveBeenCalledWith(db, expect.objectContaining({ orgId: "o1", userId: "u1", kind: "document_summary", jobRef: "j", model: "claude-sonnet-5-5" }));
@@ -168,7 +172,7 @@ describe("the job", () => {
     ["small .doc (LibreOffice reads it)", { file_type: "doc" }],
   ])("defers, without downloading it, a %s with no text yet while another large one is being read", async (_label, file) => {
     const { db, tables } = world([{ ...version("v1", 1, "r1"), ...file }]);
-    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1" });
+    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1", ...asked });
     mocks.textState.mockResolvedValue({ revision: "r1", text: null, textlessPageCount: 0 });
     const release = tryClaimLargeFile()!;
     try {
@@ -179,13 +183,56 @@ describe("the job", () => {
     }
   });
 
+  it("runs on the model the person had when they asked, not on one chosen while it was queued", async () => {
+    const { db, tables } = world();
+    await requestDocumentSummary(db, { ...args, auto: true });
+    expect(tables.document_version_summaries[0]).toMatchObject({ status: "generating", ...asked });
+    mocks.savedModel.mockResolvedValue("claude-opus-5-5");
+    mocks.complete.mockResolvedValue(MODEL_ANSWER);
+    await handleDocumentSummary(db, job);
+    expect(mocks.complete).toHaveBeenCalledWith(expect.objectContaining({ model: "claude-sonnet-5-5" }));
+    expect(tables.document_version_summaries[0]).toMatchObject({ status: "ready", ...asked });
+  });
+
+  it("is refused, with no model call, when another key than the one of the request would pay", async () => {
+    const { db, tables } = world();
+    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1", ...asked, key_source: "user" });
+    await handleDocumentSummary(db, job);
+    expect(mocks.reserve).not.toHaveBeenCalled();
+    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(tables.document_version_summaries[0]).toMatchObject({ status: "failed", error_kind: "summary_unavailable" });
+  });
+
+  it("says it could not start when its version cannot be read", async () => {
+    const { db, tables } = world();
+    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1", ...asked });
+    mocks.active.mockResolvedValue(null);
+    await handleDocumentSummary(db, job);
+    expect(tables.document_version_summaries[0]).toMatchObject({ status: "failed", error_kind: "summary_unavailable" });
+  });
+
   it("is refused, with no model call, when the person's model or key cannot run", async () => {
     const { db, tables } = world();
-    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1" });
+    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1", ...asked });
     mocks.validate.mockResolvedValue({ ok: false, status: 409, body: { code: "model_required" } });
     await handleDocumentSummary(db, job);
     expect(mocks.complete).not.toHaveBeenCalled();
     expect(tables.document_version_summaries[0]).toMatchObject({ status: "failed", error_kind: "summary_model_required" });
+  });
+});
+
+describe("a row that says it is generating", () => {
+  const claimedAgo = (ms: number) => new Date(Date.now() - ms).toISOString();
+  it.each([
+    ["ends as a start that failed when no job is behind it", 120_000, [], { status: "failed", error_kind: "summary_unavailable" }],
+    ["is left alone while its job is live", 120_000, ["document.summary:v1:r1"], { status: "generating" }],
+    ["is left alone while its job is being queued", 1_000, [], { status: "generating" }],
+  ])("%s", async (_label, age, live, expected) => {
+    const { db, tables } = world();
+    tables.document_version_summaries.push({ version_id: "v1", source_revision: "r1", status: "generating", content: null, requested_by: "u1", ...asked, updated_at: claimedAgo(age) });
+    mocks.live.mockResolvedValue(new Set(live));
+    expect(await getDocumentSummary(db, args)).toMatchObject({ ok: true, data: expected });
+    expect(tables.document_version_summaries[0]).toMatchObject(expected);
   });
 });
 
