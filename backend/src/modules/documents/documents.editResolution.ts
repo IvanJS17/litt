@@ -35,6 +35,8 @@ export type PendingChange = {
     inserted_text: string;
     context_before: string;
     context_after: string;
+    /** Why it was proposed; "" when none was given. */
+    reason: string;
 };
 
 type DocRow = {
@@ -73,10 +75,11 @@ async function openDocument(
 /**
  * The pending changes of a document, oldest first, with the current version
  * they are decided on. `can_resolve` says whether this person may decide them.
+ * At most MAX_CHANGES_PER_DECISION + 1 of them, from `offset`; `total` counts all.
  */
 export async function listPendingChanges(
     db: Db,
-    params: { documentId: string; userId: string; userEmail?: string | null },
+    params: { documentId: string; userId: string; userEmail?: string | null; offset?: number },
 ): Promise<
     ServiceResult<{
         version_id: string;
@@ -86,20 +89,22 @@ export async function listPendingChanges(
         can_edit: boolean;
         can_resolve: boolean;
         changes: PendingChange[];
+        total: number;
     }>
 > {
     const opened = await openDocument(db, params.documentId, params.userId, params.userEmail);
     if (!opened.ok) return opened.failure;
     const active = await loadActiveVersion(params.documentId, db);
     if (!active) return failure("not_found", "No file to read");
-    const { data, error } = await db
+    const offset = params.offset ?? 0;
+    const { data, error, count } = await db
         .from("document_edits")
-        .select("id, change_id, deleted_text, inserted_text, context_before, context_after")
+        .select("id, change_id, deleted_text, inserted_text, context_before, context_after, reason", { count: "exact" })
         .eq("document_id", params.documentId)
         .eq("status", "pending")
         .order("created_at", { ascending: true })
         .order("id", { ascending: true })
-        .limit(MAX_CHANGES_PER_DECISION + 1);
+        .range(offset, offset + MAX_CHANGES_PER_DECISION);
     if (error) return { ok: false, kind: "error", error };
     const changes = ((data ?? []) as Record<string, string | null>[]).map((r) => ({
         edit_id: r.id as string,
@@ -108,6 +113,7 @@ export async function listPendingChanges(
         inserted_text: r.inserted_text ?? "",
         context_before: r.context_before ?? "",
         context_after: r.context_after ?? "",
+        reason: r.reason ?? "",
     }));
     return {
         ok: true,
@@ -119,6 +125,7 @@ export async function listPendingChanges(
             can_edit: opened.canEdit,
             can_resolve: opened.canEdit && DOCX_TYPES.has((active.file_type ?? "").toLowerCase()),
             changes,
+            total: count ?? offset + changes.length,
         },
     };
 }

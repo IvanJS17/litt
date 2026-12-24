@@ -90,7 +90,8 @@ describe("listing the pending changes", () => {
         file_type: "docx",
         can_edit: true,
         can_resolve: true,
-        changes: [{ edit_id: "e1", change_id: "c1", deleted_text: "a", inserted_text: "b", context_before: "", context_after: "x" }],
+        changes: [{ edit_id: "e1", change_id: "c1", deleted_text: "a", inserted_text: "b", context_before: "", context_after: "x", reason: "" }],
+        total: 1,
       },
     });
     const query = fake.calls.find((c) => c.table === "document_edits")!;

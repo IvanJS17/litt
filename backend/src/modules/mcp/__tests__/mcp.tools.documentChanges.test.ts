@@ -36,6 +36,7 @@ vi.mock("../../documents/documents.service", async (importOriginal) => ({
         data: {
             version_id: h.versionOnList,
             version_number: 4,
+            total: h.pending.length,
             filename: "Contrato.docx",
             file_type: "docx",
             can_edit: h.canEdit,
@@ -92,6 +93,7 @@ const change = (id: string, del: string, ins: string) => ({
     inserted_text: ins,
     context_before: "",
     context_after: "",
+    reason: "",
 });
 const RESOLVED = { from_version_id: V1, version_id: V2, version_number: 5, resolved_edit_ids: [E1, E2], remaining_pending: 1, training_held: false };
 
@@ -117,7 +119,7 @@ describe("edit_document", () => {
         download_url: "u",
         training_held: false,
         annotations: [{ edit_id: E1, reason: "plazo" }, { edit_id: E2 }],
-        errors: [{ index: 2, reason: "not found" }],
+        errors: [],
     };
 
     it("proposes tracked changes in a new version, naming the version it was made on, and answers with ids and a summary but no document text", async () => {
@@ -125,13 +127,12 @@ describe("edit_document", () => {
         const { error, body, text } = await call("edit_document", { document_id: DOC_ID, base_version_id: V1, edits });
         expect(error).toBe(false);
         expect(h.apply).toHaveBeenCalledOnce();
-        expect(h.apply.mock.calls[0][0]).toMatchObject({ documentId: DOC_ID, userId: "user-ana", userEmail: "ana@firm.test", expectedVersionId: V1, edits });
+        expect(h.apply.mock.calls[0][0]).toMatchObject({ documentId: DOC_ID, userId: "user-ana", userEmail: "ana@firm.test", expectedVersionId: V1, edits, allOrNothing: true });
         expect(body).toMatchObject({
             previous_version_id: V1,
             version_id: V2,
             version_number: 5,
             applied: 2,
-            skipped: [{ index: 2, reason: "not found" }],
             changes: [{ number: 1, edit_id: E1, reason: "plazo" }, { number: 2, edit_id: E2, reason: null }],
         });
         expect(body.summary).toMatch(/not final until/);

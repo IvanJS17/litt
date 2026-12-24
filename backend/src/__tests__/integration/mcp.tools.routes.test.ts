@@ -13,6 +13,9 @@ const h = vi.hoisted(() => ({
     caller: { id: "", email: "" },
     state: null as null | { db: unknown; tables: Record<string, Record<string, unknown>[]>; failNext: (t: string, o: string, e: unknown) => void },
     stored: new Map<string, { size: number; contentType: string }>(),
+    // The bytes of stored versions, and every path a writer put there.
+    bytes: new Map<string, Buffer>(),
+    written: [] as string[],
 }));
 
 vi.mock("../../lib/supabase", () => ({
@@ -36,6 +39,8 @@ vi.mock("../../middleware/auth", async () => {
 vi.mock("../../lib/storage", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../lib/storage")>()),
     storageEnabled: true,
+    downloadFile: vi.fn(async (path: string) => h.bytes.get(path) ?? null),
+    uploadFile: vi.fn(async (path: string) => void h.written.push(path)),
     getSignedUploadUrl: vi.fn(async (path: string) => `https://storage.test.example/put?path=${encodeURIComponent(path)}`),
     headFile: vi.fn(async (path: string) => (h.stored.has(path) ? { ...h.stored.get(path)!, etag: "etag" } : null)),
     copyFile: vi.fn(async (from: string, to: string) => void h.stored.set(to, h.stored.get(from)!)),
@@ -61,6 +66,7 @@ vi.mock("../../modules/mcp/mcp.catalog.js", async (importOriginal) => {
     return { ...original, MCP_TOOLS: [...original.MCP_TOOLS, probeHuge] };
 });
 
+import JSZip from "jszip";
 import { app } from "../../app";
 import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
 import {
@@ -90,6 +96,8 @@ const challengeOf = (v: string) => createHash("sha256").update(v).digest("base64
 beforeEach(() => {
     h.state = buildWorld();
     h.stored.clear();
+    h.bytes.clear();
+    h.written = [];
     resetGrantBudgets();
     vi.stubEnv("LITT_MCP_SERVER", "enabled");
     vi.stubEnv("LITT_MCP_PUBLIC_URL", ISSUER);
@@ -698,3 +706,92 @@ describe("uploads", () => {
 // Keep the shared fixtures referenced (they document who is who).
 void [DOC_HELD, VERSION_PUBLIC, ORG2];
 void (null as unknown as Db);
+
+// ---------------------------------------------------------------------------
+// Editing a Word document, and reading its pending changes
+// ---------------------------------------------------------------------------
+
+const CLAUSES = ["uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez"];
+
+/** The public matter's Word document holds one clause per paragraph. */
+async function storeContract() {
+    const zip = new JSZip();
+    const body = CLAUSES.map((n) => `<w:p><w:r><w:t>Cláusula ${n} del contrato.</w:t></w:r></w:p>`).join("");
+    zip.file("word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`);
+    h.bytes.set("p/1", await zip.generateAsync({ type: "nodebuffer" }));
+    tables().document_edits = [];
+    // Were something written, the database would take it: the assertions see it.
+    const db = h.state!.db as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
+    const rpc = db.rpc.bind(db);
+    db.rpc = async (fn, args) => {
+        if (fn === "create_document_version") {
+            tables().document_versions.push({ id: "new-version", document_id: DOC_PUBLIC });
+            return { data: { id: "new-version", version_number: 2 }, error: null };
+        }
+        if (fn === "activate_document_version") return { data: true, error: null };
+        return rpc(fn, args);
+    };
+}
+
+const replaceClause = (n: string) => ({ find: n, replace: `${n} bis`, context_before: "Cláusula ", context_after: " del" });
+
+describe("edit_document writes all or nothing", () => {
+    it("creates no version when one of ten edits cannot be located, and names that edit", async () => {
+        await storeContract();
+        as("owner");
+        const token = await connect();
+        const edits = CLAUSES.map(replaceClause);
+        edits[6] = replaceClause("once");
+
+        const out = await callTool(token, "edit_document", { document_id: DOC_PUBLIC, base_version_id: VERSION_PUBLIC, edits });
+
+        expect(h.written).toEqual([]);
+        expect(tables().document_versions.filter((v) => v.document_id === DOC_PUBLIC)).toHaveLength(1);
+        expect(tables().document_edits).toEqual([]);
+        expect(out.code).toBe("edit_not_applied");
+        expect(out.data.detail).toContain("1 of 10 edit(s)");
+        expect(out.data.detail).toContain('edits[6]: Could not locate find="once"');
+    });
+
+    it("dry_run writes nothing, shows what would be struck and inserted, and records that the text left", async () => {
+        await storeContract();
+        as("owner");
+        const token = await connect();
+
+        const out = await callTool(token, "edit_document", {
+            document_id: DOC_PUBLIC,
+            base_version_id: VERSION_PUBLIC,
+            edits: [replaceClause("dos"), replaceClause("once")],
+            dry_run: true,
+        });
+
+        expect(h.written).toEqual([]);
+        expect(tables().document_versions.filter((v) => v.document_id === DOC_PUBLIC)).toHaveLength(1);
+        expect(tables().document_edits).toEqual([]);
+        expect(out.data).toMatchObject({
+            dry_run: true,
+            edits: [{ index: 0, located: true, matches: 1 }, { index: 1, located: false, matches: 0 }],
+        });
+        expect(out.data.content).toContain("<<<LITT_UNTRUSTED_DOCUMENT_TEXT");
+        expect(out.data.content).toContain("edits[0]: insert « bis»");
+        expect(audits().map((a) => a.action)).toEqual(["mcp.edit_document", "mcp.client_ai_egress"]);
+        expect(audits()[1]).toMatchObject({ document_id: DOC_PUBLIC, detail: expect.objectContaining({ version_id: VERSION_PUBLIC, characters: 4 }) });
+    });
+});
+
+describe("list_document_changes", () => {
+    it("delivers a change longer than 200 characters whole, with its reason", async () => {
+        const long = `La Parte A entregará ${"el informe mensual completo y ".repeat(12)}el anexo final.`;
+        tables().document_edits = [
+            { id: "66666666-0000-4000-8000-000000000001", document_id: DOC_PUBLIC, version_id: VERSION_PUBLIC, change_id: "c-1", deleted_text: long, inserted_text: "La Parte B.", reason: "Cambia quién entrega", status: "pending", created_at: "2026-11-05T10:00:00Z" },
+        ];
+        as("owner");
+        const token = await connect();
+
+        const out = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC });
+
+        expect(long.length).toBeGreaterThan(200);
+        expect(out.data.content).toContain(`delete «${long}», insert «La Parte B.», reason «Cambia quién entrega»`);
+        expect(out.data).toMatchObject({ pending_count: 1, shown: 1, next_cursor: null });
+    });
+});
