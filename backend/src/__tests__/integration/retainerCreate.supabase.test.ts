@@ -277,7 +277,7 @@ maybeDescribe("an iguala is created from the app", () => {
         expect(await edit("lawyer", team(["lawyer", "matter_owner"], ["stranger", "editor"]))).toMatchObject({ ok: false, code: "matter_team_invalid" });
 
         const changed = await edit("lawyer", team(["lawyer", "matter_owner"], ["colleague", "viewer"], ["mentor", "editor"]));
-        expect(changed.ok).toBe(true);
+        expect(changed).toMatchObject({ ok: true });
         expect((await roster(matterId)).filter((row) => row.status === "active").map((row) => [nameOf(row.user_id), row.role]).sort()).toEqual([
             ["colleague", "viewer"],
             ["lawyer", "matter_owner"],
