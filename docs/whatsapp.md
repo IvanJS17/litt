@@ -300,8 +300,8 @@ with `WHATSAPP_ENABLED` off.
   characters, between messages) and the attachments beside it.
 - **Dates stay as the phone wrote them.** Whether the day or the month goes first depends on that phone.
 - **Attachments** follow the matter's own list of types; the table says when some were left out (videos, contacts). At most
-  500 files, like any folder, and 300 MiB; past either the file is not opened and the person is told to export it without
-  files. Pictures and recordings are read as in any upload ([`media.md`](media.md)).
+  500 files, like any folder, and 300 MiB. A larger file is not read, one with more files is not unpacked, and the person is
+  told to export the chat without files. Pictures and recordings are read as in any upload ([`media.md`](media.md)).
 - **It is material, not a petition:** the import makes no Donna request, in an iguala either.
 
 ## Donna answers in the group (layer 6, C6-5)

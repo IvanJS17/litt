@@ -32,6 +32,9 @@ Sections below that say a PR is pending or a test is flaky were written before t
 
 **Still open:**
 
+- `retainerCreate.supabase.test.ts` failed once on `main` (2026-12-24, `3e5e0eaa8`: `set_matter_team` answered `ok: false`) and
+  passed on a second run of the same commit. The cause is not known: the test did not print the reason, and now it does.
+  The stack test files run at the same time against one database.
 - A citation of a file without pages names none on screen, but the text of a table's cell still carries `page:1` in its
   marker, and `read_tabular_cells` and the account export give that text as stored.
 - A playbook import keeps its file (up to 50 MiB) in memory until its rules are compiled, to store it then

@@ -11,14 +11,14 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261223b`, tag `prod-20261223b`, commit `db4667345` (full SHA
-  `db46673454dafdee2fdd95d3c56eb93307baa0f2`, the merge of #659), deployed on 2026-12-23. Previous deploy:
-  `20261223a` (`b80e52ba4`), whose images stay on the server for a rollback. Checked on the server on 2026-12-24: the
-  public health address, `RELEASE_SHA` and the running images give that commit.
-- **Merged and not deployed (2026-12-24, `main` at `af5851d7a`):** #661, large files wait before their download and a
-  summary never stays «generating»; #662, dependency updates without `baileys` 7.2; #663, review notes for #661;
-  #664, a playbook import reads its file in the isolated parser; #665, the phone's back gesture from an add-on pack.
-  None has a migration.
+- **Deploy:** `20261224b`, tag `prod-20261224b`, commit `4a0979d9c` (full SHA
+  `4a0979d9c80ad0f8f808ce1847ddf53fe68122dd`, the merge of #670), deployed on 2026-12-24. Previous deploy:
+  `20261224a` (`af5851d7a`), whose images stay on the server for a rollback. Checked on the server after the deploy: the
+  public health address, `RELEASE_SHA` and the running images give that commit; the other domains of the shared proxy
+  answer as before; 384 migrations, none applied; no error line in the backend since it started; a made-up `.docx` and
+  `.pptx` convert to PDF. Not checked: any signed-in flow.
+- **Merged and not deployed:** nothing that runs in production; the change that updates this file touches documents and
+  one test.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -61,6 +61,13 @@
     held-back dependencies, without `baileys` 7.2.
   - `20261223b` (`db4667345`, 2026-12-23): #660, security and operations debts (TD-034, TD-037 and part of TD-039);
     #659, review notes and this file.
+  - `20261224a` (`af5851d7a`, 2026-12-24): #661, large files wait before their download and a summary never stays
+    «generating»; #662, dependency updates without `baileys` 7.2; #663, review notes for #661; #664, a playbook import
+    reads its file in the isolated parser; #665, the phone's back gesture from an add-on pack.
+  - `20261224b` (`4a0979d9c`, 2026-12-24): #669, this file; #666, simultaneous searches from a connected application take
+    turns and the installation's key never pays a summary; #667, the guide to install the Word add-in, with its file;
+    #668, an exported WhatsApp chat imported into a matter, and #671, its size limit; #672, Word and PowerPoint files no
+    longer store a PDF; #670, only a source with pages is cited by page.
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
@@ -259,13 +266,11 @@
   upstream #652 without its organization purge (ledger §38; migration
   `20261210_01_litt_word_chat_workspaces.sql`; owner decision O13, 2026-12-09). The firm purge
   stays a stub that returns 0 and a firm still cannot be deleted (`0A000`).
-- **Merged, not deployed:** as of 2026-12-23, before the change that updates this file, `main` was at the commit of
-  `prod-20261223a` (`b80e52ba4`).
-- **Health:** this file records no server check after a later deploy. Production verified after `20261212i` (deploy of 2026-12-12 at 14:44 CST): no error line in the
+- **Health, earlier deploys** (the current one is at the top of this section): production verified after `20261212i` (deploy of 2026-12-12 at 14:44 CST): no error line in the
   backend since it started (0); the connected-applications authorization server answers `200` and the
   connected-applications endpoint answers `401` without a token; the other domains of the shared proxy answer as
   before; the WhatsApp container (`litt-whatsapp`) is running; `llms.txt` and the IndexNow key file answer `200`.
-  Nothing else was checked after this deployment. Earlier, after `20261201d`: the health endpoint reported that
+  Nothing else was checked after that deployment. Earlier, after `20261201d`: the health endpoint reported that
   commit; the LiTT containers that have a health check were healthy; the public pages answered; the backend image
   had no `libreoffice-convert` and had `soffice`; the live proxy block was byte-identical to the repository's and
   still refused a 70 MB request body with `413`; 307 migrations, none applied; a backup was taken before the
