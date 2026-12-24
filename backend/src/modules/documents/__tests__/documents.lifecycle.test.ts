@@ -39,6 +39,25 @@ describe("document version persistence boundary", () => {
     expect(rpc.mock.calls[0][1].p_version).not.toHaveProperty("version_number");
   });
 
+  it("records who wrote an authored version, and nobody for a copy", async () => {
+    const create = { rpc: "create_document_version", data: { id: "v" } };
+    const fake = scriptedDb([
+      { table: "documents", data: { org_id: null, project_id: null } },
+      create,
+      { table: "document_versions", data: [{ training_author_user_id: null, training_stage: null }] },
+      create,
+    ]);
+    const version = { document_id: "doc", storage_path: "key", source: "user_upload", filename: "Alfa.docx" };
+    await createDocumentVersion(fake.db, { ...version, authorship: { kind: "author", userId: "maker" } });
+    await createDocumentVersion(fake.db, { ...version, authorship: { kind: "copy", sourceVersionId: "source" } });
+    const [authored, copied] = fake.calls
+      .filter((call) => call.op === "rpc")
+      .map((call) => (call.args as { p_version: Record<string, unknown> }).p_version);
+    expect(authored.created_by).toBe("maker");
+    expect(copied).not.toHaveProperty("created_by");
+    fake.done();
+  });
+
   it("can defer activation until dependent edit rows have been recorded", async () => {
     const rpc = vi.fn().mockResolvedValue({ data: { id: "v" }, error: null });
     await createDocumentVersion(

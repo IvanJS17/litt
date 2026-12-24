@@ -1710,6 +1710,7 @@ facade decides the seal before calling `create_document_version`:
 | Paths | Authorship | Seal |
 |---|---|---|
 | A1 upload, A2 new version uploaded as a file, A6 generated file | the actor | sealed with the actor as author when the actor's effective stage (`resolveTrainingStage`, in the document's organization and project) is `pasante` |
+| A2 through a connected application (`request_document_upload` with a document) | the actor, made from the version its file was worked on (`base_version_id`) | the rule of the next row; the connection opens no upload on a held base, nor for a person in a training stage |
 | A4 assistant edit (first edit of a turn), editor save (the application's own Word (DOCX) or Markdown editor; the Word add-in has no editor save, and its only version write is a new file uploaded for a skill asset, which is A2) | the actor, made from the version the actor started from (`base_version_id`) | when that version is held (sealed and not approved for its bytes), the new one keeps its seal and author, whoever saves it, and needs its own approval; when it is approved or was never sealed, the actor's stage decides: sealed with the actor as author when the actor is a `pasante` |
 | A3 version from another document, A5 replicate, A8 copy to skill assets, A9 copy to another project | a copy of the source version | the source's seal and author, whoever copies |
 | A7 skill add-on from the catalog | catalog | never |

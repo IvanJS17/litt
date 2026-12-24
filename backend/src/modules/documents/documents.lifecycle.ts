@@ -53,6 +53,8 @@ export type NewDocumentVersion = {
   page_count?: number | null;
   textless_page_count?: number | null;
   content_sha256?: string | null;
+  /** The connected application this version's uploaded file arrived through. */
+  via_client_id?: string | null;
   /** A user edit: the version it was made on. The RPC refuses it if it is no longer current. */
   base_version_id?: string | null;
 };
@@ -286,14 +288,16 @@ export async function updateDocumentVersion(
   return result;
 }
 
-/** The RPC row for a new version: its metadata plus the seal it carries. */
+/** The RPC row for a new version: its metadata, who wrote it and the seal it carries. */
 async function sealedVersionRow(
   db: Db,
   version: NewDocumentVersion,
 ): Promise<Record<string, unknown> & { document_id: string }> {
   const { authorship, ...metadata } = version;
   const seal = await resolveSeal(db, version.document_id, authorship, version.base_version_id);
-  return seal.training_stage ? { ...metadata, ...seal } : metadata;
+  const row =
+    authorship.kind === "author" ? { ...metadata, created_by: authorship.userId } : metadata;
+  return seal.training_stage ? { ...row, ...seal } : row;
 }
 
 /**

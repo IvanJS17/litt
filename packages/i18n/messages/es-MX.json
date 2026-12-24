@@ -8814,6 +8814,7 @@
         "list_document_changes": "Ver los cambios pendientes de un documento",
         "list_document_comments": "Ver los comentarios de un documento",
         "get_document_outline": "Ver el índice de un documento",
+        "set_document_version_label": "Etiquetar una versión de un documento",
         "resolve_document_changes": "Aceptar o rechazar cambios marcados",
         "list_matter_tree": "Ver las carpetas y documentos de un asunto",
         "create_folder": "Crear una carpeta en un asunto",

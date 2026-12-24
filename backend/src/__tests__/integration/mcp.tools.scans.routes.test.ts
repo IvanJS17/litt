@@ -254,6 +254,9 @@ async function callTool(token: string, name: string, args: object = {}): Promise
 const TOOL_AUDIT = (tool: string) => tables().audit_events.filter((a) => a.action === `mcp.${tool}`);
 const callRows = (tool: string) => tables().mcp_tool_calls.filter((c) => c.tool === tool);
 const ocrRows = () => tables().document_version_ocr;
+/** The documents people and tools made: a matter's own index, written after them, is not one. */
+const madeDocuments = () => tables().documents.filter((d) => !tables().projects.some((p) => p.index_document_id === d.id));
+
 const NEW_TOOLS = ["get_scan_reading_state", "read_scanned_document", "get_case_file_split_state", "propose_case_file_split", "create_split_documents"];
 const GROUPS = [{ pages: [1, 2, 3], name: "Contrato", type: TYPE }, { pages: [4, 5, 6], name: "Anexos", type: null }];
 
@@ -370,11 +373,11 @@ describe("parity: the tools that send or create allow and deny what the web rout
             // Create: 201 for who may edit.
             const restCreate = await request(app).post(`/single-documents/${DOC_CASE}/split/create`).send({ version_id: V_CASE, groups: GROUPS });
             expect(restCreate.status === 201, "web create").toBe(WRITERS[person]);
-            const before = tables().documents.length;
+            const before = madeDocuments().length;
             const create = await callTool(token, "create_split_documents", { document_id: DOC_CASE, version_id: V_CASE, groups: GROUPS });
             expect(create.ok, "tool create").toBe(restCreate.status === 201 && !fenced);
             if (!create.ok) expect(create.code).toBe(person === "viewer" ? "forbidden" : "not_found");
-            expect(tables().documents.length - before).toBe(create.ok ? 2 : 0);
+            expect(madeDocuments().length - before).toBe(create.ok ? 2 : 0);
         });
     }
 
@@ -777,9 +780,11 @@ describe("create_split_documents", () => {
             const version = tables().document_versions.find((v) => v.id === made.version_id)!;
             expect(version).toMatchObject({ source: "split", version_number: 1, file_type: "pdf", document_id: made.document_id });
         }
-        expect(tables().documents).toHaveLength(8);
+        // The two new documents, and the matter's index written for them.
+        expect(tables().documents).toHaveLength(9);
+        expect(tables().documents[8].id).toBe(tables().projects.find((p) => p.id === PROJECT_PUBLIC)!.index_document_id);
         expect(tables().documents.find((d) => d.id === DOC_CASE)!.current_version_id).toBe(V_CASE);
-        expect(h.stored.size).toBe(2);
+        expect(h.stored.size).toBe(3);
         expect(h.splitCalls).toHaveLength(0);
         expect(h.keyCalls).toBe(0);
     });

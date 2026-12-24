@@ -68,6 +68,8 @@ export {
     listVersions,
     createVersionFromDocument,
     renameVersion,
+    setVersionLabel,
+    MAX_VERSION_LABEL_CHARS,
     deleteVersion,
     restorePreviousVersion,
 } from "./documents.versions";

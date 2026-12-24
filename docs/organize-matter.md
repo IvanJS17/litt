@@ -55,8 +55,17 @@ destination: a person who drops a file at a matter's top level still finds it th
 
 One Markdown document per matter, `00 - Índice del asunto.md`, at the top level (`projects.index_document_id`).
 It is written by `renderMatterIndex` from folder names, file names, types and dates, with no model and no document
-text, and says so at its top. It is rewritten (a new version, `source = 'generated'`) after a plan, a move, a
-rename, an undo and a created folder, and only when the tree changed (`projects.index_tree_hash`). It is out of
+text, and says so at its top. It is rewritten (a new version, `source = 'generated'`), only when the tree changed
+(`projects.index_tree_hash`), after a plan, a move, a rename, an undo, a created folder, a move into or out of the
+Papelera, and:
+
+* once when an upload session that created documents in the matter ends as `completed` (the web and connected
+  applications, in the name of the uploader);
+* after a connected application's `create_note_document`, `convert_document`, `compare_documents` or
+  `create_split_documents` made a document in the matter.
+
+A rewrite that loses the race to another one is left to the other and not reported. Like any version it carries the
+pasante seal of the person it is written for, and one made from a held index stays held (docs/training.md). It is out of
 every plan: it cannot be moved or renamed through these tools, and a manual edit is overwritten by the next
 rewrite (the earlier text stays in the versions). The index is stored bytes, so it asks the storage limit like any
 note (`requireStorageRoom` in `storeDerivedDocument`); if it cannot be written the change that asked for it is not
@@ -73,7 +82,8 @@ No second factor: moving a folder is outside AGENTS rule 1.
 
 * Uploads made in the web app do not go to «Por clasificar» (they would hide new files inside a folder for everyone
   who uses the matter); extending it there is an owner decision and one call.
-* The index is not rewritten when a document is only uploaded or generated; it follows the next organize action.
-  A debounced job for those events is the follow-up.
+* The index is not rewritten when a document arrives by e-mail or WhatsApp, or is made by LiTT's assistant or by a web
+  action other than an upload (a note, a conversion, a comparison, a split); it follows the next of the events above
+  (docs/followups.md).
 * The assistant offers the plan when asked; a reminder when «Por clasificar» is not empty is a prompt change.
 * The web chat shows the plan as the assistant's text; a card with an Apply button is a frontend slice.

@@ -3,6 +3,7 @@
 
 import type { Db } from "../../lib/supabase";
 import { AppError } from "../../lib/appError";
+import { selectInBatches } from "../../lib/batchedQuery";
 import { reportMessage } from "../../lib/observability/report";
 import { mcpConfig } from "./mcp.config";
 import { newSecret } from "./mcp.crypto";
@@ -233,6 +234,18 @@ export async function resolveClient(
     }
     if (options.touch) await markClientUsed(db, clientId);
     return oauthOk(toClient(row));
+}
+
+/**
+ * The names these applications are registered with; one that is no longer
+ * registered has no entry. A read of the registry only: nothing is fetched.
+ */
+export async function registeredClientNames(db: Db, clientIds: readonly string[]): Promise<Map<string, string>> {
+    if (!clientIds.length) return new Map();
+    const rows = await selectInBatches<{ client_id: string; client_name: string }>("client names", clientIds, (batch) =>
+        db.from("mcp_oauth_clients").select("client_id, client_name").in("client_id", batch),
+    );
+    return new Map(rows.map((row) => [row.client_id, row.client_name]));
 }
 
 /** Record that a client was used (what keeps an unapproved client from the idle clean-up). */

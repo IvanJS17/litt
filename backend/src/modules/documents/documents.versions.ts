@@ -18,6 +18,8 @@ import { isVersionConflict } from "./documents.markdown";
 // former multipart endpoints answer 410.
 
 import { AppError } from "../../lib/appError";
+import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
+import { profileAttributionName } from "../../lib/userLookup";
 import { selectInBatches } from "../../lib/batchedQuery";
 import { reportError } from "../../lib/observability/report";
 import {
@@ -87,7 +89,7 @@ export async function listVersions(
     const { data: rows } = await db
         .from("document_versions")
         .select(
-            "id, version_number, source, created_at, filename, file_type, size_bytes, page_count, textless_page_count, deleted_at, deleted_by, content_sha256, training_stage, training_author_user_id",
+            "id, version_number, source, created_at, filename, file_type, size_bytes, page_count, textless_page_count, deleted_at, deleted_by, content_sha256, training_stage, training_author_user_id, label, created_by, via_client_id",
         )
         .eq("document_id", documentId)
         .order("created_at", { ascending: true });
@@ -99,9 +101,33 @@ export async function listVersions(
             db,
             access,
             userId,
-            (rows ?? []) as TrainingVersionRow[],
+            await withCreatorNames(db, (rows ?? []) as (TrainingVersionRow & { created_by?: string | null })[]),
         ),
     };
+}
+
+/**
+ * `created_by_name`: who made each version, as their tracked changes are signed;
+ * null when it was not recorded or the account is gone. The id stays on the server.
+ */
+async function withCreatorNames(
+    db: Db,
+    rows: (TrainingVersionRow & { created_by?: string | null })[],
+): Promise<TrainingVersionRow[]> {
+    const ids = [...new Set(rows.flatMap((row) => (row.created_by ? [row.created_by] : [])))];
+    const names = new Map<string, string>();
+    if (ids.length) {
+        const profiles = await selectInBatches<{ user_id: string; display_name: string | null; email: string | null }>(
+            "version creators",
+            ids,
+            (batch) => db.from("user_profiles").select("user_id, display_name, email").in("user_id", batch),
+        );
+        for (const profile of profiles) names.set(profile.user_id, profileAttributionName(profile, ""));
+    }
+    return rows.map(({ created_by, ...row }) => ({
+        ...row,
+        created_by_name: (created_by && names.get(created_by)) || null,
+    }));
 }
 
 type TrainingVersionRow = {
@@ -508,6 +534,62 @@ export async function renameVersion(
         return { ok: false, detail: "Version not found" };
     }
     return { ok: true, version: updated };
+}
+
+// ---------------------------------------------------------------------------
+// Label a version
+// ---------------------------------------------------------------------------
+
+export const MAX_VERSION_LABEL_CHARS = 120;
+
+/** One line: no space at either end, no line break or other control character. */
+const isVersionLabel = (label: string): boolean =>
+    label === label.trim() &&
+    label.length > 0 &&
+    Array.from(label).length <= MAX_VERSION_LABEL_CHARS &&
+    !/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(label);
+
+/**
+ * Puts or removes (null) the label of a live version, current or earlier. It
+ * changes no file and makes no version; the same rights as renaming one.
+ */
+export async function setVersionLabel(
+    params: {
+        documentId: string;
+        versionId: string;
+        label: string | null;
+        userId: string;
+        userEmail: string | undefined;
+    },
+    db: Db,
+): Promise<ServiceResult<{ id: string; label: string | null }>> {
+    const { documentId, versionId, label, userId, userEmail } = params;
+
+    const access = await ensureDocumentAccess(documentId, userId, userEmail, db);
+    if (!access.ok) {
+        if (access.kind === "error") return internalFailure(access.error);
+        return failure("not_found", "Document not found");
+    }
+    if (!can(access.projectRole, "content.edit"))
+        return failure("forbidden", DOCUMENT_EDIT_FORBIDDEN);
+    if (label !== null && !isVersionLabel(label))
+        return failure(
+            "validation",
+            `A label is one line of 1 to ${MAX_VERSION_LABEL_CHARS} characters, without spaces at either end.`,
+            "invalid_arguments",
+        );
+
+    const { data: updated, error } = await db
+        .from("document_versions")
+        .update({ label })
+        .eq("id", versionId)
+        .eq("document_id", documentId)
+        .is("deleted_at", null)
+        .select("id, label")
+        .maybeSingle();
+    if (error) return internalFailure(error);
+    if (!updated) return failure("not_found", "Version not found");
+    return ok(updated as { id: string; label: string | null });
 }
 
 // ---------------------------------------------------------------------------
