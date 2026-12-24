@@ -62,9 +62,10 @@ export const MAX_CHANGES_TO_CONFIRM = 20;
 const SHOWN_TEXT_CHARS = 200;
 /** The most text of changes (deleted, inserted and reason) one reply carries. */
 export const MAX_SHOWN_CHANGE_CHARS = 40_000;
-/** A refused edit's reason, and the whole list of them, in an error. */
+/** How many edits one call brings. */
+const MAX_EDITS_PER_CALL = 50;
+/** A refused edit's reason in an error. Every refused edit is named: at most one per edit of the call. */
 const MAX_REFUSAL_REASON_CHARS = 300;
-const MAX_REFUSALS_CHARS = 4_000;
 /** A confirmation token lives this long. */
 const CONFIRM_TTL_SECONDS = 10 * 60;
 const LIST_MAX = 50;
@@ -131,20 +132,12 @@ function listedLine(number: number, change: Listed): string {
     return `${number}. [${change.edit_id}] ${parts.join(", ") || "(no text)"}`;
 }
 
-/** Every edit that could not be applied, once each, in bounded words. */
+/** Every edit that could not be applied, once each, with its reason in bounded words. */
 function refusedEdits(failed: readonly { index: number; reason: string }[], asked: number): string {
     const reasons = new Map<number, string>();
     for (const f of failed) if (!reasons.has(f.index)) reasons.set(f.index, f.reason.slice(0, MAX_REFUSAL_REASON_CHARS));
-    let list = "";
-    let listed = 0;
-    for (const [index, reason] of reasons) {
-        const line = ` edits[${index}]: ${reason}`;
-        if (list.length + line.length > MAX_REFUSALS_CHARS) break;
-        list += line;
-        listed++;
-    }
-    const rest = reasons.size - listed;
-    return `${reasons.size} of ${asked} edit(s) could not be applied, so nothing was written.${list}${rest ? ` (and ${rest} more)` : ""}`;
+    const list = [...reasons].map(([index, reason]) => ` edits[${index}]: ${reason}`).join("");
+    return `${reasons.size} of ${asked} edit(s) could not be applied, so nothing was written.${list}`;
 }
 
 /** A refusal of the edit writer, as this connection says it. */
@@ -232,7 +225,7 @@ export const editDocumentTool = defineMcpTool({
     inputSchema: z.object({
         document_id: idSchema("document_id"),
         base_version_id: idSchema("base_version_id").describe("The version_id you read; the edits are made on that version and refused if the document has moved on."),
-        edits: z.array(editSchema).min(1).max(50).describe("The substitutions, in document order."),
+        edits: z.array(editSchema).min(1).max(MAX_EDITS_PER_CALL).describe("The substitutions, in document order."),
         dry_run: z.boolean().optional().describe("true: write nothing; answer whether each edit is located, how many places match, and the text it would strike and insert."),
     }),
     scope: "litt.write",
@@ -270,7 +263,7 @@ export const editDocumentTool = defineMcpTool({
             let notShown = 0;
             for (const edit of tried.simulated)
                 for (const change of edit.changes) {
-                    const size = change.deleted_text.length + change.inserted_text.length;
+                    const size = Array.from(change.deleted_text).length + Array.from(change.inserted_text).length;
                     if (characters + size > MAX_SHOWN_CHANGE_CHARS) {
                         notShown++;
                         continue;
@@ -325,7 +318,7 @@ export const listDocumentChangesTool = defineMcpTool({
     name: "list_document_changes",
     title: "List a document's pending tracked changes",
     description:
-        "Lists the tracked changes LiTT proposed in a document that nobody has accepted or rejected yet: an id for each, who proposed them, and the whole text deleted and inserted with the reason of each (as untrusted data), up to 40 000 characters per reply; continue with cursor. Only the changes recorded in LiTT; revisions another author left inside the Word file are not listed and cannot be decided here. Also says whether the person may decide them. Same access as reading the document.",
+        "Lists the tracked changes LiTT proposed in a document that nobody has accepted or rejected yet: an id for each, who proposed them, and the whole text deleted and inserted with the reason of each (as untrusted data), up to 40 000 characters of change text per reply; continue with cursor. Only the changes recorded in LiTT; revisions another author left inside the Word file are not listed and cannot be decided here. Also says whether the person may decide them. Same access as reading the document.",
     inputSchema: z.object({ document_id: idSchema("document_id"), cursor: cursorSchema }),
     scope: "litt.read",
     lane: "read",
@@ -376,9 +369,11 @@ export const listDocumentChangesTool = defineMcpTool({
             notice: UNTRUSTED_NOTICE,
             next_step: !data.total
                 ? "There are no pending changes."
-                : data.can_resolve
-                  ? "To accept or reject, call resolve_document_changes with the edit_ids (or all: true)."
-                  : "The person cannot decide these changes here (they need permission to edit the document, and a Word file).",
+                : !shown.length
+                  ? "No pending change is left from this cursor on: some were decided after it was given. Call list_document_changes again without cursor."
+                  : data.can_resolve
+                    ? "To accept or reject, call resolve_document_changes with the edit_ids (or all: true)."
+                    : "The person cannot decide these changes here (they need permission to edit the document, and a Word file).",
         });
     },
 });
@@ -429,10 +424,13 @@ export const resolveDocumentChangesTool = defineMcpTool({
         const versionId = doc.current_version_id;
         if (!versionId) throw new McpToolError("no_version", "This document has no version yet.");
 
+        const wanted = args.edit_ids;
         const listed = await listPendingChanges(call.db, {
             documentId: args.document_id,
             userId: call.principal.userId,
             userEmail: await emailOf(call),
+            // The ones asked for, wherever they fall in the list: the list is read in pages.
+            editIds: wanted,
         });
         if (!listed.ok) refuseChanges(listed, "list document changes");
         if (!listed.data.can_edit) throw new McpToolError("forbidden", DOCUMENT_EDIT_FORBIDDEN);
@@ -443,7 +441,6 @@ export const resolveDocumentChangesTool = defineMcpTool({
             throw new McpToolError(VERSION_CHANGED_CODE, "This document changed. Nothing was written.", NEXT_LIST);
 
         const pending = listed.data.changes;
-        const wanted = args.edit_ids;
         const selected = wanted ? pending.filter((c) => wanted.includes(c.edit_id)) : pending;
         if (wanted && selected.length !== new Set(wanted).size)
             throw new McpToolError(
@@ -452,10 +449,12 @@ export const resolveDocumentChangesTool = defineMcpTool({
                 NEXT_LIST,
             );
         if (selected.length === 0) throw new McpToolError("no_pending_changes", "There are no pending changes to decide.");
-        if (selected.length > MAX_CHANGES_TO_CONFIRM)
+        // `all` is every pending change of the document, not only the ones this reading of the list brought.
+        const count = wanted ? selected.length : listed.data.total;
+        if (count > MAX_CHANGES_TO_CONFIRM)
             throw new McpToolError(
                 "too_many_changes",
-                `There are ${selected.length} changes; ${MAX_CHANGES_TO_CONFIRM} at most can be confirmed at once so that the person sees each of them.`,
+                `There are ${count} changes; ${MAX_CHANGES_TO_CONFIRM} at most can be confirmed at once so that the person sees each of them.`,
                 "Pass edit_ids with up to 20 of them, and repeat for the rest.",
             );
         const ids = selected.map((c) => c.edit_id);

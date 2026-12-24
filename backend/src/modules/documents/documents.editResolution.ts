@@ -76,10 +76,13 @@ async function openDocument(
  * The pending changes of a document, oldest first, with the current version
  * they are decided on. `can_resolve` says whether this person may decide them.
  * At most MAX_CHANGES_PER_DECISION + 1 of them, from `offset`; `total` counts all.
+ * An `offset` past the last one is an empty list with the real `total`.
+ * With `editIds`, the list and `total` are only those of them that are pending,
+ * wherever they fall in the whole list.
  */
 export async function listPendingChanges(
     db: Db,
-    params: { documentId: string; userId: string; userEmail?: string | null; offset?: number },
+    params: { documentId: string; userId: string; userEmail?: string | null; offset?: number; editIds?: readonly string[] },
 ): Promise<
     ServiceResult<{
         version_id: string;
@@ -97,15 +100,31 @@ export async function listPendingChanges(
     const active = await loadActiveVersion(params.documentId, db);
     if (!active) return failure("not_found", "No file to read");
     const offset = params.offset ?? 0;
-    const { data, error, count } = await db
+    const ids = params.editIds ? [...new Set(params.editIds)] : null;
+    const pending = db
         .from("document_edits")
         .select("id, change_id, deleted_text, inserted_text, context_before, context_after, reason", { count: "exact" })
         .eq("document_id", params.documentId)
-        .eq("status", "pending")
+        .eq("status", "pending");
+    const { data, error, count } = await (ids ? pending.in("id", ids) : pending)
         .order("created_at", { ascending: true })
         .order("id", { ascending: true })
         .range(offset, offset + MAX_CHANGES_PER_DECISION);
-    if (error) return { ok: false, kind: "error", error };
+    // PostgREST refuses a counted range that starts past the last row (416, PGRST103). An offset can
+    // get there by itself: it comes from a page read before some of the changes were decided.
+    const pastTheEnd = error?.code === "PGRST103";
+    if (error && !pastTheEnd) return { ok: false, kind: "error", error };
+    let total = count;
+    if (pastTheEnd) {
+        const counted = db
+            .from("document_edits")
+            .select("id", { count: "exact", head: true })
+            .eq("document_id", params.documentId)
+            .eq("status", "pending");
+        const recount = await (ids ? counted.in("id", ids) : counted);
+        if (recount.error) return { ok: false, kind: "error", error: recount.error };
+        total = recount.count ?? 0;
+    }
     const changes = ((data ?? []) as Record<string, string | null>[]).map((r) => ({
         edit_id: r.id as string,
         change_id: r.change_id as string,
@@ -125,7 +144,7 @@ export async function listPendingChanges(
             can_edit: opened.canEdit,
             can_resolve: opened.canEdit && DOCX_TYPES.has((active.file_type ?? "").toLowerCase()),
             changes,
-            total: count ?? offset + changes.length,
+            total: total ?? offset + changes.length,
         },
     };
 }

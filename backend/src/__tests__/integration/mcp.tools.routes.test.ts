@@ -778,6 +778,45 @@ describe("edit_document writes all or nothing", () => {
         expect(audits().map((a) => a.action)).toEqual(["mcp.edit_document", "mcp.client_ai_egress"]);
         expect(audits()[1]).toMatchObject({ document_id: DOC_PUBLIC, detail: expect.objectContaining({ version_id: VERSION_PUBLIC, characters: 4 }) });
     });
+
+    it("names every edit that failed when all fifty of a call do, each with a long reason", async () => {
+        await storeContract();
+        as("owner");
+        const token = await connect();
+        // None of these is in the contract, and each one's reason is longer than the room a reason gets.
+        const edits = Array.from({ length: 50 }, (_, i) => ({
+            find: `cláusula inexistente número ${i} ${"que no figura en el contrato ".repeat(12)}`,
+            replace: "x",
+            context_before: "",
+            context_after: "",
+        }));
+
+        const out = await callTool(token, "edit_document", { document_id: DOC_PUBLIC, base_version_id: VERSION_PUBLIC, edits });
+
+        expect(out.code).toBe("edit_not_applied");
+        expect(out.data.detail).toContain("50 of 50 edit(s)");
+        const named = [...String(out.data.detail).matchAll(/ edits\[(\d+)\]: /g)].map((m) => Number(m[1]));
+        expect(named).toEqual(edits.map((_, i) => i));
+        expect(h.written).toEqual([]);
+        expect(tables().document_edits).toEqual([]);
+    });
+
+    it("dry_run shows nothing of a pasante's version nobody approved", async () => {
+        as("owner");
+        const token = await connect();
+
+        const out = await callTool(token, "edit_document", {
+            document_id: DOC_HELD,
+            base_version_id: VERSION_HELD,
+            edits: [{ find: "primera", replace: "segunda", context_before: "cláusula ", context_after: "." }],
+            dry_run: true,
+        });
+
+        expect(out.code).toBe("training_approval_required");
+        expect(out.raw).not.toContain("primera.");
+        expect(audits().map((a) => a.action)).not.toContain("mcp.client_ai_egress");
+        expect(h.written).toEqual([]);
+    });
 });
 
 describe("list_document_changes", () => {
@@ -794,6 +833,76 @@ describe("list_document_changes", () => {
         expect(long.length).toBeGreaterThan(200);
         expect(out.data.content).toContain(`delete «${long}», insert «La Parte B.», reason «Cambia quién entrega»`);
         expect(out.data).toMatchObject({ pending_count: 1, shown: 1, next_cursor: null });
+    });
+
+    const id = (n: number) => `66666666-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    /** So many pending changes of the public document, oldest first. */
+    const pendingChanges = (count: number) =>
+        Array.from({ length: count }, (_, i) => ({
+            id: id(i + 1),
+            document_id: DOC_PUBLIC,
+            version_id: VERSION_PUBLIC,
+            change_id: `c-${i + 1}`,
+            deleted_text: `viejo ${i + 1}`,
+            inserted_text: `nuevo ${i + 1}`,
+            reason: "",
+            status: "pending",
+            created_at: new Date(Date.UTC(2026, 10, 5, 10, 0, i)).toISOString(),
+        }));
+
+    it("a cursor that outlived the changes decided after it opens an empty page with the real count, not an error", async () => {
+        tables().document_edits = pendingChanges(60);
+        as("owner");
+        const token = await connect();
+        const first = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC });
+        expect(first.data).toMatchObject({ pending_count: 60, shown: 50 });
+
+        // Forty are decided in LiTT: twenty are left, fewer than where the cursor points. PostgREST answers
+        // a counted range that starts past the last row with 416 PGRST103, which the in-memory database does not do.
+        for (const row of tables().document_edits.slice(0, 40)) row.status = "accepted";
+        h.state!.failNext("document_edits", "select", { code: "PGRST103", message: "Requested range not satisfiable" });
+        const stale = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC, cursor: first.data.next_cursor });
+
+        expect(stale.ok).toBe(true);
+        expect(stale.data).toMatchObject({ pending_count: 20, shown: 0, changes: [], content: null, next_cursor: null });
+        expect(stale.data.next_step).toContain("again without cursor");
+
+        // Any other failure of that reading stays a failure.
+        h.state!.failNext("document_edits", "select", { code: "57014", message: "canceling statement due to statement timeout" });
+        expect((await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC })).ok).toBe(false);
+    });
+
+    it("a change past the first hundred is listed by the cursor and can then be decided, and 'all' counts every pending one", async () => {
+        tables().document_edits = pendingChanges(102);
+        // The confirmation of a decision is signed.
+        vi.stubEnv("DOWNLOAD_SIGNING_SECRET", "test-signing-secret");
+        as("owner");
+        const token = await connect();
+
+        // Three pages of the list reach the last change.
+        const listed: string[] = [];
+        let cursor: string | null = null;
+        for (let page = 0; page < 3; page++) {
+            const out = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC, ...(cursor ? { cursor } : {}) });
+            expect(out.data.pending_count).toBe(102);
+            listed.push(...out.data.changes.map((c: { edit_id: string }) => c.edit_id));
+            cursor = out.data.next_cursor;
+        }
+        expect(cursor).toBeNull();
+        expect(listed).toEqual(Array.from({ length: 102 }, (_, i) => id(i + 1)));
+
+        // The last one listed is asked for a decision: the first step shows it and changes nothing.
+        const last = await callTool(token, "resolve_document_changes", { document_id: DOC_PUBLIC, action: "accept", edit_ids: [id(102)] });
+        expect(last.data).toMatchObject({ confirmation_required: true, count: 1, changes: [{ number: 1, edit_id: id(102) }] });
+        expect(last.data.content).toContain("insert «nuevo 102»");
+
+        // A change of another document is not one of this document's, wherever it is asked from.
+        tables().document_edits.push({ ...tables().document_edits[0], id: id(500), document_id: DOC_PRIVATE });
+        expect((await callTool(token, "resolve_document_changes", { document_id: DOC_PUBLIC, action: "accept", edit_ids: [id(500)] })).code).toBe("changes_changed");
+
+        const all = await callTool(token, "resolve_document_changes", { document_id: DOC_PUBLIC, action: "accept", all: true });
+        expect(all.code).toBe("too_many_changes");
+        expect(all.data.detail).toContain("There are 102 changes");
     });
 });
 
