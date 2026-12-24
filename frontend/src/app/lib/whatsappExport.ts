@@ -1,8 +1,11 @@
 import { hasSupportedDocumentExtension } from "@mike/client";
-import type { DocumentUploadEntry } from "@/app/lib/documentDirectoryUpload";
+import { MAX_DOCUMENTS_PER_DIRECTORY_UPLOAD, type DocumentUploadEntry } from "@/app/lib/documentDirectoryUpload";
 
 /** The most characters of one conversation document, as for a linked group's (backend `documents.whatsapp.ts`). */
 export const WHATSAPP_CHAT_MAX_CHARS = 400_000;
+
+/** A larger file is not opened, nor one with more files than an upload takes: all of it is held in the browser's memory. */
+export const WHATSAPP_EXPORT_MAX_BYTES = 300 * 1024 * 1024;
 
 // The start of a message: «[05/03/24, 14:02:11] Ana: …» on an iPhone, «5/3/24, 2:02 p. m. - Ana: …» on Android.
 // The date stays as the phone wrote it: whether the day or the month goes first depends on that phone.
@@ -36,9 +39,10 @@ function chatDocuments(name: string, messages: readonly string[]): File[] {
 /**
  * The file WhatsApp makes with «Exportar chat» (a .zip, or a .txt without attachments) as a folder to upload: the
  * conversation and its attachments. It is opened here, in the person's browser, so what reaches the server is an ordinary
- * folder upload. Throws when it is not an exported chat.
+ * folder upload. Throws when it is not an exported chat, or one too big to open here.
  */
 export async function readWhatsappExport(file: File): Promise<DocumentUploadEntry[]> {
+    if (file.size > WHATSAPP_EXPORT_MAX_BYTES) throw new Error("WhatsApp export too large to open");
     const name = file.name.replace(/\.(zip|txt)$/i, "").trim() || "WhatsApp";
     let messages: string[] = [];
     const attachments: File[] = [];
@@ -47,6 +51,8 @@ export async function readWhatsappExport(file: File): Promise<DocumentUploadEntr
     } else {
         const { default: JSZip } = await import("jszip");
         const inside = Object.values((await JSZip.loadAsync(await file.arrayBuffer())).files).filter((item) => !item.dir);
+        if (inside.filter((item) => hasSupportedDocumentExtension(item.name, { media: true })).length > MAX_DOCUMENTS_PER_DIRECTORY_UPLOAD)
+            throw new Error("WhatsApp export with too many files");
         // The phone's language names the chat's text, and a .txt may also be an attachment: the chat is the one with the messages.
         let chat = "";
         for (const item of inside.filter((candidate) => /\.txt$/i.test(candidate.name))) {

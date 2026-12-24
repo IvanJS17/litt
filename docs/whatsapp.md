@@ -108,10 +108,11 @@ process alone, reading `VmRSS` and `VmHWM` of the process (`/proc/<pid>/status`)
 The library is loaded once, when the first firm connects (about +45 MB); each further socket
 added about 1 MB. `docker stats` shows less (135 MB with one firm) because it leaves out file
 cache. The service had `mem_limit: 384m` in both compose files before pictures (it is now 768m, see below), which is about 175 MB over the
-one-firm peak, and the worker keeps at most `WHATSAPP_MAX_SESSIONS` firms (default 10). **Not
-measured:** a paired session with its signal keys and a real group list; that needs a real phone
-(owner test), so watch `docker stats litt-whatsapp` after the first real link and adjust the
-limit and `WHATSAPP_MAX_SESSIONS` together. The VPS has about 1.7 GB free.
+one-firm peak, and the worker keeps at most `WHATSAPP_MAX_SESSIONS` firms (default 10). **Measured
+in production on 2026-12-24**, one firm with its phone linked and connected, 16 minutes after a
+start: 213 MiB in use and a peak of 257 MiB (the container's `memory.current` and `memory.peak`), under the
+768 MiB limit. Measure again, and adjust the limit and `WHATSAPP_MAX_SESSIONS` together, once a group's
+messages and files arrive. The VPS has about 1.7 GB free.
 
 ## Library
 
@@ -290,7 +291,7 @@ The worker runs with `mem_limit: 768m` and `EXTRACTION_MAX_MEMORY_MB=512` for th
 ## Import an exported chat (W-0)
 
 A matter's «Subir» menu has «Importar chat de WhatsApp», for whoever may add documents. It takes the file WhatsApp makes
-with «Exportar chat» (a `.zip` with or without attachments, or Android's plain `.txt`). It needs no linked number and works
+with «Exportar chat» (a `.zip` with or without attachments, or a plain `.txt`). It needs no linked number and works
 with `WHATSAPP_ENABLED` off.
 
 - **Opened in the browser** (`frontend/src/app/lib/whatsappExport.ts`): what reaches the server is an ordinary folder
@@ -299,7 +300,8 @@ with `WHATSAPP_ENABLED` off.
   characters, between messages) and the attachments beside it.
 - **Dates stay as the phone wrote them.** Whether the day or the month goes first depends on that phone.
 - **Attachments** follow the matter's own list of types; the table says when some were left out (videos, contacts). At most
-  500 files, like any folder. Pictures and recordings are read as in any upload ([`media.md`](media.md)).
+  500 files, like any folder, and 300 MiB; past either the file is not opened and the person is told to export it without
+  files. Pictures and recordings are read as in any upload ([`media.md`](media.md)).
 - **It is material, not a petition:** the import makes no Donna request, in an iguala either.
 
 ## Donna answers in the group (layer 6, C6-5)
