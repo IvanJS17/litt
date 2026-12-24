@@ -708,12 +708,18 @@ export const resolveDocumentChangesTool = defineMcpTool({
             document_id: args.document_id,
             action: args.action,
             decided: done.resolved_edit_ids.length,
+            ...(done.closed_edit_ids.length ? { closed_edit_ids: done.closed_edit_ids } : {}),
             previous_version_id: done.from_version_id,
             version_id: done.version_id,
             version_number: done.version_number,
             remaining_pending: done.remaining_pending,
             training_held: done.training_held,
-            summary: `${done.resolved_edit_ids.length} change(s) ${args.action === "accept" ? "accepted" : "rejected"} in version ${done.version_number}. The version with the tracked changes was kept.`,
+            summary: [
+                `${done.resolved_edit_ids.length} change(s) ${args.action === "accept" ? "accepted" : "rejected"} in version ${done.version_number}. The version with the tracked changes was kept.`,
+                done.closed_edit_ids.length
+                    ? `${done.closed_edit_ids.length} other change(s) were inside a paragraph this removed, so they were closed as rejected.`
+                    : "",
+            ].filter(Boolean).join(" "),
         });
     },
 });

@@ -189,8 +189,7 @@ type Numbered = (paragraph: number) => { id: string } | string;
  * ids keep naming their paragraphs when others are inserted or deleted, so
  * every number of a call is one of the file as it was read.
  */
-function numberedParagraphs(session: Session, walked: WalkedParagraph[]): Numbered {
-    const anchors = paragraphAnchors(session);
+function numberedParagraphs(anchors: Map<string, string>, walked: WalkedParagraph[]): Numbered {
     const ids = walked.map((p) => anchors.get(p.path));
     return (paragraph) => {
         if (!(paragraph >= 1 && paragraph <= ids.length)) return `paragraph ${paragraph} does not exist: paragraphs run from 1 to ${ids.length}.`;
@@ -213,8 +212,19 @@ function onlyBodyParagraph(session: Session, locator: ParagraphLocator, what: st
     return found;
 }
 
-/** The id of the paragraph mark the last operation recorded, from the revisions that are new since `before`. */
-function newParagraphMarkId(session: Session, before: Set<string>, anchorId: string): string | null {
+/**
+ * Whether the paragraph holds a tracked insertion by `author`, its paragraph mark included. The engine
+ * removes those without trace when the same author deletes the paragraph.
+ */
+function holdsInsertionBy(node: XNode, author: string): boolean {
+    return (elName(node) === "w:ins" && elAttrs(node)["@_w:author"] === author) || elChildren(node).some((child) => holdsInsertionBy(child, author));
+}
+
+/**
+ * The id of the paragraph mark of this kind the last operation recorded, from the revisions that are new
+ * since `before`. A paragraph already proposed by another carries that mark too: its id is not this one.
+ */
+function newParagraphMarkId(session: Session, before: Set<string>, anchorId: string, kind: "ins" | "del"): string | null {
     for (const revision of session.listRevisions()) {
         if (before.has(revision.id)) continue;
         if (revision.anchorId !== anchorId && !revision.affectedAnchors.some((a) => a.id === anchorId)) continue;
@@ -224,13 +234,13 @@ function newParagraphMarkId(session: Session, before: Set<string>, anchorId: str
             const parts = key.split(":");
             const id = parts[parts.length - 1];
             const element = parts[parts.length - 2];
-            if ((element === "ins" || element === "del") && /^\d+$/.test(id)) return id;
+            if (element === kind && /^\d+$/.test(id)) return id;
         }
     }
     return null;
 }
 
-function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary: DocxEditSummary, numbered: Numbered, body: string | null): { jobs: InsertedParagraphJob[]; sources: string[] } {
+function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary: DocxEditSummary, numbered: Numbered, body: string | null, read: Map<string, XNode>, author: string): { jobs: InsertedParagraphJob[]; sources: string[] } {
     const jobs: { token: string; text: string; sourceId: string }[] = [];
     edits.forEach((edit, index) => {
         const refuse = (reason: string) => summary.paragraphErrors!.push({ index, reason });
@@ -240,9 +250,13 @@ function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary:
             if (typeof target === "string") return refuse(target);
             // The whole text of the paragraph: it is what the change is recorded with.
             const shown = paragraphOwnText(session.getAnchorInfo(target.id)) ?? String(edit.paragraph);
+            const node = read.get(target.id);
+            if (!node) return refuse("The paragraph could not be checked for pending changes, so it was not deleted.");
+            if (holdsInsertionBy(node, author))
+                return refuse("The paragraph holds a pending insertion by the same author, and deleting it would erase that change without trace. Accept or reject that change first, then delete the paragraph.");
             const done = session.deleteBlock(target.id);
             if (!done.success) return refuse(`The paragraph could not be deleted${done.error ? `: ${done.error.message ?? done.error.code}` : "."}`);
-            const markId = newParagraphMarkId(session, before, target.id);
+            const markId = newParagraphMarkId(session, before, target.id, "del");
             if (!markId) {
                 session.undo();
                 return refuse("The paragraph deletion could not be recorded as a tracked change, so it was not made.");
@@ -265,7 +279,7 @@ function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary:
         const done = session.insertParagraph(anchor.id, edit.op === "insert_after" ? "after" : "before", token);
         const created = done.created?.[0]?.id;
         if (!done.success || !created) return refuse(`The paragraph could not be inserted${done.error ? `: ${done.error.message ?? done.error.code}` : "."}`);
-        const markId = newParagraphMarkId(session, before, created);
+        const markId = newParagraphMarkId(session, before, created, "ins");
         if (!markId) {
             session.undo();
             return refuse("The paragraph insertion could not be recorded as a tracked change, so it was not made.");
@@ -621,9 +635,10 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
     let bytes: Uint8Array = new Uint8Array(input);
     if (args.kind === "resolve") {
         const summary = emptySummary("resolve");
-        const out = await resolveTrackedChange(Buffer.from(bytes), args.changeIds, args.mode);
+        const out = await resolveTrackedChange(Buffer.from(bytes), args.changeIds, args.mode, args.otherPendingIds ?? []);
         summary.found = out.found;
         summary.foundIds = out.foundIds;
+        summary.removedIds = out.removedIds;
         if (out.tooLarge) summary.tooLarge = true;
         return packEditResult(summary, out.bytes);
     }
@@ -666,11 +681,14 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
                     // Only a mode of 1 records changes: 0 and 2 write directly, silently.
                     session.setRevisionAuthor(args.author);
                     session.setTrackedChanges(1);
-                    const numbered = numberedParagraphs(session, body.paragraphs);
+                    const anchors = paragraphAnchors(session);
+                    const numbered = numberedParagraphs(anchors, body.paragraphs);
+                    // Each paragraph as it was read, substitutions of this call included.
+                    const read = new Map(body.paragraphs.flatMap(({ node, path }) => (anchors.has(path) ? [[anchors.get(path)!, node] as const] : [])));
                     // Comments first: they refer to the text the model read, before this call moves anything.
                     commentJobs = addCommentTokens(session, comments, args.author, args.commentLocale ?? "es-MX", summary.comments!, summary.commentErrors!, numbered);
                     applyFormats(session, args.formats, summary);
-                    jobs = applyParagraphs(session, paragraphs, summary, numbered, body.path).jobs;
+                    jobs = applyParagraphs(session, paragraphs, summary, numbered, body.path, read, args.author).jobs;
                     if (summary.formats.length || summary.paragraphs!.length || summary.comments!.length) bytes = session.save();
                 } finally {
                     session.close();

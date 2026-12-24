@@ -93,6 +93,8 @@ function arrange() {
 const read = [
   { table: "document_edits", data: PENDING_EDIT },
   { table: "documents", data: DOC },
+  // The document's other pending changes, whose marks the file is resolved around.
+  { table: "document_edits", data: [] },
 ] as const;
 // The new version: the seal is read from the version it is made on and from
 // where the document lives, then the database creates and activates it.

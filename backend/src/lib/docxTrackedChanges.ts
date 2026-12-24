@@ -1272,11 +1272,13 @@ function resolveInTree(
     doc: XNode[],
     changeIds: string[],
     mode: "accept" | "reject",
-): { found: boolean; foundIds: string[] } {
+    otherPendingIds: string[],
+): { found: boolean; foundIds: string[]; removedIds: string[] } {
     const ids = new Set(changeIds.map((s) => String(s)));
     let touched = false;
     // Which of the asked ids the file carried: a caller deciding several changes in one pass checks each.
     const matched = new Set<string>();
+    const asked: AskedDecision = { mode, ids, others: new Set(otherPendingIds.map((s) => String(s))), matched, removed: new Set() };
 
     const rewrite = (parentKids: XNode[]): XNode[] => {
         const out: XNode[] = [];
@@ -1288,16 +1290,13 @@ function resolveInTree(
             }
 
             // A paragraph whose MARK is a tracked insertion or deletion (an inserted or deleted
-            // whole paragraph) is decided as a whole by the id of its mark.
+            // whole paragraph) is decided as a whole by the id of its mark. What was asked by its own
+            // id and stays inside a kept paragraph is then decided below, like any change.
             if (name === "w:p") {
-                const markId = paragraphMark(n)?.id ?? "";
-                const decided = resolveParagraphMark(n, ids, mode, (id) => matched.add(id));
-                if (decided !== "none") {
+                const marks = paragraphMarks(n).filter((m) => ids.has(m.id));
+                if (marks.length) {
                     touched = true;
-                    matched.add(markId);
-                    if (decided === "drop") continue;
-                    out.push(n);
-                    continue;
+                    if (resolveContainer(n, marks, asked) === "drop") continue;
                 }
             }
 
@@ -1346,58 +1345,96 @@ function resolveInTree(
         setChildren(top, rewrite(docKids));
     }
 
-    return { found: touched, foundIds: [...matched] };
+    return { found: touched, foundIds: [...matched], removedIds: [...asked.removed] };
 }
 
-/** The tracked insertion/deletion marker inside w:pPr/w:rPr of a paragraph (its paragraph mark), if any. */
-export function paragraphMark(p: XNode): { kind: "w:ins" | "w:del"; id: string; owner: XNode[]; index: number } | null {
-    const pPr = elChildren(p).find((c) => elName(c) === "w:pPr");
-    const rPr = pPr ? elChildren(pPr).find((c) => elName(c) === "w:rPr") : undefined;
-    if (!rPr) return null;
-    const owner = elChildren(rPr);
-    const index = owner.findIndex((c) => elName(c) === "w:ins" || elName(c) === "w:del");
-    if (index < 0) return null;
-    return { kind: elName(owner[index]) as "w:ins" | "w:del", id: String(elAttrs(owner[index])["@_w:id"] ?? ""), owner, index };
-}
+/** A tracked insertion or deletion that marks a whole element, and the list that holds its marker. */
+type ContainerMark = { kind: "w:ins" | "w:del"; id: string; owner: XNode[]; index: number };
 
 /**
- * Decides a whole paragraph by the id of its paragraph mark. Accepting an insertion or rejecting a
- * deletion keeps the paragraph as plain content; rejecting an insertion or accepting a deletion
- * removes it, so the numbers that follow close up by themselves.
+ * The tracked insertion/deletion markers inside w:pPr/w:rPr of a paragraph (its paragraph mark).
+ * A paragraph proposed by one person and then deleted by another carries one of each.
  */
-function resolveParagraphMark(
-    p: XNode,
-    ids: Set<string>,
-    mode: "accept" | "reject",
-    decided?: (id: string) => void,
-): "none" | "drop" | "kept" {
-    const mark = paragraphMark(p);
-    if (!mark || !ids.has(mark.id)) return "none";
-    // Same-kind wrappers inside the paragraph (the words of an inserted paragraph, asked for by id as
-    // well) go the way the mark goes: kept as plain content, or removed with the paragraph. They are
-    // reported as decided so a multi-id call naming both is not refused (565-W1). A wrapper of the OTHER
-    // kind stays unreported: it is not decided in its own direction here, so the call still fails closed.
-    const removes = (mark.kind === "w:ins") === (mode === "reject");
-    // A kept paragraph unwraps only its direct children; a dropped one loses everything under it.
-    const sameKindIds = (node: XNode): string[] =>
-        elChildren(node).flatMap((c) => {
-            const name = elName(c);
-            if (name === mark.kind) {
-                const id = String(elAttrs(c)["@_w:id"] ?? "");
-                return ids.has(id) ? [id] : [];
-            }
-            return name === "w:pPr" || !removes ? [] : sameKindIds(c);
-        });
-    for (const id of sameKindIds(p)) decided?.(id);
-    if (removes) return "drop";
-    mark.owner.splice(mark.index, 1);
-    const kids = elChildren(p).flatMap((c) => {
-        const name = elName(c);
-        if (name !== mark.kind) return [c];
-        return mark.kind === "w:del" ? elChildren(c).map(unwrapDelText) : elChildren(c);
+export function paragraphMarks(p: XNode): ContainerMark[] {
+    const pPr = elChildren(p).find((c) => elName(c) === "w:pPr");
+    const rPr = pPr ? elChildren(pPr).find((c) => elName(c) === "w:rPr") : undefined;
+    if (!rPr) return [];
+    const owner = elChildren(rPr);
+    return owner.flatMap((c, index) => {
+        const kind = elName(c);
+        return kind === "w:ins" || kind === "w:del" ? [{ kind, id: String(elAttrs(c)["@_w:id"] ?? ""), owner, index }] : [];
     });
-    setChildren(p, kids);
+}
+
+/** The first of those markers, if any. */
+export function paragraphMark(p: XNode): ContainerMark | null {
+    return paragraphMarks(p)[0] ?? null;
+}
+
+/** One decision over the file: what was asked, the other pending changes, and what it reports. */
+type AskedDecision = {
+    mode: "accept" | "reject";
+    ids: Set<string>;
+    /** Ids of the document's pending changes that are not being decided. */
+    others: Set<string>;
+    matched: Set<string>;
+    /** Those of `others` that left the file with a container. */
+    removed: Set<string>;
+};
+
+/**
+ * Decides a container of tracked changes (a paragraph, by its paragraph mark) by the marks of its own
+ * that were asked. Deciding it decides only what is its own.
+ *
+ * It leaves (a rejected insertion, an accepted deletion) with everything in it: the asked ids inside
+ * count as decided and the other pending ones are reported as removed.
+ *
+ * It stays (an accepted insertion, a rejected deletion) and loses its own marks: the container mark,
+ * and every mark inside, at any depth, of the same kind and author that belongs to no other pending
+ * change. Everything else inside stays as it was.
+ */
+function resolveContainer(container: XNode, marks: ContainerMark[], asked: AskedDecision): "drop" | "kept" {
+    const { mode, ids, others, matched, removed } = asked;
+    const own = marks.map(({ kind, id, owner, index }) => ({ kind, id, owner, node: owner[index], author: elAttrs(owner[index])["@_w:author"] }));
+    for (const mark of own) matched.add(mark.id);
+
+    if (own.some((mark) => (mark.kind === "w:ins") === (mode === "reject"))) {
+        const gone = (node: XNode) => {
+            const name = elName(node);
+            if (name === "w:ins" || name === "w:del") {
+                const id = String(elAttrs(node)["@_w:id"] ?? "");
+                if (ids.has(id)) matched.add(id);
+                if (others.has(id)) removed.add(id);
+            }
+            elChildren(node).forEach(gone);
+        };
+        gone(container);
+        return "drop";
+    }
+
+    for (const mark of own) mark.owner.splice(mark.owner.indexOf(mark.node), 1);
+    // Bottom up, so what an unwrapped mark held is already clean.
+    const strip = (node: XNode): XNode[] => {
+        const name = elName(node);
+        if (!name) return [node];
+        setChildren(node, elChildren(node).flatMap(strip));
+        const id = String(elAttrs(node)["@_w:id"] ?? "");
+        const author = elAttrs(node)["@_w:author"];
+        if (others.has(id) || !own.some((mark) => mark.kind === name && mark.author === author)) return [node];
+        if (ids.has(id)) matched.add(id);
+        return name === "w:del" ? elChildren(node).map(restoreDeletedText) : elChildren(node);
+    };
+    setChildren(container, elChildren(container).flatMap(strip));
     return "kept";
+}
+
+/** Deleted text that no deletion covers any longer reads as text again, however deep it sits. */
+function restoreDeletedText(node: XNode): XNode {
+    const name = elName(node);
+    if (!name || name === "w:del") return node;
+    if (name === "w:delText") return unwrapDelText(node);
+    setChildren(node, elChildren(node).map(restoreDeletedText));
+    return node;
 }
 
 function unwrapDelText(n: XNode): XNode {
@@ -1418,11 +1455,17 @@ function unwrapDelText(n: XNode): XNode {
     return n;
 }
 
+/**
+ * Accepts or rejects the changes with these ids. `otherPendingIds` are the ids of the document's other
+ * pending changes: deciding a paragraph does not take them as its own, and `removedIds` says which of
+ * them left the file with a paragraph that was removed.
+ */
 export async function resolveTrackedChange(
     bytes: Buffer,
     changeIds: string[],
     mode: "accept" | "reject",
-): Promise<{ bytes: Buffer; found: boolean; foundIds: string[]; tooLarge?: true }> {
+    otherPendingIds: string[] = [],
+): Promise<{ bytes: Buffer; found: boolean; foundIds: string[]; removedIds?: string[]; tooLarge?: true }> {
     const zip = await JSZip.loadAsync(bytes);
     const docXmlFile = getZipEntry(zip, "word/document.xml");
     if (!docXmlFile) throw new Error("document.xml missing from docx");
@@ -1432,7 +1475,7 @@ export async function resolveTrackedChange(
     const parser = createParser();
     const tree = parser.parse(docXmlRaw) as XNode[];
 
-    const { found, foundIds } = resolveInTree(tree, changeIds, mode);
+    const { found, foundIds, removedIds } = resolveInTree(tree, changeIds, mode, otherPendingIds);
 
     const builder = createBuilder();
     const rebuilt = ensureXmlDeclaration(builder.build(tree));
@@ -1441,7 +1484,7 @@ export async function resolveTrackedChange(
         type: "nodebuffer",
         compression: "DEFLATE",
     });
-    return { bytes: out, found, foundIds };
+    return { bytes: out, found, foundIds, removedIds };
 }
 
 // ---------------------------------------------------------------------------

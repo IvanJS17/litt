@@ -6,9 +6,9 @@
 
 import JSZip from "jszip";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyTrackedEdits, resolveTrackedChange } from "../docxEditClient";
+import { applyTrackedEdits, readParagraphsBytes, resolveTrackedChange } from "../docxEditClient";
 import { MAX_PARAGRAPH_EDITS, validateParagraphEdit, type ParagraphEditInput } from "../docxEditInput";
-import { extractDocxBodyText } from "../docxTrackedChanges";
+import { extractDocxBodyText, extractTrackedChangeIds } from "../docxTrackedChanges";
 import { stopExtractionProcess } from "../extraction/isolated";
 
 beforeEach(() => vi.stubEnv("EXTRACTION_ISOLATION", "on"));
@@ -178,5 +178,42 @@ describe("paragraph edits: delete", () => {
         expect(count(xml, /<w:ins[ >]/g)).toBe(2);
         expect(count(xml, /<w:del[ >]/g)).toBe(2);
         void paragraphsOf;
+    });
+});
+
+describe("paragraph edits: deciding a paragraph decides only what is its own", () => {
+    const view = async (bytes: Buffer, which: "final" | "marked") =>
+        (await readParagraphsBytes(bytes, { view: which, maxChars: 4000 }))!.paragraphs.map((p) => p.text);
+
+    it("leaves no mark when an inserted paragraph is accepted together with the substitution inside it", async () => {
+        const inserted = await applyTrackedEdits(await numberedContract(), [], {
+            author: "Ana Prueba",
+            paragraphs: [{ op: "insert_after", anchor: "Dos beta", text: "El anticipo es de 300 pesos." }],
+        });
+        const substituted = await applyTrackedEdits(inserted.bytes, [{ find: "300", replace: "350", context_before: "de ", context_after: " pesos" }], { author: "Ana Prueba" });
+        const [change] = substituted.changes;
+
+        const done = await resolveTrackedChange(substituted.bytes, [inserted.paragraphs[0].insId!, change.delId!, change.insId!], "accept");
+
+        expect(await view(done.bytes, "marked")).toEqual(await view(done.bytes, "final"));
+        expect(await view(done.bytes, "final")).toContain("El anticipo es de 350 pesos.");
+        expect(await extractTrackedChangeIds(done.bytes)).toEqual([]);
+    });
+
+    it("leaves another person's pending insertion and deletion as they were when a deletion of their paragraph is rejected", async () => {
+        const by = 'w:author="Parte B" w:date="2026-01-01T00:00:00Z"';
+        const run = (tag: "t" | "delText", text: string) => `<w:r><w:${tag} xml:space="preserve">${text}</w:${tag}></w:r>`;
+        const zip = await JSZip.loadAsync(await numberedContract());
+        const xml = await zip.file("word/document.xml")!.async("string");
+        const theirs = `<w:p>${run("t", "El anticipo es de 100 pesos")}<w:del w:id="7" ${by}>${run("delText", " más IVA")}</w:del><w:ins w:id="8" ${by}>${run("t", " al contado")}</w:ins>${run("t", ".")}</w:p>`;
+        zip.file("word/document.xml", xml.replace("<w:body>", `<w:body>${theirs}`));
+        const base = await zip.generateAsync({ type: "nodebuffer" });
+        const removed = await applyTrackedEdits(base, [], { author: "Ana Prueba", paragraphs: [{ op: "delete", paragraph: "El anticipo es de 100 pesos" }] });
+        expect(removed.paragraphErrors).toEqual([]);
+
+        const done = await resolveTrackedChange(removed.bytes, [removed.paragraphs[0].delId!], "reject");
+
+        expect(await view(done.bytes, "marked")).toEqual(await view(base, "marked"));
+        expect(await extractTrackedChangeIds(done.bytes)).toEqual(await extractTrackedChangeIds(base));
     });
 });

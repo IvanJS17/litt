@@ -1873,3 +1873,138 @@ describe("reading and editing a Word document by paragraph", () => {
         expect(tables().document_edits).toContainEqual(expect.objectContaining({ deleted_text: "Uno.", status: "pending" }));
     });
 });
+
+describe("deciding a proposed paragraph decides only what is its own", () => {
+    beforeEach(signing);
+    const FIRST = "Primera cláusula.";
+    const ADDED = "El anticipo es de 300 pesos.";
+    const LAST = "Firmas.";
+    const insertion = { paragraph_edits: [{ op: "insert_after", anchor: 1, text: ADDED }] };
+    const substitution = { edits: [{ ...substitute("300", "350", "de ", " pesos"), paragraph: 2 }] };
+
+    /** The last write becomes the file of the current version, as activating it does. */
+    const publish = () => void h.bytes.set("p/1", h.uploaded.get(h.written[h.written.length - 1])!);
+    async function connectAs(person: PersonName, name: string) {
+        tables().user_profiles.find((p) => p.user_id === PEOPLE[person].id)!.display_name = name;
+        as(person);
+        return connect();
+    }
+    async function propose(token: string, args: object): Promise<string> {
+        const out = await callTool(token, "edit_document", { ...onPublic, ...args });
+        expect(out.ok, out.raw).toBe(true);
+        publish();
+        return out.data.changes[0].edit_id as string;
+    }
+    async function decide(token: string, action: "accept" | "reject", edit_ids: string[]) {
+        const asked = { document_id: DOC_PUBLIC, action, edit_ids };
+        const shown = await callTool(token, "resolve_document_changes", asked);
+        const done = await callTool(token, "resolve_document_changes", { ...asked, confirm: shown.data.confirm_token });
+        expect(done.ok, done.raw).toBe(true);
+        publish();
+        return done.data;
+    }
+    const lines = async (token: string, view: string) =>
+        numberedLines((await callTool(token, "read_document", { document_id: DOC_PUBLIC, view })).data.content).map((l) => l.text);
+    const row = (id: string) => tables().document_edits.find((r) => r.id === id)!;
+
+    it("accepting only an inserted paragraph leaves the substitution inside it pending whole, and rejecting that one then restores the first proposal", async () => {
+        store(await word([FIRST, LAST]));
+        const token = await connectAs("owner", "Ana Prueba");
+        const paragraph = await propose(token, insertion);
+        const inside = await propose(token, substitution);
+
+        await decide(token, "accept", [paragraph]);
+
+        expect(await lines(token, "marked")).toEqual([FIRST, "El anticipo es de {--300--}{++350++} pesos.", LAST]);
+        expect([row(paragraph).status, row(inside).status]).toEqual(["accepted", "pending"]);
+        await decide(token, "reject", [inside]);
+        expect(await lines(token, "marked")).toEqual([FIRST, ADDED, LAST]);
+    });
+
+    it("rejecting only an inserted paragraph closes the substitution inside it with that decision, and says so", async () => {
+        store(await word([FIRST, LAST]));
+        const token = await connectAs("owner", "Ana Prueba");
+        const paragraph = await propose(token, insertion);
+        const inside = await propose(token, substitution);
+
+        const done = await decide(token, "reject", [paragraph]);
+
+        expect(done).toMatchObject({ decided: 1, closed_edit_ids: [inside], remaining_pending: 0 });
+        expect(done.summary).toContain("1 other change(s) were inside a paragraph this removed, so they were closed as rejected.");
+        expect(await lines(token, "marked")).toEqual([FIRST, LAST]);
+        expect(row(inside)).toMatchObject({ status: "rejected", resolved_by: PEOPLE.owner.id, resolved_via: "mcp", resolved_version_id: row(paragraph).resolved_version_id });
+    });
+
+    it("keeping a paragraph its author had already struck a phrase of leaves that deletion pending and decidable", async () => {
+        store(await word([FIRST, "El anticipo es de 100 pesos más IVA.", LAST]));
+        const token = await connectAs("owner", "Ana Prueba");
+        const phrase = await propose(token, { edits: [substitute(" más IVA", "", "100 pesos", ".")] });
+        const removal = await propose(token, { paragraph_edits: [{ op: "delete", paragraph: 2 }] });
+
+        await decide(token, "reject", [removal]);
+
+        expect(await lines(token, "marked")).toEqual([FIRST, "El anticipo es de 100 pesos{-- más IVA--}.", LAST]);
+        expect(row(phrase).status).toBe("pending");
+        expect(await decide(token, "accept", [phrase])).toMatchObject({ decided: 1, remaining_pending: 0 });
+        expect(await lines(token, "marked")).toEqual([FIRST, "El anticipo es de 100 pesos.", LAST]);
+    });
+
+    it("does not delete a paragraph that holds a pending insertion of the same author, proposed before or in the same call", async () => {
+        store(await word([FIRST, ADDED, LAST]));
+        const token = await connectAs("owner", "Ana Prueba");
+        const removal = { paragraph_edits: [{ op: "delete", paragraph: 2 }] };
+        const refusal = "paragraph_edits[0]: The paragraph holds a pending insertion by the same author";
+
+        const together = await callTool(token, "edit_document", { ...onPublic, ...substitution, ...removal });
+
+        expect(together.code).toBe("edit_not_applied");
+        expect(together.data.detail).toContain(refusal);
+        expect(h.written).toEqual([]);
+        expect(tables().document_edits).toEqual([]);
+
+        await propose(token, substitution);
+        const later = await callTool(token, "edit_document", { ...onPublic, ...removal });
+
+        expect(later.data.detail).toContain(refusal);
+        expect(h.written).toHaveLength(1);
+        expect(tables().document_edits).toHaveLength(1);
+    });
+
+    it("decides the deletion of another person's proposed paragraph by its own mark, leaving the proposal as it was", async () => {
+        store(await word([FIRST, LAST]));
+        const author = await connectAs("owner", "Ana Prueba");
+        const paragraph = await propose(author, insertion);
+        const other = await connectAs("editor", "Parte B");
+        const removal = await propose(other, { paragraph_edits: [{ op: "delete", paragraph: 2 }] });
+
+        await decide(other, "reject", [removal]);
+
+        expect(await lines(other, "marked")).toEqual([FIRST, `{++${ADDED}++}`, LAST]);
+        expect([row(paragraph).status, row(removal).status]).toEqual(["pending", "rejected"]);
+    });
+
+    it("decides the same way from the web card", async () => {
+        const token = await connectAs("owner", "Ana Prueba");
+        const web = async (action: "accept" | "reject", id: string) => {
+            const res = await request(app).post(`/single-documents/${DOC_PUBLIC}/edits/${id}/${action}`);
+            expect(res.status, res.text).toBe(200);
+            publish();
+        };
+        const proposed = async () => {
+            store(await word([FIRST, LAST]));
+            return [await propose(token, insertion), await propose(token, substitution)];
+        };
+
+        const [kept, keptInside] = await proposed();
+        await web("accept", kept);
+
+        expect(await lines(token, "marked")).toEqual([FIRST, "El anticipo es de {--300--}{++350++} pesos.", LAST]);
+        expect(row(keptInside).status).toBe("pending");
+
+        const [removed, removedInside] = await proposed();
+        await web("reject", removed);
+
+        expect(await lines(token, "marked")).toEqual([FIRST, LAST]);
+        expect(row(removedInside)).toMatchObject({ status: "rejected", resolved_via: "web", resolved_version_id: "new-version" });
+    });
+});
