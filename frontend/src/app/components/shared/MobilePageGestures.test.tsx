@@ -117,6 +117,16 @@ describe("MobilePageGestures", () => {
         dialog.remove();
     });
 
+    it("leaves the page alone while a confirmation asks for an answer", () => {
+        const { row, onRefresh } = renderPage();
+        const question = document.createElement("div");
+        question.setAttribute("role", "alertdialog");
+        document.body.append(question);
+        drag(row, { x: 195, y: 100 }, { x: 195, y: 400 });
+        expect(onRefresh).not.toHaveBeenCalled();
+        question.remove();
+    });
+
     it("does not pull pages that are not lists", () => {
         pathname = "/settings/appearance";
         const { row, onRefresh } = renderPage();

@@ -71,6 +71,8 @@ describe("mobileBackTarget", () => {
         expect(mobileBackTarget("/settings/appearance")).toBe("/settings/menu");
         expect(mobileBackTarget("/settings")).toBe("/settings/menu");
         expect(mobileBackTarget("/skills/assistant/1")).toBe("/skills");
+        expect(mobileBackTarget("/skills/addons/packs/contratos")).toBe("/skills/addons");
+        expect(mobileBackTarget("/skills/addons")).toBe("/skills");
         expect(mobileBackTarget("/playbooks/p1")).toBe("/playbooks");
         expect(mobileBackTarget("/projects/p1/tabular-reviews")).toBe("/projects/p1");
         expect(mobileBackTarget("/tabular-reviews/r1")).toBe("/tabular-reviews");
@@ -130,6 +132,9 @@ describe("mobilePageMotion", () => {
     it("does not move outside the tabs or on the same page", () => {
         expect(mobilePageMotion("/onboarding", "/assistant")).toBe("none");
         expect(mobilePageMotion("/projects", "/projects/")).toBe("none");
+        // The root is outside the tabs, written with or without its slash.
+        expect(mobilePageMotion("/", "/projects")).toBe("none");
+        expect(mobilePageMotion("/projects", "")).toBe("none");
     });
 });
 
