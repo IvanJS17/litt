@@ -19,8 +19,8 @@ has the parser's limits (200 MB in, 64 MB out, time and memory per
 | Client: `applyTrackedEdits`, `resolveTrackedChange`, `cleanCopyBytes` | `lib/docxEditClient.ts` | API |
 | The op body | `lib/docxEdit.ts` | parser only |
 | Tracked substitutions and accept/reject of one change (the XML rewriter) | `lib/docxTrackedChanges.ts`, called by the op | parser only |
-| Format changes, paragraph inserts/deletes and clean copy (`docxodus`, WebAssembly) | `lib/docxEdit.ts` via `lib/docxCompare.ts` `loadEngine` | parser only |
-| Completing an inserted paragraph (literal text, neighbour's numbering and format) | `lib/docxParagraphEdits.ts`, called by the op | parser only |
+| Format changes, paragraph and table-row inserts/deletes and clean copy (`docxodus`, WebAssembly) | `lib/docxEdit.ts` via `lib/docxCompare.ts` `loadEngine` | parser only |
+| Completing an inserted paragraph or table row (literal text, neighbour's numbering and format) | `lib/docxParagraphEdits.ts`, called by the op | parser only |
 | Comments by the assistant (anchor, plain text, author) | `lib/docxCommentEdits.ts`, called by the op | parser only |
 
 The XML rewriter stayed as the engine of substitutions, so today's behaviour
@@ -53,6 +53,8 @@ was made from.
   a deletion keeps it as plain content; rejecting an insertion or accepting a deletion removes
   the paragraph entirely (no empty paragraph left). See «Numbering» and «Deciding a paragraph that
   holds other changes» below.
+- **Tracked table-row insert / delete** (`edit_document.row_edits`, connected applications only, up to 50 per
+  call): one `document_edits` row each, keyed by the id of the row mark. See «Table rows».
 - **Comment** (`edit_document.comment_edits`, up to 30 per call): `{anchor, text}`. A native Word
   comment (`w:comment`, not a tracked change: nothing to accept or reject; the person replies or
   deletes it in the editor or in Word). See «Comments» below. A connected application can also
@@ -128,6 +130,8 @@ pending inserted paragraph included) is not deleted: the engine would erase that
 substitutions of a call are written first, so a substitution and the deletion of its paragraph in one call are
 refused too. Another person's pending marks, and the author's own pending deletion, do not prevent it.
 
+A table row proposed as inserted or deleted is decided by the same rule (see «Table rows»).
+
 **Known limits.** A mark of the same kind and author that LiTT did not record (made in Word under the same
 name, for example) cannot be told apart from the paragraph's own: it leaves with the paragraph mark when the
 paragraph stays. A decision taken inside the viewer (right-click) is the editor's own; the rule applies to the
@@ -135,6 +139,49 @@ decisions the server writes.
 
 Tests: `__tests__/integration/mcp.tools.routes.test.ts` (the connected tools and the web card),
 `lib/__tests__/docxEditParagraphs.test.ts` (the resolver on files the op made).
+
+## Table rows
+
+A connected application deletes a row, or inserts one next to it, with `edit_document.row_edits`:
+`{op: "delete", paragraph}` or `{op: "insert_after" | "insert_before", paragraph, cells}`. The assistant in
+LiTT and in Word has no rows.
+
+- **Naming the row.** `paragraph` is the number of a paragraph that is in the row (see «Paragraph numbers»); in
+  a table inside a cell it names the inner table's row. Every row of a call is located in the file as it was
+  read, with the anchors taken when the session opens.
+- **What is written.** The row mark in `w:trPr`, the mark of each paragraph of the row and, for a deletion, its
+  text in `w:del`, all in the person's name.
+- **A new row** has the cells of the row it goes next to, with their cell properties; each paragraph takes the
+  paragraph properties and the run format of the first paragraph of the cell it is modelled on. `cells` fills
+  from left to right, one line of at most 5,000 characters each, stored as typed (the engine reads a cell's text
+  as markdown and gives the paragraph no format, so the op writes a token and completes it like an inserted
+  paragraph). Cells not given stay empty, and at least one has text: a row without any would not show in a
+  reading by paragraph.
+- **One change each.** A deletion records the row mark's id in `del_w_id` and the cells' texts in
+  `deleted_text`, from left to right joined by ` | ` (the paragraphs of one cell by a space), with no bound of
+  its own, like a deleted paragraph. An insertion records `ins_w_id` and, in `inserted_text`, the texts given,
+  joined the same way. It is listed, shown and decided like a paragraph, and the reason is kept the same way.
+- **Refused, writing nothing:** a paragraph that is not in a table; a row that is already a pending inserted or
+  deleted row, whoever proposed it; deleting a row that holds, at any depth, a pending insertion by the same
+  author (also one made earlier in the same call: a substitution, or a row inserted in a table inside it);
+  deleting a row that would leave its table with none of the rows it had when read, not counting those with a
+  pending deletion and those this call deletes (a row inserted by an earlier call counts, one inserted by this
+  call does not); deleting the same row twice; more texts than the row has cells; a new row with no text; and
+  what the engine refuses, with its message (today, a row where a vertical merge starts).
+- **Deciding.** A row is a container like a paragraph: the same `resolveContainer`, with the marks of its
+  `w:trPr`. See «Deciding a paragraph that holds other changes»; everything there holds for a row. A table that a
+  decision leaves without any row is removed. A pending row inside the decided one (a table inside a cell) keeps
+  what it marks as its own: every insertion or deletion in it of its row mark's kind and author.
+
+**Known limits.**
+
+- With two pending deletions, a row and one inside it, rejecting the inner one first reads its text as live
+  again although the outer row is still pending deletion; deciding the outer row then gives the right result.
+- A row inserted inside a vertically merged block gets a continuation cell in the merged column. The text given
+  for that cell is written in the file; Word shows the merged cell there (not checked in Word).
+- An export with reasons does not put a row change's reason in the margin: it is counted in `reasons_not_added`.
+
+Tests: `__tests__/integration/mcp.tools.routes.test.ts` («table rows»), `lib/__tests__/docxEditRows.test.ts`.
 
 ## Comments
 
@@ -190,7 +237,8 @@ for an unknown field (the supported ones are listed), an `op` that is not one of
 text that is empty, longer than 5000 characters or has line breaks (one paragraph per op), an
 anchor/`like`/`paragraph` that is not found or matches several paragraphs («use a longer piece
 of text»), or one inside a table or content control. A paragraph that holds a pending insertion of the
-same author is not deleted (see «Deciding a paragraph that holds other changes»). If the engine cannot record the change as
+same author is not deleted (see «Deciding a paragraph that holds other changes»). What a row edit refuses is in
+«Table rows». If the engine cannot record the change as
 a tracked one, the op undoes it and refuses. A body that
 inflates past 8 MB, or a package that lies about its size, is refused by the
 parser's limits (and text with a character XML cannot carry is refused, see below); `acceptAllRevisions` fails closed, so a clean copy is never half clean.
@@ -460,8 +508,9 @@ and the same routes as before). Nothing here adds a route, a table or a permissi
    the bottom). The editor lists them as ONE review item, and the viewer now finds, highlights, scrolls to
    and decides the change by all of them: `expandRevisionIds` (`views/docxRevisionIds.ts`) widens the ids a
    card knows to every address of the editor's item (not through a native replacement, which the editor
-   pairs with a neighbour whatever their edits). New annotations also carry `w_ids` (the ids the op saw in
-   the saved paragraph), and the card's optimistic repaint (`docxEditElements`) reaches the mark and the words.
+   pairs with a neighbour whatever their edits). New annotations also carry `w_ids` (the ids of the paragraph's
+   or row's own marks: its mark and the insertions or deletions inside it of the same kind and author, never
+   another person's), and the card's optimistic repaint (`docxEditElements`) reaches the mark and the words.
    On the server, deciding several changes at once (`resolveChanges`, used by the MCP tools and the batch
    decision) is ONE op call with every id of every change; the op says which ids it found
    (`foundIds`), and a change none of whose ids is in the file is refused as before (`changes_changed`),
