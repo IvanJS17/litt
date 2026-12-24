@@ -377,9 +377,9 @@ function applyRows(session: Session, edits: RowEditInput[], summary: DocxEditSum
     const extended: XNode[] = [];
     edits.forEach((edit, index) => {
         const refuse = (reason: string) => summary.rowErrors!.push({ index, reason });
-        const found = numbered(edit.paragraph);
-        if (typeof found === "string") return refuse(found);
         const paragraph = body.paragraphs[edit.paragraph - 1];
+        // Out of range: the same refusal the other numbered edits give. The row needs no anchor of the paragraph.
+        if (!paragraph) return refuse(numbered(edit.paragraph) as string);
         const place = rowPlaceOf(body.children, body.path!, paragraph.path);
         if (!place) return refuse(`paragraph ${edit.paragraph} is not in a table: a row is named by the number of a paragraph that is in it.`);
         const cell = cells.get(place.cellPath);
