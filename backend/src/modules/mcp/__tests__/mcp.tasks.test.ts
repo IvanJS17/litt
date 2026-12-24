@@ -44,6 +44,7 @@ describe("which tools hand out a task", () => {
             args: { review_id: REVIEW, chat_id: CHAT, turn_id: TURN },
         });
         expect(TASK_FOLLOWS.run_playbook_review({ run_id: "r1", status: "running" }, {})).toMatchObject({ reader: "playbook_run", args: { run_id: "r1" } });
+        expect(TASK_FOLLOWS.run_request_triage({ matter_id: "m1", request_id: "q1", pending: true }, {})).toMatchObject({ reader: "request_triage", args: { matter_id: "m1", request_id: "q1" } });
         expect(TASK_FOLLOWS.read_scanned_document({ document_id: "d1", status: "processing" }, {})).toMatchObject({ reader: "scan_reading", args: { document_id: "d1" } });
         expect(TASK_FOLLOWS.create_playbook_draft({ import_id: "i1", status: "running" }, { workspace: "w1" })).toMatchObject({ reader: "playbook_import", args: { import_id: "i1", workspace: "w1" } });
         expect(TASK_FOLLOWS.create_playbook_draft({ import_id: "i1", status: "running" }, {})).toMatchObject({ reader: "playbook_import", args: { import_id: "i1" } });

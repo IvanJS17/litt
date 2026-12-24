@@ -52,6 +52,7 @@ import type { McpPrincipal } from "./mcp.principal";
 import { runMcpTool, type AnyMcpTool, type McpToolOutput } from "./mcp.tools";
 import { getChatTurn, stopChatTurnTool } from "./mcp.tools.chat";
 import { ownershipProbeOf, readPlaybookImportForTask } from "./mcp.tasks.readers";
+import { getRetainerRequest } from "./mcp.tools.donna";
 import { getPlaybookRunTool } from "./mcp.tools.playbooks";
 import { getScanReadingStateTool } from "./mcp.tools.scans";
 import { getTabularChatTurn, stopTabularChatTurn } from "./mcp.tools.tabularChats";
@@ -89,6 +90,8 @@ export const READERS = {
     playbook_run: { tool: getPlaybookRunTool, working: statusIs("running") },
     scan_reading: { tool: getScanReadingStateTool, working: statusIs("processing") },
     playbook_import: { tool: readPlaybookImportForTask, working: statusIs("running") },
+    // The run tool says `pending`; the read says it inside the card.
+    request_triage: { tool: getRetainerRequest, working: (answer) => answer.pending === true || objectOf(answer.triage)?.pending === true },
 } satisfies Record<string, Reader>;
 
 export type ReaderName = keyof typeof READERS;
@@ -136,6 +139,11 @@ export const TASK_FOLLOWS: Record<string, (answer: Record<string, unknown>, args
         return review_id && chat_id && turn_id ? { reader: "tabular_chat_turn", args: { review_id, chat_id, turn_id }, answer } : null;
     },
     run_tabular_review: tabularRun,
+    run_request_triage: (answer) => {
+        const matter_id = text(answer.matter_id);
+        const request_id = text(answer.request_id);
+        return matter_id && request_id ? { reader: "request_triage", args: { matter_id, request_id }, answer } : null;
+    },
     run_playbook_review: (answer) => {
         const run_id = text(answer.run_id);
         return run_id ? { reader: "playbook_run", args: { run_id }, answer } : null;

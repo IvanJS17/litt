@@ -39,6 +39,11 @@ export const MCP_AAL2_ACTIONS: Readonly<Record<string, readonly string[]>> = {
     update_playbook: ["PUT /:playbookId (playbooks/playbooks.routes.ts playbooksRouter)"],
     create_playbook_draft: ["POST /drafts (playbooks/playbooks.routes.ts playbooksRouter)"],
     import_playbook: ["POST /import (playbooks/playbooks.routes.ts playbooksRouter)"],
+    create_retainer_request: ["POST / (requests/requests.routes.ts requestsRouter)"],
+    update_retainer_request: ["PATCH /:requestId (requests/requests.routes.ts requestsRouter)"],
+    decide_triage_item: ["POST /:requestId/triage/items/:itemId/decision (requests/requests.routes.ts requestsRouter)"],
+    run_request_triage: ["POST /:requestId/triage (requests/requests.routes.ts requestsRouter)"],
+    add_matter_member: ["POST /:requestId/members (requests/requests.routes.ts requestsRouter)"],
 };
 
 export const MFA_CONNECTION_REQUIRED = "mfa_connection_required";

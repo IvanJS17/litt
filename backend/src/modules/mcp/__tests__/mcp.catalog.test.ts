@@ -89,6 +89,7 @@ describe("MCP catalog", () => {
             run_playbook_review: "background",
             create_playbook_draft: "background", // LiTT's model writes the rules on a key: the attempt outlives the call
             import_playbook: "background",
+            run_request_triage: "background",
             run_tabular_review: "background",
             start_chat: "background",
             send_chat_message: "background",
@@ -129,6 +130,10 @@ describe("MCP catalog", () => {
             "share_chat", // the same on one conversation
             "create_playbook", // one row, like POST /playbooks
             "update_playbook", // one playbook's content, like PUT /playbooks/:id
+            "create_retainer_request", // one row; Donna's run after it is the web's own background run, under her caps
+            "update_retainer_request", // one row, through the web's own service
+            "decide_triage_item", // one decision row, and the request's type or complexity
+            "add_matter_member", // one membership row
         ]);
         const actual: Record<string, "sync" | "background"> = {};
         for (const tool of MCP_TOOLS) {
@@ -141,8 +146,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 80 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) and the three of the Papelera", () => {
-        expect(MCP_TOOLS).toHaveLength(80);
+    it("offers 86 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera and the six of a retainer's requests (one read with Donna's card, five writes)", () => {
+        expect(MCP_TOOLS).toHaveLength(86);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
@@ -299,6 +304,8 @@ describe("MCP catalog", () => {
         "saveOrgFirmProfileBody", "saveOrgSplitClassesList", "setOrgMemberDataPolicy", "setOrgManagedAccounts", "setOrgPersonalApiKeysAllowed",
         "saveOrgApiKey", "setOrgApiKeyEnabled", "saveOrgRouterModels", "saveOrgLogo", "removeOrgLogo", "restoreOrganization",
         "resolveDepartureArchive", "resolveDepartureArchives",
+        // a retainer's requests, Donna's triage and adding a person to a matter from one
+        "createMatterRequest", "updateMatterRequest", "decideTriageItem", "runTriageNow", "addMatterMember",
         // permanent destruction of document bytes: a tool moves to the Papelera and never deletes for good
         "deleteDocument", "deleteVersion", "purgeMatterDocument", "deleteProject", "deleteProjectFolder", "deleteLibraryFolder", "bulkDeleteLibraryDocuments", "deleteSkill", "deleteSkillAsset",
         "deleteCollectionDocuments", "deleteDocumentAndVersionFiles", "deleteProjectsByIds",
@@ -355,8 +362,9 @@ describe("MCP catalog", () => {
         "mcp.tools.sharing.ts": ["grantProjectAccess", "revokeProjectAccess", "grantChatAccess", "revokeChatAccess"],
         "mcp.tools.playbookWrites.ts": ["createPlaybook", "updatePlaybookContent"],
         "mcp.tools.playbookDraft.ts": ["queuePlaybookDraft", "queuePlaybookImport"],
+        "mcp.tools.requests.ts": ["createMatterRequest", "updateMatterRequest", "decideTriageItem", "runTriageNow", "addMatterMember"],
     };
-    const AAL2_ROUTE_FILES = ["projects/projects.routes.ts", "chat/chat.routes.ts", "playbooks/playbooks.routes.ts"];
+    const AAL2_ROUTE_FILES = ["projects/projects.routes.ts", "chat/chat.routes.ts", "playbooks/playbooks.routes.ts", "requests/requests.routes.ts"];
 
     it("keeps every tool, toolkit, prompt and resource off the service functions the guarded routes call, except the tools that answer the second factor with the connection (design §6.3)", () => {
         const dir = join(__dirname, "..");
@@ -411,6 +419,7 @@ describe("MCP catalog", () => {
             send_project_chat_message: ["mcp.tools.projectChats.ts"],
             send_tabular_chat_message: ["mcp.tools.tabularChats.ts"],
             run_tabular_review: ["mcp.tools.tabular.ts"],
+            run_request_triage: ["mcp.tools.requests.ts"],
             run_playbook_review: ["mcp.tools.playbooks.ts"],
             create_playbook_draft: ["mcp.tools.playbookDraft.ts"],
             import_playbook: ["mcp.tools.playbookDraft.ts"],

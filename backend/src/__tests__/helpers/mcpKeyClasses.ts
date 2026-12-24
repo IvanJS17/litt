@@ -10,10 +10,15 @@
 //   pinned-key          the tool continues a conversation whose key is already fixed
 //                       and never asks for a default.
 //   third-party-key     a saved key of a service that is not a model (LandingAI).
+//   triage-route        Donna's triage, on the route the web's own run resolves
+//                       (`resolveExtractionRoute`: the person's own key where the firm
+//                       allows it, else the firm's, never the deployment's; the firm's
+//                       key alone, `resolveDonnaChannelRoute`, for a request a rule made),
+//                       plus the platform's Jev key to classify. No app names a key.
 //   no-litt-key         no key is spent: the connected app's own model does the thinking,
 //                       or LiTT only reads and writes data.
 
-export type KeyClass = "default-key" | "key-bag" | "pinned-key" | "third-party-key" | "no-litt-key";
+export type KeyClass = "default-key" | "key-bag" | "pinned-key" | "third-party-key" | "triage-route" | "no-litt-key";
 
 const classes = {
     // run_skill: its tabular branch uses the workspace's key bag, its assistant branch takes the default key.
@@ -21,6 +26,8 @@ const classes = {
     "key-bag": ["run_tabular_review"],
     "pinned-key": ["send_chat_message", "send_project_chat_message"],
     "third-party-key": ["read_scanned_document", "propose_case_file_split"],
+    // create_retainer_request: the analysis it starts in the background where Donna is on.
+    "triage-route": ["run_request_triage", "create_retainer_request"],
     "no-litt-key": [
         "whoami", "list_workspaces", "find_matters", "get_matter", "create_matter", "list_matter_documents", "search_documents",
         "read_document", "list_document_versions", "create_note_document", "request_document_upload", "complete_document_upload",
@@ -35,6 +42,7 @@ const classes = {
         "remove_document", "restore_document", "list_matter_trash",
         "export_document",
         "share_matter", "share_chat", "create_playbook", "update_playbook",
+        "get_retainer_request", "update_retainer_request", "decide_triage_item", "add_matter_member",
     ],
 } as const satisfies Record<KeyClass, readonly string[]>;
 
