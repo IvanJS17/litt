@@ -366,18 +366,27 @@ export function paragraphsIn(nodes: XNode[], path: string): WalkedParagraph[] {
 }
 
 /**
+ * The body of word/document.xml: its element path (a page colour, w:background,
+ * puts it second) and its children. Null when the document has no w:body.
+ */
+export function bodyOf(tree: XNode[]): { path: string; children: XNode[] } | null {
+    for (const top of tree) {
+        if (elName(top) !== "w:document") continue;
+        const parts = elChildren(top).filter(isElement);
+        const index = parts.findIndex((c) => elName(c) === "w:body");
+        if (index >= 0) return { path: `/*[1]/*[${index + 1}]`, children: elChildren(parts[index]) };
+    }
+    return null;
+}
+
+/**
  * The paragraphs of the body; a paragraph's number is its position here, from 1.
  * One walk for the reader, the matcher and whoever names a paragraph by number.
  * Null when the document has no w:body.
  */
 export function bodyParagraphs(tree: XNode[]): WalkedParagraph[] | null {
-    for (const top of tree) {
-        if (elName(top) !== "w:document") continue;
-        const parts = elChildren(top).filter(isElement);
-        const index = parts.findIndex((c) => elName(c) === "w:body");
-        if (index >= 0) return paragraphsIn(elChildren(parts[index]), `/*[1]/*[${index + 1}]`);
-    }
-    return null;
+    const body = bodyOf(tree);
+    return body ? paragraphsIn(body.children, body.path) : null;
 }
 
 /** Markers that take no room on the page: a word can go across them. */

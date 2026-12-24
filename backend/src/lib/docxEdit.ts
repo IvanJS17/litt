@@ -27,6 +27,7 @@ import JSZip from "jszip";
 import { loadEngine } from "./docxCompare";
 import {
     applyTrackedEdits,
+    bodyOf,
     bodyParagraphs,
     createParser,
     DOCUMENT_TOO_LARGE_TO_EDIT,
@@ -84,8 +85,11 @@ async function readBody(bytes: Uint8Array): Promise<{ zip: JSZip; xml: string | 
 
 const bodyIsEditable = async (bytes: Uint8Array): Promise<boolean> => (await readBody(bytes)).xml !== null;
 
-/** The paragraphs of a body by number: the position in this list, from 1. */
-const walkBody = (xml: string): WalkedParagraph[] => bodyParagraphs(createParser().parse(xml) as XNode[]) ?? [];
+/** The body of a document.xml: its element path, and its paragraphs by number (the position in the list, from 1). */
+function walkBody(xml: string): { path: string | null; paragraphs: WalkedParagraph[] } {
+    const body = bodyOf(createParser().parse(xml) as XNode[]);
+    return body ? { path: body.path, paragraphs: paragraphsIn(body.children, body.path) } : { path: null, paragraphs: [] };
+}
 
 type Session = ReturnType<Awaited<ReturnType<typeof loadEngine>>["openDocxSession"]>;
 type Run = { effective?: { bold?: boolean; italic?: boolean; fontSizePts?: number; fontFamily?: string } };
@@ -153,16 +157,28 @@ function applyFormats(session: Session, formats: FormatEditInput[], summary: Doc
     });
 }
 
-// A paragraph three levels down is a child of w:body, wherever the body is in the document
-// (a page colour, w:background, comes before it). The capture is its position among the body's children.
-const BODY_CHILD_PATH = /^\/\*\[1\]\/\*\[\d+\]\/\*\[(\d+)\]$/;
+const MAIN_PART = "/word/document.xml";
+const ONE_STEP = /^\/\*\[(\d+)\]$/;
 const PARAGRAPH_KINDS = new Set(["p", "li", "h"]);
+
+/**
+ * The position among the body's children of the element an anchor is at; null
+ * when it is not a direct child of the body. The engine's element paths are
+ * relative to their part, and a paragraph of a note or of a comment has one of
+ * the same shape: the part is asked first. Then the path has to be the body's
+ * own (`body`, see `bodyOf`: a page colour puts w:body second) plus one step.
+ */
+function bodyChildIndex(where: { partUri: string; elementPath: string } | null | undefined, body: string | null): number | null {
+    if (!where || body === null || where.partUri !== MAIN_PART || !where.elementPath.startsWith(body)) return null;
+    const step = ONE_STEP.exec(where.elementPath.slice(body.length));
+    return step ? Number(step[1]) : null;
+}
 
 /** The engine's paragraph anchors of the body part, by their element path. */
 function paragraphAnchors(session: Session): Map<string, string> {
     const out = new Map<string, string>();
     for (const [id, where] of Object.entries(session.getAnchorLocations(null).locations))
-        if (where?.partUri === "/word/document.xml" && PARAGRAPH_KINDS.has(id.split(":")[0])) out.set(where.elementPath, id);
+        if (where?.partUri === MAIN_PART && PARAGRAPH_KINDS.has(id.split(":")[0])) out.set(where.elementPath, id);
     return out;
 }
 
@@ -183,14 +199,16 @@ function numberedParagraphs(session: Session, walked: WalkedParagraph[]): Number
     };
 }
 
-/** The one paragraph a text or a number names, at the top level of the body (not in a table or content control). */
-function onlyBodyParagraph(session: Session, locator: ParagraphLocator, what: string, numbered: Numbered): { id: string } | string {
+/**
+ * The one paragraph a text or a number names, at the top level of the body: not in a table or a
+ * content control, nor in another part (a note, a comment, a header or a footer). `body` is the body's path.
+ */
+function onlyBodyParagraph(session: Session, locator: ParagraphLocator, what: string, numbered: Numbered, body: string | null): { id: string } | string {
     const found = typeof locator === "number" ? numbered(locator) : onlyAnchor(session, locator, what);
     if (typeof found === "string") return found;
     const named = typeof locator === "number" ? `paragraph ${locator}` : what;
-    if (!PARAGRAPH_KINDS.has(found.id.split(":")[0])) return `${named} is not a paragraph.`;
-    const where = session.getAnchorLocations([found.id]).locations[found.id];
-    if (!where || !BODY_CHILD_PATH.test(where.elementPath))
+    if (!PARAGRAPH_KINDS.has(found.id.split(":")[0])) return typeof locator === "number" ? `${named} is not a paragraph.` : `${named} is not a paragraph: "${locator.slice(0, 60)}".`;
+    if (bodyChildIndex(session.getAnchorLocations([found.id]).locations[found.id], body) === null)
         return `${named} is inside a table or a content control: only paragraphs of the body text can be inserted next to or deleted.`;
     return found;
 }
@@ -212,13 +230,13 @@ function newParagraphMarkId(session: Session, before: Set<string>, anchorId: str
     return null;
 }
 
-function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary: DocxEditSummary, numbered: Numbered): { jobs: InsertedParagraphJob[]; sources: string[] } {
+function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary: DocxEditSummary, numbered: Numbered, body: string | null): { jobs: InsertedParagraphJob[]; sources: string[] } {
     const jobs: { token: string; text: string; sourceId: string }[] = [];
     edits.forEach((edit, index) => {
         const refuse = (reason: string) => summary.paragraphErrors!.push({ index, reason });
         const before = new Set(session.listRevisions().map((r) => r.id));
         if (edit.op === "delete") {
-            const target = onlyBodyParagraph(session, edit.paragraph, "paragraph", numbered);
+            const target = onlyBodyParagraph(session, edit.paragraph, "paragraph", numbered, body);
             if (typeof target === "string") return refuse(target);
             // The whole text of the paragraph: it is what the change is recorded with.
             const shown = paragraphOwnText(session.getAnchorInfo(target.id)) ?? String(edit.paragraph);
@@ -235,11 +253,11 @@ function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary:
             });
             return;
         }
-        const anchor = onlyBodyParagraph(session, edit.anchor, "anchor", numbered);
+        const anchor = onlyBodyParagraph(session, edit.anchor, "anchor", numbered, body);
         if (typeof anchor === "string") return refuse(anchor);
         let source = anchor;
         if (edit.like !== undefined) {
-            const model = onlyBodyParagraph(session, edit.like, "the paragraph to look like", numbered);
+            const model = onlyBodyParagraph(session, edit.like, "the paragraph to look like", numbered, body);
             if (typeof model === "string") return refuse(model);
             source = model;
         }
@@ -265,8 +283,8 @@ function applyParagraphs(session: Session, edits: ParagraphEditInput[], summary:
     const finished: InsertedParagraphJob[] = [];
     const sources: string[] = [];
     for (const job of jobs) {
-        const m = BODY_CHILD_PATH.exec(locations[job.sourceId]?.elementPath ?? "");
-        if (m) finished.push({ token: job.token, text: job.text, sourceIndex: Number(m[1]) });
+        const sourceIndex = bodyChildIndex(locations[job.sourceId], body);
+        if (sourceIndex !== null) finished.push({ token: job.token, text: job.text, sourceIndex });
         else sources.push(job.token);
     }
     return { jobs: finished, sources };
@@ -641,18 +659,18 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
                 const { openDocxSession } = await loadEngine();
                 const session = openDocxSession(bytes);
                 // The substitutions above add and remove no paragraph: the numbers are those of the file read.
-                const walked = paragraphs.length || comments.length ? walkBody(xml) : [];
+                const body = paragraphs.length || comments.length ? walkBody(xml) : { path: null, paragraphs: [] };
                 let jobs: InsertedParagraphJob[] = [];
                 let commentJobs: CommentJob[] = [];
                 try {
                     // Only a mode of 1 records changes: 0 and 2 write directly, silently.
                     session.setRevisionAuthor(args.author);
                     session.setTrackedChanges(1);
-                    const numbered = numberedParagraphs(session, walked);
+                    const numbered = numberedParagraphs(session, body.paragraphs);
                     // Comments first: they refer to the text the model read, before this call moves anything.
                     commentJobs = addCommentTokens(session, comments, args.author, args.commentLocale ?? "es-MX", summary.comments!, summary.commentErrors!, numbered);
                     applyFormats(session, args.formats, summary);
-                    jobs = applyParagraphs(session, paragraphs, summary, numbered).jobs;
+                    jobs = applyParagraphs(session, paragraphs, summary, numbered, body.path).jobs;
                     if (summary.formats.length || summary.paragraphs!.length || summary.comments!.length) bytes = session.save();
                 } finally {
                     session.close();
