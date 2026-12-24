@@ -193,11 +193,9 @@ What is held while the claim is taken:
 - Nothing is downloaded: a job (scan, search text, text precompute, summary, email) is deferred (`DbJobDeferredError`: no
   attempt used); a comparison, a preview, Split and the assistant's read of a large file answer «busy, try again»; a
   tabular row, the assistant's read of a `.doc`/`.ppt` of 25 MiB or less, and, for a large file, a Word edit, a decision
-  on its changes, a clean copy, a Markdown conversion and a playbook's review, sources and draft attachments wait for
+  on its changes, a clean copy, a Markdown conversion and a playbook's review, sources, draft attachments and import wait for
   their turn (up to `EXTRACTION_TIMEOUT_MS`, 180 s).
 - The file stays on disk: an upload is queued again without charging an attempt (its validation waits up to a minute first).
-- The file stays in memory: a playbook import of a source over 25 MiB and up to 50 MiB, whose job downloads it before it
-  waits for the claim.
 
 Other small files run in parallel. A large file goes to the parser in pieces and the parser ends after it, so its memory
 goes back.
@@ -208,7 +206,7 @@ validation ~730 MiB, text extraction ~720 MiB, scan reading ~750 MiB. The produc
 conversion (up to ~773 MiB at 47 MiB of pictures) never runs beside a large reading or another conversion. What can still
 run beside a large reading or a >25 MiB conversion: the files of up to 25 MiB that need no LibreOffice (each request holds
 its own), the small sources that wait for a conversion turn (up to ten previews per thread), and the playbook imports of up to 50 MiB
-that wait for the claim in memory (above). That can reach into swap (`memswap_limit` 2048m). LibreOffice's own memory is
+that keep their file while the model works ([`document-conversion.md`](document-conversion.md)). That can reach into swap (`memswap_limit` 2048m). LibreOffice's own memory is
 measured in
 [`document-conversion.md`](document-conversion.md).
 **No re-billing:** once LandingAI has accepted the file, a

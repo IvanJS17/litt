@@ -17,6 +17,7 @@ import { spreadsheetToLLMText } from "../spreadsheet";
 import { decodeMarkdownBytes } from "../documentTypes";
 import { extractDocumentMarkdown } from "./documentMarkdown";
 import { extractDocumentText } from "./documentText";
+import { extractPlaybookStructure } from "./playbookStructure";
 import { parseMail, type MailParseArgs } from "./mailParse";
 import type { OcrFill } from "../ocr/pages";
 
@@ -81,6 +82,8 @@ export const EXTRACTION_OPS = {
       return "";
     }
   },
+  /** The paragraphs and table cells of a playbook to import (.docx or .pdf), numbered so its rules can cite them. */
+  playbookStructure: (bytes: ArrayBuffer, fileType: string) => extractPlaybookStructure(bytes, fileType),
   spreadsheet: async (bytes: ArrayBuffer) =>
     spreadsheetToLLMText(Buffer.from(bytes)),
   presentation: (bytes: ArrayBuffer) =>

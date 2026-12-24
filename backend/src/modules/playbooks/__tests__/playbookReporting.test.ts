@@ -9,6 +9,7 @@ const { completeText, getUserApiKeys, reportError, storage } = vi.hoisted(
     storage: {
       deleteFile: vi.fn(),
       downloadFile: vi.fn(),
+      headFile: vi.fn(),
       uploadFile: vi.fn(),
     },
   }),
@@ -199,6 +200,7 @@ beforeEach(() => {
   getUserApiKeys.mockResolvedValue({ claude: "test-key" });
   storage.deleteFile.mockResolvedValue(undefined);
   storage.uploadFile.mockResolvedValue(undefined);
+  storage.headFile.mockResolvedValue({ size: 100 });
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 afterEach(() => {

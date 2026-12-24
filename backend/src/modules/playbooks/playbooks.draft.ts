@@ -39,6 +39,7 @@ import {
   normalizeCompiledPlaybookOutput,
   newPlaybookRepairBudget,
   parseModelJson,
+  parserBusyDeferral,
   assertFirmKeyForDocuments,
   pinPlaybookRoute,
   playbookCompilationTimeoutMs,
@@ -80,9 +81,6 @@ import type {
   PlaybookImport,
   PlaybookImportStage,
 } from "./playbooks.types";
-
-/** How long a draft waits before its job reads an attachment again after the parser was busy. */
-const PARSER_BUSY_RETRY_MS = 30_000;
 
 /** Per attachment and in total: beyond this the draft fails, never truncates. */
 export const MAX_DRAFT_ATTACHMENT_CHARS = 40_000;
@@ -742,11 +740,7 @@ export async function readDraftSource(
   } catch (error) {
     // A busy parser says nothing about the file: run the job again later
     // instead of failing the draft as if the file were bad.
-    if (error instanceof ExtractionBusyError)
-      throw new DbJobDeferredError(
-        new Date(Date.now() + PARSER_BUSY_RETRY_MS).toISOString(),
-        "document_extraction_busy",
-      );
+    if (error instanceof ExtractionBusyError) throw parserBusyDeferral();
     throw error;
   }
   const { bytes, text: extracted } = read;

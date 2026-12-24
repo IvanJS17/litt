@@ -1,6 +1,7 @@
 import JSZip from "jszip";
-import { describe, expect, it } from "vitest";
-import { MAX_WORD_PART_BYTES, extractPlaybookWordStructure } from "../playbooks.word";
+import { afterAll, describe, expect, it } from "vitest";
+import { runIsolatedExtraction, stopExtractionProcess } from "../isolated";
+import { MAX_WORD_PART_BYTES, extractPlaybookWordStructure } from "../playbookStructure";
 
 async function sampleDocx(): Promise<Buffer> {
   const zip = new JSZip();
@@ -534,4 +535,15 @@ describe("playbook Word extraction size bound", () => {
     const buffer = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
     await expect(extractPlaybookWordStructure(buffer)).rejects.toThrow(/too large/i);
   }, 120_000);
+});
+
+describe("the file of a playbook import in the isolated parser", () => {
+  afterAll(() => stopExtractionProcess());
+
+  it("comes back as its numbered text, and a part over the bound as too large", async () => {
+    const read = (file: Buffer) =>
+      runIsolatedExtraction("playbookStructure", async () => new Uint8Array(file).buffer, { fileType: "docx" });
+    expect(await read(await docx("<w:p><w:r><w:t>Cap at fees paid.</w:t></w:r></w:p>"))).toMatchObject({ format: "docx", text: "[P1] Cap at fees paid." });
+    expect(await read(await docx(" ".repeat(MAX_WORD_PART_BYTES + 1)))).toEqual({ tooLarge: true });
+  }, 60_000);
 });

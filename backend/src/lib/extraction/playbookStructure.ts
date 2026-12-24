@@ -1,8 +1,8 @@
 import type { Readable } from "node:stream";
 import JSZip from "jszip";
-import { extractPdfText } from "../../lib/pdfText";
-import { UserFacingError } from "../../lib/userFacingError";
-import { firstXmlElement, scanXmlElements, xmlAttribute } from "../../lib/xmlScan";
+import { extractPdfText } from "../pdfText";
+import { UserFacingError } from "../userFacingError";
+import { firstXmlElement, scanXmlElements, xmlAttribute } from "../xmlScan";
 
 export type PlaybookSourceRef = {
   id: string;
@@ -302,4 +302,20 @@ export async function extractPlaybookPdfStructure(
     .trim();
   // Empty for a scanned PDF; the import explains that to the user.
   return { format: "pdf", blocks, sources, text };
+}
+
+/** The file of a playbook import. A part over the bound is an answer, so the import can say so to the person. */
+export async function extractPlaybookStructure(
+  bytes: ArrayBuffer,
+  fileType: string,
+): Promise<PlaybookWordStructure | { tooLarge: true }> {
+  try {
+    const buffer = Buffer.from(bytes);
+    return fileType === "pdf"
+      ? await extractPlaybookPdfStructure(buffer)
+      : await extractPlaybookWordStructure(buffer);
+  } catch (error) {
+    if (error instanceof UserFacingError) return { tooLarge: true };
+    throw error;
+  }
 }

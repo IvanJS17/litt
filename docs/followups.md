@@ -33,8 +33,8 @@ Sections below that say a PR is pending or a test is flaky were written before t
 
 - A summary paid by the installation's key (`key_source` `env`) is possible, as in tabular review. Whether «no
   platform key» also rules that out is an owner question.
-- A playbook import of a source over 25 MiB downloads it before it waits for the large-file claim: its job keeps
-  the file to store it ([`document-conversion.md`](document-conversion.md)).
+- A playbook import keeps its file (up to 50 MiB) in memory until its rules are compiled, to store it then
+  ([`document-conversion.md`](document-conversion.md)).
 
 ## Current open items (2026-12-01)
 
