@@ -215,7 +215,7 @@ it("paints a citation across table cells without touching the selection, centres
     const editor = {
         snapshot: () => ({ reviewPaneOpen: false }),
         on: vi.fn().mockReturnValue(vi.fn()),
-        getParagraphs: () => [paragraph("first-cell", "P1"), paragraph("last-cell", "4 hours")],
+        getParagraphs: () => [paragraph("first-cell", "P1"), paragraph("last-cell", "4 hours"), paragraph("body", "Who signs for the client?")],
         getReviewItems: () => [{ kind: "comment", key: "comment-1", id: "1", isActive: true, text: "Who signs for the client?" }],
         setActiveReviewItem: vi.fn().mockReturnValue({ ok: true }),
         setHighlights: vi.fn().mockReturnValue({ applied: 2, unavailable: 0 }),
@@ -247,7 +247,10 @@ it("paints a citation across table cells without touching the selection, centres
     expect(surface.selectText("not in the document")).toBe(false);
 
     // A quote of a margin comment opens its thread in the comment column, and the next citation closes it.
+    // Its label says so even when the body has the same words; without it, the body comes first.
     expect(surface.selectText("Who signs for the client?")).toBe(true);
+    expect(editor.setActiveReviewItem).not.toHaveBeenCalled();
+    expect(surface.selectText("Comentario: Who signs for the client?")).toBe(true);
     expect(editor.exec).toHaveBeenCalledWith({ type: "toggleReviewPane" });
     expect(editor.setActiveReviewItem).toHaveBeenLastCalledWith("comment-1", { reveal: "center" });
     surface.clearRevisionHighlight();

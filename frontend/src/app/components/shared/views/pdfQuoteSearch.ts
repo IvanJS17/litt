@@ -3,6 +3,8 @@ export const normalizePdfQuoteText = (text: string) => text.replace(/[^a-zA-Z0-9
 export const pdfQuoteSegments = (quote: string) => quote.split(/\.{3}|…/).map(normalizePdfQuoteText).filter(Boolean);
 /** How many letters of a segment are enough to try a page that does not hold all of it. */
 const KEY_LENGTH = 30;
+/** How many letters of a segment, at the very end of a page, are enough to say that it goes on in the next one. */
+const CUT_LENGTH = 12;
 
 /**
  * The stretch of `text` that a quote segment covers. All of it when the page has it
@@ -25,6 +27,9 @@ export function locatePdfQuoteSegment(text: string, segment: string, from = 0, w
         const same = at + length === text.length || length * 2 >= segment.length;
         if (same && length > (best?.length ?? 0)) best = { at, length };
     }
+    // The page ends before the key does.
+    for (let length = Math.min(key.length - 1, text.length); !best && length >= CUT_LENGTH; length--)
+        if (text.endsWith(segment.slice(0, length))) best = { at: text.length - length, length };
     return best;
 }
 

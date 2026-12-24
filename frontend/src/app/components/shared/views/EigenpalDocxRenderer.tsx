@@ -10,7 +10,7 @@ import { useOptionalUserProfile } from "@/app/contexts/UserProfileContext";
 import { docxModules } from "@/app/lib/docxReviewModule";
 import { DocxReviewPanel } from "./DocxReviewPanel";
 import { DocxNavigationMenu } from "./DocxNavigationMenu";
-import { findDocxQuote, findDocxQuoteComment } from "./docxQuoteSelection";
+import { findDocxQuote, findDocxQuoteComment, isDocxCommentQuote } from "./docxQuoteSelection";
 import { expandRevisionIds } from "./docxRevisionIds";
 import { openReviewPane } from "./docxReviewPane";
 import { useInertVectorImages } from "./useInertVectorImages";
@@ -286,14 +286,15 @@ export default function DocxRenderer({ bytes, mode, toolbarVisible = true, readO
                         // a citation opened from the chat could arrive selected but
                         // invisible, and selecting it also moved the reader's caret.
                         selectText: (text) => {
-                            const ranges = findDocxQuote(editor, text);
+                            const quoted = isDocxCommentQuote(text) ? findDocxQuoteComment(editor, text) : null;
+                            const ranges = quoted ? null : findDocxQuote(editor, text);
                             if (ranges && editor.setHighlights(CITATION_HIGHLIGHT, ranges, { color: CITATION_HIGHLIGHT_COLOR }).applied > 0) {
                                 editor.scrollToBlock(ranges[0].blockId, { block: "center" });
                                 return true;
                             }
                             editor.clearHighlights(CITATION_HIGHLIGHT);
                             // The assistant also reads the margin comments: a quote of one opens its thread.
-                            const comment = findDocxQuoteComment(editor, text);
+                            const comment = quoted ?? findDocxQuoteComment(editor, text);
                             if (!comment) return false;
                             // First the column, which narrows the page: the passage is centred on what is left.
                             openReviewPane(editor);
