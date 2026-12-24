@@ -8812,6 +8812,7 @@
         "create_split_documents": "Crear los documentos de una separación",
         "edit_document": "Editar un documento con cambios marcados",
         "list_document_changes": "Ver los cambios pendientes de un documento",
+        "list_document_comments": "Ver los comentarios de un documento",
         "resolve_document_changes": "Aceptar o rechazar cambios marcados",
         "list_matter_tree": "Ver las carpetas y documentos de un asunto",
         "create_folder": "Crear una carpeta en un asunto",
