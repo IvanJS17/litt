@@ -78,6 +78,8 @@ export function mobileParentHref(pathname: string): string | null {
 const PARENT_PAGES: ReadonlyArray<[RegExp, (match: RegExpMatchArray) => string]> = [
     [/^\/settings\/menu$/, () => "/more"],
     [/^\/settings(?:\/.*)?$/, () => "/settings/menu"],
+    // An add-on pack opens inside the Add-ons section and closes back to it.
+    [/^\/skills\/addons\/packs\/.+$/, () => "/skills/addons"],
     [/^\/(skills|playbooks)\/.+$/, (match) => `/${match[1]}`],
     [/^\/projects\/([^/]+)\/.+$/, (match) => `/projects/${match[1]}`],
 ];
