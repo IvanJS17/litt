@@ -23,7 +23,15 @@ Sections below that say a PR is pending or a test is flaky were written before t
   names, layer 2);
 - a deleted paragraph keeps its whole text in `document_edits.deleted_text`, with no bound of its own;
 - list numbers in a reading by paragraph are the engine's for the file with its tracked changes, the same in every
-  view.
+  view;
+- the outline reads every `word/header*.xml` and `word/footer*.xml` of the package, also one that no section
+  refers to;
+- in the `marked` view, stretches of one kind of change that come next to each other once a replacement is put
+  old first are not joined into one mark (`{++A++}{++D++}`), and a `w:del` inside another `w:del` reads as inside
+  a link or control, like a `w:ins` inside another;
+- a paragraph cut by `limit_chars` can pass the limit by its `[n] ` head when the limit is smaller than that head;
+- a format change, which only LiTT's assistant can ask for, can name a paragraph of a footnote by its text and
+  the engine applies it (measured on the op; older than this slice and not looked into).
 
 **Out of scope of this slice:** who made each tracked change and when; editing headers and footers; detecting
 clauses, parties or signature blocks by their wording; format over the connection; table rows and the rest of

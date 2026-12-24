@@ -75,8 +75,12 @@ its first operation. A number that does not exist refuses that item and says the
 applications are given numbers; the assistant's schema has none. See «Reading by paragraph» in
 [mcp-server.md](mcp-server.md).
 
-For inserting next to a paragraph or deleting it, a paragraph of the body is a direct child of `w:body`, wherever
-the body is in the document (a page colour puts `w:background` before it). This holds for the assistant too.
+For inserting next to a paragraph, deleting it, or taking it as the one a new paragraph looks like, a paragraph of
+the body is a direct child of the `w:body` of `word/document.xml` (`bodyChildIndex` in `lib/docxEdit.ts`). The
+engine gives each anchor an element path that is relative to its part, so the part is asked first; then the path
+has to be the body's own plus one step (a page colour puts `w:background` before the body, so the body is not
+always the first element). A paragraph of a footnote, an endnote, a comment, a header or a footer is refused like
+one inside a table. This holds for the assistant too.
 
 ## Numbering
 
