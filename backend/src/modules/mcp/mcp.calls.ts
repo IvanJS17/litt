@@ -93,7 +93,7 @@ export async function recordMcpAuditEvent(
 /**
  * A decision on tracked changes was applied through a connected application:
  * who, which grant, which document, the version it was made on and the one it
- * made, and the ids of the changes (never their text). Insert-only, like the
+ * made, and the ids of the changes decided and of those the decision closed (never their text). Insert-only, like the
  * rest. The tool writes it after the decision; the strict row written before
  * the call already names the person and the document.
  */
@@ -107,6 +107,8 @@ export async function recordMcpResolution(
         fromVersionId: string;
         versionId: string;
         editIds: readonly string[];
+        /** Changes inside what the decision removed, closed as rejected with it. */
+        closedEditIds: readonly string[];
     },
 ): Promise<void> {
     await insertAuditEvent(db, {
@@ -125,6 +127,7 @@ export async function recordMcpResolution(
             version_id: args.versionId,
             edit_ids: [...args.editIds],
             count: args.editIds.length,
+            closed_edit_ids: [...args.closedEditIds],
         },
     });
 }

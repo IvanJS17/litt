@@ -39,6 +39,7 @@ vi.mock("../../../lib/documentVersions", async (importOriginal) => ({
 }));
 
 import { listPendingChanges, resolveChanges, MAX_CHANGES_PER_DECISION } from "../documents.editResolution";
+import { resolveEdit } from "../documents.edits";
 
 const DOC = { id: "doc-1", current_version_id: "v1", user_id: "user-1", project_id: null, org_id: null, skill_id: null };
 const ROWS = [
@@ -228,6 +229,67 @@ describe("deciding several changes at once", () => {
     const stranger = scriptedDb([{ table: "documents", data: DOC }]);
     expect(await resolveChanges(stranger.db, { ...base, mode: "accept", editIds: ["e1"] })).toMatchObject({ ok: false, kind: "not_found" });
     expect(storage.uploadFile).not.toHaveBeenCalled();
+  });
+
+  // The other pending changes of the document, and a decision that removed a paragraph or a row with their marks.
+  const inside = { id: "e8", del_w_id: "d8", ins_w_id: "i8" };
+  const across = { id: "e9", del_w_id: "d9", ins_w_id: "i9" };
+  const removing = (removedIds: string[]) =>
+    docx.resolveTrackedChange.mockResolvedValue({ bytes: new Uint8Array([5]), found: true, foundIds: ["d1", "i1", "i2"], removedIds });
+  const down = { table: "document_edits", op: "update", error: { message: "down" } };
+  // The pages of the other pending changes, read by key until an empty one.
+  const pending = (...rows: object[]) => [{ table: "document_edits", data: rows }, { table: "document_edits", data: [] }];
+
+  it("closes a change whose marks all left with what was removed, and keeps pending one with a mark still in the file", async () => {
+    arrange();
+    removing(["d8", "i8", "d9"]);
+    const fake = scriptedDb([
+      ...readTarget.slice(0, 2),
+      ...pending(inside, across),
+      ...newVersion(),
+      { table: "document_edits", op: "update" },
+      { table: "document_edits", op: "update" },
+      ...recorded.slice(1),
+    ]);
+    const result = await resolveChanges(fake.db, { ...base, mode: "accept", editIds: ["e1", "e2"] });
+    expect(result).toMatchObject({ ok: true, data: { closed_edit_ids: ["e8"] } });
+    const [, closing] = fake.calls.filter((c) => c.table === "document_edits" && c.op === "update");
+    expect(closing.filters).toEqual(expect.arrayContaining([["in", "id", ["e8"]]]));
+    fake.done();
+  });
+
+  it("answers the decision, naming nothing closed, and reports it when closing fails, from a connection and from the web card", async () => {
+    arrange();
+    removing(["d8", "i8"]);
+    const line = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const reported = () => line.mock.calls.filter((call) => call[0] === "[report]" && String(call[1]).includes('"documents.close_removed_changes"')).length;
+    const batch = scriptedDb([
+      ...readTarget.slice(0, 2),
+      ...pending(inside),
+      ...newVersion(),
+      { table: "document_edits", op: "update" },
+      down,
+      ...recorded.slice(1),
+    ]);
+
+    expect(await resolveChanges(batch.db, { ...base, mode: "accept", editIds: ["e1", "e2"] })).toMatchObject({ ok: true, data: { version_id: "v2", closed_edit_ids: [] } });
+    expect(reported()).toBe(1);
+
+    const card = scriptedDb([
+      { table: "document_edits", data: { ...ROWS[0], document_id: "doc-1", change_id: "c1" } },
+      { table: "documents", data: DOC },
+      ...pending(inside),
+      ...newVersion(),
+      { table: "document_edits", op: "update" },
+      down,
+      ...recorded.slice(1),
+    ]);
+
+    expect(await resolveEdit("accept", "doc-1", "e1", "user-1", undefined, card.db)).toMatchObject({ ok: true, body: { version_id: "v2", remaining_pending: 0 } });
+    expect(reported()).toBe(2);
+    line.mockRestore();
+    batch.done();
+    card.done();
   });
 
   it("decides at least one and at most MAX_CHANGES_PER_DECISION changes", async () => {

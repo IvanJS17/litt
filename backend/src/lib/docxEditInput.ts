@@ -12,6 +12,9 @@ import { xmlTextProblem } from "./xmlText";
 export const MAX_TEXT_EDITS = 200;
 export const MAX_FORMAT_EDITS = 100;
 export const MAX_PARAGRAPH_EDITS = 50;
+export const MAX_ROW_EDITS = 50;
+/** The most texts a new row takes: Word's own limit of columns. */
+export const MAX_ROW_CELLS = 63;
 export const MAX_COMMENT_EDITS = 30;
 /** A comment is a note on a passage, not a document: bounded, plain text. */
 export const MAX_COMMENT_CHARS = 2000;
@@ -46,6 +49,14 @@ export interface FormatEditInput {
 export type ParagraphEditInput =
     | { op: "insert_after" | "insert_before"; anchor: ParagraphLocator; text: string; like?: ParagraphLocator; reason?: string }
     | { op: "delete"; paragraph: ParagraphLocator; reason?: string };
+
+/**
+ * Table rows added or removed as tracked changes. A row is named by the number of a paragraph that is
+ * in it (the innermost table's). A new row has the cells of that one, filled from left to right.
+ */
+export type RowEditInput =
+    | { op: "insert_after" | "insert_before"; paragraph: number; cells: string[]; reason?: string }
+    | { op: "delete"; paragraph: number; reason?: string };
 
 /** Which paragraph: a piece of text that finds ONE, or its number in the file as it was read. */
 export type ParagraphLocator = string | number;
@@ -145,7 +156,7 @@ export interface ExportCounts {
 }
 
 export type DocxEditArgs =
-    | { kind: "edit"; author: string; edits: EditInput[]; formats: FormatEditInput[]; paragraphs?: ParagraphEditInput[]; comments?: CommentEditInput[]; commentLocale?: UiLocale }
+    | { kind: "edit"; author: string; edits: EditInput[]; formats: FormatEditInput[]; paragraphs?: ParagraphEditInput[]; comments?: CommentEditInput[]; commentLocale?: UiLocale; rows?: RowEditInput[] }
     /** `otherPendingIds`: the ids of the document's pending changes that are not being decided. */
     | { kind: "resolve"; changeIds: string[]; mode: "accept" | "reject"; otherPendingIds?: string[] }
     | { kind: "cleanCopy"; comments: "keep" | "remove" }
@@ -166,6 +177,11 @@ export interface AppliedFormat {
 export interface AppliedParagraph extends AppliedChange {
     index: number;
     op: ParagraphEditInput["op"];
+}
+
+export interface AppliedRow extends AppliedChange {
+    index: number;
+    op: RowEditInput["op"];
 }
 
 export interface AppliedComment {
@@ -190,6 +206,9 @@ export interface DocxEditSummary {
     /** Paragraph insertions and deletions made (tracked). The id of the paragraph mark is in insId / delId. */
     paragraphs?: AppliedParagraph[];
     paragraphErrors?: { index: number; reason: string }[];
+    /** Table rows inserted or deleted (tracked). The id of the row mark is in insId / delId. */
+    rows?: AppliedRow[];
+    rowErrors?: { index: number; reason: string }[];
     errors: EditError[];
     /** Per text edit: how many places its `find` and context matched. */
     matches?: number[];
@@ -310,6 +329,43 @@ export function validateParagraphEdit(raw: unknown, opts?: { byNumber: boolean }
         return { ok: false, reason: "text is ONE paragraph: no line breaks. Use one insert per paragraph." };
     // The number is Word's: a typed «7.» would be a second number next to the automatic one.
     return { ok: true, edit: { op, anchor, text, ...(like !== undefined ? { like } : {}), ...reason } };
+}
+
+const ROW_KEYS: Record<RowEditInput["op"], readonly string[]> = {
+    insert_after: ["op", "paragraph", "cells", "reason"],
+    insert_before: ["op", "paragraph", "cells", "reason"],
+    delete: ["op", "paragraph", "reason"],
+};
+
+/** A row edit as the engine may receive it, or why it is refused (the text goes to the model). */
+export function validateRowEdit(raw: unknown): { ok: true; edit: RowEditInput } | { ok: false; reason: string } {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, reason: "A row edit must be an object." };
+    const input = raw as Record<string, unknown>;
+    const op = input.op;
+    if (op !== "insert_after" && op !== "insert_before" && op !== "delete")
+        return { ok: false, reason: "op must be insert_after, insert_before or delete." };
+    const known = ROW_KEYS[op];
+    const unknown = Object.keys(input).filter((key) => !known.includes(key));
+    if (unknown.length)
+        return { ok: false, reason: `Unsupported field${unknown.length > 1 ? "s" : ""} for ${op}: ${unknown.join(", ")}. Supported: ${known.join(", ")}.` };
+    const paragraph = input.paragraph;
+    if (!Number.isInteger(paragraph)) return { ok: false, reason: "paragraph must be the number of a paragraph that is in the row." };
+    if (input.reason !== undefined && typeof input.reason !== "string") return { ok: false, reason: "reason must be text." };
+    const reason = typeof input.reason === "string" ? { reason: input.reason } : {};
+    if (op === "delete") return { ok: true, edit: { op, paragraph: paragraph as number, ...reason } };
+    const cells = input.cells;
+    if (!Array.isArray(cells) || cells.length > MAX_ROW_CELLS || cells.some((text) => typeof text !== "string"))
+        return { ok: false, reason: "cells must be the texts of the new row's cells, from left to right." };
+    for (const [at, text] of (cells as string[]).entries()) {
+        if (text.length > MAX_PARAGRAPH_CHARS) return { ok: false, reason: `cells[${at}] is too long: at most ${MAX_PARAGRAPH_CHARS} characters per cell.` };
+        const problem = xmlTextProblem(text, `cells[${at}]`);
+        if (problem) return { ok: false, reason: problem };
+        if (/[\r\n]/.test(text)) return { ok: false, reason: `cells[${at}] is ONE line: no line breaks.` };
+    }
+    // A row with no text at all would not show when the document is read by paragraph.
+    const texts = (cells as string[]).map((text) => (text.trim() ? text : ""));
+    if (!texts.some(Boolean)) return { ok: false, reason: "cells must have text for at least one cell of the new row." };
+    return { ok: true, edit: { op, paragraph: paragraph as number, cells: texts, ...reason } };
 }
 
 /**
@@ -437,6 +493,7 @@ export function assertXmlSafeArgs(args: DocxEditArgs): void {
     for (const edit of args.formats) check(edit.font_family, "font_family");
     for (const edit of args.paragraphs ?? []) if (edit.op !== "delete") check(edit.text, "text");
     for (const edit of args.comments ?? []) if (edit.op !== "resolve") check(edit.text, "text");
+    for (const edit of args.rows ?? []) if (edit.op !== "delete") for (const text of edit.cells) check(text, "cells");
 }
 
 // ---- the packed answer: 4-byte big-endian length of the JSON summary, the summary, then the file ----

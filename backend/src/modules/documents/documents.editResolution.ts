@@ -212,7 +212,7 @@ export type ResolvedChanges = {
     version_id: string;
     version_number: number;
     resolved_edit_ids: string[];
-    /** Other changes closed as rejected: they were inside a paragraph the decision removed. */
+    /** Other changes closed as rejected: they were inside a paragraph or a table row the decision removed. */
     closed_edit_ids: string[];
     remaining_pending: number;
     training_held: boolean;
@@ -306,7 +306,6 @@ export async function resolveChanges(
         .in("id", editIds);
     if (statusError) return { ok: false, kind: "error", error: statusError };
     const closed = await closeRemovedChanges(db, { documentId, others, removedIds: step.removedIds, userId, via, versionId: written.version.id });
-    if (closed.error) return { ok: false, kind: "error", error: closed.error };
     const { count } = await db
         .from("document_edits")
         .select("id", { count: "exact", head: true })
@@ -319,7 +318,7 @@ export async function resolveChanges(
             version_id: written.version.id,
             version_number: written.version.version_number,
             resolved_edit_ids: editIds,
-            closed_edit_ids: closed.closedIds,
+            closed_edit_ids: closed,
             remaining_pending: count ?? 0,
             training_held: await isVersionHeld(db, written.version.id),
         },

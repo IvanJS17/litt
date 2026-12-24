@@ -9,6 +9,26 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Table rows (MCP v2, layer 1d) (2026-12-24)
+
+**Open:**
+
+- an export with reasons does not put a row change's reason in the margin (measured: counted in
+  `reasons_not_added`);
+- with two pending deletions, a row and one inside it, rejecting the inner one first reads its text as live again
+  while the outer row is still pending deletion (the end result after deciding both is right);
+- text for a merged column is refused below the last row of a merged block too, although the engine would give
+  the new row a cell of its own there;
+- two `insert_after` of the same row (or of the same paragraph) in one call land in the reverse order of the
+  call;
+- the ids a row or paragraph is looked for in the editor by still include the same author's other pending changes
+  inside it.
+
+**Out of scope:** columns; merging and splitting cells; new tables; deleting a whole table; rows in headers,
+footers and notes; naming a row by its text; a new row with no text; rows from LiTT's assistant; operating on a
+row that is already a pending inserted or deleted row; deciding row marks LiTT did not record; a format for the
+new row other than that of the row it goes next to.
+
 ## Deciding a proposed paragraph that holds other changes (2026-12-24)
 
 **Open:**
@@ -18,14 +38,14 @@ Sections below that say a PR is pending or a test is flaky were written before t
 - the web does not say which changes a decision closed: the route's answer is the same as before, and deciding a
   closed change later answers `already_resolved` with `rejected`;
 - a decision taken inside the viewer (right-click) is the editor's own: it closes no other change;
-- table rows proposed as inserted or deleted are not offered yet; their decision is to use the same container
-  rule (`resolveContainer`, `lib/docxTrackedChanges.ts`);
 - moved-text and format marks are outside the rule, and nothing is decided for marks LiTT did not record.
 
 ## Connected apps (MCP v2, layer 1c: new versions, labels, the matter's index) (2026-12-24)
 
 **Open:**
 
+- `append_ai_review_export` inserts versions with no author;
+- completing an already completed file upload again does not ask for the matter's index;
 - the web does not show a version's label, who made it or the connected application (a design pass when layer 1
   closes);
 - `via_client_id` is recorded only for uploaded files: what LiTT writes during a connected application's call (edits,

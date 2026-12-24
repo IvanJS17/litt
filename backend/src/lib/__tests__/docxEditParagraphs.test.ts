@@ -69,6 +69,20 @@ describe("paragraph edits: every revision id of the change is reported", () => {
     });
 });
 
+describe("paragraph edits: the ids a change is looked for in the editor by", () => {
+    it("are those of its own marks: another person's pending insertion inside a deleted paragraph is not one of them", async () => {
+        const first = await applyTrackedEdits(await numberedContract(), [{ find: "Tres gamma", replace: "Tres gamma nueva", context_before: "", context_after: "" }], { author: "Parte B" });
+        const theirs = first.changes[0].insId!;
+
+        const done = await applyTrackedEdits(first.bytes, [], { author: "Ana Prueba", paragraphs: [{ op: "delete", paragraph: "Tres gamma" }] });
+
+        const [erased] = done.paragraphs;
+        expect(erased.wIds).toContain(erased.delId);
+        expect(erased.wIds!.length).toBeGreaterThanOrEqual(2);
+        expect(erased.wIds).not.toContain(theirs);
+    });
+});
+
 describe("paragraph edits: insert", () => {
     it("inserts after a numbered clause as a tracked change that keeps numbering, style and run format; the text is literal", async () => {
         const literal = "Cuatro delta. Pagará *10%* y _más_ [x](y) <b>& `z`";

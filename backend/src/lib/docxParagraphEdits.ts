@@ -1,4 +1,4 @@
-// The second half of inserting a paragraph, inside the isolated parser process.
+// The second half of inserting a paragraph or a table row, inside the isolated parser process.
 //
 // The engine (docxodus) inserts the paragraph as a tracked change but reads its text as markdown
 // and gives it no style, no numbering and no run format of the paragraph it sits next to. So the
@@ -7,6 +7,7 @@
 //   - copies the paragraph properties (style, numPr, ilvl, indents, alignment…) and the direct run
 //     format of the source paragraph (the anchor, or `like`) onto it, keeping its tracked-insertion
 //     mark. Word computes the number: nothing is typed, later numbers shift by themselves.
+// The cells of an inserted row are completed the same way, each from the cell it is modelled on.
 // Nothing here runs in the API process (docxEditsIsolated guards it).
 
 import JSZip from "jszip";
@@ -23,18 +24,24 @@ import {
     paragraphMark,
     paragraphMarks,
     readZipTextBounded,
+    rowMarks,
+    verticalMerge,
     setChildren,
     setZipEntry,
     TEXT_KEY,
     type XNode,
 } from "./docxTrackedChanges";
 
-export interface InsertedParagraphJob {
+export type InsertedParagraphJob = {
     token: string;
+    /** "" leaves the paragraph empty, with the source's format (an empty cell of a new row). */
     text: string;
+} & (
     /** 1-based position of the source paragraph among the children of w:body (the engine's element path). */
-    sourceIndex: number;
-}
+    | { sourceIndex: number }
+    /** The source paragraph itself, as the file was read (a cell of the row a new one is modelled on). */
+    | { source: XNode | undefined }
+);
 
 const clone = <T>(value: T): T => structuredClone(value);
 const PPR_SKIP = new Set(["w:rPr", "w:sectPr", "w:pPrChange"]);
@@ -78,16 +85,32 @@ export async function finishInsertedParagraphs(bytes: Uint8Array, jobs: Inserted
     const body = findBody(tree);
     if (!body) return { bytes, failed: jobs.map((j) => j.token) };
     const elements = body.filter((n) => elName(n) !== null);
+    // A token's paragraph is in the body or, for a new row, in a cell at any depth.
+    const tokens = new Set(jobs.map((j) => j.token));
+    const targets = new Map<string, { node: XNode; cell: XNode | undefined }>();
+    const find = (node: XNode, cell: XNode | undefined) => {
+        const name = elName(node);
+        if (name === "w:p") {
+            const text = paragraphText(node);
+            if (tokens.has(text)) targets.set(text, { node, cell });
+        }
+        for (const child of elChildren(node)) find(child, name === "w:tc" ? node : cell);
+    };
+    for (const element of elements) find(element, undefined);
     const failed: string[] = [];
     // Sources first: a source is never a paragraph that this step is about to rewrite.
     const prepared = jobs.map((job) => {
-        const target = elements.find((n) => elName(n) === "w:p" && paragraphText(n) === job.token);
-        const source = elements[job.sourceIndex - 1];
-        if (!target || !source || elName(source) !== "w:p" || source === target) {
+        const { node: target, cell } = targets.get(job.token) ?? {};
+        // Never text where Word would not show it (a cell that continues a vertical merge): proposing the row
+        // refuses it first, and the package is refused if one gets here.
+        const unseen = !!job.text && !!cell && verticalMerge(cell) === "continue";
+        const source = "source" in job ? job.source : elements[job.sourceIndex - 1];
+        // A cell without a paragraph of its own gives no format; a paragraph of the body has to be there.
+        if (!target || unseen || source === target || (!("source" in job) && (!source || elName(source) !== "w:p"))) {
             failed.push(job.token);
             return null;
         }
-        const srcPPr = elChildren(source).find((c) => elName(c) === "w:pPr");
+        const srcPPr = source && elChildren(source).find((c) => elName(c) === "w:pPr");
         return {
             job,
             target,
@@ -96,7 +119,7 @@ export async function finishInsertedParagraphs(bytes: Uint8Array, jobs: Inserted
                 const rPr = srcPPr ? elChildren(srcPPr).find((c) => elName(c) === "w:rPr") : undefined;
                 return rPr ? elChildren(rPr).filter((c) => !RPR_SKIP.has(elName(c) ?? "")).map(clone) : [];
             })(),
-            runKids: firstRunProperties(source).map(clone),
+            runKids: source ? firstRunProperties(source).map(clone) : [],
         };
     });
     for (const item of prepared) {
@@ -118,7 +141,7 @@ export async function finishInsertedParagraphs(bytes: Uint8Array, jobs: Inserted
         };
         const insAttrs = elAttrs(ins);
         const newIns: XNode = { "w:ins": [run], ...(Object.keys(insAttrs).length ? { ":@": insAttrs } : {}) };
-        setChildren(target, [pPr, newIns]);
+        setChildren(target, job.text ? [pPr, newIns] : [pPr]);
     }
     if (failed.length) return { bytes, failed };
     setZipEntry(zip, "word/document.xml", ensureXmlDeclaration(createBuilder().build(tree)));
@@ -126,9 +149,10 @@ export async function finishInsertedParagraphs(bytes: Uint8Array, jobs: Inserted
 }
 
 /**
- * Every revision id one added or removed paragraph carries in the saved package, by the id of its paragraph
- * mark: the mark's own and those of its words. The mark has no size on screen; the words are what a person
- * sees, so a card or a bubble that knows only the mark cannot find the change in the editor.
+ * The revision ids one added or removed paragraph or table row carries in the saved package, by the id of
+ * its mark: the mark's own and those inside it of the same kind and author. The mark has no size on screen;
+ * the words are what a person sees, so a card or a bubble that knows only the mark cannot find the change in
+ * the editor. Another person's marks inside are not this change's: a card is not matched with them.
  */
 export async function paragraphRevisionIds(bytes: Uint8Array, markIds: string[]): Promise<Record<string, string[]>> {
     const out: Record<string, string[]> = {};
@@ -141,22 +165,25 @@ export async function paragraphRevisionIds(bytes: Uint8Array, markIds: string[])
     const body = findBody(createParser().parse(raw) as XNode[]);
     if (!body) return out;
     const wanted = new Set(markIds);
-    const collect = (node: XNode, ids: Set<string>) => {
-        const name = elName(node);
-        if (name === "w:ins" || name === "w:del") {
+    const collect = (node: XNode, kind: string, author: string | undefined, ids: Set<string>) => {
+        if (elName(node) === kind && elAttrs(node)["@_w:author"] === author) {
             const id = String(elAttrs(node)["@_w:id"] ?? "");
             if (id) ids.add(id);
         }
-        for (const child of elChildren(node)) collect(child, ids);
+        for (const child of elChildren(node)) collect(child, kind, author, ids);
     };
-    for (const node of body) {
-        if (elName(node) !== "w:p") continue;
+    const visit = (node: XNode) => {
+        const name = elName(node);
         // Not only the first: a paragraph proposed by one and deleted by another carries two marks.
-        const mark = paragraphMarks(node).find((m) => wanted.has(m.id));
-        if (!mark) continue;
-        const ids = new Set<string>([mark.id]);
-        collect(node, ids);
-        out[mark.id] = [...ids];
-    }
+        const marks = name === "w:p" ? paragraphMarks(node) : name === "w:tr" ? rowMarks(node) : [];
+        const mark = marks.find((m) => wanted.has(m.id));
+        if (mark) {
+            const ids = new Set<string>([mark.id]);
+            collect(node, mark.kind, elAttrs(mark.owner[mark.index])["@_w:author"], ids);
+            out[mark.id] = [...ids];
+        }
+        for (const child of elChildren(node)) visit(child);
+    };
+    body.forEach(visit);
     return out;
 }

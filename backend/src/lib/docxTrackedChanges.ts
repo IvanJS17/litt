@@ -348,7 +348,8 @@ export type WalkedParagraph = {
 
 const PARAGRAPH_CONTAINERS = new Set(["w:tbl", "w:tr", "w:tc", "w:sdt", "w:sdtContent"]);
 
-const isElement = (n: XNode): boolean => elName(n)?.startsWith("?") === false;
+/** An element of the XML (not text, a comment or a processing instruction): what an element path counts. */
+export const isElement = (n: XNode): boolean => elName(n)?.startsWith("?") === false;
 
 /** The w:p elements under `nodes` (the children of the element at `path`), into tables and content controls. */
 export function paragraphsIn(nodes: XNode[], path: string): WalkedParagraph[] {
@@ -1289,16 +1290,18 @@ function resolveInTree(
                 continue;
             }
 
-            // A paragraph whose MARK is a tracked insertion or deletion (an inserted or deleted
-            // whole paragraph) is decided as a whole by the id of its mark. What was asked by its own
-            // id and stays inside a kept paragraph is then decided below, like any change.
-            if (name === "w:p") {
-                const marks = paragraphMarks(n).filter((m) => ids.has(m.id));
+            // A paragraph or a table row whose MARK is a tracked insertion or deletion (inserted or
+            // deleted as a whole) is decided as a whole by the id of its mark. What was asked by its own
+            // id and stays inside a kept one is then decided below, like any change.
+            if (name === "w:p" || name === "w:tr") {
+                const marks = (name === "w:p" ? paragraphMarks(n) : rowMarks(n)).filter((m) => ids.has(m.id));
                 if (marks.length) {
                     touched = true;
-                    if (resolveContainer(n, marks, asked) === "drop") continue;
+                    const own = name === "w:p" ? asked : { ...asked, others: new Set([...asked.others, ...nestedRowIds(n, asked.others)]) };
+                    if (resolveContainer(n, marks, own) === "drop") continue;
                 }
             }
+            const hadRows = name === "w:tbl" && partsOf(n, "w:tr").length > 0;
 
             // Recurse first so nested tables/sdts get processed
             const kids = elChildren(n);
@@ -1306,6 +1309,8 @@ function resolveInTree(
                 const newKids = rewrite(kids);
                 if (newKids !== kids) setChildren(n, newKids);
             }
+            // A table the decision left without any row is not a table any longer.
+            if (hadRows && partsOf(n, "w:tr").length === 0) continue;
 
             if (name === "w:ins" || name === "w:del") {
                 const a = elAttrs(n);
@@ -1357,9 +1362,17 @@ type ContainerMark = { kind: "w:ins" | "w:del"; id: string; owner: XNode[]; inde
  */
 export function paragraphMarks(p: XNode): ContainerMark[] {
     const pPr = elChildren(p).find((c) => elName(c) === "w:pPr");
-    const rPr = pPr ? elChildren(pPr).find((c) => elName(c) === "w:rPr") : undefined;
-    if (!rPr) return [];
-    const owner = elChildren(rPr);
+    return markersIn(pPr && elChildren(pPr).find((c) => elName(c) === "w:rPr"));
+}
+
+/** The tracked insertion/deletion markers inside w:trPr of a table row (its row mark). */
+export function rowMarks(tr: XNode): ContainerMark[] {
+    return markersIn(elChildren(tr).find((c) => elName(c) === "w:trPr"));
+}
+
+function markersIn(properties: XNode | undefined): ContainerMark[] {
+    if (!properties) return [];
+    const owner = elChildren(properties);
     return owner.flatMap((c, index) => {
         const kind = elName(c);
         return kind === "w:ins" || kind === "w:del" ? [{ kind, id: String(elAttrs(c)["@_w:id"] ?? ""), owner, index }] : [];
@@ -1369,6 +1382,44 @@ export function paragraphMarks(p: XNode): ContainerMark[] {
 /** The first of those markers, if any. */
 export function paragraphMark(p: XNode): ContainerMark | null {
     return paragraphMarks(p)[0] ?? null;
+}
+
+/**
+ * The elements named `name` of a table (w:tr), a row (w:tc) or a cell (w:p), also those a content
+ * control or custom XML wraps; never those of a table within.
+ */
+export function partsOf(node: XNode, name: "w:tr" | "w:tc" | "w:p"): XNode[] {
+    return elChildren(node).flatMap((child) => {
+        const found = elName(child);
+        if (found === name) return [child];
+        return !found || found === "w:tbl" ? [] : partsOf(child, name);
+    });
+}
+
+/** How a table cell takes part in a vertical merge (w:tcPr/w:vMerge); null when it does not. */
+export function verticalMerge(cell: XNode): "restart" | "continue" | null {
+    const tcPr = elChildren(cell).find((c) => elName(c) === "w:tcPr");
+    const merge = tcPr && elChildren(tcPr).find((c) => elName(c) === "w:vMerge");
+    if (!merge) return null;
+    return elAttrs(merge)["@_w:val"] === "restart" ? "restart" : "continue";
+}
+
+/**
+ * What another pending change's row, inside this one, marks as its own: every insertion or deletion in
+ * it of the kind and author of its row mark. Deciding the row around it leaves them as they were.
+ */
+function nestedRowIds(row: XNode, others: Set<string>): string[] {
+    const out: string[] = [];
+    const collect = (node: XNode, own: readonly { kind: string; author: string | undefined }[]) => {
+        const name = elName(node);
+        if (own.some((mark) => mark.kind === name && mark.author === elAttrs(node)["@_w:author"]))
+            out.push(String(elAttrs(node)["@_w:id"] ?? ""));
+        const pending = name === "w:tr" ? rowMarks(node).filter((mark) => others.has(mark.id)) : [];
+        const marked = [...own, ...pending.map((mark) => ({ kind: mark.kind, author: elAttrs(mark.owner[mark.index])["@_w:author"] }))];
+        for (const child of elChildren(node)) collect(child, marked);
+    };
+    for (const child of elChildren(row)) collect(child, []);
+    return out;
 }
 
 /** One decision over the file: what was asked, the other pending changes, and what it reports. */
@@ -1383,8 +1434,8 @@ type AskedDecision = {
 };
 
 /**
- * Decides a container of tracked changes (a paragraph, by its paragraph mark) by the marks of its own
- * that were asked. Deciding it decides only what is its own.
+ * Decides a container of tracked changes (a paragraph, by its paragraph mark; a table row, by its row
+ * mark) by the marks of its own that were asked. Deciding it decides only what is its own.
  *
  * It leaves (a rejected insertion, an accepted deletion) with everything in it: the asked ids inside
  * count as decided and the other pending ones are reported as removed.
