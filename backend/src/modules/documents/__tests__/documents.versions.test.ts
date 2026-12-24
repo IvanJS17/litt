@@ -298,8 +298,8 @@ describe("version copy caller policy", () => {
     mocks.docxToPdf.mockRejectedValue(new ExtractionBusyError());
     mocks.active.mockResolvedValue({
       storage_path: "source/key",
-      filename: "Clause.docx",
-      file_type: "docx",
+      filename: "Clause.doc",
+      file_type: "doc",
     });
     const fake = db();
     expect(await createVersionFromDocument(args, fake.db)).toMatchObject({ ok: true });
@@ -308,11 +308,24 @@ describe("version copy caller policy", () => {
       expect.objectContaining({ documentId: "target", versionId: row.id }),
     );
   });
+  it.each(["docx", "pptx"])("neither converts nor queues a .%s source without a rendition", async (fileType) => {
+    vi.stubEnv("ASYNC_DOCUMENT_CONVERSION", "false");
+    mocks.active.mockResolvedValue({
+      storage_path: "source/key",
+      filename: `Clause.${fileType}`,
+      file_type: fileType,
+    });
+    const fake = db();
+    expect(await createVersionFromDocument(args, fake.db)).toMatchObject({ ok: true });
+    expect(fake.rpc.mock.calls[0][1].p_version.pdf_storage_path).toBeNull();
+    expect(mocks.docxToPdf).not.toHaveBeenCalled();
+    expect(mocks.enqueueConversion).not.toHaveBeenCalled();
+  });
   it("queues conversion when the source has no rendition", async () => {
     mocks.active.mockResolvedValue({
       storage_path: "source/key",
-      filename: "Clause.docx",
-      file_type: "docx",
+      filename: "Clause.doc",
+      file_type: "doc",
     });
     const fake = db();
     expect(await createVersionFromDocument(args, fake.db)).toMatchObject({

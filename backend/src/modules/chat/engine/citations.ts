@@ -8,6 +8,7 @@ import {
   isExternalSourceDocumentId,
   sourceProviderFor,
 } from "../../source-documents/sourceDocuments.service";
+import { documentSuffix, hasPageMarks } from "../../../lib/documentTypes";
 import { quoteOccursVerbatim } from "./tools/externalSources";
 
 // ---------------------------------------------------------------------------
@@ -15,7 +16,8 @@ import { quoteOccursVerbatim } from "./tools/externalSources";
 // ---------------------------------------------------------------------------
 
 type DocumentQuote = {
-  page: number | string;
+  /** Absent when the model named none, and for a source without `[Page N]` marks. */
+  page?: number | string;
   quote: string;
   // Spreadsheet sources are located by cell instead of page: `sheet` is the
   // worksheet name and `cell` is an A1 address or range (e.g. "B7" or "B7:C9").
@@ -27,7 +29,7 @@ type ParsedDocumentCitation = {
   kind: "document";
   ref: number;
   doc_id: string;
-  page: number | string;
+  page?: number | string;
   quote: string;
   sheet?: string;
   cell?: string;
@@ -84,16 +86,20 @@ function normalizeCellLocator(
   return out;
 }
 
-function normalizeCitationPage(value: unknown): number | string {
+function normalizeCitationPage(value: unknown): number | string | undefined {
   if (typeof value === "number") {
     return value;
   } else if (typeof value === "string" && /^\d+\s*-\s*\d+$/.test(value)) {
     return value;
   } else {
     const n = parseInt(String(value ?? ""), 10);
-    if (!Number.isFinite(n)) return 1;
-    return n;
+    return Number.isFinite(n) ? n : undefined;
   }
+}
+
+/** The quotes without a page: the number a model gives for a source without page marks is not a place in it. */
+function withoutPages(quotes: DocumentQuote[]): DocumentQuote[] {
+  return quotes.map(({ page: _page, ...quote }) => quote);
 }
 
 function normalizeDocumentCitationQuotes(
@@ -155,9 +161,8 @@ function createExternalSourceCitation(
     version_number: null,
     filename: document.title,
     verified: exact,
-    page: citation.page,
     quote: citation.quote,
-    quotes: citation.quotes,
+    quotes: withoutPages(citation.quotes),
   };
 }
 
@@ -207,10 +212,12 @@ export function createCitation(
   const documentId = docInfo?.document_id ?? label;
   const filename =
     docInfo?.filename ?? requestScopedDocument?.filename ?? citation.doc_id;
-  const quotes: SourceDocumentQuote[] = citation.quotes.map((quote) => ({
+  const paged = hasPageMarks(requestScopedDocument?.file_type || documentSuffix(filename));
+  const citedQuotes = paged ? citation.quotes : withoutPages(citation.quotes);
+  const quotes: SourceDocumentQuote[] = citedQuotes.map((quote) => ({
     quote: quote.quote,
     target: {
-      page: quote.page,
+      ...(quote.page !== undefined ? { page: quote.page } : {}),
       ...(quote.sheet ? { sheet: quote.sheet } : {}),
       ...(quote.cell ? { cell: quote.cell } : {}),
     },
@@ -233,10 +240,10 @@ export function createCitation(
     version_id: docInfo?.version_id ?? null,
     version_number: docInfo?.version_number ?? null,
     filename,
-    page: citation.page,
+    page: citedQuotes[0].page,
     quote: citation.quote,
     sheet: citation.sheet,
     cell: citation.cell,
-    quotes: citation.quotes,
+    quotes: citedQuotes,
   };
 }

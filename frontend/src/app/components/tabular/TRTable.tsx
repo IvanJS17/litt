@@ -10,6 +10,7 @@ import {
     useSyncExternalStore,
 } from "react";
 import { Loader2, Plus, Upload } from "lucide-react";
+import type { SourceFilename } from "./citation-utils";
 import type {
     ColumnConfig,
     Document,
@@ -400,6 +401,8 @@ export const TRTable = forwardRef<TRTableHandle, Props>(function TRTable(
                         .filter(
                             (document): document is Document => !!document,
                         );
+                    const sourceFilename: SourceFilename = (id) =>
+                        (id ? sourceDocuments.find((document) => document.id === id) : sourceDocuments[0])?.filename;
                     const rowBg = isSelected
                         ? LIQUID_GLASS_SELECTED_CLASS
                         : LIQUID_GLASS_HOVER_CLASS;
@@ -443,6 +446,7 @@ export const TRTable = forwardRef<TRTableHandle, Props>(function TRTable(
                                             column={col}
                                             store={cellStore}
                                             reviewRefsByCell={reviewRefsByCell}
+                                            sourceFilename={sourceFilename}
                                             closeSignal={scrollCloseSignal}
                                             onExpand={onExpand}
                                             onCitationClick={onCitationClick}
@@ -470,12 +474,13 @@ export const TRTable = forwardRef<TRTableHandle, Props>(function TRTable(
 });
 
 const noopSubscribe = () => () => {};
-function LiveReviewCell({ cell, rowId, column, store, reviewRefsByCell, closeSignal, onExpand, onCitationClick }: {
+function LiveReviewCell({ cell, rowId, column, store, reviewRefsByCell, sourceFilename, closeSignal, onExpand, onCitationClick }: {
     cell: TabularCell | undefined;
     rowId: string;
     column: ColumnConfig;
     store?: ReviewCellStore;
     reviewRefsByCell?: Readonly<Record<string, readonly number[]>>;
+    sourceFilename: SourceFilename;
     closeSignal: number;
     onExpand: Props["onExpand"];
     onCitationClick: Props["onCitationClick"];
@@ -490,6 +495,7 @@ function LiveReviewCell({ cell, rowId, column, store, reviewRefsByCell, closeSig
         column={column}
         closeSignal={closeSignal}
         reviewRefs={reviewRefsByCell?.[current.id] ?? current.review_refs}
+        sourceFilename={sourceFilename}
         onExpand={() => onExpand(current)}
         onCitationClick={(...args) => onCitationClick(current, ...args)}
     /> : null;

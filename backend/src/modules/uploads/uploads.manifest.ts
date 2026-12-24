@@ -100,7 +100,7 @@ const requestSchema = z.discriminatedUnion("purpose", [
           // on. The new version is a `user_edit` and is refused (409) if that
           // version is no longer the current one.
           base_version_id: z.string().uuid().optional(),
-          // Editor saves are frequent: skip the eager PDF rendition.
+          // Read by nothing: an editor open since before the release that stopped sending it must still be able to save.
           generate_pdf: z.boolean().optional(),
         })
         .strict(),
@@ -115,7 +115,6 @@ const requestSchema = z.discriminatedUnion("purpose", [
           document_id: z.string().uuid(),
           version_id: z.string().uuid(),
           expected_content_sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
-          generate_pdf: z.boolean().optional(),
         })
         .strict(),
       files: z.tuple([clientFileSchema]),

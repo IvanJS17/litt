@@ -20,8 +20,6 @@ import {
 // keeps calling it by its tool-facing name.
 export { applyTrackedEditsToDocument as runEditDocument, loadCurrentVersionBytes };
 import { downloadFileIfAvailable, extractedTextKey, generatedDocKey, uploadFile } from "../../../../lib/storage";
-import { convertedPdfKey } from "../../../../lib/convert";
-import { enqueueConversion } from "../../../../lib/queue/conversionQueue";
 import { enqueueDbJob } from "../../../../lib/dbq/enqueue";
 import type { Db } from "../../../../lib/supabase";
 import { AppError } from "../../../../lib/appError";
@@ -42,12 +40,13 @@ import {
 } from "../types";
 import {
   contentTypeForDocumentType,
+  documentSuffix,
+  hasPageMarks,
   isMarkdownDocumentType,
   isPresentationDocumentType,
   isSpreadsheetDocumentType,
   isWordDocumentType,
   requiresLibreOfficeTextExtraction,
-  shouldConvertToPdf,
 } from "../../../../lib/documentTypes";
 import {
   ExtractionLimitError,
@@ -74,7 +73,7 @@ export function citationReminder(
   );
   const shapeLine = isSpreadsheet
     ? `Use this citation object shape for this spreadsheet: {"ref": 1, "doc_id": "${docLabel}", "sheet": "Sheet name", "cell": "B7", "quote": "plain cell value"}. Cite by "sheet" + "cell" (A1 address or range), not by page.`
-    : `Use this citation object shape: {"ref": 1, "doc_id": "${docLabel}", "page": "1", "quote": "exact verbatim text from the document"}.`;
+    : `Use this citation object shape: {"ref": 1, "doc_id": "${docLabel}", ${hasPageMarks(documentSuffix(filename)) ? '"page": "1", ' : ""}"quote": "exact verbatim text from the document"}.`;
   return [
     `[Citation requirement for ${docLabel}]:`,
     `Document filename: ${promptFilename}`,
@@ -535,8 +534,8 @@ export async function generateDocx(
         };
       }
     }
-    // Shared with generate_xlsx/generate_pptx: upload, render the PDF
-    // rendition, and record the document + first version. Generated docs are
+    // Shared with generate_xlsx/generate_pptx: upload and record the
+    // document + first version. Generated docs are
     // first-class documents — openable in the DocPanel and editable via
     // edit_document. In project chats we attach to the project so it appears
     // in the sidebar; in the general chat project_id stays null and the
@@ -1126,29 +1125,6 @@ async function persistGeneratedFile(params: {
     };
   }
   const versionId = versionRow.id as string;
-
-  if (shouldConvertToPdf(extension)) {
-    // The PDF view is the conversion queue's work: the answer does not wait for
-    // LibreOffice, and the file is not kept in memory for its turn.
-    // Deduped on convert:<versionId>, retried with backoff.
-    // finalizeDocumentStatus: false — the document was inserted "ready" and
-    // is downloadable from its raw bytes; a rendition failure must not flip
-    // it to "error". When the job cannot be queued the document stays usable
-    // and its preview is converted when it is opened.
-    try {
-      await enqueueConversion({
-        documentId,
-        versionId,
-        userId,
-        storagePath: key,
-        fileType: extension,
-        pdfKey: convertedPdfKey(userId, documentId),
-        finalizeDocumentStatus: false,
-      });
-    } catch (err) {
-      devLog(`[generate_${extension}] rendition enqueue failed:`, err);
-    }
-  }
 
   return {
     filename,

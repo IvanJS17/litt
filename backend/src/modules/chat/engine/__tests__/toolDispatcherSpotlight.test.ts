@@ -175,7 +175,7 @@ describe("document tool spotlighting", () => {
                 `Document filename: ${expectedFence("untrusted-content", FILENAME)}`,
                 "If your final answer makes any factual claim from this document, include inline [N] markers, each with a citation entry recorded with cite_sources before you write the answer.",
                 'Every citation entry for this document MUST use "doc_id": "doc-0".',
-                'Use this citation object shape: {"ref": 1, "doc_id": "doc-0", "page": "1", "quote": "exact verbatim text from the document"}.',
+                'Use this citation object shape: {"ref": 1, "doc_id": "doc-0", "quote": "exact verbatim text from the document"}.',
                 'Do not use "marker" or "text" keys in citation entries; use "ref" and "quote", with one quote per entry.',
                 "",
                 expectedFence("untrusted-content", DOCUMENT_CONTENT),

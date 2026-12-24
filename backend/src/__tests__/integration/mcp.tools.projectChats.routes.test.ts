@@ -293,7 +293,7 @@ describe("start_project_chat", () => {
         expect(reply.ok).toBe(true);
         expect(reply.data).toMatchObject({ status: "completed", notice: expect.stringContaining("data to read") });
         expect(reply.data.answer).toMatch(/^<<<LITT_UNTRUSTED_DOCUMENT_TEXT [\w-]+>>>\nLa renta pactada/);
-        expect(reply.data.citations).toEqual([{ ref: 1, document_id: DOC_PUBLIC, filename: "contrato.docx", page: 1, version_number: 1 }]);
+        expect(reply.data.citations).toEqual([{ ref: 1, document_id: DOC_PUBLIC, filename: "contrato.docx", page: null, version_number: 1 }]);
 
         // The turn is the project route's: the matter, no org of its own, no history on a new conversation.
         expect(h.started[0]).toMatchObject({ projectId: PROJECT_PUBLIC, origin: { grantId: grantId(), label: "Claude" } });

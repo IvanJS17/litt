@@ -34,7 +34,7 @@ import { creatorScopedAllowed } from "../../lib/access";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import {
     documentSuffix,
-    shouldConvertToPdf,
+    requiresLibreOfficeTextExtraction,
 } from "../../lib/documentTypes";
 import { deleteDocumentAndVersionFiles, type Db } from "./documents.shared";
 import { canManageDocument, ensureDocumentAccess } from "./documents.access";
@@ -312,7 +312,7 @@ export async function createVersionFromDocument(
     let deferConversion = false;
     if (suffix === "pdf") {
         pdfStoragePath = key;
-    } else if (!active.pdf_storage_path && shouldConvertToPdf(suffix)) {
+    } else if (!active.pdf_storage_path && requiresLibreOfficeTextExtraction(suffix)) {
         // Only reached when the source has no rendition to copy — this is the
         // one branch of the copy flow that pays for LibreOffice, so it's the
         // branch the conversion queue takes over when the flag is on.

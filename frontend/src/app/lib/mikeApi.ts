@@ -4573,11 +4573,9 @@ export async function saveDocxVersion(
     return firstUploadResult(
         await uploadFilesWithSession<DocumentVersion>({
             purpose: "document_version_create",
-            // Frequent saves: persist the source only, no eager PDF.
             destination: {
                 document_id: documentId,
                 base_version_id: baseVersionId,
-                generate_pdf: false,
             },
             files: [{ file }],
             onProgress: options?.onProgress,

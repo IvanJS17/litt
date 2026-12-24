@@ -39,7 +39,7 @@ create function pg_temp.save_edit(uid uuid, size bigint, space_org uuid, space_u
 returns text language sql as $$
   select pg_temp.open_session(gen_random_uuid(), uid, size, space_org, space_user,
     'document_version_create',
-    jsonb_build_object('document_id', gen_random_uuid(), 'base_version_id', gen_random_uuid(), 'generate_pdf', false))
+    jsonb_build_object('document_id', gen_random_uuid(), 'base_version_id', gen_random_uuid()))
 $$;
 
 -- The same with the real default limits (10 GiB per member, 2 GiB personal).

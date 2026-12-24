@@ -218,13 +218,16 @@ speaker notes are shown and cannot be typed into.
   stops the read before the file is buffered (`useFetchDocxBytes`, `maxBytes`,
   opt-in; `DocxView` does not pass it).
 - **Fallback.** A deck larger than 50 MiB, or one the editor refuses or fails
-  on, shows the PDF rendition the server still makes (`PdfView`), as before.
+  on, shows a PDF (`PdfView`): the display route converts the deck when it is
+  opened, or serves a rendition stored before.
 - **Where.** The assistant and project panels (`DocumentContent`), the side
   panel of the document list (`DocumentSidePanel`, except for a catalog document
   read through its display URL), the tabular-review panel and playbook runs.
-  Skill add-on previews keep the PDF. The server still converts `.pptx` and
-  `.docx` for the PDF rendition (citations, assistant text, the Word add-in and
-  the fallback above); removing that is the second step of the intake topic.
+  Skill add-on previews keep the PDF: their only route is the add-on asset's
+  display, which converts the file when it is opened.
+- **No stored PDF.** The server makes and stores a PDF rendition only for `.doc`
+  and `.ppt` ([`document-conversion.md`](document-conversion.md)). Citations and
+  the assistant read the text of a `.docx` or `.pptx` from the file itself.
 
 ## Try the editor without backend services
 

@@ -241,7 +241,6 @@ describe("upload session routes", () => {
       destination: {
         document_id: DOCUMENT,
         base_version_id: "33333333-3333-4333-8333-333333333333",
-        generate_pdf: false,
       },
       files: [{ client_id: "edit", filename: "contract.docx", size_bytes: 4321 }],
     });

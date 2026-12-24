@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ConversionJobData } from "../../../../../lib/queue/conversionQueue";
 
-// The PDF view of a generated PPTX (persistGeneratedFile, exercised through
-// generatePpt) is the conversion queue's work, keyed on the new versionId with
-// finalize: false; when it cannot be queued the document stays usable.
+// A generated document (persistGeneratedFile) is a .docx, .xlsx or .pptx: the
+// browser draws it from its own bytes, so it stores no PDF rendition and no
+// conversion is run or queued.
 
 // Each stub carries the signature of the function it replaces, so the
 // assertions below can read `mock.calls[n][m]` as the real argument type
@@ -55,7 +55,7 @@ import {
   STORAGE_QUOTA_EXCEEDED_DETAIL,
   StorageQuotaExceededError,
 } from "../../../../../lib/storageQuota";
-import { generatePpt } from "../documentOps";
+import { generateDocx, generateExcel, generatePpt } from "../documentOps";
 
 type Insert = { table: string; payload: Record<string, unknown> };
 
@@ -110,48 +110,21 @@ beforeEach(() => {
   requireStorageRoom.mockResolvedValue(undefined);
 });
 
-describe("generatePpt rendition path", () => {
-  it("runs no LibreOffice and enqueues a conversion for the new version", async () => {
+describe("generated documents keep no PDF rendition", () => {
+  const options = { projectId: null, orgId: null, userEmail: null };
+
+  it.each([
+    ["docx", (db: never) => generateDocx("Letter", [{ content: "Hello" }], "user-1", db, options)],
+    ["xlsx", (db: never) => generateExcel("Book", [], "user-1", db, options)],
+    ["pptx", (db: never) => generatePpt("Deck", SLIDES, "user-1", db, options)],
+  ])("a generated .%s runs no LibreOffice and queues nothing", async (fileType, generate) => {
     const db = makeDb();
 
-    const out = await generatePpt("Deck", SLIDES, "user-1", db as never, { projectId: null, orgId: null, userEmail: null });
+    const out = await generate(db as never);
 
-    expect(out).not.toHaveProperty("error");
-    expect(docxToPdf).not.toHaveBeenCalled();
-    // The document row is inserted without a rendition; the job fills it in.
-    const version = db.inserts.find((i) => i.table === "document_versions");
-    expect(version?.payload.pdf_storage_path).toBeNull();
-    expect(enqueueConversion).toHaveBeenCalledTimes(1);
-    const job = enqueueConversion.mock.calls[0][0];
-    expect(job).toMatchObject({
-      documentId: "doc-db-1",
-      versionId: "ver-db-1",
-      userId: "user-1",
-      fileType: "pptx",
-      // The generated doc was inserted "ready" and is downloadable from its
-      // raw bytes — a rendition failure must never flip it to "error".
-      finalizeDocumentStatus: false,
-    });
-    expect(job.pdfKey).toBe("converted-pdfs/user-1/doc-db-1.pdf");
-  });
-
-  it("a failed enqueue degrades to a usable document with no rendition", async () => {
-    enqueueConversion.mockRejectedValueOnce(new Error("redis down"));
-    const db = makeDb();
-
-    const out = await generatePpt("Deck", SLIDES, "user-1", db as never, { projectId: null, orgId: null, userEmail: null });
-
-    expect(out).not.toHaveProperty("error");
     expect(out).toHaveProperty("document_id", "doc-db-1");
-  });
-
-  it("never converts or enqueues for spreadsheets (xlsx is served raw)", async () => {
-    const db = makeDb();
-    const { generateExcel } = await import("../documentOps.js");
-
-    const out = await generateExcel("Book", [], "user-1", db as never, { projectId: null, orgId: null, userEmail: null });
-
-    expect(out).not.toHaveProperty("error");
+    const version = db.inserts.find((i) => i.table === "document_versions");
+    expect(version?.payload).toMatchObject({ file_type: fileType, pdf_storage_path: null });
     expect(docxToPdf).not.toHaveBeenCalled();
     expect(enqueueConversion).not.toHaveBeenCalled();
   });

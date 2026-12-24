@@ -479,9 +479,9 @@ describe("importSkillAddon", () => {
         {
           data: [
             {
-              filename: "Precedent.docx",
-              file_type: "docx",
-              storage_path: "mike-workflows/a1/precedent.docx",
+              filename: "Precedent.doc",
+              file_type: "doc",
+              storage_path: "mike-workflows/a1/precedent.doc",
               size_bytes: 9,
             },
           ],
@@ -498,8 +498,8 @@ describe("importSkillAddon", () => {
     // GET /skills/:id shape is skillAddons.routes.ts's job, through the
     // facade's withDatabaseSkill.
     expect(result).toEqual({ ok: true, data: skillRow });
-    expect(downloadFile).toHaveBeenCalledWith("mike-workflows/a1/precedent.docx");
-    // Source bytes plus the converted PDF rendition for a Word file.
+    expect(downloadFile).toHaveBeenCalledWith("mike-workflows/a1/precedent.doc");
+    // Source bytes plus the converted PDF rendition for a .doc.
     expect(uploadFile).toHaveBeenCalledTimes(2);
     const documentInsert = calls.find(
       (c) => c.table === "documents" && c.op === "insert",
@@ -515,8 +515,8 @@ describe("importSkillAddon", () => {
     );
     expect(versionInsert?.payload).toMatchObject({
       version_number: 1,
-      filename: "Precedent.docx",
-      file_type: "docx",
+      filename: "Precedent.doc",
+      file_type: "doc",
       size_bytes: 9,
     });
     const ready = calls.find((c) => c.table === "documents" && c.op === "update");
@@ -528,6 +528,43 @@ describe("importSkillAddon", () => {
     expect(calls.some((c) => c.table === "training_stages")).toBe(false);
     expect(calls.filter((c) => c.table === "documents" && c.op === "select")).toHaveLength(0);
     expect(calls.filter((c) => c.table === "document_versions" && c.op === "select")).toHaveLength(0);
+  });
+
+  it.each(["docx", "pptx"])("imports a .%s asset without converting it", async (fileType) => {
+    downloadFile.mockResolvedValue(new TextEncoder().encode("reference").buffer);
+    uploadFile.mockResolvedValue(undefined);
+    const { db, calls } = makeDb({
+      mike_skills: [{ data: catalogRow, error: null }],
+      skills: [{ data: skillRow, error: null }],
+      mike_skill_assets: [
+        {
+          data: [
+            {
+              filename: `Precedent.${fileType}`,
+              file_type: fileType,
+              storage_path: `mike-workflows/a1/precedent.${fileType}`,
+              size_bytes: 9,
+            },
+          ],
+          error: null,
+        },
+      ],
+      documents: [{ data: null, error: null }],
+      document_versions: [{ data: null, error: null }],
+    });
+
+    const result = await importSkillAddon(db, { addonId: "a1", userId: "u1" });
+
+    expect(result.ok).toBe(true);
+    expect(prepareDocumentDisplay).not.toHaveBeenCalled();
+    expect(uploadFile).toHaveBeenCalledOnce();
+    const versionInsert = calls.find(
+      (c) => c.table === "document_versions" && c.op === "insert",
+    );
+    expect(versionInsert?.payload).toMatchObject({
+      file_type: fileType,
+      pdf_storage_path: null,
+    });
   });
 
   it("rolls the skill back and queues storage cleanup when an asset copy fails", async () => {
@@ -545,9 +582,9 @@ describe("importSkillAddon", () => {
         {
           data: [
             {
-              filename: "Precedent.docx",
-              file_type: "docx",
-              storage_path: "mike-workflows/a1/precedent.docx",
+              filename: "Precedent.doc",
+              file_type: "doc",
+              storage_path: "mike-workflows/a1/precedent.doc",
               size_bytes: 9,
             },
           ],
@@ -582,7 +619,7 @@ describe("importSkillAddon", () => {
     expect(enqueueStorageCleanup).toHaveBeenCalledTimes(1);
     const [, paths] = enqueueStorageCleanup.mock.calls[0] as [unknown, string[]];
     expect(paths).toHaveLength(2);
-    expect(paths[0]).toMatch(/^documents\/u1\/.+\/source\.docx$/);
+    expect(paths[0]).toMatch(/^documents\/u1\/.+\/source\.doc$/);
     expect(paths[1]).toMatch(/^converted-pdfs\/u1\/.+\.pdf$/);
   });
 });

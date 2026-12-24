@@ -175,7 +175,7 @@ describe("TRSidePanel", () => {
             onClose={vi.fn()} onNavigate={vi.fn()} />);
         expect(screen.getByText("PDF doc-1")).toBeInTheDocument();
         expect(screen.getByText(/New source quote/)).toBeInTheDocument();
-        fireEvent.click(screen.getByTitle('Page 3: "Unavailable source quote"'));
+        fireEvent.click(screen.getByTitle('"Unavailable source quote"'));
         expect(screen.getByText("PDF doc-1")).toBeInTheDocument();
         expect(screen.getByText(/New source quote/)).toBeInTheDocument();
         expect(screen.queryByText(/Unavailable source quote/)).not.toBeInTheDocument();
@@ -309,4 +309,18 @@ it("opens a .md document in the read-only Markdown viewer", () => {
         documents={[document]} column={column} columns={[column]} displayDocument
         onClose={vi.fn()} onNavigate={vi.fn()} />);
     expect(screen.getByText("Markdown doc-md")).toBeInTheDocument();
+});
+
+it("opens a .docx in the Word viewer even when an earlier PDF of it is stored", () => {
+    const document = { id: "doc-word", filename: "contract.docx", file_type: "docx",
+        pdf_storage_path: "converted-pdfs/u/doc-word.pdf" } as Document;
+    const row = { id: "row-1", label: document.filename, row_type: "document",
+        document_id: document.id, source_document_ids: [document.id] } as TabularReviewRow;
+    const column = { index: 0, name: "Clause", prompt: "Extract" } as ColumnConfig;
+    const cell = { id: "cell-1", row_id: row.id, column_index: 0, status: "done",
+        content: { summary: "Answer", flag: "grey", reasoning: "" } } as TabularCell;
+    render(<TRSidePanel cell={cell} row={row} rows={[row]} documentId={document.id}
+        documents={[document]} column={column} columns={[column]} displayDocument
+        onClose={vi.fn()} onNavigate={vi.fn()} />);
+    expect(screen.getByText("DOCX")).toBeInTheDocument();
 });

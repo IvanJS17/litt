@@ -13,6 +13,7 @@ import { ensureDocAccess, type DerivedReader } from "../../../lib/access";
 import { readablePriorRows } from "./priorTurnAccess";
 import { attachActiveVersionPaths } from "../../../lib/documentVersions";
 import { selectAllByKey, selectInBatches } from "../../../lib/batchedQuery";
+import { documentSuffix, hasPageMarks } from "../../../lib/documentTypes";
 import {
   type DocStore,
   type DocIndex,
@@ -523,8 +524,9 @@ export function priorCitationLines(
             `sheet ${untrustedRef(quote.sheet)} cell ${untrustedRef(quote.cell)}: ${text}`,
           ];
         }
-        // Pages were normalized to a number or "N-M" when cited.
-        const page = String(quote.page ?? "");
+        // Pages were normalized to a number or "N-M" when cited. A citation stored before a source without page
+        // marks lost its page still carries a number that is not a place in it.
+        const page = hasPageMarks(documentSuffix(String(citation.filename ?? ""))) ? String(quote.page ?? "") : "";
         return /^\d+(?:\s*-\s*\d+)?$/.test(page)
           ? [`page ${page}: ${text}`]
           : [text];

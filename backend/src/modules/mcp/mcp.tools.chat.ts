@@ -17,6 +17,7 @@ import { filterAccessibleDocumentIds } from "../../lib/access";
 import { selectInBatches } from "../../lib/batchedQuery";
 import { withReadableChatTitles } from "../../lib/chatReadAccess";
 import { can } from "../../lib/permissions";
+import { documentSuffix, hasPageMarks } from "../../lib/documentTypes";
 import { reportError } from "../../lib/observability/report";
 import { heldSources, sourceKey } from "../../lib/trainingRelease";
 import {
@@ -312,7 +313,7 @@ export async function presentTurn(
             ref: c.ref ?? null,
             document_id: c.document_id ?? null,
             filename: c.filename ?? null,
-            page: c.page ?? null,
+            page: hasPageMarks(documentSuffix(String(c.filename ?? ""))) ? c.page ?? null : null,
             version_number: c.version_number ?? null,
         })),
         ...(quotes.length ? { cited_quotes: untrusted(quotes.join("\n")) } : {}),

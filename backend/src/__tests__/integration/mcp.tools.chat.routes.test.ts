@@ -306,7 +306,8 @@ describe("start_chat", () => {
         expect(reply.data).toMatchObject({ status: "completed", notice: expect.stringContaining("data to read") });
         expect(reply.data.answer).toMatch(/^<<<LITT_UNTRUSTED_DOCUMENT_TEXT [\w-]+>>>\nLa renta pactada/);
         expect(reply.data.cited_quotes).toContain("renta mensual de $10,000 MXN");
-        expect(reply.data.citations).toEqual([{ ref: 1, document_id: DOC_PUBLIC, filename: "contrato.docx", page: 1, version_number: 1 }]);
+        // A Word file has no page to name, also when the stored citation says 1.
+        expect(reply.data.citations).toEqual([{ ref: 1, document_id: DOC_PUBLIC, filename: "contrato.docx", page: null, version_number: 1 }]);
         expect(reply.data.activity).toEqual([{ type: "doc_read", count: 2 }]);
         expect(reply.data.turn_id).toBe(reply.data.assistant_message_id);
 

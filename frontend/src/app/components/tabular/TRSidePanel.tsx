@@ -25,7 +25,7 @@ import type {
     TabularCell,
     TabularReviewRow,
 } from "../shared/types";
-import { preprocessCitations, type ParsedCitation } from "./citation-utils";
+import { citationLocation, citationTitle, preprocessCitations, withRealPages, type ParsedCitation, type SourceFilename } from "./citation-utils";
 import { getPillClass } from "./pillUtils";
 import { PdfView } from "../shared/views/PdfView";
 import { SpreadsheetView } from "../shared/views/SpreadsheetView";
@@ -150,6 +150,8 @@ export function TRSidePanel({
     // Keep navigation intent separate from current availability. A refresh can
     // remove the requested source without requesting a different selection.
     const requestedDocumentId = citationDocumentId ?? documentId;
+    const sourceFilename: SourceFilename = (id) =>
+        (id ? sourceDocuments.find((document) => document.id === id) : sourceDocuments[0])?.filename;
     const requestedDocument = sourceDocuments.find(
         (document) => document.id === requestedDocumentId,
     );
@@ -167,7 +169,6 @@ export function TRSidePanel({
     const documentViewType = resolveDocumentViewType({
         filename: doc?.filename,
         fileType: doc?.file_type,
-        preferPdfForWord: Boolean(doc?.pdf_storage_path),
     });
     const [documentPaneOpen, setDocumentPaneOpen] = useState(
         displayDocument && !!doc,
@@ -326,10 +327,12 @@ export function TRSidePanel({
         setDocumentPaneOpen(true);
     }
 
-    const { processed: summaryText, citations: summaryCitations } =
+    const { processed: summaryText, citations: summaryMarks } =
         preprocessCitations(cell.content?.summary ?? "");
-    const { processed: reasoningText, citations: reasoningCitations } =
+    const { processed: reasoningText, citations: reasoningMarks } =
         preprocessCitations(cell.content?.reasoning ?? "");
+    const summaryCitations = withRealPages(summaryMarks, sourceFilename);
+    const reasoningCitations = withRealPages(reasoningMarks, sourceFilename);
 
     return (
         <div
@@ -367,8 +370,7 @@ export function TRSidePanel({
                                     {
                                         id: citationKey(cell.id, docCitation),
                                         quote: docCitation.quote,
-                                        quoteLabel:
-                                            formatCitationLocation(docCitation),
+                                        quoteLabel: citationLocation(docCitation, t),
                                     },
                                 ]}
                                 activeQuoteId={citationKey(
@@ -811,13 +813,6 @@ function CellNavigatorButton({
 // Markdown renderer
 // ---------------------------------------------------------------------------
 
-function formatCitationLocation(citation: ParsedCitation): string {
-    if (citation.sheet && citation.cell) {
-        return `${citation.sheet}, cell ${citation.cell}`;
-    }
-    return `Page ${citation.page ?? 1}`;
-}
-
 function citationKey(cellId: string, citation: ParsedCitation): string {
     const location = citation.sheet
         ? `${citation.sheet}:${citation.cell ?? ""}`
@@ -834,6 +829,7 @@ function CitationBadge({
     citation: ParsedCitation;
     onClick: (citation: TRPanelCitation) => void;
 }) {
+    const t = useTranslations();
     return (
         <CitationPillUI
             data-page={citation.page}
@@ -841,7 +837,7 @@ function CitationBadge({
             data-cell={citation.cell}
             data-document-id={citation.documentId}
             data-quote={citation.quote}
-            title={`${formatCitationLocation(citation)}: "${citation.quote}"`}
+            title={citationTitle(citation, t)}
             onClick={() =>
                 onClick({
                     quote: citation.quote,

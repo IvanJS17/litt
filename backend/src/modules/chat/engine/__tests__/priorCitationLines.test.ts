@@ -41,6 +41,7 @@ const stored = [
         ref: 1,
         kind: "document",
         document_id: "document-2",
+        filename: "lease.pdf",
         quotes: [{ page: 3, quote: "Either party may terminate on 30 days' written notice" }],
     },
     {
@@ -58,6 +59,11 @@ describe("priorCitationLines", () => {
             "- cite_sources → [1] doc-1, page 3: Either party may terminate on 30 days' written notice",
             "- cite_sources → [2] doc-1, sheet Rents cell B7: 5000",
         ]);
+    });
+
+    it("names no page for a source without pages, also in a citation stored with one", () => {
+        const word = [{ ref: 1, document_id: "document-2", filename: "lease.docx", quotes: [{ page: 1, quote: "q" }] }];
+        expect(priorCitationLines(word, slugs, asIs)).toEqual(["- cite_sources → [1] doc-1, q"]);
     });
 
     it("sends every quote, sheet and cell through the fence, and bounds what it replays", () => {
