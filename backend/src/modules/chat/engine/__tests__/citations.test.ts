@@ -75,7 +75,7 @@ describe("normalizeCitation (document entries)", () => {
         expect((citation as { quote: string }).quote).toBe("aliased");
     });
 
-    it("normalizes pages: numbers kept, ranges kept, junk becomes 1", () => {
+    it("normalizes pages: numbers kept, ranges kept, junk is no page", () => {
         const citations = parseCitations(
             citationsBlock(
                 '[{"ref": 1, "doc_id": "d", "page": 5, "quote": "a"},' +
@@ -88,7 +88,7 @@ describe("normalizeCitation (document entries)", () => {
             5,
             "3-5",
             12,
-            1,
+            undefined,
         ]);
     });
 
@@ -192,6 +192,19 @@ describe("createCitation", () => {
                 quotes: [{ quote: "q", target: { page: 4 } }],
             },
         });
+    });
+
+    it.each([
+        ["lease.docx", undefined],
+        ["notes.md", undefined],
+        ["deck.pptx", undefined],
+        ["scan.pdf", 1],
+        ["old.doc", 1],
+    ])("a citation of %s has page %s, whatever the model says", (filename, page) => {
+        const [parsed] = parseCitations('[{"ref": 1, "doc_id": "doc-1", "page": 1, "quote": "q"}]');
+        const citation = createCitation(parsed, { "doc-1": { document_id: "uuid-aaa", filename } });
+        expect(citation).toHaveProperty("page", page);
+        expect([citation?.quotes[0].page, citation?.document.quotes[0].target.page]).toEqual([page, page]);
     });
 
     it("falls back to the raw doc_id as filename when unresolvable", () => {

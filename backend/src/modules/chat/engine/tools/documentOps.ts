@@ -40,6 +40,8 @@ import {
 } from "../types";
 import {
   contentTypeForDocumentType,
+  documentSuffix,
+  hasPageMarks,
   isMarkdownDocumentType,
   isPresentationDocumentType,
   isSpreadsheetDocumentType,
@@ -71,7 +73,7 @@ export function citationReminder(
   );
   const shapeLine = isSpreadsheet
     ? `Use this citation object shape for this spreadsheet: {"ref": 1, "doc_id": "${docLabel}", "sheet": "Sheet name", "cell": "B7", "quote": "plain cell value"}. Cite by "sheet" + "cell" (A1 address or range), not by page.`
-    : `Use this citation object shape: {"ref": 1, "doc_id": "${docLabel}", "page": "1", "quote": "exact verbatim text from the document"}.`;
+    : `Use this citation object shape: {"ref": 1, "doc_id": "${docLabel}", ${hasPageMarks(documentSuffix(filename)) ? '"page": "1", ' : ""}"quote": "exact verbatim text from the document"}.`;
   return [
     `[Citation requirement for ${docLabel}]:`,
     `Document filename: ${promptFilename}`,

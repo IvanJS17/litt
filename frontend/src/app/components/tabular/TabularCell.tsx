@@ -5,7 +5,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AlertCircle, Expand } from "lucide-react";
 import type { ColumnConfig, TabularCell as TCell } from "../shared/types";
-import { preprocessCitations, type ParsedCitation } from "./citation-utils";
+import { citationTitle, preprocessCitations, withRealPages, type ParsedCitation, type SourceFilename } from "./citation-utils";
 import { getPillClass } from "./pillUtils";
 import { SkeletonLine } from "../shared/TablePrimitive";
 import { TRExpandedCellSurface } from "./TRExpandedCellSurface";
@@ -19,6 +19,7 @@ interface Props {
     closeSignal?: number;
     /** Citation numbers the automatic check put in the low band («Revisar esta cita»). */
     reviewRefs?: readonly number[];
+    sourceFilename: SourceFilename;
     onExpand: () => void;
     onCitationClick?: (
         page: number | undefined,
@@ -89,6 +90,7 @@ function CellMarkdown({
     onExpand: () => void;
     inline?: boolean;
 }) {
+    const translate = useTranslations();
     return (
         <ReactMarkdown
             remarkPlugins={[remarkGfm]}
@@ -131,7 +133,7 @@ function CellMarkdown({
                             return (
                                 <>
                                 <CitationPillUI
-                                    title={`${formatCitationLocation(citation)}: "${citation.quote}"`}
+                                    title={citationTitle(citation, translate)}
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         if (onCitationClick) {
@@ -187,18 +189,12 @@ function CellMarkdown({
     );
 }
 
-function formatCitationLocation(citation: ParsedCitation): string {
-    if (citation.sheet && citation.cell) {
-        return `${citation.sheet}!${citation.cell}`;
-    }
-    return `Page ${citation.page ?? 1}`;
-}
-
 export function TabularCell({
     cell,
     column,
     closeSignal,
     reviewRefs,
+    sourceFilename,
     onExpand,
     onCitationClick,
 }: Props) {
@@ -243,9 +239,10 @@ export function TabularCell({
         return <div className="h-full" />;
     }
 
-    const { processed, citations, pills } = preprocessCellMarkdown(
+    const { processed, citations: marked, pills } = preprocessCellMarkdown(
         cell.content.summary,
     );
+    const citations = withRealPages(marked, sourceFilename);
 
     const firstLine = processed.split("\n").find((l) => l.trim()) ?? processed;
     const collapsedDisplay = firstLine.replace(/^[-*•]\s+/, "");

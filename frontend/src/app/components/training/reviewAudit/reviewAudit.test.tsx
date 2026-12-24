@@ -413,12 +413,12 @@ describe("the mentor's section", () => {
 
 describe("splitReasoning", () => {
     it("separates the prose from the cited passages", () => {
-        expect(splitReasoning(null)).toEqual({ prose: "", passages: [] });
-        expect(splitReasoning("Sin cita.")).toEqual({ prose: "Sin cita.", passages: [] });
-        expect(splitReasoning("Va [[page:2||quote:dice así]] y sigue.")).toEqual({
-            prose: "Va y sigue.",
-            passages: [{ page: 2, quote: "dice así" }],
-        });
+        expect(splitReasoning(null, "a.pdf")).toEqual({ prose: "", passages: [] });
+        expect(splitReasoning("Sin cita.", "a.pdf")).toEqual({ prose: "Sin cita.", passages: [] });
+        const cited = "Va [[page:2||quote:dice así]] y sigue.";
+        expect(splitReasoning(cited, "a.pdf")).toEqual({ prose: "Va y sigue.", passages: [{ page: 2, quote: "dice así" }] });
+        // A Word file has no page to name, whatever its marker says.
+        expect(splitReasoning(cited, "a.docx").passages).toEqual([{ quote: "dice así" }]);
     });
 });
 

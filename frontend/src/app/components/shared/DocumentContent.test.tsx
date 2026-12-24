@@ -208,11 +208,11 @@ describe.each(["assistant", "project"] as const)(
                 ) & Node.DOCUMENT_POSITION_FOLLOWING,
             ).toBeTruthy();
             expect(viewerProps().quotes).toEqual([
-                { page: 1, quote: "First clause" },
+                { quote: "First clause" },
             ]);
             fireEvent.click(screen.getByRole("button", { name: "2" }));
             expect(viewerProps().quotes).toEqual([
-                { page: 2, quote: "Second clause" },
+                { quote: "Second clause" },
             ]);
             fireEvent.click(screen.getByRole("button", { name: "View" }));
             expect(viewerProps().quotes).toEqual([]);
@@ -227,7 +227,7 @@ describe.each(["assistant", "project"] as const)(
             expect(viewerProps().quotes).toBeUndefined();
             rerender(content(surface, mode));
             expect(viewerProps().quotes).toEqual([
-                { page: 1, quote: "First clause" },
+                { quote: "First clause" },
             ]);
         });
 
@@ -239,7 +239,7 @@ describe.each(["assistant", "project"] as const)(
             expect(viewerProps().quotes).toBeUndefined();
             rerender(content(surface, mode));
             expect(viewerProps().quotes).toEqual([
-                { page: 2, quote: "Second clause" },
+                { quote: "Second clause" },
             ]);
             rerender(
                 content(surface, {
@@ -248,7 +248,7 @@ describe.each(["assistant", "project"] as const)(
                 }),
             );
             expect(viewerProps().quotes).toEqual([
-                { page: 1, quote: "First clause" },
+                { quote: "First clause" },
             ]);
         });
 
@@ -603,6 +603,6 @@ describe("a PowerPoint deck", () => {
         );
         expect(screen.getByText("Deck canvas")).toBeInTheDocument();
         expect(screen.queryByText("PDF canvas")).toBeNull();
-        expect(viewerProps().quotes).toEqual([{ page: 1, quote: "First clause" }]);
+        expect(viewerProps().quotes).toEqual([{ quote: "First clause" }]);
     });
 });

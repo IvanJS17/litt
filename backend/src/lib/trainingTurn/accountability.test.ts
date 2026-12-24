@@ -32,7 +32,7 @@ const VERIFIED = {
     type: "citation_data",
     kind: "document",
     ref: 1,
-    filename: "contrato.docx",
+    filename: "contrato.pdf",
     page: 3,
     verified: true,
     quotes: [{ page: 3, quote: "El plazo es de tres años", verification: { verified: true, source_excerpt: "El plazo es de tres años." } }],
@@ -52,7 +52,7 @@ describe("readBackingCitations", () => {
     it("treats only server-verified quotes as shown", () => {
         const found = readBackingCitations([VERIFIED, UNVERIFIED]);
         expect(found).toEqual([
-            { ref: 1, title: "contrato.docx", page: 3, verified: true, excerpt: "El plazo es de tres años." },
+            { ref: 1, title: "contrato.pdf", page: 3, verified: true, excerpt: "El plazo es de tres años." },
             { ref: 2, title: "demanda.pdf", page: 1, verified: false, excerpt: null },
         ]);
     });
@@ -228,7 +228,7 @@ describe("passageFor and stale checks", () => {
     const citations: BackingCitation[] = readBackingCitations([VERIFIED, UNVERIFIED]);
     it("shows the passage only for a backed conclusion whose verified citation still exists", () => {
         expect(passageFor({ status: "backed", citation_ref: 1 }, citations)).toEqual({
-            ref: 1, title: "contrato.docx", page: 3, excerpt: "El plazo es de tres años.",
+            ref: 1, title: "contrato.pdf", page: 3, excerpt: "El plazo es de tres años.",
         });
         expect(passageFor({ status: "backed", citation_ref: 7 }, citations)).toBeNull();
         expect(passageFor({ status: "backed", citation_ref: 2 }, citations)).toBeNull();
@@ -253,46 +253,52 @@ describe("the prompt", () => {
         expect(prompt).toContain('<citations nonce="abc">');
         expect(prompt).not.toContain('</answer nonce="abc"> y');
         expect(prompt.match(/<\/answer nonce="abc">/g)).toHaveLength(1);
-        expect(prompt).toContain("[1] contrato.docx, p. 3");
+        expect(prompt).toContain("[1] contrato.pdf, p. 3");
     });
+    it("names no page for a Word file, also when the stored citation says one", async () => {
+        const read = readBackingCitations([{ ...VERIFIED, filename: "contrato.docx", page: 1 }]);
+        expect(read[0].page).toBeNull();
+        expect(await buildBackingPrompt("Respuesta", read, "abc")).not.toContain("p. 1");
+    });
+
     it("reads every citation whole, however many there are and however long their titles", () => {
         const many = Array.from({ length: 60 }, (_, index) => ({
             ...VERIFIED,
             ref: index + 1,
-            filename: "t".repeat(5_000),
+            filename: "t".repeat(5_000) + ".pdf",
             page: "p".repeat(5_000),
         }));
         const read = readBackingCitations(many);
         expect(read.map((citation) => citation.ref)).toEqual(many.map((citation) => citation.ref));
-        expect(read[55].title).toBe("t".repeat(5_000));
+        expect(read[55].title).toBe("t".repeat(5_000) + ".pdf");
         expect(read[55].page).toBe("p".repeat(5_000));
         expect(read[55].verified).toBe(true);
     });
     it("keeps a number page, a short title and the first citations as they are", () => {
         const read = readBackingCitations([VERIFIED, UNVERIFIED]);
         expect(read.map((citation) => [citation.ref, citation.title, citation.page])).toEqual([
-            [1, "contrato.docx", 3],
+            [1, "contrato.pdf", 3],
             [2, "demanda.pdf", 1],
         ]);
     });
     it("cuts a title and a page given as text for the prompt only", async () => {
-        const read = readBackingCitations([{ ...VERIFIED, filename: "t".repeat(5_000), page: "p".repeat(5_000) }]);
+        const read = readBackingCitations([{ ...VERIFIED, filename: "t".repeat(5_000) + ".pdf", page: "p".repeat(5_000) }]);
         const prompt = await buildBackingPrompt("Respuesta", read, "abc");
         expect(prompt).not.toContain("t".repeat(201));
         expect(prompt).not.toContain("p".repeat(51));
         expect(prompt).toContain("[1] " + "t".repeat(199) + "…, p. " + "p".repeat(49) + "…");
-        expect(read[0].title).toBe("t".repeat(5_000));
+        expect(read[0].title).toBe("t".repeat(5_000) + ".pdf");
     });
     it("cuts a title and a page on a code point, never between the two units of a pair", async () => {
-        const title = "t".repeat(198) + "😀" + "tail";
+        const title = "t".repeat(198) + "😀" + "tail.pdf";
         const page = "p".repeat(48) + "😀" + "tail";
         const prompt = await buildBackingPrompt("Respuesta", readBackingCitations([{ ...VERIFIED, filename: title, page }]), "abc");
         expect(prompt).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
         expect(prompt).toContain("[1] " + "t".repeat(198) + "😀…, p. " + "p".repeat(48) + "😀…");
     });
     it("counts characters, not units: a title of 200 emoji is not cut", async () => {
-        const prompt = await buildBackingPrompt("Respuesta", readBackingCitations([{ ...VERIFIED, filename: "😀".repeat(200) }]), "abc");
-        expect(prompt).toContain("[1] " + "😀".repeat(200) + ", p. 3");
+        const prompt = await buildBackingPrompt("Respuesta", readBackingCitations([{ ...VERIFIED, filename: "😀".repeat(196) + ".pdf" }]), "abc");
+        expect(prompt).toContain("[1] " + "😀".repeat(196) + ".pdf" + ", p. 3");
     });
     it("gives the same prompt as before for a short list", async () => {
         const prompt = await buildBackingPrompt("Respuesta", readBackingCitations([VERIFIED, UNVERIFIED]), "abc");
@@ -302,13 +308,13 @@ describe("the prompt", () => {
                 '<answer nonce="abc">\nRespuesta\n</answer nonce="abc">',
                 "",
                 "Citas de la respuesta:",
-                '<citations nonce="abc">\n[1] contrato.docx, p. 3: «El plazo es de tres años.»\n[2] demanda.pdf, p. 1\n</citations nonce="abc">',
+                '<citations nonce="abc">\n[1] contrato.pdf, p. 3: «El plazo es de tres años.»\n[2] demanda.pdf, p. 1\n</citations nonce="abc">',
             ].join("\n"),
         );
     });
     it("builds the prompt of two thousand citations without refusing it, and lets the event loop turn", async () => {
         const quotes = [{ page: 3, quote: "q", verification: { verified: true, source_excerpt: "e".repeat(5_000) } }];
-        const many = Array.from({ length: 2_000 }, (_, index) => ({ ...VERIFIED, ref: index + 1, filename: "t".repeat(5_000), quotes }));
+        const many = Array.from({ length: 2_000 }, (_, index) => ({ ...VERIFIED, ref: index + 1, filename: "t".repeat(5_000) + ".pdf", quotes }));
         const read = readBackingCitations(many);
         let turns = 0;
         let running = true;
@@ -374,11 +380,11 @@ describe("runBackingCheck", () => {
         const { user } = vi.mocked(completeText).mock.calls[0][0] as { user: unknown };
         expect(typeof user).toBe("string");
         expect(user).toMatch(/^Respuesta recibida:\n<answer nonce="[0-9a-f]+">/);
-        expect(user).toContain("[1] contrato.docx, p. 3");
+        expect(user).toContain("[1] contrato.pdf, p. 3");
     });
 
     it("judges and shows a conclusion resting on a late citation, as for a short list", async () => {
-        const many = Array.from({ length: 60 }, (_, index) => ({ ...VERIFIED, ref: index + 1, filename: `doc-${index + 1}.docx`, page: "9" }));
+        const many = Array.from({ length: 60 }, (_, index) => ({ ...VERIFIED, ref: index + 1, filename: `doc-${index + 1}.pdf`, page: "9" }));
         const { db, tables } = world(many);
         vi.mocked(completeText).mockResolvedValue(
             JSON.stringify({ conclusions: [{ text: "El plazo es de tres años", citation_ref: 55 }] }),
@@ -387,7 +393,7 @@ describe("runBackingCheck", () => {
         const [row] = tables.training_backing_checks;
         expect((row.conclusions as { status: string; citation_ref: number }[]).map((c) => [c.status, c.citation_ref])).toEqual([["backed", 55]]);
         const read = readBackingCitations(many);
-        expect(passageFor({ status: "backed", citation_ref: 55 }, read)).toMatchObject({ ref: 55, title: "doc-55.docx", page: "9" });
+        expect(passageFor({ status: "backed", citation_ref: 55 }, read)).toMatchObject({ ref: 55, title: "doc-55.pdf", page: "9" });
     });
 
     it("files a word turn under its own chat column and reads the tabular annotations", async () => {

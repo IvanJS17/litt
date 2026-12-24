@@ -175,7 +175,7 @@ describe("TRSidePanel", () => {
             onClose={vi.fn()} onNavigate={vi.fn()} />);
         expect(screen.getByText("PDF doc-1")).toBeInTheDocument();
         expect(screen.getByText(/New source quote/)).toBeInTheDocument();
-        fireEvent.click(screen.getByTitle('Page 3: "Unavailable source quote"'));
+        fireEvent.click(screen.getByTitle('"Unavailable source quote"'));
         expect(screen.getByText("PDF doc-1")).toBeInTheDocument();
         expect(screen.getByText(/New source quote/)).toBeInTheDocument();
         expect(screen.queryByText(/Unavailable source quote/)).not.toBeInTheDocument();
