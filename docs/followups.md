@@ -15,7 +15,7 @@ Sections below that say a PR is pending or a test is flaky were written before t
 
 - `list_document_changes` pages by the last change shown, not by position, so deciding changes between two pages
   skips none (#675; noted in the review of #673).
-- The mentor's review counts the accepted, rejected and pending changes of the chat; it always showed 0 (#675).
+- A mentor's review is drafted with the chat's changes counted by status; the three counts were always 0 (#675).
 - Tests for the change limit of `occurrence: "all"`, a list cut by its text budget, an edit that names another
   document's version, the place of a tab in a rewritten run and the decision on a change past the first hundred
   of a Word file (#675; asked for in the review of #673).
