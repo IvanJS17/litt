@@ -108,7 +108,7 @@ export async function recordMcpResolution(
         fromVersionId: string;
         versionId: string;
         editIds: readonly string[];
-        /** Changes inside what the decision removed, closed as rejected with it. */
+        /** Other changes closed as rejected with the decision: inside what it removed, or made on an insertion it rejected. */
         closedEditIds: readonly string[];
     },
 ): Promise<void> {

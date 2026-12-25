@@ -1078,7 +1078,13 @@ describe("list_document_changes", () => {
         expect(cursor).toBeNull();
         expect(listed).toEqual(Array.from({ length: 102 }, (_, i) => id(i + 1)));
 
-        // The last one listed is asked for a decision: the first step shows it and changes nothing.
+        // The last one listed is asked for a decision: the first step shows it and changes nothing. It reads the
+        // file to work out what else the decision would close, so the file holds that change.
+        Object.assign(tables().document_edits[101], { del_w_id: "9001", ins_w_id: "9002" });
+        const by = 'w:author="Ana Prueba" w:date="2026-11-05T10:00:00Z"';
+        const zip = new JSZip();
+        zip.file("word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:del w:id="9001" ${by}><w:r><w:delText>viejo 102</w:delText></w:r></w:del><w:ins w:id="9002" ${by}><w:r><w:t>nuevo 102</w:t></w:r></w:ins></w:p></w:body></w:document>`);
+        h.bytes.set("p/1", await zip.generateAsync({ type: "nodebuffer" }));
         const last = await callTool(token, "resolve_document_changes", { document_id: DOC_PUBLIC, action: "accept", edit_ids: [id(102)] });
         expect(last.data).toMatchObject({ confirmation_required: true, count: 1, changes: [{ number: 1, edit_id: id(102) }] });
         expect(last.data.content).toContain("insert «nuevo 102»");
@@ -2262,7 +2268,7 @@ describe("deciding a proposed paragraph decides only what is its own", () => {
         const done = await decide(token, "reject", [paragraph]);
 
         expect(done).toMatchObject({ decided: 1, closed_edit_ids: [inside], remaining_pending: 0 });
-        expect(done.summary).toContain("1 other change(s) were inside a paragraph or a table row this removed, so they were closed as rejected.");
+        expect(done.summary).toContain("1 other change(s) were closed as rejected: they were inside a paragraph or a table row this removed");
         expect(await lines(token, "marked")).toEqual([FIRST, LAST]);
         expect(row(inside)).toMatchObject({ status: "rejected", resolved_by: PEOPLE.owner.id, resolved_via: "mcp", resolved_version_id: row(paragraph).resolved_version_id });
     });
@@ -2313,6 +2319,71 @@ describe("deciding a proposed paragraph decides only what is its own", () => {
 
         expect(await lines(other, "marked")).toEqual([FIRST, `{++${ADDED}++}`, LAST]);
         expect([row(paragraph).status, row(removal).status]).toEqual(["pending", "rejected"]);
+    });
+
+    describe("a change made on the words of a proposed substitution", () => {
+        const BASE = "El anticipo es de 300 pesos.";
+        const proposedTwice = async () => {
+            store(await word([BASE, LAST]));
+            const token = await connectAs("owner", "Ana Prueba");
+            const first = await propose(token, { edits: [substitute("300", "350", "de ", " pesos")] });
+            const later = await propose(token, { edits: [substitute("350", "360", "de ", " pesos")] });
+            return { token, first, later };
+        };
+
+        it("is named by the first step of rejecting it, holds the confirmation to it, and closes with it", async () => {
+            const { token, first, later } = await proposedTwice();
+            const asked = { document_id: DOC_PUBLIC, action: "reject", edit_ids: [first] };
+            const written = h.written.length;
+
+            const shown = await callTool(token, "resolve_document_changes", asked);
+
+            expect(shown.data).toMatchObject({ count: 1, also_closed: [{ number: 2, edit_id: later }] });
+            expect(shown.data.content).toContain(`2. [${later}] delete «350», insert «360»`);
+            expect(h.written).toHaveLength(written);
+            expect([row(first).status, row(later).status]).toEqual(["pending", "pending"]);
+
+            // What it would close is no longer what was shown: nothing is written.
+            row(later).status = "accepted";
+            const stale = await callTool(token, "resolve_document_changes", { ...asked, confirm: shown.data.confirm_token });
+            expect(stale.code).toBe("changes_changed");
+            expect(h.written).toHaveLength(written);
+            row(later).status = "pending";
+
+            const done = await callTool(token, "resolve_document_changes", { ...asked, confirm: shown.data.confirm_token });
+
+            expect(done.data).toMatchObject({ decided: 1, closed_edit_ids: [later], remaining_pending: 0 });
+            publish();
+            expect(await lines(token, "marked")).toEqual([BASE, LAST]);
+            expect(row(later)).toMatchObject({ status: "rejected", resolved_by: PEOPLE.owner.id, resolved_via: "mcp", resolved_version_id: row(first).resolved_version_id });
+        });
+
+        it.each([["all: true", false], ["both asked by id", true]])("is not also closed when it is asked for too: %s", async (_how, byId) => {
+            const { token, first, later } = await proposedTwice();
+            const asked = { document_id: DOC_PUBLIC, action: "reject", ...(byId ? { edit_ids: [first, later] } : { all: true }) };
+
+            const shown = await callTool(token, "resolve_document_changes", asked);
+            const done = await callTool(token, "resolve_document_changes", { ...asked, confirm: shown.data.confirm_token });
+
+            expect(shown.data).toMatchObject({ count: 2 });
+            expect(shown.data).not.toHaveProperty("also_closed");
+            expect(done.data).toMatchObject({ decided: 2, remaining_pending: 0 });
+            expect(done.data).not.toHaveProperty("closed_edit_ids");
+            publish();
+            expect(await lines(token, "marked")).toEqual([BASE, LAST]);
+        });
+
+        it("is closed by the web card too, which names it", async () => {
+            const { token, first, later } = await proposedTwice();
+
+            const res = await request(app).post(`/single-documents/${DOC_PUBLIC}/edits/${first}/reject`);
+
+            expect(res.status, res.text).toBe(200);
+            expect(res.body).toMatchObject({ closed_edit_ids: [later], remaining_pending: 0 });
+            publish();
+            expect(await lines(token, "marked")).toEqual([BASE, LAST]);
+            expect(row(later)).toMatchObject({ status: "rejected", resolved_via: "web", resolved_version_id: "new-version" });
+        });
     });
 
     it("decides the same way from the web card", async () => {
@@ -2537,7 +2608,7 @@ describe("deciding a proposed paragraph decides only what is its own", () => {
             const done = await decide(token, "reject", [removed]);
 
             expect(done).toMatchObject({ decided: 1, closed_edit_ids: [removedInside], remaining_pending: 0 });
-            expect(done.summary).toContain("1 other change(s) were inside a paragraph or a table row this removed, so they were closed as rejected.");
+            expect(done.summary).toContain("1 other change(s) were closed as rejected: they were inside a paragraph or a table row this removed");
             expect(audited()).toMatchObject({ edit_ids: [removed], closed_edit_ids: [removedInside] });
             expect(await lines(token, "marked")).toEqual(BASE_LINES);
         });
