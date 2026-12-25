@@ -20,7 +20,8 @@
   ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261225a` (`65b1c67ec`, #691), whose
   images stay on the server for a rollback; a database backup was taken just before (09:28 UTC). Checked after the
   deploy: the public health address (`/api/health`), `LITT_SOURCE_COMMIT` and the running images give that
-  commit; every service of the stack is healthy and no error is in the logs of the backend and the web container
+  commit; the services of the stack that have a health check were healthy (`litt-whatsapp` and `litt-rest` have
+  none, so no health was read for them) and no error is in the logs of the backend and the web container
   in the ten minutes after the start; the other domains of the shared proxy and the Word manifest answer as
   before; `/` answers 200 with the page, its pictures and `og.png`, the «Código fuente» link points to that commit, and
   `/privacidad` and `/terminos` carry «25 de diciembre de 2026»; the designer's checks (`visitante.mjs` at 1440
