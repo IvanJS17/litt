@@ -299,6 +299,32 @@ export function buildWorld() {
             return [row];
         },
         create_document_version_for_upload_job: (args) => rpcs.create_document_version(args),
+        // Like the SQL function: every document's version, change rows and activation, or nothing at all.
+        commit_document_edit_batch: (args) => {
+            const items = args.p_items as { document_id: string; base_version_id: string; base_storage_path: string; version: Row; edits: Row[] }[];
+            const refuse = (code: string, message: string, details?: string) => {
+                throw { code, message, details };
+            };
+            if (!Array.isArray(items) || items.length < 1 || items.length > 20) refuse("22023", "invalid_edit_batch");
+            const keys = ["document_id", "base_version_id", "base_storage_path", "version", "edits"];
+            if (items.some((item) => Object.keys(item).length !== keys.length || keys.some((key) => !(key in item))))
+                refuse("22023", "invalid_edit_batch");
+            if (new Set(items.map((item) => item.document_id)).size !== items.length) refuse("22023", "duplicate_document");
+            // Everything is checked before the first row is written: that is the transaction here.
+            for (const item of items) {
+                const doc = tables.documents.find((d) => d.id === item.document_id);
+                const base = tables.document_versions.find((v) => v.id === item.base_version_id && v.document_id === item.document_id && !v.deleted_at);
+                if (!doc || doc.trashed_at || doc.current_version_id !== item.base_version_id || base?.storage_path !== item.base_storage_path)
+                    refuse("P0001", "document_version_conflict", item.document_id);
+            }
+            return items.map((item) => {
+                const row = rpcs.create_document_version({ p_document_id: item.document_id, p_version: item.version, p_activate: true }) as Row;
+                tables.document_edits ??= [];
+                for (const edit of item.edits)
+                    tables.document_edits.push({ ...edit, document_id: item.document_id, version_id: row.id, status: "pending", batch_id: args.p_batch_id, created_at: new Date().toISOString() });
+                return { document_id: item.document_id, version_id: row.id, version_number: row.version_number };
+            });
+        },
         // A new version, active at once (what documents.lifecycle asks of the database).
         create_document_version: (args) => {
             const meta = args.p_version as Row;

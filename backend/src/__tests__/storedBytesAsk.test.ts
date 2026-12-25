@@ -46,7 +46,7 @@ export function code(text: string): string {
 }
 
 /** Version-creating functions of the documents module (`documents.lifecycle.ts`, re-exported by `documents.service.ts`). */
-const VERSION_FUNCTIONS = ["createDocumentVersion", "createDocumentVersions", "updateDocumentVersion"];
+const VERSION_FUNCTIONS = ["createDocumentVersion", "createDocumentVersions", "updateDocumentVersion", "commitDocumentEditBatch"];
 
 /**
  * Names of the database functions that insert into `document_versions`, directly or by calling

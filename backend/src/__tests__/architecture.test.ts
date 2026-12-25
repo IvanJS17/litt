@@ -405,7 +405,7 @@ describe("backend architecture", () => {
 
   it("document version mutations belong to the documents module", () => {
     const directWrite = /\.from\(\s*["']document_versions["']\s*\)\s*\.(insert|upsert|update|delete)\s*\(/;
-    const lifecycleRpc = /\.rpc\(\s*["'](?:create_document_versions?|activate_document_version|delete_document_version)["']/;
+    const lifecycleRpc = /\.rpc\(\s*["'](?:create_document_versions?|activate_document_version|delete_document_version|commit_document_edit_batch)["']/;
     const offenders = PRODUCTION_FILES.filter((file) =>
       !file.startsWith("modules/documents/") &&
       (directWrite.test(read(file)) || lifecycleRpc.test(read(file))),
