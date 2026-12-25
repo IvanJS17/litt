@@ -54,8 +54,9 @@ export async function otherPendingChanges(db: Db, documentId: string, decidedEdi
 }
 
 /**
- * The ids of the other pending changes a decision closes: those whose marks all left the file with a
- * paragraph or a table row it removed. A change with a mark still in the file is not one of them.
+ * The ids of the other pending changes a decision closes: those whose marks are all among `removedIds`,
+ * having left the file with a paragraph or a table row it removed, or been rejected with an insertion
+ * they were made on. A change with a mark outside that list is not one of them.
  */
 export function changesClosedBy(others: readonly ChangeMarks[], removedIds: readonly string[]): string[] {
     const gone = new Set(removedIds);
@@ -65,9 +66,8 @@ export function changesClosedBy(others: readonly ChangeMarks[], removedIds: read
 }
 
 /**
- * Closes as rejected the other pending changes whose marks all left the file with a paragraph or a table
- * row the decision removed (their text no longer exists), with that decision's person, channel and version.
- * A change with a mark still in the file stays pending. Answers the ids it closed.
+ * Closes as rejected the other pending changes the decision took whole (see changesClosedBy), with that
+ * decision's person, channel and version. Answers the ids it closed.
  *
  * The decision is already written when this runs: a failure to close is reported here and answers an
  * empty list, so the decision is not said to have failed.
@@ -260,7 +260,7 @@ async function resolveEditOnce(
     });
     if (resolved === "busy") return EDITING_BUSY;
     if (!resolved) return { ok: false, detail: "Document bytes not available" };
-    const { bytes: resolvedBytes, found, removedIds, tooLarge } = resolved;
+    const { bytes: resolvedBytes, found, removedIds, rejectedWithIds, tooLarge } = resolved;
     if (tooLarge)
         return { ok: false, status: 413, detail: "The document is too large to edit here." };
     devLog(`[edit-resolution] resolveTrackedChange result`, {
@@ -339,8 +339,8 @@ async function resolveEditOnce(
         newStatus: mode === "accept" ? "accepted" : "rejected",
         statusErr,
     });
-    const closed = await closeRemovedChanges(db, { documentId, others, removedIds, userId, via, versionId: resultVersionId });
-    devLog(`[edit-resolution] closed with a removed paragraph or row`, closed);
+    const closed = await closeRemovedChanges(db, { documentId, others, removedIds: [...removedIds, ...rejectedWithIds], userId, via, versionId: resultVersionId });
+    devLog(`[edit-resolution] closed with this decision`, closed);
     const { count: remainingPending } = await db
         .from("document_edits")
         .select("id", { count: "exact", head: true })
@@ -364,6 +364,8 @@ async function resolveEditOnce(
             ? await isVersionHeld(db, resultVersionId)
             : false,
         remaining_pending: remainingPending ?? 0,
+        // The other cards this decision closed too, for the screen to mark them.
+        ...(closed.length ? { closed_edit_ids: closed } : {}),
     };
     devLog(`[edit-resolution] returning success payload`, payload);
     return { ok: true, body: payload };

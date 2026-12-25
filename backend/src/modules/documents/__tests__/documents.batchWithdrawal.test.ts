@@ -61,7 +61,7 @@ async function word(lines: string[]) {
 type World = Awaited<ReturnType<typeof world>>;
 
 /** Two Word documents of the public matter with a batch applied to both, and a database that activates and can refuse. */
-async function world() {
+async function world(edit = { find: "Parte A", replace: "Parte B", context_before: "La ", context_after: " paga" }) {
     const built = buildWorld();
     const { tables } = built;
     tables.document_edits = [];
@@ -84,7 +84,7 @@ async function world() {
             documentId,
             baseVersionId: current(documentId),
             baseStoragePath: documentId === DOC_PUBLIC ? "p/1" : "p/9",
-            edits: [{ find: "Parte A", replace: "Parte B", context_before: "La ", context_after: " paga", reason: "Cambia quién paga" }],
+            edits: [{ ...edit, reason: "Cambia quién paga" }],
             paragraphs: [{ op: "insert_after" as const, anchor: "Firmas.", text: ADDED }],
             rows: [],
         })),
@@ -179,6 +179,43 @@ describe("a batch withdrawal writes what a withdrawal of one document writes", (
         expect(row.content_sha256).toBe(createHash("sha256").update(stored.content).digest("hex"));
         expect(done.ok && done.documents[0]).toMatchObject({ documentId: DOC_PUBLIC, fromVersionId: manyBase, versionNumber: 4, closedEditIds: [many.inside], remainingPending: 0 });
         expect(single.ok && single.data.closed_edit_ids).toEqual([one.inside]);
+    });
+});
+
+describe("a later change made on the words a batch inserted", () => {
+    const RENT = { find: "X", replace: "Alfa Beta", context_before: "renta ", context_after: " cada" };
+    const forms: [string, [string, string, string, string]][] = [
+        ["typed in the middle of them", ["Alfa Beta", "Alfa Gamma Beta", "renta ", " cada"]],
+        ["from inside them to outside", ["Beta cada", "Gamma todo", "Alfa ", " mes"]],
+    ];
+    beforeEach(async () => {
+        for (const path of ["p/1", "p/9"]) h.bytes.set(path, await word(["La Parte A paga la renta X cada mes.", "Firmas."]));
+    });
+
+    it.each(forms)("is withdrawn with them or not at all when it is the connection's own, %s", async (_form, change) => {
+        const w = await world(RENT);
+        const later = await w.propose(DOC_PUBLIC, GRANT, ...change);
+        const before = snapshot(w);
+
+        expect(await withdraw(w)).toMatchObject({ ok: false, documentId: DOC_PUBLIC, failure: { code: "withdraw_together", detail: expect.stringContaining(later) } });
+        nothingWritten(w, before);
+
+        const ids = (await readDocumentBatch(w.db, batch)).find((d) => d.documentId === DOC_PUBLIC)!.pendingEditIds;
+        const together = await resolveChanges(w.db, {
+            ...person, mode: "reject", documentId: DOC_PUBLIC, editIds: [...ids, later], expectedVersionId: w.current(DOC_PUBLIC),
+            via: "mcp_withdrawal", withdrawingGrantId: GRANT,
+        });
+        expect(together.ok && together.data.closed_edit_ids).toEqual([]);
+        expect(w.rows(DOC_PUBLIC).map((e) => e.status)).toEqual(Array(3).fill("rejected"));
+    });
+
+    it.each(forms)("stops the withdrawal when it is another connection's, %s", async (_form, change) => {
+        const w = await world(RENT);
+        await w.propose(DOC_PUBLIC, ANOTHER_GRANT, ...change);
+        const before = snapshot(w);
+
+        expect(await withdraw(w)).toMatchObject({ ok: false, documentId: DOC_PUBLIC, failure: { code: "would_close_other_changes" } });
+        nothingWritten(w, before);
     });
 });
 

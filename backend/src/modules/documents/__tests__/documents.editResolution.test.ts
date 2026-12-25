@@ -292,6 +292,42 @@ describe("deciding several changes at once", () => {
     card.done();
   });
 
+  const madeOnIt = () =>
+    docx.resolveTrackedChange.mockResolvedValue({ bytes: new Uint8Array([5]), found: true, foundIds: ["d1", "i1", "i2"], rejectedWithIds: ["d8", "i8"] });
+  const reading = () => [...readTarget.slice(0, 2), ...pending(inside, across)];
+
+  it.each([
+    ["with nothing said about what else closes", undefined],
+    ["with exactly what the person was shown", ["e8"]],
+  ])("closes the changes made on a rejected insertion, %s", async (_how, expectedClosedEditIds) => {
+    arrange();
+    madeOnIt();
+    const fake = scriptedDb([...reading(), ...newVersion(), { table: "document_edits", op: "update" }, { table: "document_edits", op: "update" }, ...recorded.slice(1)]);
+
+    const result = await resolveChanges(fake.db, { ...base, mode: "reject", editIds: ["e1", "e2"], expectedClosedEditIds });
+
+    expect(result).toMatchObject({ ok: true, data: { resolved_edit_ids: ["e1", "e2"], closed_edit_ids: ["e8"] } });
+    expect(docx.resolveTrackedChange.mock.calls[0][3]).toEqual([["d8", "i8"], ["d9", "i9"]]);
+    fake.done();
+  });
+
+  it.each([
+    ["something the person was not shown", []],
+    ["not what the person was shown", ["e9"]],
+    ["less than the person was shown", ["e8", "e9"]],
+  ])("writes nothing when the decision would also close %s", async (_how, expectedClosedEditIds) => {
+    arrange();
+    madeOnIt();
+    const fake = scriptedDb(reading());
+
+    const result = await resolveChanges(fake.db, { ...base, mode: "reject", editIds: ["e1", "e2"], expectedClosedEditIds });
+
+    expect(result).toMatchObject({ ok: false, kind: "conflict", code: "changes_changed" });
+    expect(storage.uploadFile).not.toHaveBeenCalled();
+    expect(fake.calls.some((c) => c.op === "update" || c.op === "rpc")).toBe(false);
+    fake.done();
+  });
+
   it("decides at least one and at most MAX_CHANGES_PER_DECISION changes", async () => {
     const fake = scriptedDb([]);
     expect(await resolveChanges(fake.db, { ...base, mode: "accept", editIds: [] })).toMatchObject({ ok: false, kind: "validation" });
@@ -323,6 +359,32 @@ describe("a connected application withdrawing what it proposed", () => {
       expect(await resolveChanges(fake.db, withdrawal)).toMatchObject({ ok: false, kind: "conflict", code: "not_your_change" });
       nothingWritten(fake);
     }
+  });
+
+  // A later change made on the words being taken back: the engine rejects it along with them.
+  const later = { id: "e7", del_w_id: "d7", ins_w_id: "i7" };
+  const cascading = () => {
+    docx.resolveTrackedChange.mockReset();
+    docx.resolveTrackedChange
+      .mockResolvedValueOnce({ bytes: new Uint8Array([5]), found: true, foundIds: ["d1", "i1", "i2"], rejectedWithIds: ["d7", "i7"] })
+      // Before and after: one of its ids is still somewhere in the file, so comparing them does not see it.
+      .mockResolvedValue({ bytes: new Uint8Array([5]), found: true, foundIds: ["i7"] });
+  };
+
+  it.each([
+    ["another's", "grant-2", "would_close_other_changes"],
+    ["its own", MINE, "withdraw_together"],
+  ])("writes nothing when a later change of %s would be rejected with what it takes back", async (_who, grant, code) => {
+    arrange();
+    cascading();
+    const fake = scriptedDb(target(mine, { ...later, origin_grant_id: grant }));
+
+    const refused = await resolveChanges(fake.db, withdrawal);
+
+    expect(refused).toMatchObject({ ok: false, kind: "conflict", code });
+    if (grant === MINE) expect(!refused.ok && "detail" in refused && refused.detail).toContain("e7");
+    nothingWritten(fake);
+    fake.done();
   });
 
   // The other pending change's mark is in the file before, and not in the result.
