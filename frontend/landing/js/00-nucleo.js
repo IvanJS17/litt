@@ -13,7 +13,7 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const quietud = matchMedia("(prefers-reduced-motion: reduce)");
 const quieto = () => quietud.matches;
 const U = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--u"));
-const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const COLOR = { tinta: [21, 26, 38], papel: [236, 236, 230], azul: [35, 64, 232], rojo: [244, 65, 47], ambar: [255, 178, 30] };
 
 /* Con la escala de Windows al 125 o 150 %, 3 px de CSS no son píxeles enteros de pantalla:

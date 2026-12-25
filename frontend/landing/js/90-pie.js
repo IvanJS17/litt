@@ -77,7 +77,7 @@ function ciudad() {
     const pr = { madrugada: 0.07, temprano: 0.12, manana: 0.05, tarde: 0.08, noche: 0.44, tardisimo: 0.2 }[m];
     const tinaco = (x, y) => { R(x, y - 8, 8, 8, TI); R(x + 1, y - 9, 6, 1, TI); R(x + 3, y - 10, 2, 1, TI); R(x + 1, y - 6, 1, 4, PA); };
     const edificio = (x, w, h, t) => { const y = H - h; R(x, y, w, h, TI); if (!noche) { R(x, y, w, 1, PA); } if (t === 1) rejilla(x + 4, y + 7, w - 6, h - 20, 7, 8, 3, 4, pr); else if (t === 2) rejilla(x + 3, y + 8, w - 5, h - 20, 10, 9, 7, 3, pr); else rejilla(x + 4, y + 6, w - 6, h - 20, 5, 11, 2, 6, pr); return y; };
-    const chico = W < 300, L = chico ? "neon-chico" : "neon", lw = im[L].width, lh = im[L].height;
+    const chico = W < 300, L = chico ? "neon-chico" : "neon", m0 = ARTE[L], lw = m0.w, lh = m0.h;
     /* el edificio del letrero */
     const ex = Math.round(chico ? (W - lw) / 2 - 2 : W * 0.5), ew = lw + 6, eh = chico ? 74 : 84, ey = H - eh;
     let x = -4, k = 0; const alt = [92, 70, 108, 78, 64, 98, 74, 88, 60, 102];
@@ -103,8 +103,8 @@ function ciudad() {
     if (oficina) { const o = oficina, on = !apagada; ctx.fillStyle = on ? AM : "#1F2636"; ctx.fillRect(o.x, o.y, o.w, o.h); ctx.fillStyle = TI; ctx.fillRect(o.x + 18, o.y, 1, on ? 0 : 0);
       if (on) { ctx.fillRect(o.x, o.y + 21, o.w, 1); ctx.fillRect(o.x + 21, o.y + 11, 11, 8); ctx.fillStyle = PA; ctx.fillRect(o.x + 22, o.y + 12, 9, 6); ctx.fillStyle = TI; ctx.fillRect(o.x + 25, o.y + 19, 3, 2); const cab = quieto() ? 0 : Math.floor(t / 1700) % 5 === 0 ? 1 : 0; ctx.fillRect(o.x + 9, o.y + 6 + cab, 6, 7); ctx.fillRect(o.x + 6, o.y + 13 + cab, 11, 9 - cab); ctx.fillRect(o.x + 15, o.y + 16 + cab, 5, 2); }
       ctx.fillStyle = TI; ctx.fillRect(o.x, o.y + 22, o.w, o.h - 22); }
-    if (letrero) ctx.drawImage(im[letrero.n + (!noche ? "-dia" : apagada ? "-off" : "")], letrero.x, letrero.y);
-    if (gato) { ctx.drawImage(im.gato, gato.x, gato.y); if (!quieto() && (t / 1000) % 4.3 < 0.16) { ctx.fillStyle = TI; ctx.fillRect(gato.x + 3, gato.y + 5, 7, 1); } }
+    const rotulo = letrero && im[letrero.n + (!noche ? "-dia" : apagada ? "-off" : "")]; if (rotulo) ctx.drawImage(rotulo, letrero.x, letrero.y);
+    if (gato && im.gato) { ctx.drawImage(im.gato, gato.x, gato.y); if (!quieto() && (t / 1000) % 4.3 < 0.16) { ctx.fillStyle = TI; ctx.fillRect(gato.x + 3, gato.y + 5, 7, 1); } }
     if (im.vocho) ctx.drawImage(im.vocho, Math.round(vx), piso - 29);
     ctx.fillStyle = TI; ctx.fillRect(0, H - 3, W, 3);
   }

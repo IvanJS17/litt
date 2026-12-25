@@ -6,20 +6,13 @@ import { test, expect } from "@playwright/test";
 // content security policy. The page's own design checks live with its designer. Every /api call is mocked: this
 // spec needs no backend, and the page itself calls no API; a session is only a cookie.
 //
-// The licensed pictures are not in the repository (nor in CI), so every request for one is answered
-// here with a one-pixel PNG: the page runs as it does in production, where the pictures exist. Without
-// them the page throws two script errors and does not draw its city or its hand; that only happens in
-// a build made without the pictures, which `litt-deploy.sh` refuses to deploy.
+// The licensed pictures are not in the repository (nor in CI), so this spec runs the page without them, as
+// a build someone makes on their own does: no script errors, and the page still draws. Production has the
+// pictures, and `litt-deploy.sh` refuses an image without them.
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-const PIXEL = Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
-    "base64",
-);
-
 test.beforeEach(async ({ page }) => {
-    await page.route(/\/portada\/(art\/.+|og)\.png$/, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PIXEL }));
     await page.route("**/api/**", (route) => route.fulfill({ status: 401, json: { detail: "Not signed in" } }));
 });
 
@@ -65,8 +58,9 @@ test("a 390 × 844 phone runs the page under the policy: no errors, no sideways 
     const problems: string[] = [];
     const calls: string[] = [];
     page.on("pageerror", (error) => problems.push(error.message));
+    // The browser logs a 404 for each missing picture; that is expected here. A script error is not.
     page.on("console", (message) => {
-        if (message.type() === "error") problems.push(message.text());
+        if (message.type() === "error" && !/\/portada\/(art\/|og\.png)/.test(message.location().url)) problems.push(message.text());
     });
     page.on("request", (request) => request.url().includes("/api/") && calls.push(request.url()));
     await page.setViewportSize({ width: 390, height: 844 });
