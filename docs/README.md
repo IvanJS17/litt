@@ -46,7 +46,7 @@ Each line gives the feature and its state. "Flag" names the environment switch.
 - [Scan reading (OCR)](document-ocr.md) — LandingAI reading with the person's or firm's own key. Shipped; optional, no platform key.
 - [Document summary](document-summary.md) — the «Resumen» tab: a cited summary and key data of a document version, on the person's own tabular review model and key. Step 1 of 4.
 - [Matter Papelera](matter-papelera.md) — removed documents are kept, restorable, hidden from every read; emptied only by a person, never by time. Shipped with `remove_document`, `restore_document`, `list_matter_trash`.
-- [Export one document](document-export.md) — one document's file into Claude or ChatGPT, confirmed in the chat and recorded; never the matter or a zip. Built, not deployed.
+- [Export chosen documents](document-export.md) — the files of up to 25 chosen documents into Claude or ChatGPT, with one confirmation that lists them and a record of each; never the matter or a zip. Shipped.
 - [Split a case file](document-split.md) — one PDF into one file per document (layer 7). Shipped.
 - [Document text search](document-text-search.md) — derived text of every document version, used by agent search. Shipped (no flag).
 - [Search indexing](search-indexing.md) — the search-engine policy while the beta is closed. Shipped (robots policy, no flag).
