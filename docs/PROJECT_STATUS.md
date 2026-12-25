@@ -11,21 +11,18 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261224k`, tag `prod-20261224k`, commit `441f300df` (full SHA
-  `441f300dfb3fadffdbb7c8689c52fc0d4197cedd`, the merge of #687; it also carries #686), deployed on 2026-12-24,
-  with one migration (`20261224_03`, 387 in all). Previous deploy: `20261224j` (`ca961075d`), whose images stay on
-  the server for a rollback. Checked on the server after the deploy: the public health address, `RELEASE_SHA` and
-  the running images give that commit; the other domains of the shared proxy answer as before; the pending tracked
-  changes are as many as before; no error in the logs since it started; and the deployed code, run inside the
-  container on invented files, reads the words inside a link, refuses an edit pointed at them without changing the
-  same words in another paragraph, makes the one pointed at that paragraph, and names a page in a table's cell only
-  for a file that has pages. The reading, the refusal and the page failed the same check before the deploy. The
-  migration sends the stored text of every Word file to be extracted again, 100 versions every 10 minutes. Not
-  checked: an edited file opened in Microsoft Word.
-- **Merged and not deployed:** #688, which touches CI and documents only; and #689, a temporary panel test for
-  connected apps (MCP Apps): two read-only tools and a `ui://` resource that show a sample panel with invented
-  text, to learn with real clients whether a LiTT panel shows inside the conversation. It reads no document and
-  changes no existing tool ([`mcp-server.md`](mcp-server.md), «The panel test»).
+- **Deploy:** `20261224l`, tag `prod-20261224l`, commit `1516e2f3c` (full SHA
+  `1516e2f3cfac0d01fb60d7083bdfdb68b29822a3`, the merge of #689; it also carries #688), deployed on 2026-12-24,
+  with no migration (387 files in `backend/migrations`, none new). Previous deploy: `20261224k` (`441f300df`),
+  whose images stay on the server for a rollback. Checked on the server after the deploy: the public health
+  address, `RELEASE_SHA` and the running images give that commit; the other domains of the shared proxy answer as
+  before; the pending tracked changes and the stored texts of documents are as many as before; no error in the
+  logs since it started; and the deployed code, run inside the container, lists 88 connected-app tools,
+  publishes the panel mark (`_meta.ui`) on
+  the two tools of the panel test only, and serves the panel's resource and no other `ui://` address. Not checked:
+  the panel inside a real client (Claude, ChatGPT), which is what the test is for, nor any signed-in flow.
+- **Merged and not deployed:** nothing that runs in production; the change that updates this file touches
+  documents only.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -107,6 +104,10 @@
   - `20261224k` (`441f300df`, 2026-12-24): #686, the text of a Word file inside links, content controls, simple
     fields and moved text is read, and an edit is located in what was read; #687, minor adjustments to citations,
     table cells and Donna's card (her drafts only for who can open what she read).
+  - `20261224l` (`1516e2f3c`, 2026-12-24): #688, two fragile CI steps; #689, a temporary panel test for connected
+    apps (MCP Apps): two read-only tools and a `ui://` resource that show a sample panel with invented text, to
+    learn with real clients whether a LiTT panel shows inside the conversation
+    ([`mcp-server.md`](mcp-server.md), «The panel test»).
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
@@ -336,7 +337,7 @@
   open items). After `20261130a`: the health endpoint reported that commit, there were no backend errors, and the
   other domains of the shared proxy were unchanged. The conversion of a synthetic `.docx` inside the container was
   last run after `20261127a`.
-- **Migrations:** 386 files in `backend/migrations` on `main` (the last is `20261224_02_litt_version_label_and_origin.sql`; how many are applied in production: see the server, the ledger table; this file no longer carries it). At `20261201d`: 307 files, 307 applied. `20261201d` carried none. `20261201c` applied
+- **Migrations:** 387 files in `backend/migrations` on `main` (the last is `20261224_03_litt_docx_text_in_links.sql`; how many are applied in production: see the server, the ledger table; this file no longer carries it). At `20261201d`: 307 files, 307 applied. `20261201d` carried none. `20261201c` applied
   `20261201_01_litt_firm_key_member_limit.sql` (306 before, 307 after). `20261201b` carried none (306 before and
   after). `20261201a` applied `20261130_01_litt_activation_checks_base.sql` and
   `20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql` (304 before). `20261128f` applied
@@ -364,7 +365,7 @@
 | Current Terms required by the server | on | Since `20261128a` (#370): a signed-in request or a connected-application tool call, prompt or resource read from a person who has not accepted the current version is refused (its handshake and tool list still answer), except the routes listed in `backend/src/lib/termsGate.ts`. [`backend-architecture.md`](backend-architecture.md) |
 | Firm profile, settings map, managed accounts, text size, Light/Dark/Auto theme | on | [`firm-profile.md`](firm-profile.md), [`settings-map.md`](settings-map.md), [`managed-accounts.md`](managed-accounts.md), [`design-system.md`](design-system.md) |
 | Notion and Airtable connectors (per person and per workspace) | on | Suggested one-click MCP presets. No firm-shared connector. [`connectors.md`](connectors.md) |
-| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). MCP v2 layer 0 since `20261224c` (#673), layer 1a since `20261224d` (#676), layer 1b since `20261224e` (#678), layer 1c since `20261224f` (#680), layer 1d since `20261224h` (#682) and a retainer's requests since `20261224i` (#684): 86 tools in production. Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
+| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). MCP v2 layer 0 since `20261224c` (#673), layer 1a since `20261224d` (#676), layer 1b since `20261224e` (#678), layer 1c since `20261224f` (#680), layer 1d since `20261224h` (#682) and a retainer's requests since `20261224i` (#684), 86 tools; the two temporary tools of the panel test since `20261224l` (#689): 88 tools in production. Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
 | Chat subagents, web search | on (compose default `enabled`) | [`subagents.md`](subagents.md), [`web-search.md`](web-search.md) |
 | Account links (sign-up confirmation, e-mail change, password recovery) | on | Work in any browser since `20261118a` (#247) and `20261118c` (#249). |
 | Connected apps (Settings) | on | Redesigned in `20261118d` (#252); review notes in `20261118e` (#254). |
