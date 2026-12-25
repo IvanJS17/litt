@@ -88,6 +88,9 @@ export {
     MAX_CHANGES_PER_DECISION,
     VERSION_CHANGED_CODE,
     CHANGES_CHANGED_CODE,
+    NOT_YOUR_CHANGE_CODE,
+    WOULD_CLOSE_OTHER_CHANGES_CODE,
+    WITHDRAW_TOGETHER_CODE,
 } from "./documents.editResolution";
 
 export {

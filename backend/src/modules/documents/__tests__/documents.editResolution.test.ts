@@ -299,3 +299,69 @@ describe("deciding several changes at once", () => {
     expect(await resolveChanges(fake.db, { ...base, mode: "accept", editIds: many })).toMatchObject({ ok: false, kind: "validation" });
   });
 });
+
+describe("a connected application withdrawing what it proposed", () => {
+  const MINE = "grant-1";
+  const mine = ROWS.map((row) => ({ ...row, origin_grant_id: MINE }));
+  const withdrawal = { ...base, mode: "reject" as const, via: "mcp_withdrawal" as const, editIds: ["e1", "e2"], withdrawingGrantId: MINE };
+  const pending = (...rows: object[]) => [{ table: "document_edits", data: rows }, { table: "document_edits", data: [] }];
+  const target = (rows: object[], ...others: object[]) => [
+    { table: "documents", data: DOC },
+    { table: "document_edits", data: rows },
+    ...(others.length ? pending(...others) : [{ table: "document_edits", data: [] }]),
+  ];
+  const nothingWritten = (fake: ReturnType<typeof scriptedDb>) => {
+    expect(storage.uploadFile).not.toHaveBeenCalled();
+    expect(fake.calls.some((c) => c.op === "update" || c.op === "rpc")).toBe(false);
+  };
+
+  it("only rejects, and only what this connection proposed", async () => {
+    arrange();
+    expect(await resolveChanges(scriptedDb([]).db, { ...withdrawal, mode: "accept" })).toMatchObject({ ok: false, kind: "validation" });
+    for (const other of ["grant-2", null]) {
+      const fake = scriptedDb([{ table: "documents", data: DOC }, { table: "document_edits", data: [mine[0], { ...mine[1], origin_grant_id: other }] }]);
+      expect(await resolveChanges(fake.db, withdrawal)).toMatchObject({ ok: false, kind: "conflict", code: "not_your_change" });
+      nothingWritten(fake);
+    }
+  });
+
+  // The other pending change's mark is in the file before, and not in the result.
+  const inside = { id: "e8", del_w_id: "d8", ins_w_id: null };
+  const losing = () =>
+    docx.resolveTrackedChange
+      .mockResolvedValueOnce({ bytes: new Uint8Array([5]), found: true, foundIds: ["d1", "i1", "i2"], removedIds: [] })
+      .mockResolvedValueOnce({ bytes: new Uint8Array([6]), found: true, foundIds: ["d8"], removedIds: [] })
+      .mockResolvedValueOnce({ bytes: new Uint8Array([5]), found: false, foundIds: [], removedIds: [] });
+
+  it("writes nothing when another's pending change would leave the file with it", async () => {
+    arrange();
+    losing();
+    const fake = scriptedDb(target(mine, { ...inside, origin_grant_id: "grant-2" }));
+    expect(await resolveChanges(fake.db, withdrawal)).toMatchObject({ ok: false, kind: "conflict", code: "would_close_other_changes" });
+    nothingWritten(fake);
+  });
+
+  it("closes its own change that left with it, and counts what stays pending", async () => {
+    arrange();
+    losing();
+    const fake = scriptedDb([
+      ...target(mine, { ...inside, origin_grant_id: MINE }),
+      ...newVersion(),
+      { table: "document_edits", op: "update" },
+      { table: "document_edits", op: "update" },
+      { table: "document_edits", data: [] },
+      { table: "document_edits", data: [] },
+      recorded[2],
+    ]);
+    expect(await resolveChanges(fake.db, withdrawal)).toMatchObject({
+      ok: true,
+      data: { resolved_edit_ids: ["e1", "e2"], closed_edit_ids: ["e8"], remaining_pending: 0, remaining_own_pending: 0 },
+    });
+    const updates = fake.calls.filter((c) => c.table === "document_edits" && c.op === "update");
+    expect(updates.map((c) => c.payload)).toEqual([
+      expect.objectContaining({ status: "rejected", resolved_via: "mcp_withdrawal", resolved_by: "user-1" }),
+      expect.objectContaining({ status: "rejected", resolved_via: "mcp_withdrawal", resolved_by: "user-1" }),
+    ]);
+    fake.done();
+  });
+});
