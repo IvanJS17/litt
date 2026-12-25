@@ -20,11 +20,16 @@
   invented Word file, changes a word of another person's pending insertion and leaves the rest of it pending and
   theirs, and refuses a change across a link. The same check failed before the deploy. Not checked: the resulting
   file opened in Microsoft Word.
-- **Merged and not deployed:** the change that updates this file (#686): the text of a Word file inside links,
-  content controls, simple fields and moved text is read (assistant, search, citations), and an edit is located in
+- **Merged and not deployed:** #686: the text of a Word file inside links, content controls, simple fields and
+  moved text is read (assistant, search, citations), and an edit is located in
   what was read, so it does not change the same words somewhere else. With a migration (`20261224_03`): the text
   stored for every Word file is extracted again by the maintenance sweep, 100 versions every 10 minutes; until
   then a search can miss some.
+  And the change that updates this file (#687), with no migration: a quote cut by the end of a PDF page is marked
+  only when the next page goes on with it; `read_tabular_cells` and the account export name no page for a file
+  without pages; a table that goes with a decision leaves a paragraph where Word needs one; Donna's drafts are
+  served only to who can open every document her analysis read, on the web too; and the upload of a new version no
+  longer accepts `generate_pdf`, which nothing read.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.

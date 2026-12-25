@@ -146,7 +146,10 @@ version, version labels and table rows (later slices of layer 1).
 - paragraphs inside block-level custom XML are not read, by either reading of the body (`PARAGRAPH_CONTAINERS`,
   `lib/docxTrackedChanges.ts`);
 - a `find` with one space also matches two spaces that a link stands between; the change then takes the space
-  after the link with it, marked as deleted like the rest.
+  after the link with it, marked as deleted like the rest;
+- each new change of a paragraph is compared with the ones already planned there (`applyTrackedEdits`,
+  `existing.some`), so thousands of changes in one paragraph take time that grows with their square. The isolated
+  parser's limits bound it, and nothing is written when they are reached.
 
 ## A retainer's requests from a connected application (2026-12-24)
 
