@@ -15,6 +15,7 @@ import {
     listMatterDocuments,
     readDocument,
     searchDocuments,
+    updateNoteDocumentTool,
 } from "./mcp.tools.documents";
 import {
     findPlaybooks,
@@ -143,6 +144,7 @@ export const MCP_TOOLS: readonly AnyMcpTool[] = [
     readDocument,
     listDocumentVersions,
     createNoteDocumentTool,
+    updateNoteDocumentTool,
     requestDocumentUpload,
     completeDocumentUpload,
     getUploadStatus,

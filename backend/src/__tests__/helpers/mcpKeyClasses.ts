@@ -30,7 +30,7 @@ const classes = {
     "triage-route": ["run_request_triage", "create_retainer_request"],
     "no-litt-key": [
         "whoami", "list_workspaces", "find_matters", "get_matter", "create_matter", "list_matter_documents", "search_documents",
-        "read_document", "list_document_versions", "create_note_document", "request_document_upload", "complete_document_upload",
+        "read_document", "list_document_versions", "create_note_document", "update_note_document", "request_document_upload", "complete_document_upload",
         "get_upload_status", "find_playbooks", "get_playbook", "get_playbook_run", "list_playbook_runs", "prepare_playbook_review",
         "submit_playbook_review", "list_tabular_reviews", "create_tabular_review", "get_tabular_review", "read_tabular_cells",
         "get_tabular_run_status", "stop_tabular_run", "get_chat_turn", "stop_chat_turn", "list_chats", "get_chat", "list_tabular_chats",
