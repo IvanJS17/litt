@@ -172,6 +172,54 @@ export async function commitDocumentEditBatch(db: Db, batchId: string, items: Do
   }
 }
 
+/** One document of a batch withdrawal: the version its result was built from and what to write. */
+export type DocumentBatchWithdrawalItem = {
+  baseVersionId: string;
+  /** The object the result was built from: a version can be rewritten under the same id. */
+  baseStoragePath: string;
+  version: NewDocumentVersion & { id: string };
+  /** The batch's changes it takes back, and the connection's own that leave the file with them. */
+  editIds: string[];
+  closedEditIds: string[];
+};
+
+/**
+ * Takes back a batch of edits: every document's new version, its changes closed
+ * as the connection's withdrawal and the activation, in one transaction. As
+ * commitDocumentEditBatch: the caller authorizes, and `error` is the database's
+ * answer (its `details` names the refused document) or the transport's.
+ */
+export async function commitDocumentBatchWithdrawal(
+  db: Db,
+  batch: { batchId: string; originGrantId: string; userId: string },
+  items: DocumentBatchWithdrawalItem[],
+) {
+  const rows = await Promise.all(items.map(async (item) => {
+    const { document_id, ...version } = await sealedVersionRow(db, item.version);
+    return {
+      document_id,
+      base_version_id: item.baseVersionId,
+      base_storage_path: item.baseStoragePath,
+      version,
+      edit_ids: item.editIds,
+      closed_edit_ids: item.closedEditIds,
+    };
+  }));
+  try {
+    const { data, error } = await db.rpc("withdraw_document_edit_batch", {
+      p_batch_id: batch.batchId,
+      p_grant_id: batch.originGrantId,
+      p_user_id: batch.userId,
+      p_items: rows,
+    });
+    if (!error && !data) return { data: null, error: new Error("The batch returned no result") as unknown };
+    if (!error) await processDocumentTextInline(db, items.map((item) => item.version.id)).catch((err) => logError("document-text", safeError(err)));
+    return { data: data as { document_id: string; version_id: string; version_number: number }[] | null, error: error as unknown };
+  } catch (error) {
+    return { data: null, error: error as unknown };
+  }
+}
+
 /**
  * Call after dependent edit rows are persisted. Reject stale/deleted targets.
  * `baseVersionId` is the document's current version as the caller read it

@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 // uploads.storageQuota.sql exercise both). The other server writers (generated
 // documents, the assistant's edits, the Markdown save, derived documents, the
 // edit resolution, the review's edited version, the approved review report, a
-// batch of edits over several documents) ask through `requireStorageRoom`
+// batch of edits over several documents and its withdrawal) ask through `requireStorageRoom`
 // before they store, with the same margin; downloads and deletions never ask. Two reads, a person's own
 // personal space and a firm's space (owners and administrators), only report
 // the usage and refuse nothing. This pins which files may know about the quota.
@@ -53,6 +53,8 @@ describe("who asks the storage quota", () => {
       "modules/ai-recovery/ai-recovery.routes.ts",
       "modules/chat/engine/tools/documentOps.ts",
       "modules/chat/engine/tools/toolDispatcher.ts",
+      "modules/documents/documents.batchCommit.ts",
+      "modules/documents/documents.batchWithdrawal.ts",
       "modules/documents/documents.convert.ts",
       "modules/documents/documents.copyFiles.ts",
       "modules/documents/documents.editBatch.ts",
@@ -139,6 +141,7 @@ describe("who asks the storage quota", () => {
       "lib/recovery/persistence/approvedArtifactPersistence.ts",
       "lib/storageQuota.ts",
       "modules/chat/engine/tools/documentOps.ts",
+      "modules/documents/documents.batchWithdrawal.ts",
       "modules/documents/documents.convert.ts",
       "modules/documents/documents.editBatch.ts",
       "modules/documents/documents.edits.ts",
