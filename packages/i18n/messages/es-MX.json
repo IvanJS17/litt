@@ -8840,7 +8840,9 @@
         "create_playbook": "Crear un playbook",
         "update_playbook": "Editar un playbook",
         "create_playbook_draft": "Redactar un borrador de playbook con preguntas",
-        "import_playbook": "Importar un playbook desde un documento"
+        "import_playbook": "Importar un playbook desde un documento",
+        "show_panel_test": "Mostrar la prueba del panel",
+        "answer_panel_test": "Responder a la prueba del panel"
       }
     },
     "storage": {
