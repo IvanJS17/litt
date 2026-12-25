@@ -3,7 +3,7 @@
 // Markdown" and `extractDocxMarkdown` (the documentMarkdown op), where it
 // replaced a hand-written regex conversion. Tabular review and the assistant
 // do NOT use it: they read plain text with offsets (the documentText op,
-// `extractDocxBodyText`), which citations depend on.
+// `extractDocxReadingText`), which citations depend on.
 //
 // Parser-only imports: the extraction worker loads this module.
 

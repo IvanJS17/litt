@@ -3,7 +3,7 @@
 // isolated.ts). Keep imports parser-only: this module is all the parser process loads.
 
 import { validateDocxPackage } from "../docxpackagevalidation";
-import { extractDocxBodyText } from "../docxTrackedChanges";
+import { extractDocxBodyText, extractDocxReadingText } from "../docxTrackedChanges";
 import { docxNotesSection, withDocxNotes } from "../docxNotes";
 import { compareDocx } from "../docxCompare";
 import { runDocxEdit } from "../docxEdit";
@@ -67,11 +67,11 @@ export const EXTRACTION_OPS = {
     copyPdfPages(bytes, args?.groups ?? []),
   /** read_document views, one per file type. */
   pdfForModel: (bytes: ArrayBuffer) => extractPdfTextForModel(bytes),
-  // The same accepted view the edit_document matcher anchors against, with
-  // mammoth as the fallback when it comes back empty, then the file's comments
-  // and notes. A reader's view: whatever matches or edits uses docxBodyText.
+  // The accepted body as a person reads it, text the edit matcher cannot rewrite
+  // included, with mammoth as the fallback when it comes back empty, then the
+  // file's comments and notes. Whatever matches or edits uses docxBodyText.
   docxText: async (bytes: ArrayBuffer) =>
-    withDocxNotes((await extractDocxBodyText(Buffer.from(bytes))) || (await mammothRawText(bytes)), Buffer.from(bytes)),
+    withDocxNotes((await extractDocxReadingText(Buffer.from(bytes))) || (await mammothRawText(bytes)), Buffer.from(bytes)),
   /** Exactly the accepted body text the tracked-change matcher anchors against, with no fallback: empty when the body has no text. */
   docxBodyText: (bytes: ArrayBuffer) => extractDocxBodyText(Buffer.from(bytes)),
   /** The comments, footnotes and endnotes alone (what a review reads as context, never to locate text): empty when there are none or they cannot be read. */

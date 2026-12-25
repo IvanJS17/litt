@@ -73,11 +73,9 @@ new row other than that of the row it goes next to.
 
 **Open:**
 
-- the text reader and the edit matcher do not see text tracked as moved, nor text inside a link, an inline content
-  control, a field or any other element that wraps runs: it is not in the stored text, in the `final` view, in
-  search or in what LiTT's assistant reads, and `find` does not reach it. Only the `marked` view of a connected
-  application shows it (and the outline's headers and footers). Older than this slice; the fix of the reader and
-  the matcher is a change of its own;
+- the edit matcher does not see text tracked as moved, nor text inside a link, an inline content control, a simple
+  field or any other element that wraps runs: it is not in the `final` view of a paragraph reading and `find` does
+  not reach it. The stored text, search and LiTT's assistant do read it (moved-from text excepted);
 - the text of equations and text boxes is in no view of the reading by paragraph (read in the code, not measured);
 - an `original` export for a narrower reader keeps the stored file name, with no suffix (goes with the firm's file
   names, layer 2);
@@ -141,10 +139,10 @@ version, version labels and table rows (later slices of layer 1).
 
 **Open:**
 
-- the text inside a link, an inline content control, a simple field or a smart tag, and moved text, is not in the
-  stored text of a Word document, so search, the assistant and citations do not have it
-  (`extractDocxBodyText`, `lib/docxTrackedChanges.ts`). In production, 4 of the 107 current Word documents
-  hold some, 0.4 % of the characters of all of them;
+- LiTT's own playbook review reads only the editable text of a Word document (`extractDocxBodyText`,
+  `lib/docxTrackedChanges.ts`), so it does not review what is inside a link, a content control, a simple field, a
+  smart tag, custom XML or moved text;
+- equations are not read.
 - a `find` with one space also matches two spaces that a link stands between; the change then takes the space
   after the link with it, marked as deleted like the rest.
 

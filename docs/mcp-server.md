@@ -700,8 +700,10 @@ it is in the file's header; `assets/litt-icon-128.png` is the same image). No ot
   **inside a link or control** (any other element of the paragraph that wraps runs: a link, an inline content
   control, a simple field, a smart tag, custom XML). `paragraphPieces` (`lib/docxTrackedChanges.ts`) tells them
   apart; it does not enter runs.
-* **Views.** `final` (default) is the stored text of today, character for character (what `find` searches), and
-  `original` has the deletions and not the insertions: both are the body zone only. `marked` has every zone in
+* **Views.** `final` (default) is the editable text of today, character for character (what `find` searches), and
+  `original` has the deletions and not the insertions: both are the body zone only. The stored text, which a
+  reading without paragraph arguments and the search return, also has moved-to-here and inside-a-link-or-control
+  text. `marked` has every zone in
   file order: `{--deleted--}` and `{++inserted++}`, and around the other zones `{moved from here: …}`,
   `{moved to here: …}` and `{inside a link or control: …}`, with the changes marked inside. A replacement is
   written old first. Removing the other zones and the deletions from `marked` gives `final`; removing them and the

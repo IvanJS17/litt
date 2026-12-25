@@ -1,13 +1,12 @@
 // What a person sees in a Word file besides its body: margin comments (with the
 // text they point at, their replies and whether they are resolved), footnotes
-// and endnotes. `extractDocxBodyText` reads only word/document.xml, so none of
-// this reached the assistant.
+// and endnotes. The body readers (docxTrackedChanges.ts) read only
+// word/document.xml, so none of this is in the body text.
 //
-// The body text stays exactly what the edit matcher anchors against, byte for
-// byte. This module only builds a section that READERS append after it
-// (`withDocxNotes`); anything that matches, edits or offsets against the body
-// keeps calling `extractDocxBodyText`. The section is text of the uploaded file,
-// so it reaches a prompt only through the same fenced document path as the body,
+// This module builds a section that READERS append after the body
+// (`withDocxNotes`; their body is `extractDocxReadingText`). It does not change
+// the body: what matches or edits it keeps calling `extractDocxBodyText`. The
+// section is text of the uploaded file, so it reaches a prompt only through the same fenced document path as the body,
 // and every part of it is bounded here: it is parsed inside the extraction
 // process (rule 5), never in the API process.
 //

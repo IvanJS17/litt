@@ -7,10 +7,13 @@ import {
     elChildren,
     elName,
     extractDocxBodyText,
+    extractDocxReadingText,
     extractTrackedChangeIds,
     resolveTrackedChange,
     type XNode,
 } from "../docxTrackedChanges";
+import { extractDocumentText } from "../extraction/documentText";
+import { EXTRACTION_OPS } from "../extraction/ops";
 
 const W_NS =
     'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
@@ -780,5 +783,43 @@ describe("a tracked edit keeps everything it does not change", () => {
         expect((await extractTrackedChangeIds(accepted.bytes)).map((mark) => mark.w_id)).not.toContain("5");
         await expect(extractDocxBodyText(accepted.bytes)).resolves.toBe("Uno. El costo se paga hoy.");
         await expect(extractDocxBodyText(rejected.bytes)).resolves.toBe("Uno. costo");
+    });
+});
+
+describe("text inside links, content controls, fields and moved text", () => {
+    const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+    const by = 'w:author="Parte B" w:date="2026-01-01T00:00:00Z"';
+    const deleted = `<w:del w:id="3" ${by}><w:r><w:delText>borrado</w:delText></w:r></w:del>`;
+    const body =
+        `<w:p>${run("Uno ")}<w:hyperlink w:anchor="alfa">${run("en enlace")}${deleted}</w:hyperlink>` +
+        `${run(" dos ")}<w:sdt><w:sdtPr/><w:sdtContent>${run("en control")}</w:sdtContent></w:sdt>` +
+        `${run(" tres ")}<w:fldSimple w:instr=" REF alfa ">${run("en campo")}</w:fldSimple>` +
+        `${run(" cuatro ")}<w:moveTo w:id="4" ${by}>${run("movido aquí")}</w:moveTo>` +
+        `<w:moveFrom w:id="5" ${by}>${run("movido de aquí")}</w:moveFrom>${run(".")}</w:p>`;
+    const read = "Uno en enlace dos en control tres en campo cuatro movido aquí.";
+
+    it("is read in its place, and stays out of the text that edits are located in", async () => {
+        const bytes = await makeDocx(body);
+        const raw = Uint8Array.from(bytes).buffer;
+
+        await expect(extractDocumentText(raw, "docx")).resolves.toMatchObject({ text: read });
+        await expect(EXTRACTION_OPS.docxText(raw)).resolves.toBe(read);
+        await expect(extractDocxReadingText(bytes)).resolves.toBe(read);
+        await expect(extractDocxBodyText(bytes)).resolves.toBe("Uno  dos  tres  cuatro .");
+    });
+
+    it("says why an edit cannot rewrite it, and writes nothing", async () => {
+        const bytes = await makeDocx(body);
+        const edit = (find: string) => ({ find, replace: "otro texto", context_before: "", context_after: "" });
+
+        const result = await applyTrackedEdits(bytes, [edit("en enlace"), edit("en ninguna parte")]);
+
+        expect(result.changes).toEqual([]);
+        expect(result.errors).toEqual([
+            { index: 0, reason: expect.stringMatching(/inside a link, a content control, a field or moved text.*one edit for each side/) },
+            { index: 1, reason: expect.stringContaining("Could not locate") },
+        ]);
+        // The same as a call that asks for nothing.
+        expect(await readDocumentXml(result.bytes)).toBe(await readDocumentXml((await applyTrackedEdits(bytes, [])).bytes));
     });
 });

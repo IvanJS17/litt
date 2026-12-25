@@ -38,8 +38,11 @@ review and the assistant do not use it: they read plain text with offsets
 start from `extractDocxBodyText` and then append the comments and notes, see
 below), which citations depend on; the body bytes in front of that section are unchanged.
 
-**What the assistant reads of a Word file.** The body, exactly as the edit
-matcher sees it (`extractDocxBodyText`, unchanged), followed by one section for
+**What the assistant reads of a Word file.** The accepted body as a person reads
+it (`extractDocxReadingText`): the text the edit matcher sees
+(`extractDocxBodyText`) and, in its place, the text inside links, content
+controls, simple fields, smart tags, custom XML and moved-here text, which the
+matcher cannot rewrite. Equations are not read. It is followed by one section for
 the comments and one for the footnotes and endnotes (`backend/src/lib/docxNotes.ts`):
 `--- Comentarios del documento ---` (per comment: author, date, `(Resuelto)`, the
 text it is attached to, the comment and its replies), `--- Notas al pie ---` and
@@ -56,8 +59,9 @@ pass over `word/comments.xml`, `commentsExtended.xml` (threads, resolved),
 `footnotes.xml`, `endnotes.xml` and `document.xml` inside the extraction process;
 an anchor is cut at 300 characters, an entry at 4,000 and the section at 200,000.
 Migration `20261208_11` marks the text already stored for .docx files as pending
-so the sweep extracts it again with the notes. The Word add-in adds the comments
-of the open document (WordApi 1.4) in the same format; a host without that API
+so the sweep extracts it again with the notes; `20261224_03` does the same for
+the text inside links, controls, fields and moved text. The Word add-in adds the
+comments of the open document (WordApi 1.4) in the same format; a host without that API
 sends the body alone. The add-in keeps the comments whole: they have their own
 bound (40,000 characters) and, if body and comments together pass what the server
 keeps (200,000), the body is cut, not the comments; a failed or partial comment

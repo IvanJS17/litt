@@ -57,7 +57,7 @@ vi.mock("../../../lib/storage", async (original) => ({
   deleteFile,
 }));
 vi.mock("../../../lib/pdfText", () => ({ extractPdfTextForModel }));
-vi.mock("../../../lib/docxTrackedChanges", () => ({ extractDocxBodyText }));
+vi.mock("../../../lib/docxTrackedChanges", () => ({ extractDocxBodyText, extractDocxReadingText: extractDocxBodyText }));
 vi.mock("../../documents/documents.service", async (original) => ({
   ...(await original<typeof import("../../documents/documents.service")>()), getFileStreamSource,
 }));

@@ -10,7 +10,7 @@ vi.mock("../../../lib/storage", () => ({
   downloadFile: mocks.download,
   get storageEnabled() { return mocks.storageEnabled; },
 }));
-vi.mock("../../../lib/docxTrackedChanges", () => ({ extractDocxBodyText: mocks.docx }));
+vi.mock("../../../lib/docxTrackedChanges", () => ({ extractDocxBodyText: mocks.docx, extractDocxReadingText: mocks.docx }));
 vi.mock("../../../lib/pdfText", () => ({ extractPdfTextForIndex: mocks.pdf }));
 vi.mock("../../../lib/convert", () => ({ docxToPdf: mocks.convert }));
 vi.mock("../../../lib/spreadsheet", () => ({ spreadsheetToLLMText: mocks.sheet }));

@@ -85,12 +85,23 @@ with the same marks and elements (`reconstructParagraph`, `lib/docxTrackedChange
   says what is in the way and to send one edit for each side. At an edge of the change it is no obstacle, nor is
   a `find` that runs across it while what changes stays on one side. With `occurrence: "all"`, one such place
   refuses the edit. A change inside the result of a complex field is made like any other.
+- **What is read is more than what is edited.** The stored text and what the assistant reads
+  (`extractDocxReadingText`) include the text inside links, content controls, simple fields, smart tags, custom
+  XML and moved-here text; `find` is located in `extractDocxBodyText`, which does not. When a `find` is not there
+  to edit but is in the text read (same normalization, same paragraph scope), the refusal says that all or part
+  of it is inside one of those, and to edit the text around it, one edit for each side.
 
 **Known limits.**
 
 - Each part of a split insertion counts in the number of insertions an outline reports, and the web editor shows
-  each part as a change of its own, decided on its own there. The same goes for a deletion with something of
-  another person in its middle. Nothing is lost: what is not decided stays marked.
+  each part as a change of its own, decided on its own there. A deletion split by the edge of another person's
+  insertion shows as one card; one with another person's deletion in its middle shows as two. Nothing is lost:
+  what is not decided stays marked.
+- An export with reasons puts the reason of a change marked in several pieces with one `w:id` once, on the first
+  piece. The engine takes no comment on a shared id, so in the exported copy, and only there, the other pieces get
+  ids of their own.
+- Without `occurrence`, a `find` that appears once in the editable text is changed there even when its context does
+  not match: so also when the context given, or the appearance meant, is inside a link or control.
 - Rejecting a pending insertion also removes a later deletion made inside it. A change that was only that
   deletion keeps its `pending` row although the file no longer has its mark.
 

@@ -6,7 +6,7 @@
  * replacements. `resolveTrackedChange` accepts or rejects one change by
  * its `w:id`, producing a new .docx with only that change collapsed.
  *
- * Only text inside `<w:p><w:r><w:t>` is considered. Headers, footers,
+ * Only text inside `<w:p><w:r><w:t>` is edited. Headers, footers,
  * comments, footnotes are left alone. Pre-existing tracked changes in the
  * paragraph are presented to the matcher in *accepted view*: w:ins runs are
  * treated as normal text, w:del wrappers are invisible.
@@ -16,6 +16,10 @@
  * stays over all it held, the text now deleted included, and is split in two
  * (same w:id) around new text. A change that would have a link, a field, moved
  * text or another UNCROSSABLE element in its middle is refused.
+ *
+ * Two readings of the body: `extractDocxBodyText` is what the matcher can edit,
+ * `extractDocxReadingText` is what a person reads, which also has the text
+ * inside those elements.
  */
 
 import { isWordChar, widenToWords } from "./docxEditDisplay";
@@ -861,20 +865,44 @@ function maxTrackedId(doc: XNode[]): number {
 }
 
 /**
+ * The text of a paragraph as a person reads it: the accepted view, with what is
+ * inside links, content controls, fields, smart tags, custom XML and moved-here
+ * text. Much of that cannot be rewritten: not for locating an edit.
+ */
+function readingText(paraChildren: XNode[]): string {
+    return paragraphPieces(paraChildren)
+        .filter((piece) => !piece.del && piece.zone !== "movedFrom")
+        .map((piece) => piece.text)
+        .join("");
+}
+
+/**
  * Extract the body text of a .docx using the same flattening rules as the
  * tracked-changes matcher. Paragraphs are joined by a single newline. The
- * output is what the LLM should base its `find` / `context_before` /
- * `context_after` strings on, since it exactly mirrors the string the
- * anchor matcher operates against.
+ * output exactly mirrors the string the anchor matcher operates against, so
+ * whatever locates or edits text uses this one.
  */
 export async function extractDocxBodyText(bytes: Buffer): Promise<string> {
+    return joinParagraphs(bytes, (children) => flattenParagraph(children).paraText);
+}
+
+/**
+ * The same paragraphs as `extractDocxBodyText`, each with all the text a person
+ * reads in it: what the assistant, the search and the citations get. Without the
+ * elements named in `readingText` it is the same string.
+ */
+export async function extractDocxReadingText(bytes: Buffer): Promise<string> {
+    return joinParagraphs(bytes, readingText);
+}
+
+async function joinParagraphs(bytes: Buffer, textOf: (paraChildren: XNode[]) => string): Promise<string> {
     const zip = await JSZip.loadAsync(bytes);
     const docXmlFile = getZipEntry(zip, "word/document.xml");
     if (!docXmlFile) return "";
     const docXmlRaw = await docXmlFile.async("string");
     const parser = createParser();
     const tree = parser.parse(docXmlRaw) as XNode[];
-    return (bodyParagraphs(tree) ?? []).map((p) => flattenParagraph(elChildren(p.node)).paraText).join("\n");
+    return (bodyParagraphs(tree) ?? []).map((p) => textOf(elChildren(p.node))).join("\n");
 }
 
 /**
@@ -1008,6 +1036,9 @@ export async function applyTrackedEdits(
         normalizeWs(p.flat.paraText),
     );
 
+    // Built for the first `find` that is not there to edit.
+    let readingNorms: string[] | undefined;
+
     type Hit = { paraIdx: number; normStart: number; normEnd: number };
 
     let nextWId = maxTrackedId(tree) + 1;
@@ -1061,13 +1092,22 @@ export async function applyTrackedEdits(
             }
             return { hits, ambiguous: ambiguous || hits.length > 1 };
         };
-        const notFound = `Could not locate find="${truncate(find, 80)}" in the document. Re-read the document and copy context verbatim (including punctuation & whitespace).`;
+        /** Why nothing was located: a `find` that is read but not editable says so. */
+        const notFound = () => {
+            const searched = (_: unknown, pi: number) => only === undefined || pi === only - 1;
+            if (findNorm && !paraNorms.some((p, pi) => searched(p, pi) && p.norm.includes(findNorm))) {
+                readingNorms ??= paragraphs.map((p) => normalizeWs(readingText(p.paraChildren)).norm);
+                if (readingNorms.some((text, pi) => searched(text, pi) && text.includes(findNorm)))
+                    return `Could not rewrite find="${truncate(find, 80)}": it is in the document, but all or part of it is inside a link, a content control, a field or moved text, which can be read but not rewritten as a tracked change. Edit only the text around it, one edit for each side.`;
+            }
+            return `Could not locate find="${truncate(find, 80)}" in the document. Re-read the document and copy context verbatim (including punctuation & whitespace).`;
+        };
 
         // With `occurrence`, the appearances are those of find with the context as given.
         if (occurrence !== undefined) {
             const { hits } = tryStrategy(ctxBeforeNorm, ctxAfterNorm);
             matches[editIdx] = hits.length;
-            if (hits.length === 0) refuse(notFound);
+            if (hits.length === 0) refuse(notFound());
             else if (occurrence === "all") targets[editIdx] = hits;
             else if (occurrence > hits.length)
                 refuse(`occurrence ${occurrence} does not exist: find="${truncate(find, 80)}" with that context has ${hits.length} match(es).`);
@@ -1107,7 +1147,7 @@ export async function applyTrackedEdits(
             continue;
         }
         matches[editIdx] = several?.count ?? 0;
-        if (!sawAmbiguous) refuse(notFound);
+        if (!sawAmbiguous) refuse(notFound());
         else if (several?.exact)
             refuse(`Ambiguous match for find="${truncate(find, 80)}": ${several.count} match(es). Add longer context_before / context_after so the anchor is unique, or set occurrence (1 to ${several.count}, or "all").`);
         else
