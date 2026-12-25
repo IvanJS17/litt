@@ -11,36 +11,31 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261225f`, tag `prod-20261225f`, commit `9c44680af` (full SHA
-  `9c44680af35fb142634d3fecd72bfe77d17041f6`, the merge of #698), deployed on 2026-12-25, with one migration
-  (`20261225_04_litt_document_batch_withdrawal.sql`). It carries #698: a connected application takes back, in one
-  call and with no confirmation, everything a batch of its own proposed and nobody has decided, in every document
-  of the batch or in none (`withdraw_document_batch`); and, from the review of #697, a document id written in
-  capitals keeps its name in a refusal and preparing a batch counts the characters that leave as its sibling tools
-  do.
+- **Deploy:** `20261225g`, tag `prod-20261225g`, commit `df694b503` (full SHA
+  `df694b50353b1ca0448b99488c887d7b697e8502`, the merge of #699), deployed on 2026-12-25, with no migration. It
+  carries #699: a connected application takes the files of up to 25 chosen documents out with one confirmation
+  that lists them, as loose files, never an archive nor a whole matter (`export_documents`, which replaces
+  `export_document`); the caller may name each file, each file that leaves has its own record, and one reply
+  carries at most 5 MB, the rest being asked for with the same confirmation
+  ([`mcp-server.md`](mcp-server.md), «Exporting chosen documents»; [`document-export.md`](document-export.md)).
+  It closes layer 2 of MCP v2 (#691, #694, #696, #697, #698 and #699).
   Like every build since `20261225b`, the frontend image was built with the start page's pictures from the private
   repository (`--build-context portada-arte`), checked against `frontend/landing/arte.sha256`
-  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261225e` (`67bc8e975`, #697), whose
-  images stay on the server for a rollback; a database backup was taken just before (18:20 UTC). Checked after the
+  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261225f` (`9c44680af`, #698), whose
+  images stay on the server for a rollback; a database backup was taken just before (20:29 UTC). Checked after the
   deploy: the public health address (`/api/health`), the server's release file and the backend's start line give
   that commit, and the services of the stack that have a health check were healthy (`litt-whatsapp` and `litt-rest`
   have none, so no health was read for them). No error line is in the backend's log since its start; 392
-  migrations are applied, the new one among them; the function that takes a batch back exists and only the service
-  role may run it; the catalog of connected-apps tools has 93, `withdraw_document_batch` among them, which takes
-  one argument and no confirmation, and the service behind it finds no document for a batch that does not exist;
-  `resolve_document_changes`, `withdraw_document_changes` and `withdraw_document_batch` are the only tools that
-  decide changes; the changes already stored read 489 accepted and 78 pending, none of them comes from a batch and
-  none was withdrawn by a connected application; the connected-applications endpoint answers `401` without a
-  token; the other domains of the shared proxy and the Word manifest answer as before; `/`, `/login`,
-  `/privacidad`, `/terminos` and `/help` answer 200, and so do `og.png` and one picture of the start page.
-  Not checked: any signed-in flow, and `withdraw_document_batch` from a real connected application.
-- **Merged and not deployed:** #699: a connected application takes the files of up to 25 chosen documents out
-  with one confirmation that lists them, as loose files, never an archive nor a whole matter. `export_documents`
-  replaces `export_document` (still 93 tools on `main`); the caller may name each file, each file that leaves has
-  its own record, and one reply carries at most 5 MB, the rest being asked for with the same confirmation
-  ([`mcp-server.md`](mcp-server.md), «Exporting chosen documents»; [`document-export.md`](document-export.md)).
-  Also: two tests no longer depend on timing or on what other tests leave behind (the queue's stack test and the
-  Markdown view's citation marks). It carries no migration.
+  migrations are applied, none of them new; the catalog of connected-apps tools has 93; `export_document` is no
+  longer in it and `export_documents` is the only tool with «export» or «download» in its name; its schema takes
+  1 and 25 documents and an asked-for file name, and refuses 26, none, a matter, a folder and an unknown key in a
+  document of the list; the export records already stored read 10 and the pending changes 78; the
+  connected-applications endpoint answers `401` without a token; the other domains of the shared proxy and the
+  Word manifest answer as before; `/`, `/login`, `/privacidad`, `/terminos` and `/help` answer 200, and so do
+  `og.png` and one picture of the start page. Not checked: any signed-in flow, and `export_documents` from a real
+  connected application (how Claude or ChatGPT present several files attached to one reply).
+- **Merged and not deployed:** nothing that runs in production; the change that updates this file (#700) touches
+  documents only.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -146,6 +141,9 @@
   - `20261225f` (`9c44680af`, 2026-12-25, with a migration): #698, a connected application takes back a whole
     batch of its own proposals nobody has decided, in every document or in none, with no confirmation
     (`withdraw_document_batch`) ([`mcp-server.md`](mcp-server.md), «Taking a whole batch back»).
+  - `20261225g` (`df694b503`, 2026-12-25): #699, a connected application takes the files of up to 25 chosen
+    documents out with one confirmation that lists them, as loose files (`export_documents`, in place of
+    `export_document`) ([`mcp-server.md`](mcp-server.md), «Exporting chosen documents»).
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
@@ -403,7 +401,7 @@
 | Current Terms required by the server | on | Since `20261128a` (#370): a signed-in request or a connected-application tool call, prompt or resource read from a person who has not accepted the current version is refused (its handshake and tool list still answer), except the routes listed in `backend/src/lib/termsGate.ts`. [`backend-architecture.md`](backend-architecture.md) |
 | Firm profile, settings map, managed accounts, text size, Light/Dark/Auto theme | on | [`firm-profile.md`](firm-profile.md), [`settings-map.md`](settings-map.md), [`managed-accounts.md`](managed-accounts.md), [`design-system.md`](design-system.md) |
 | Notion and Airtable connectors (per person and per workspace) | on | Suggested one-click MCP presets. No firm-shared connector. [`connectors.md`](connectors.md) |
-| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). MCP v2 layer 0 since `20261224c` (#673), layer 1a since `20261224d` (#676), layer 1b since `20261224e` (#678), layer 1c since `20261224f` (#680), layer 1d since `20261224h` (#682) and a retainer's requests since `20261224i` (#684), 86 tools; the two temporary tools of the panel test since `20261224l` (#689), 88 tools; `update_note_document` since `20261225c` (#694), 89 tools; `withdraw_document_changes` since `20261225d` (#696), 90 tools; `prepare_document_batch` and `apply_document_batch` since `20261225e` (#697), 92 tools; `withdraw_document_batch` since `20261225f` (#698): 93 tools in production. Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
+| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). MCP v2 layer 0 since `20261224c` (#673), layer 1a since `20261224d` (#676), layer 1b since `20261224e` (#678), layer 1c since `20261224f` (#680), layer 1d since `20261224h` (#682) and a retainer's requests since `20261224i` (#684), 86 tools; the two temporary tools of the panel test since `20261224l` (#689), 88 tools; `update_note_document` since `20261225c` (#694), 89 tools; `withdraw_document_changes` since `20261225d` (#696), 90 tools; `prepare_document_batch` and `apply_document_batch` since `20261225e` (#697), 92 tools; `withdraw_document_batch` since `20261225f` (#698), 93 tools; `export_documents` in place of `export_document` since `20261225g` (#699): still 93 tools in production. Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
 | Chat subagents, web search | on (compose default `enabled`) | [`subagents.md`](subagents.md), [`web-search.md`](web-search.md) |
 | Account links (sign-up confirmation, e-mail change, password recovery) | on | Work in any browser since `20261118a` (#247) and `20261118c` (#249). |
 | Connected apps (Settings) | on | Redesigned in `20261118d` (#252); review notes in `20261118e` (#254). |
