@@ -1,0 +1,29 @@
+<section class="acceso azul-pleno" id="acceso" aria-labelledby="t-acceso">
+  <div class="dentro">
+    <h2 id="t-acceso">{{acceso.titulo}}</h2>
+    <p class="texto">{{acceso.cuerpo}}</p>
+    <div class="acciones">
+      <a class="tecla roja grande" href="https://tally.so/r/2jAeGL?origen=acceso&amp;lang=es-MX" target="_blank" rel="noopener noreferrer"><span>{{hero.cta}}</span></a>
+      <a class="enlace" href="mailto:soporte@asteroitt.com">soporte@asteroitt.com</a>
+    </div>
+    <p class="solo">{{acceso.solo}} <a class="enlace" href="https://github.com/IvanJS17/litt" target="_blank" rel="noopener noreferrer">{{acceso.git}}</a></p>
+  </div>
+  <img class="arte" src="art/firmante.png" alt="Un abogado de traje, con la pluma lista para firmar" style="--w:232;--h:227">
+</section>
+<section class="ratifica" id="firma" aria-labelledby="t-firma">
+  <div class="bloque foja">
+    <p class="maq t11 cab"><span>{{acta.nombre}}</span><span id="foja-n"></span></p>
+    <h2 class="h3" id="t-firma">{{acta.titulo}}</h2>
+    <ol class="resumen"></ol>
+    <p class="formula">{{acta.cierre}}</p>
+    <div class="firma">
+      <canvas id="pluma" aria-label="{{acta.firma}}" role="img"></canvas>
+      <p class="maq t11 pie-firma">{{acta.firma}}</p>
+      <img class="arte" src="art/s-ratificada.png" alt="Leída y ratificada" style="--w:87;--h:48" hidden>
+    </div>
+    <div class="acciones">
+      <button class="tecla clara chica" type="button" id="rubrica"><span>{{acta.rubrica}}</span></button>
+      <button class="tecla chica" type="button" id="baja" hidden><span>{{acta.baja}}</span></button>
+    </div>
+  </div>
+</section>

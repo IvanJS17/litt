@@ -1,0 +1,42 @@
+<section class="q1" id="citas" aria-labelledby="t-q1">
+  <div class="cabeza">
+    <div>
+      <p class="oye maq" aria-hidden="true"><span>{{inter.d1}}</span></p>
+      <h2 class="h2" id="t-q1">{{q1.pregunta}}</h2>
+    </div>
+    <p class="texto">{{q1.cuerpo}}</p>
+  </div>
+  <div class="mesa" id="mesa-citas">
+    <canvas class="hilo" aria-hidden="true"></canvas>
+    <div class="dicho bloque b-tinta">
+      <p class="rol" aria-label="LiTT">{{> marca}}</p>
+      <p class="resp">{{q1.a1}} <button class="cita" type="button" data-c="1" aria-pressed="false" aria-label="Cita 1, abrir el documento">1</button>. {{q1.a2}} <button class="cita" type="button" data-c="2" aria-pressed="false" aria-label="Cita 2, abrir el documento">2</button> {{q1.a3}} <button class="cita" type="button" data-c="3" aria-pressed="false" aria-label="Cita 3, abrir el documento">3</button>. {{q1.a4}} <button class="cita mala" type="button" data-c="4" aria-pressed="false" aria-label="Cita 4, abrir el documento">4</button>.</p>
+      <p class="maq t11 pie" aria-live="polite">{{q1.invita}}</p>
+    </div>
+    <div class="visor">
+      <div class="folio bloque">
+        <p class="maq t11 cab"><span class="arch"></span><span class="pg"></span></p>
+        <div class="cont"></div>
+        <div class="relleno" aria-hidden="true"></div>
+        <img class="arte sello-no" src="art/s-noaparece.png" alt="" style="--w:87;--h:35" hidden>
+      </div>
+    </div>
+  </div>
+  <div class="ley">
+    <div class="carta bloque">
+      <p class="maq t11 cab"><span>{{ley.archivo}}</span></p>
+      <ol>
+        <li><p>{{ley.c1}} <cite>{{ley.f1}}</cite></p><img class="arte" src="art/s-verificada.png" alt="Verificada" style="--w:87;--h:32"><small class="maq t11">{{ley.v1}}</small></li>
+        <li><p>{{ley.c2}} <cite>{{ley.f2}}</cite></p><img class="arte" src="art/s-humana.png" alt="Revisión humana" style="--w:75;--h:48"><small class="maq t11">{{ley.v2}}</small></li>
+        <li><p>{{ley.c3}} <cite>{{ley.f3}}</cite></p><img class="arte" src="art/s-atribuida.png" alt="Mal atribuida" style="--w:82;--h:45"><small class="maq t11">{{ley.v3}}</small></li>
+      </ol>
+    </div>
+    <div class="lado">
+      <h3 class="h3">{{ley.titulo}}</h3>
+      <p class="texto">{{q1.ley}}</p>
+      <button class="tecla roja" type="button" id="sella"><span>{{ley.boton}}</span></button>
+      <p class="nota">{{q1.nota}}</p>
+      <p class="nota">{{ley.pie}}</p>
+    </div>
+  </div>
+</section>

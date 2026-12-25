@@ -1,0 +1,79 @@
+/* ───────── bloques a sangre ───────── */
+.pleno { position: relative; }
+.muro, .remate, .noche, .azul-pleno, .ambar-pleno, .rojo-pleno { position: relative; }
+/* la orilla mordida se come al vecino de arriba */
+.muro::before, .remate::before, .noche::before, .azul-pleno::before, .ambar-pleno::before, .rojo-pleno::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: calc(5 * var(--u)); margin-bottom: -1px; background: var(--fondo); pointer-events: none; z-index: 3;
+  -webkit-mask: url(art/orilla-arriba@3.png) repeat-x 0 0; mask: url(art/orilla-arriba@3.png) repeat-x 0 0;
+}
+@media (max-width: 860px) { .muro::before, .remate::before, .noche::before, .azul-pleno::before, .ambar-pleno::before, .rojo-pleno::before { -webkit-mask-image: url(art/orilla-arriba@2.png); mask-image: url(art/orilla-arriba@2.png); } }
+
+/* ───────── el muro: una respuesta que se va testando al bajar ───────── */
+.muro { --fondo: var(--rojo); background: var(--rojo); color: var(--tinta); height: 250vh; z-index: 8; }
+.muro .escena { position: sticky; top: var(--barra); height: calc(100svh - var(--barra)); padding: 0 var(--borde); display: flex; flex-direction: column; justify-content: center; overflow: clip; }
+.muro .quien { margin-bottom: 18px; }
+.muro .quien span { background: var(--tinta); color: var(--papel); padding: 3px 10px 5px; }
+.muro .pared { font-size: 33px; line-height: 42px; max-width: 1312px; }
+.muro .tacha { --p: 0; background: linear-gradient(var(--tinta), var(--tinta)) no-repeat 0 0 / calc(var(--p) * 100%) 100%; box-decoration-break: slice; -webkit-box-decoration-break: slice; padding: 3px 0; }
+.muro .queda { --q: 0; display: block; width: fit-content; margin-top: calc(var(--u) * 2); background: linear-gradient(var(--papel), var(--papel)) no-repeat 0 0 / calc(var(--q) * 100%) 100%; padding: 3px 0; }
+.muro .sello-testado { position: absolute; right: 9vw; top: 26%; opacity: 0; width: calc(var(--w) * var(--u) * 2); height: calc(var(--h) * var(--u) * 2); }
+.muro.lista .sello-testado { opacity: 1; animation: golpe .16s steps(3, end); }
+@keyframes golpe { 0% { transform: scale(1.7); opacity: 0; } 40% { opacity: 1; } 100% { transform: none; } }
+@media (max-height: 760px) and (min-width: 861px) { .muro .pared { font-size: 27.5px; line-height: 36px; } }
+@media (max-width: 860px) {
+  .muro { height: 230vh; }
+  .muro .pared { font-size: 16.5px; line-height: 23px; }
+  .muro .sello-testado { right: 6vw; top: 30%; }
+}
+@media (prefers-reduced-motion: reduce) { .muro { height: auto; padding: 72px 0; } .muro .escena { position: static; height: auto; } .muro .queda { --q: 1 !important; } .muro .tacha { --p: 0 !important; text-decoration: line-through; text-decoration-thickness: 3px; } .muro .sello-testado { display: none; } }
+
+/* ───────── el remate: la mano siempre te señala ───────── */
+.remate { --fondo: var(--azul); background: var(--azul) var(--motas); color: var(--papel); min-height: 860px; padding: 84px var(--borde) 90px; clip-path: inset(-20px 0 0 0); z-index: 9; display: grid; grid-template-columns: minmax(0, 1fr); align-content: space-between; }
+.remate h2 { font: 700 300px/.76 "Redaction 10", var(--per); letter-spacing: -.045em; margin-left: -14px; max-width: 5em; }
+.remate .mano { position: absolute; right: 0; top: 50%; width: calc(300 * var(--u)); height: calc(300 * var(--u)); margin-top: calc(-150 * var(--u)); image-rendering: pixelated; pointer-events: none; }
+.remate .texto { position: relative; font-size: 27px; line-height: 1.36; max-width: 21em; margin-top: 60px; background: var(--azul); justify-self: start; }
+@media (max-width: 1340px) and (min-width: 861px) { .remate h2 { font: 700 200px/.78 "Redaction 10", var(--per); } .remate { min-height: 700px; } }
+@media (max-width: 860px) {
+  .remate { min-height: 640px; padding: 58px var(--borde) 64px; }
+  .remate h2 { font: 700 130px/.76 "Redaction 20", var(--per); margin-left: -5px; }
+  .remate .mano { width: calc(240 * var(--u)); height: calc(240 * var(--u)); margin-top: calc(-76 * var(--u)); right: -124px; }
+  .remate .texto { font-size: 21px; margin-top: 260px; }
+}
+
+/* lo que pregunta la contraparte, arriba de cada respuesta */
+.oye { font-size: 22px; line-height: 30px; margin: 0 0 20px; }
+.oye span { background: var(--tinta); color: var(--papel); padding: 3px 10px 5px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.noche .oye span, .azul-pleno .oye span { background: var(--papel); color: var(--tinta); }
+@media (max-width: 860px) { .oye { font-size: 16.5px; line-height: 25px; margin-bottom: 14px; } .oye span { padding: 2px 7px 4px; } }
+
+/* ───────── interrogatorio ───────── */
+.interro { position: relative; padding: 130px var(--borde) 0; display: grid; grid-template-columns: minmax(0, 1fr) calc(170 * var(--u)); column-gap: 60px; }
+.interro .h2 { max-width: 7.7em; }
+.interro .texto { margin-top: 26px; max-width: 24em; }
+.interro .contra { position: relative; align-self: end; justify-self: end; }
+.interro .contra .arte { position: relative; z-index: 2; }
+.interro .globo { position: absolute; z-index: 3; right: calc(112 * var(--u)); top: -46px; width: 290px; padding: 20px 24px 24px; font: 700 27px/1.12 var(--per); min-height: 104px; display: flex; align-items: center; }
+.interro .globo::after { content: ""; position: absolute; right: -24px; bottom: 26px; width: 30px; height: 24px; background: var(--hoja); clip-path: polygon(0 0, 30% 0, 30% 12.5%, 50% 12.5%, 50% 25%, 70% 25%, 70% 37.5%, 90% 37.5%, 90% 50%, 60% 50%, 60% 75%, 30% 75%, 30% 100%, 0 100%); filter: drop-shadow(3px 0 0 var(--tinta)) drop-shadow(0 3px 0 var(--tinta)) drop-shadow(0 -3px 0 var(--tinta)); z-index: 1; }
+.interro .indice { grid-column: 1 / -1; position: relative; z-index: 4; margin-top: calc(var(--u) * -1); border-top: calc(var(--u) * 2) solid var(--tinta); background: var(--papel); }
+.interro .indice li { border-bottom: var(--u) solid var(--tinta); }
+.interro .indice a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; padding: 15px 0 17px; text-decoration: none; font: 700 38px/1.05 var(--per); letter-spacing: -.012em; }
+.interro .indice span { font-size: 22px; line-height: 26px; letter-spacing: 0; }
+@media (hover: hover) and (pointer: fine) { .interro .indice a:hover { background: var(--tinta); color: var(--papel); box-shadow: -24px 0 0 var(--tinta), 24px 0 0 var(--tinta); } .interro .indice a:hover span { color: var(--ambar); } }
+.interro .indice a:focus-visible { background: var(--tinta); color: var(--papel); outline-offset: -3px; }
+/* el globo queda libre: el título se acomoda en tres renglones */
+@media (max-width: 1400px) and (min-width: 1181px) { .interro .h2 { max-width: 6.6em; } }
+/* angosto con ratón: el título a todo lo ancho y el mapache abajo, para que el globo no lo tape */
+@media (max-width: 1180px) and (min-width: 861px) {
+  .interro .izq { display: contents; }
+  .interro .h2 { grid-column: 1 / -1; max-width: none; }
+  .interro .texto { grid-column: 1; grid-row: 2; align-self: end; margin: 0 0 44px; }
+  .interro .contra { grid-column: 2; grid-row: 2; margin-top: 92px; }
+}
+@media (max-width: 860px) {
+  .interro { padding-top: 84px; grid-template-columns: minmax(0, 1fr); }
+  .interro .contra { justify-self: end; margin-top: 128px; margin-right: -6px; }
+  .interro .globo { right: auto; left: max(-36px, calc(312px + var(--borde) - 100vw)); width: 236px; font-size: 22px; padding: 14px 18px 16px; top: -96px; min-height: 80px; }
+  .interro .globo::after { right: auto; left: 150px; bottom: -22px; transform: rotate(90deg); }
+  .interro .indice a { grid-template-columns: minmax(0, 1fr); gap: 5px; font-size: 26px; padding: 14px 0 15px; }
+  .interro .indice span { font-size: 16.5px; line-height: 20px; color: var(--azul); }
+}

@@ -1,0 +1,65 @@
+/* ───────── ¿quién lo autorizó? · versiones que se apilan y acta que se imprime ───────── */
+.q4 { padding: 150px var(--borde) 0; }
+.escritorio { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 90px; margin-top: 84px; align-items: start; }
+.pila { position: relative; min-height: 500px; }
+.pila .hoja-v { position: absolute; inset: 0 0 auto 0; min-height: 440px; padding: 24px 44px 40px; transition: transform .2s steps(5, end); }
+.pila .hoja-v .cab { display: flex; justify-content: space-between; padding-bottom: 12px; border-bottom: var(--u) solid var(--tinta); }
+.pila .hoja-v .cont { padding-top: 24px; font-size: 23px; line-height: 1.55; }
+.pila .hoja-v .cont p + p { margin-top: 18px; }
+.pila del { text-decoration-thickness: 3px; text-decoration-color: var(--rojo); color: var(--rojo-t); }
+.pila ins { text-decoration: none; color: var(--rojo-t); border-bottom: 3px double var(--rojo); }
+.pila .cambio.ahora { background: rgb(244 65 47 / .14); box-shadow: 0 0 0 4px rgb(244 65 47 / .14); }
+.pila .hecho { background: linear-gradient(var(--azul), var(--azul)) 0 100% / 100% 3px no-repeat; color: var(--tinta); }
+.pila .hoja-v .arte { position: absolute; right: -24px; bottom: 20px; }
+.pila .hoja-v.nueva .arte, .pila .hoja-v .arte.cae { animation: golpe .16s steps(3, end); }
+.mandos .va { color: var(--azul); }
+.mandos .razon { font: 700 30px/1.18 var(--per); letter-spacing: -.01em; margin: 12px 0 28px; min-height: 3.7em; text-wrap: balance; }
+.mandos .teclas { display: flex; gap: 14px; margin-left: calc(var(--u) * -1); }
+@media (max-width: 1000px) and (min-width: 861px) { .escritorio { gap: 56px; } .mandos .teclas { gap: 10px; } .mandos .tecla { padding-inline: 14px; font-size: 22px; } }
+.tecla.grande { min-height: 92px; font-size: 27px; padding: 0 30px calc(var(--u) * 3); }
+.mandos .atajo { margin-top: 14px; color: var(--gris); }
+.versiones { margin-top: 34px; border-top: var(--u) solid var(--tinta); }
+.versiones li { display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: baseline; padding: 8px 0 9px; border-bottom: 1px solid rgb(21 26 38 / .3); font-size: 18px; line-height: 1.35; }
+.versiones li span { font: 22px/24px var(--maq); }
+@media (hover: none) { .mandos .atajo { display: none; } }
+
+/* el acta */
+.constancia { display: grid; grid-template-columns: minmax(0, 1fr) calc(280 * var(--u)); gap: 60px; align-items: end; margin-top: 150px; }
+.constancia .lado { align-self: start; position: sticky; top: calc(var(--barra) + 48px); padding: 26px 0 60px; }
+.constancia .texto { margin: 18px 0 24px; }
+.constancia .nota { margin-top: 16px; }
+.maquina-acta { position: relative; width: calc(280 * var(--u)); }
+.papel-continuo { position: relative; z-index: 2; width: calc(212 * var(--u)); margin: 0 0 calc(-22 * var(--u)) calc(33 * var(--u)); height: 500px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end;
+  background:
+    linear-gradient(90deg, transparent calc(11 * var(--u)), rgb(21 26 38 / .35) 0 calc(11 * var(--u) + 1px), transparent 0 calc(100% - 11 * var(--u) - 1px), rgb(21 26 38 / .35) 0 calc(100% - 11 * var(--u)), transparent 0),
+    repeating-linear-gradient(0deg, rgb(35 64 232 / .13) 0 58px, transparent 58px 116px), var(--hoja);
+  box-shadow: calc(var(--u) * -1) 0 0 var(--tinta), var(--u) 0 0 var(--tinta); }
+.papel-continuo::before, .papel-continuo::after { content: ""; position: absolute; top: 0; bottom: 0; width: calc(11 * var(--u)); background: radial-gradient(circle at 50% 50%, var(--tinta) 0 calc(var(--u) * 2), transparent calc(var(--u) * 2 + 1px)) 0 0 / 100% calc(12 * var(--u)); }
+.papel-continuo::before { left: 0; } .papel-continuo::after { right: 0; }
+.papel-continuo ol { padding: 0 calc(15 * var(--u)) calc(9 * var(--u)); font-size: 22px; line-height: 29px; color: var(--tinta); }
+.papel-continuo li { position: relative; }
+.papel-continuo li.queja { color: var(--rojo-t); }
+.papel-continuo li.firma { color: var(--azul); }
+.papel-continuo time { color: var(--gris); }
+.papel-continuo li.imprime { clip-path: inset(0 100% 0 0); animation: imprime .5s steps(24, end) forwards; }
+@keyframes imprime { to { clip-path: inset(0 0 0 0); } }
+.maquina-acta.trabaja .arte { animation: vibra .1s steps(2) infinite; }
+.maquina-acta .arte { position: relative; z-index: 1; }
+
+@media (max-width: 1240px) and (min-width: 861px) { .constancia { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) {
+  .q4 { padding-top: 92px; }
+  .escritorio { grid-template-columns: minmax(0, 1fr); gap: 26px; margin-top: 46px; }
+  .pila { min-height: 470px; margin-right: 8px; }
+  .pila .hoja-v { padding: 16px 20px 26px; min-height: 430px; }
+  .pila .hoja-v .cont { font-size: 19px; padding-top: 16px; }
+  .pila .hoja-v .arte { right: -10px; bottom: 10px; }
+  .mandos .razon { font-size: 23px; min-height: 0; margin: 8px 0 18px; }
+  .tecla.grande { min-height: 72px; font-size: 23px; padding: 0 22px calc(var(--u) * 3); flex: 1; }
+  .versiones { margin-top: 24px; }
+  .constancia { grid-template-columns: minmax(0, 1fr); gap: 34px; margin-top: 92px; }
+  .constancia .lado { position: static; padding: 0; }
+  .maquina-acta { margin-left: calc((100vw - 280 * var(--u)) / 2 - var(--borde)); }
+  .papel-continuo { height: 440px; width: calc(100vw - 44px); margin-left: calc((280 * var(--u) - 100vw + 44px) / 2); }
+  .papel-continuo ol { font-size: 16.5px; line-height: 23px; padding: 0 calc(14 * var(--u)) calc(9 * var(--u)); }
+}

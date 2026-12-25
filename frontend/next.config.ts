@@ -84,6 +84,14 @@ const nextConfig: NextConfig = {
             protectionHeadersRule(),
             // After it, so that it wins: what the backend answers under /api.
             apiHeadersRule(),
+            // The start page's pictures and fonts (public/portada/art, fonts) are
+            // big and never change under the same name: a day in the browser
+            // instead of Next's default of revalidating on every visit. Last,
+            // because searchIndexing.test.ts reads the noindex rule as the first.
+            {
+                source: "/portada/:folder(art|fonts)/:path*",
+                headers: [{ key: "Cache-Control", value: "public, max-age=86400" }],
+            },
         ];
     },
     // /account and /account/* move permanently to /settings in src/proxy.ts.

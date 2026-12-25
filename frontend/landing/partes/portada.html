@@ -1,0 +1,41 @@
+<section class="portada" aria-labelledby="t-portada">
+  <h1 id="t-portada"><span class="maquina">{{hero.h1a}}</span> <span class="persona">{{hero.h1b}}</span></h1>
+  <div class="dicho">
+    <p class="texto">{{hero.lede}}</p>
+    <div class="acciones">
+      <a class="tecla" href="https://tally.so/r/2jAeGL?origen=acceso&amp;lang=es-MX" target="_blank" rel="noopener noreferrer"><span>{{hero.cta}}</span></a>
+    </div>
+    <p class="nota">{{hero.nota}}</p>
+  </div>
+  <div class="compu espera" id="compu">
+    <div class="crt" id="crt"><div class="cuadro" role="group" aria-label="Demostración con datos ficticios" aria-live="polite"></div></div>
+    <img class="arte" src="art/compu.png" alt="" width="253" height="277" style="--w:253;--h:277">
+    <i class="ranura" id="ranura" aria-hidden="true"></i>
+    <i class="foco" aria-hidden="true"></i>
+    <button class="expulsa" id="expulsa" type="button" aria-label="{{crt.sacar}}" title="{{crt.sacar}}" hidden></button>
+    <p class="pista maq" id="pista" aria-hidden="true"><svg viewBox="0 0 18 25" style="--w:18;--h:25" shape-rendering="crispEdges"><path class="orilla" d="M5 0h4v1h-4zM4 1h6v1h-6zM3 2h8v1h-8zM2 3h10v1h-10zM1 4h12v1h-12zM0 5h14v1h-14zM0 6h14v1h-14zM0 7h4v1h-4zM5 7h9v1h-9zM0 8h3v1h-3zM6 8h4v1h-4zM11 8h3v1h-3zM6 9h5v1h-5zM6 10h5v1h-5zM7 11h4v1h-4zM7 12h5v1h-5zM7 13h5v1h-5zM8 14h5v1h-5zM8 15h6v1h-6zM9 16h5v1h-5zM10 17h5v1h-5zM10 18h5v1h-5zM11 19h5v1h-5zM11 20h6v1h-6zM12 21h5v1h-5zM13 22h5v1h-5zM13 23h5v1h-5zM14 24h4v1h-4z"/><path d="M6 1h2v1h-2zM5 2h4v1h-4zM4 3h6v1h-6zM3 4h2v1h-2zM6 4h2v1h-2zM9 4h2v1h-2zM2 5h2v1h-2zM6 5h2v1h-2zM10 5h2v1h-2zM1 6h2v1h-2zM6 6h2v1h-2zM11 6h2v1h-2zM1 7h1v1h-1zM7 7h2v1h-2zM12 7h1v1h-1zM7 8h2v1h-2zM7 9h2v1h-2zM8 10h2v1h-2zM8 11h2v1h-2zM8 12h2v1h-2zM9 13h2v1h-2zM9 14h2v1h-2zM10 15h2v1h-2zM11 16h2v1h-2zM11 17h2v1h-2zM12 18h2v1h-2zM12 19h2v1h-2zM13 20h2v1h-2zM14 21h2v1h-2zM14 22h2v1h-2zM15 23h2v1h-2z"/></svg><span>{{hero.pista}}</span></p>
+  </div>
+  <div class="mazo" id="mazo" role="group" aria-label="Expedientes de ejemplo">
+    <button class="disco" id="disco" type="button" data-caso="bodega" data-lugar="0" aria-label="Meter el expediente {{hero.disco1}} {{hero.disco2}} en la computadora">
+      <img class="arte" src="art/disquete.png" alt="" style="--w:62;--h:65">
+      <span class="rotulo">{{hero.disco1}}<br>{{hero.disco2}}</span>
+      <img class="arte leido" src="art/s-leido.png" alt="" style="--w:46;--h:27">
+    </button>
+    <button class="disco" type="button" data-caso="suministro" data-lugar="1" aria-label="Meter el expediente {{disco.sum1}} {{disco.sum2}} en la computadora">
+      <img class="arte" src="art/disquete-azul.png" alt="" style="--w:62;--h:65">
+      <span class="rotulo">{{disco.sum1}}<br>{{disco.sum2}}</span>
+      <img class="arte leido" src="art/s-leido-rojo.png" alt="" style="--w:46;--h:25">
+    </button>
+    <button class="disco" type="button" data-caso="marca" data-lugar="2" aria-label="Meter el expediente {{disco.mar1}} {{disco.mar2}} en la computadora">
+      <img class="arte" src="art/disquete-ambar.png" alt="" style="--w:62;--h:65">
+      <span class="rotulo">{{disco.mar1}}<br>{{disco.mar2}}</span>
+      <img class="arte leido" src="art/s-leido.png" alt="" style="--w:46;--h:27">
+    </button>
+  </div>
+  <aside class="hoja-cita bloque" id="hoja-cita" aria-live="polite" hidden>
+    <p class="cab maq t11"><span class="num"></span><span class="donde"></span></p>
+    <blockquote class="pasaje"></blockquote>
+    <p class="pag maq t11"></p>
+    <button class="cierra maq" type="button" aria-label="Cerrar el documento">×</button>
+  </aside>
+</section>

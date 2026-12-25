@@ -38,6 +38,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The start page is plain HTML, CSS and JavaScript, assembled by scripts/buildLanding.mjs:
+    // the pieces in landing/js are fragments of one script, and public/portada holds its output.
+    "landing/**",
+    "public/portada/**",
   ]),
 ]);
 

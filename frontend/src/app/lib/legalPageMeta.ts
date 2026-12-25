@@ -10,7 +10,7 @@ export type LegalPageKey = PageTitleKey & keyof Messages["common"]["pageDescript
  * Title, description, canonical and indexable `robots` for a public legal
  * page (`/privacidad`, `/terminos`). Both are in
  * `PUBLIC_INDEXABLE_PATHS` (lib/searchIndexing.ts): this overrides the root
- * layout's default noindex the same way `page.tsx` (the start page) does.
+ * layout's default noindex the same way the start page's `<head>` (frontend/landing/cabeza.html) does.
  *
  *     export const generateMetadata = legalPageMeta("privacy", "/privacidad");
  */

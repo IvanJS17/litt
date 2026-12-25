@@ -1,0 +1,41 @@
+<section class="q6 noche" id="papeles" aria-labelledby="t-q6">
+  <div class="cabeza">
+    <div>
+      <p class="oye maq" aria-hidden="true"><span>{{inter.d6}}</span></p>
+      <h2 class="h2" id="t-q6">{{q6.pregunta}}</h2>
+    </div>
+    <p class="texto">{{q6.cuerpo}}</p>
+  </div>
+  <div class="tablero-red">
+    <div class="mandos-red">
+      <fieldset class="palanca">
+        <legend>{{r.donde}}</legend>
+        <label><input type="radio" name="sede" value="beta" checked><span>{{r.beta}}</span></label>
+        <label><input type="radio" name="sede" value="red"><span>{{r.red}}</span></label>
+      </fieldset>
+      <fieldset class="modelos">
+        <legend>{{r.modelo}}</legend>
+        <label><input type="radio" name="modelo" value="claude" checked><span>Claude</span></label>
+        <label><input type="radio" name="modelo" value="gpt"><span>GPT</span></label>
+        <label><input type="radio" name="modelo" value="gemini"><span>Gemini</span></label>
+        <label><input type="radio" name="modelo" value="mistral"><span>Mistral</span></label>
+        <label><input type="radio" name="modelo" value="glm"><span>GLM-Legal</span></label>
+        <label><input type="radio" name="modelo" value="qwen"><span>Qwen 3</span></label>
+      </fieldset>
+      <div class="cerradura">
+        <p>{{r.llave}}</p>
+        <button type="button" id="llave" aria-pressed="false"><img class="arte" src="art/llave.png" alt="" style="--w:72;--h:30"><span class="t">{{r.falla}}</span></button>
+      </div>
+    </div>
+    <div class="monitor" id="monitor">
+      <canvas aria-hidden="true"></canvas>
+      <div class="cerco" aria-hidden="true"><span class="maq t11">{{r.cerco}}</span></div>
+      <div class="nodo n-tu"><img class="arte" src="art/i-tu.png" alt="" style="--w:30;--h:34"><b>{{r.tu}}</b></div>
+      <div class="nodo n-litt"><span class="logo">{{> marca}}</span><small></small></div>
+      <div class="nodo n-docs"><img class="arte" src="art/i-carpeta.png" alt="" style="--w:34;--h:26"><b>{{r.docs}}</b><small></small></div>
+      <div class="nodo n-mod"><img class="arte" src="art/i-chip.png" alt="" style="--w:34;--h:30"><b></b><small></small></div>
+    </div>
+    <p class="fallo" id="fallo" aria-live="polite"></p>
+    <p class="nota beta-nota" id="nota-sede"><span>{{q6.beta}}</span> <a class="enlace" href="{{@sitio}}/privacidad" target="_blank" rel="noopener noreferrer">{{pie.aviso}}</a></p>
+  </div>
+</section>

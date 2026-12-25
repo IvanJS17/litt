@@ -1,6 +1,6 @@
 /**
  * Does this request carry a LiTT session cookie? The public start page (`/`,
- * app/page.tsx) uses it on the server to write "Abrir LiTT" instead of
+ * app/route.ts) uses it on the server to write "Abrir LiTT" instead of
  * "Iniciar sesión" in the HTML itself, so the button never changes after the
  * page paints.
  *

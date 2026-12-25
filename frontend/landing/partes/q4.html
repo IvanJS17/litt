@@ -1,0 +1,34 @@
+<section class="q4" id="confianza" aria-labelledby="t-q4">
+  <div class="cabeza">
+    <div>
+      <p class="oye maq" aria-hidden="true"><span>{{inter.d4}}</span></p>
+      <h2 class="h2" id="t-q4">{{q4.pregunta}}</h2>
+    </div>
+    <p class="texto">{{q4.cuerpo}}</p>
+  </div>
+  <div class="escritorio">
+    <div class="pila" id="pila" aria-live="polite"></div>
+    <div class="mandos">
+      <p class="maq t22 va"></p>
+      <p class="razon"></p>
+      <div class="teclas">
+        <button class="tecla grande" type="button" id="acepta"><span>{{v.acepta}}</span></button>
+        <button class="tecla grande roja" type="button" id="rechaza"><span>{{v.rechaza}}</span></button>
+      </div>
+      <p class="maq t11 atajo">{{v.atajo}}</p>
+      <ol class="versiones" aria-label="{{v.versiones}}"></ol>
+    </div>
+  </div>
+  <div class="constancia" id="acta">
+    <div class="lado">
+      <h3 class="h3">{{v.actat}}</h3>
+      <p class="texto">{{q4.acta}}</p>
+      <button class="tecla clara" type="button" id="borra"><span>{{v.borra}}</span></button>
+      <p class="nota">{{q4.aqui}}</p>
+    </div>
+    <div class="maquina-acta">
+      <div class="papel-continuo"><ol class="maq" aria-live="polite"></ol></div>
+      <img class="arte" src="art/impresora.png" alt="" style="--w:280;--h:96">
+    </div>
+  </div>
+</section>

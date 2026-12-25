@@ -12,14 +12,14 @@ describe("LEGAL_VERSION", () => {
             "utf8",
         ).match(/export const LEGAL_VERSION = "([^"]+)";/);
         expect(backend?.[1]).toBe(LEGAL_VERSION);
-        expect(LEGAL_VERSION).toBe("2026-12-15");
+        expect(LEGAL_VERSION).toBe("2026-12-25");
     });
 
     it("both texts carry the date of the version as their last update and entry into force", () => {
         for (const file of ["terminos-y-condiciones.md", "aviso-de-privacidad.md"]) {
             const markdown = read(file);
-            expect(markdown).toContain("**Última actualización:** 15 de diciembre de 2026");
-            expect(markdown).toContain("**Entrada en vigor:** 15 de diciembre de 2026");
+            expect(markdown).toContain("**Última actualización:** 25 de diciembre de 2026");
+            expect(markdown).toContain("**Entrada en vigor:** 25 de diciembre de 2026");
         }
     });
 
@@ -41,7 +41,8 @@ describe("LEGAL_VERSION", () => {
         const privacy = read("aviso-de-privacidad.md");
         expect(privacy).toContain("| Functional Software, Inc. (Sentry) |");
         expect(privacy).toContain("**Monitoreo de errores con Sentry.**");
-        expect(terms).toContain("Esa lista incluye también a Sentry");
+        // The text is wrapped at about 100 columns: compare it as running prose.
+        expect(terms.replace(/\s+/g, " ")).toContain("Esa lista incluye también a Sentry");
         for (const markdown of [terms, privacy]) {
             expect(markdown).not.toMatch(/Sin telemetría de terceros|flujos de trabajo/);
         }

@@ -1,37 +1,33 @@
 import { NextResponse } from "next/server";
-import {
-    ACCESS_FORM_URL,
-    ASTEROITT_PRODUCT_URL,
-    SUPPORT_EMAIL,
-} from "@/app/components/landing/landingConstants";
+import { SUPPORT_EMAIL } from "@mike/client";
 
-/**
- * The access link this file sends an AI crawler to, distinguished in Tally's
- * own stats from the landing page's buttons (`origen=acceso`/`inhouse`/…).
- */
-const ACCESS_URL = `${ACCESS_FORM_URL}?origen=llms`;
+/** The access questionnaire (Tally); `origen=llms` tells its stats this link came from here. */
+const ACCESS_URL = "https://tally.so/r/2jAeGL?origen=llms";
+/** LiTT's maker, credited at the end (the same credit as the start page's footer). */
+const ASTEROITT_PRODUCT_URL = "https://asteroitt.com/productos/litt/";
 
 /**
  * `llms.txt` (`https://llmstxt.org`): a short, plain-text summary for an AI
- * crawler or assistant, served at the site root next to `robots.txt`. Kept
- * in sync by hand with the landing page's own copy (`landingConstants.ts`,
- * `packages/i18n/messages/es-MX.json`'s `landing.features.*`), since this
- * file is plain text, not a page `next-intl` renders.
+ * crawler or assistant, served at the site root next to `robots.txt`. Kept in
+ * sync by hand with what the start page says (frontend/landing/textos.es-MX.json):
+ * this file is plain text, not a page the build assembles.
  */
 function llmsTxt(): string {
     return `# LiTT
 
-> LiTT es un asistente jurídico con IA para despachos jurídicos chicos y medianos en México. Lee los documentos del asunto y responde citando la fuente, redacta y edita en Word, corre flujos de varios pasos y revisa cientos de documentos en una sola tabla.
+> LiTT es un asistente jurídico con IA para abogados en México. Lee los documentos del asunto y responde con citas que se abren en el documento, redacta y corrige en Word con control de cambios, y convierte en pendientes lo que el cliente pide por WhatsApp. El abogado decide y todo queda registrado.
 
-LiTT está en **Beta por invitación**: por ahora nadie se registra sin invitación y el producto no se abre al público. Para solicitar acceso: ${ACCESS_URL}
+LiTT está en **Beta por invitación**: por ahora nadie se registra sin invitación. Mientras dure la beta, LiTT no cobra; cada quien conecta su propia llave del modelo de IA que elija. Para pedir acceso: ${ACCESS_URL}
 
-## Funciones de la beta
+## Qué hace hoy
 
-- Asistente: un chat que lee los documentos del asunto, cita la fuente de cada respuesta, corre flujos de varios pasos y redacta y edita contratos de principio a fin. También dentro de Word, con control de cambios y los playbooks del despacho.
-- Proyectos: un proyecto por asunto, con los contratos, escrituras y expedientes del caso; el asistente conserva el contexto en cada conversación y cada documento.
-- Revisión tabular: la misma pregunta a cientos de documentos, devuelta en una sola tabla; cada celda cita la página y el texto de donde sale.
-- Flujos y playbooks: lo que el despacho hace una y otra vez, guardado como flujo que corre con un clic; los playbooks convierten los criterios del despacho en reglas que revisan cada contrato igual.
-- Fuentes legales (con ContextLex MX): el asistente consulta leyes, artículos y jurisprudencia de México, compara un artículo entre dos fechas y revisa que el artículo exista, no esté derogado y tenga texto.
+- Asistente: lee los documentos del asunto, responde con citas al texto y a la página, y redacta y corrige contratos. También dentro de Word, con control de cambios y los playbooks del despacho.
+- Revisar fundamentos: revisa las citas legales de un escrito con ContextLex MX y dice cuáles existen, cuáles están mal atribuidas y cuáles necesitan revisión humana.
+- Formación: el pasante da su postura antes de ver la respuesta, un mentor revisa y hay ejercicios para practicar.
+- Donna: recibe en WhatsApp lo que pide el cliente, lo convierte en una solicitud y propone a qué abogado asignarla. No contesta asuntos legales.
+- Radar: avisa vencimientos que calcula una regla con su artículo, no la IA.
+- Revisión tabular: la misma pregunta a muchos documentos, en una tabla donde cada celda cita de dónde sale.
+- LiTT desde Claude o ChatGPT: el abogado usa sus asuntos, playbooks y documentos sin salir de esas aplicaciones, con sus permisos.
 
 ## Soporte
 

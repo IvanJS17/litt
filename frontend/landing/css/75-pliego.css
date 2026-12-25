@@ -1,0 +1,29 @@
+/* ───────── que pregunten: las seis, contestadas. La contraparte se va hundiendo ───────── */
+.pliego { --fondo: var(--rojo); background: var(--rojo); color: var(--tinta); padding: 104px var(--borde) 112px; clip-path: inset(-20px 0 0 0); display: grid; grid-template-columns: minmax(0, 1fr) calc(156 * var(--u)); column-gap: 48px; }
+.pliego h2 { grid-column: 1 / -1; font: 700 150px/.82 "Redaction 20", var(--per); letter-spacing: -.035em; margin-left: -8px; }
+.contesta { margin-top: 60px; }
+.contesta li + li { margin-top: 28px; }
+.contesta .maq { font-size: 22px; line-height: 26px; }
+.contesta i { font-style: normal; white-space: nowrap; background: var(--tinta); color: var(--papel); padding: 1px .5ch 3px; margin-left: .5ch; }
+/* sin guion ni movimiento, todo contestado: el estado final es el que viene escrito */
+.contesta .resp { margin-top: 9px; width: fit-content; font: 700 calc(var(--u) / .07)/1.16 "Redaction 70", var(--per); letter-spacing: -.012em; text-wrap: balance; }
+.contesta .resp span { background: var(--papel); padding: 1px 12px 6px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.pliego .lado { grid-column: 2; grid-row: 2; align-self: start; margin: 60px 0 calc(150 * var(--u)); position: sticky; top: calc(var(--barra) + 44px); z-index: 2; }
+.pliego .lado .tecla { margin-top: 26px; }
+/* se ve de 124 píxeles para arriba; lo demás queda bajo la mesa */
+.pliego .contra { position: absolute; right: var(--borde); bottom: 0; width: calc(156 * var(--u)); height: calc(124 * var(--u)); transform: translateY(calc(39 * var(--u))); }
+.pliego .globo { position: absolute; z-index: 3; left: calc(6 * var(--u)); bottom: calc(100% - 14 * var(--u)); width: 292px; min-height: 92px; padding: 16px 24px 20px; font: 700 27px/1.12 var(--per); display: flex; align-items: center; }
+.pliego .globo::after { content: ""; position: absolute; left: 96px; bottom: -24px; width: 30px; height: 24px; background: var(--hoja); clip-path: polygon(0 0, 30% 0, 30% 12.5%, 50% 12.5%, 50% 25%, 70% 25%, 70% 37.5%, 90% 37.5%, 90% 50%, 60% 50%, 60% 75%, 30% 75%, 30% 100%, 0 100%); transform: rotate(90deg); }
+@media (max-width: 1180px) and (min-width: 861px) { .pliego h2 { font-size: 112px; } .pliego { grid-template-columns: minmax(0, 1fr) 300px; column-gap: 32px; } .pliego .contra { right: -70px; } }
+@media (max-width: 860px) {
+  .pliego { padding: 64px var(--borde) 0; grid-template-columns: minmax(0, 1fr); }
+  .pliego h2 { font: 700 calc(var(--u) / .035)/.88 "Redaction 35", var(--per); letter-spacing: -.02em; margin-left: -2px; }
+  .contesta { margin-top: 34px; }
+  .contesta li + li { margin-top: 24px; }
+  .contesta .maq { font-size: 16.5px; line-height: 21px; }
+  .contesta .resp { margin-top: 7px; }
+  .contesta .resp span { padding: 1px 8px 4px; }
+  .pliego .lado { grid-column: 1; grid-row: auto; margin: 44px 0 0; position: static; }
+  .pliego .contra { position: relative; right: auto; justify-self: end; margin-top: 116px; margin-right: -10px; }
+  .pliego .globo { left: max(-18px, calc(300px + var(--borde) - 100vw)); width: 232px; font-size: 22px; min-height: 72px; padding: 12px 18px 15px; }
+}

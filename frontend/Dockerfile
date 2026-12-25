@@ -19,6 +19,14 @@
 # LiTT: two stages. The build stage has the full dependency tree; the runtime
 # stage keeps only Next's standalone output (the traced server files), its
 # static assets and `public/`, so the image fits the shared production host.
+# The start page's pictures are licensed artwork: they may be shown on the site but not
+# published as files, so they are not in this repository. This empty stage stands for
+# them; the production build replaces it with the private folder (`--build-context
+# portada-arte=<folder>`, deploy/prod/README.md §1) and sets REQUIRE_LANDING_ART. Anyone
+# else builds with the empty stage: the image runs, but the page is incomplete (no pictures,
+# and two script errors in the browser console), so it is not meant to be served.
+FROM scratch AS portada-arte
+
 FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS build
 
 WORKDIR /app/frontend
@@ -29,6 +37,12 @@ COPY packages/contracts /app/packages/contracts
 COPY packages/ui /app/packages/ui
 COPY packages/client /app/packages/client
 COPY packages/i18n /app/packages/i18n
+
+# The pictures, then the check against landing/arte.sha256: with REQUIRE_LANDING_ART set
+# (the production build) the build fails when any is missing or different.
+COPY --from=portada-arte / /app/frontend/public/portada/
+ARG REQUIRE_LANDING_ART=
+RUN node scripts/checkLandingArt.mjs ${REQUIRE_LANDING_ART:+--required}
 
 # AGPL-3.0 §13: the full SHA of the published commit this image is built
 # from. next.config.ts inlines it into the "Código fuente" link and fails the

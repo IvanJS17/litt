@@ -1,0 +1,36 @@
+<section class="q5 ambar-pleno" id="programa" aria-labelledby="t-q5">
+  <div class="cabeza">
+    <div>
+      <p class="oye maq" aria-hidden="true"><span>{{inter.d5}}</span></p>
+      <h2 class="h2" id="t-q5">{{q5.pregunta}}</h2>
+    </div>
+    <p class="texto">{{q5.cuerpo}}</p>
+  </div>
+  <div class="conexion" id="conexion">
+    <div class="modem">
+      <img class="arte" src="art/modem.png" alt="" style="--w:170;--h:78">
+      <span class="marca-modem">{{> marca}}</span>
+      <span class="luces" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    </div>
+    <p class="pista-cable maq" aria-hidden="true">{{c.pista}}<svg viewBox="0 0 20 32" shape-rendering="crispEdges" fill="currentColor"><path d="M14 0h2v4h-1v4h-1v3h-1v3h-1v2h-1v2h-1v2H9v1H8v2H7v1H6v1H4v-1h1v-1h1v-2h1v-1h1v-2h1v-2h1v-2h1v-3h1V7h1V3h1zM2 19h1v7h7v2H1v-8h1z"/></svg></p>
+    <div class="apps">
+      <article class="ventana app cerrada" data-app="claude">
+        <button class="puerto" type="button" aria-label="{{c.con}} Claude"><img class="arte" src="art/puerto.png" alt="" style="--w:24;--h:24"></button>
+        <p class="tit maq t11"><span>Claude <em>{{c.sin}}</em></span></p>
+        <div class="cuerpo"><p class="yo">{{c.u1}}</p><p class="el">{{c.s1}}</p></div>
+      </article>
+      <article class="ventana app cerrada" data-app="chatgpt">
+        <button class="puerto" type="button" aria-label="{{c.con}} ChatGPT"><img class="arte" src="art/puerto.png" alt="" style="--w:24;--h:24"></button>
+        <p class="tit maq t11"><span>ChatGPT <em>{{c.sin}}</em></span></p>
+        <div class="cuerpo"><p class="yo">{{c.u2}}</p><p class="el">{{c.s2}}</p></div>
+      </article>
+      <article class="ventana app cerrada" data-app="word">
+        <button class="puerto" type="button" aria-label="{{c.con}} Word"><img class="arte" src="art/puerto.png" alt="" style="--w:24;--h:24"></button>
+        <p class="tit maq t11"><span>Word <em>{{c.sin}}</em></span></p>
+        <div class="cuerpo"><p class="el">…{{c.s3}}</p><p class="fin">{{c.s4}}</p></div>
+      </article>
+    </div>
+    <canvas class="cable" aria-hidden="true"></canvas>
+    <div class="clavija" id="clavija" aria-hidden="true"><img class="arte" src="art/clavija-abajo.png" alt="" style="--w:22;--h:46"></div>
+  </div>
+</section>

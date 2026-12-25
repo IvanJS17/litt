@@ -89,11 +89,12 @@ async function headerRules() {
 
 describe("the route list", () => {
     it("really enumerates the application", () => {
-        expect(pageRoutes).toEqual(expect.arrayContaining(["/", "/login", "/connect/authorize", "/settings", "/privacidad", "/terminos"]));
+        expect(pageRoutes).toEqual(expect.arrayContaining(["/login", "/connect/authorize", "/settings", "/privacidad", "/terminos"]));
         expect(handlerRoutes).toEqual(
-            expect.arrayContaining(["/api/any/thing", "/llms.txt", "/ea44183936564b7884d05fbd16cf10e0.txt"]),
+            expect.arrayContaining(["/", "/api/any/thing", "/llms.txt", "/ea44183936564b7884d05fbd16cf10e0.txt"]),
         );
-        expect(handlerRoutes).toHaveLength(3);
+        // `/` is a handler: the start page is a complete HTML document (src/app/route.ts).
+        expect(handlerRoutes).toHaveLength(4);
         expect(everyRoute.length).toBeGreaterThan(80);
     });
 

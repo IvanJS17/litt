@@ -1,0 +1,72 @@
+/* ───────── ¿de dónde lo sacó? · hilo rojo entre la cita y el pasaje ───────── */
+.q1 { padding: 170px var(--borde) 0; }
+.cabeza { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 6fr); gap: 24px 64px; align-items: end; }
+.cabeza .h2 { max-width: 7em; }
+.mesa { position: relative; display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); gap: 110px; align-items: start; margin-top: 76px; }
+.mesa .hilo { position: absolute; inset: -60px -60px; width: calc(100% + 120px); height: calc(100% + 120px); image-rendering: pixelated; pointer-events: none; z-index: 5; }
+.mesa .dicho { padding: 30px 34px 28px; }
+.mesa .rol { --letra: var(--papel); --punto: var(--ambar); margin: -4px 0 8px -8px; }
+.mesa .rol svg { width: 72px; height: 36.75px; }
+.mesa .resp { font-size: 27px; line-height: 1.5; }
+.mesa .pie { margin-top: 20px; min-height: 34px; color: var(--ambar); }
+.mesa .cita { font: 22px/26px var(--maq); -webkit-font-smoothing: none; background: var(--ambar); color: var(--tinta); min-width: 26px; padding: 0 6px; position: relative; vertical-align: 1px; }
+.mesa .cita::after { content: ""; position: absolute; inset: -10px -9px; }
+.mesa .cita[aria-pressed="true"] { background: var(--rojo); }
+@media (hover: hover) and (pointer: fine) { .mesa .cita:hover { background: var(--papel); } .mesa .cita[aria-pressed="true"]:hover { background: var(--rojo); } }
+.visor { position: relative; min-height: 520px; }
+.folio { padding: 26px 40px 44px 58px; min-height: 520px; display: flex; flex-direction: column; }
+.folio .relleno { flex: 1; min-height: 60px; margin-top: 28px; background: url(art/renglones@3.png) 0 0 / auto repeat-y; opacity: .9; image-rendering: pixelated; }
+.folio .cab { display: flex; justify-content: space-between; gap: 20px; padding-bottom: 12px; border-bottom: var(--u) solid var(--tinta); }
+.folio .cont { padding-top: 26px; font-size: 19px; line-height: 1.55; }
+.folio .cont p + p { margin-top: 18px; }
+.folio .cont b { font-weight: 700; }
+.folio .cont mark { background: var(--ambar); }
+.folio table { width: 100%; border-collapse: collapse; font: 16.5px/22px var(--maq); }
+.folio th, .folio td { text-align: left; font-weight: 400; padding: 9px 8px 9px 0; border-bottom: 1px solid rgb(21 26 38 / .3); }
+.folio td:nth-child(n+2), .folio th:nth-child(n+2) { text-align: right; padding-right: 0; }
+.folio .sello-no { position: absolute; left: 190px; top: 252px; }
+.folio.falta .relleno { margin-top: 110px; }
+.folio .sello-no:not([hidden]) { animation: golpe .16s steps(3, end); }
+
+.ley { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 80px; align-items: center; margin-top: 130px; }
+.ley .carta { padding: 26px 36px 34px; background: none; }
+.ley .carta .cab { padding-bottom: 12px; border-bottom: var(--u) solid var(--tinta); }
+.ley .carta li { position: relative; padding: 24px 0 26px; min-height: 128px; border-bottom: 1px solid rgb(21 26 38 / .3); }
+.ley .carta li:last-child { border: 0; padding-bottom: 0; }
+.ley .carta li p { font-size: 20px; line-height: 1.45; }
+.ley .carta li p { padding-right: 170px; }
+.ley .carta cite { display: block; font-style: normal; font-weight: 700; margin-top: 4px; }
+.ley .carta .arte { position: absolute; right: -84px; top: 18px; visibility: hidden; }
+.ley .carta li:nth-child(2) .arte { right: -58px; top: 2px; }
+.ley .carta li:nth-child(3) .arte { right: -92px; top: 14px; }
+.ley .carta small { display: block; margin-top: 8px; visibility: hidden; }
+.ley .carta li::after { content: "sin revisar"; position: absolute; right: 0; top: 34px; padding: 9px 14px 10px; font: 11px/16px var(--maq); color: var(--gris); background: linear-gradient(90deg, var(--gris) 50%, transparent 0) 0 0 / calc(var(--u) * 4) var(--u) repeat-x, linear-gradient(90deg, var(--gris) 50%, transparent 0) 0 100% / calc(var(--u) * 4) var(--u) repeat-x, linear-gradient(var(--gris) 50%, transparent 0) 0 0 / var(--u) calc(var(--u) * 4) repeat-y, linear-gradient(var(--gris) 50%, transparent 0) 100% 0 / var(--u) calc(var(--u) * 4) repeat-y; }
+.ley .carta li.puesto::after { visibility: hidden; }
+.ley .carta li.puesto .arte { visibility: visible; animation: golpe .16s steps(3, end); }
+.ley .carta li.puesto small { visibility: visible; }
+.ley .lado .texto { margin: 18px 0 24px; }
+.ley .lado .nota { margin-top: 18px; }
+@media (max-width: 860px) {
+  .q1 { padding-top: 104px; }
+  .cabeza { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .mesa { grid-template-columns: minmax(0, 1fr); gap: 64px; margin-top: 44px; }
+  .mesa .hilo { inset: -20px; width: calc(100% + 40px); height: calc(100% + 40px); }
+  .mesa .dicho { padding: 22px 20px 20px; }
+  .mesa .resp { font-size: 21px; }
+  .visor, .folio { min-height: 400px; }
+  .folio { padding: 18px 20px 30px 34px; }
+  .folio .relleno { background-image: url(art/renglones@2.png); }
+  .folio .cont { font-size: 17.5px; padding-top: 18px; }
+  .folio table { font-size: 11px; line-height: 16px; }
+  .folio .sello-no { left: 130px; top: 246px; }
+  .folio.falta .relleno { margin-top: 70px; }
+  .ley { grid-template-columns: minmax(0, 1fr); gap: 40px; margin-top: 84px; }
+  .ley .lado { order: -1; }
+  .ley .carta { padding: 18px 20px 24px; }
+  .ley .carta li { padding-bottom: 20px; }
+  .ley .carta li p { padding-right: 104px; font-size: 18.5px; }
+  .ley .carta .arte { right: -14px; }
+  .ley .carta li::after { top: 26px; padding: 6px 8px 7px; right: -8px; }
+  .ley .carta li:nth-child(2) .arte { right: -18px; }
+  .ley .carta li:nth-child(3) .arte { right: -12px; }
+}

@@ -69,11 +69,6 @@ describe("white in the interface", () => {
             "frontend/src/app/(pages)/settings/security/page.tsx",
             // The QR code of a client's second factor, drawn by the server: a scanner needs its white quiet zone.
             "frontend/src/app/components/client/ClientSetupForm.tsx",
-            // The start page's examples of the user's documents: the Word page,
-            // and the small DOCX/PDF page glyphs of a file (the assistant's new
-            // document, the project's list). Fictitious names, drawn white.
-            "frontend/src/app/components/landing/AssistantSpecimen.tsx",
-            "frontend/src/app/components/landing/WordSpecimen.tsx",
             // A page of a PDF, drawn with its own shadow (the DOCX page is
             // EigenPal's and keeps its own white).
             "frontend/src/app/components/shared/views/PdfView.tsx",

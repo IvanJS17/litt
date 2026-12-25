@@ -1,0 +1,4 @@
+/* ───────── quien pide menos movimiento recibe los mismos estados, sin el trayecto ───────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

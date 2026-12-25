@@ -42,3 +42,8 @@ backend/supabase/*
 
 # Local review artifact; it is a nested repository, not application source.
 /pr-267-analysis-site/
+
+# The start page's licensed artwork: shown on the site, never published as files.
+# The production build brings it in from the private repository (frontend/Dockerfile).
+/frontend/public/portada/art/
+/frontend/public/portada/og.png

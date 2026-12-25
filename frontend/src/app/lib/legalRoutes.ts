@@ -9,7 +9,7 @@ export function isLegalPath(pathname: string | null | undefined): boolean {
 
 /**
  * Pages that load without asking who is signed in: the legal texts and the
- * public start page (`/`, app/page.tsx), which decides its button from the
+ * public start page (`/`, app/route.ts), which decides its button from the
  * session cookie on the server (lib/sessionHint.ts). Leaving one of them for
  * the app is what asks for the session (AuthContext).
  */
