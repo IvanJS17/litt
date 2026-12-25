@@ -89,6 +89,37 @@ describe("table row edits: deciding a row decides only what is its own", () => {
         expect(await validateDocxPackage(new Uint8Array(out.bytes).buffer as ArrayBuffer)).toBeTruthy();
     });
 
+    it("leaves an empty paragraph where the table that goes was all a cell or the body held", async () => {
+        const mark = '<w:trPr><w:ins w:id="5" w:author="Ana Prueba" w:date="2026-01-01T00:00:00Z"/></w:trPr>';
+        const proposed = tbl(`<w:tr>${mark}${tc(para("Total"))}${tc(para("300"))}</w:tr>`);
+        const blocksOf = async (bytes: Buffer, parent: string) => {
+            const xml = await (await JSZip.loadAsync(bytes)).file("word/document.xml")!.async("string");
+            const all = (node: XNode): XNode[] => [node, ...elChildren(node).flatMap(all)];
+            return (createParser().parse(xml) as XNode[]).flatMap(all)
+                .filter((node) => elName(node) === parent)
+                .map((node) => elChildren(node).map(elName));
+        };
+
+        const inCell = await resolveTrackedChange(await word(tbl(`<w:tr>${tc(proposed)}${tc(para("x"))}</w:tr>`) + para("Después.")), ["5"], "reject");
+        const inBody = await resolveTrackedChange(await word(proposed), ["5"], "reject");
+
+        expect((await blocksOf(inCell.bytes, "w:tc"))[0]).toEqual(["w:tcPr", "w:p"]);
+        expect(await blocksOf(inBody.bytes, "w:body")).toEqual([["w:p", "w:sectPr"]]);
+    });
+
+    it("gives as a row's ids, to find it in the editor, none of another person's marks inside it", async () => {
+        const theirs =
+            '<w:ins w:id="7" w:author="Parte B" w:date="2026-01-01T00:00:00Z"><w:r><w:t xml:space="preserve"> más IVA</w:t></w:r></w:ins>' +
+            '<w:del w:id="8" w:author="Parte B" w:date="2026-01-01T00:00:00Z"><w:r><w:delText xml:space="preserve"> netos</w:delText></w:r></w:del>';
+        const base = await word(para("Antes.") + tbl(tr(para("Concepto"), para("Monto")), tr(para("Anticipo"), para("100", theirs))));
+
+        const done = await rows(base, [{ op: "delete", paragraph: 4 }]);
+
+        const ids = done.rows[0].wIds!;
+        expect(ids).toContain(done.rows[0].delId);
+        expect(ids.filter((one) => one === "7" || one === "8")).toEqual([]);
+    });
+
     it("leaves the pending deletion of a row inside it whole when the deletion of the outer row is rejected", async () => {
         const inner = tbl(tr(para("dentro 1"), para("dentro 2")), tr(para("dentro 3"), para("dentro 4")));
         const base = await word(tbl(tr(para("Concepto"), para("Monto")), tr(para("fuera") + inner + para(""), para("y"))));

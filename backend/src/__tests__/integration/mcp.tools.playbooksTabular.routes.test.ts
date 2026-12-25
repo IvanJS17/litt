@@ -134,7 +134,11 @@ vi.mock("../../modules/tabular/tabular.reviews", async (importOriginal) => {
                     review: { ...review, is_owner: access.isCreator, access_role: access.projectRole, is_running: h.generating.has(args.reviewId) },
                     cells: tables().tabular_cells.filter((c) => c.review_id === review.id).map(cellOf),
                     rows: tables().tabular_review_rows.filter((r) => r.review_id === review.id),
-                    documents: tables().documents.filter((d) => (review.document_ids as string[]).includes(String(d.id))).map((d) => ({ id: d.id, current_version_id: d.current_version_id })),
+                    // Each with its current version's file name and type, as the service attaches them.
+                    documents: tables().documents.filter((d) => (review.document_ids as string[]).includes(String(d.id))).map((d) => {
+                        const current = tables().document_versions.find((v) => v.id === d.current_version_id);
+                        return { id: d.id, current_version_id: d.current_version_id, filename: current?.filename, file_type: current?.file_type };
+                    }),
                 },
             };
         }),
@@ -905,6 +909,24 @@ describe("tabular: reading", () => {
         const only = await callTool(token, "read_tabular_cells", { review_id: REVIEW_PUBLIC, column_indexes: [1] });
         expect(only.data.cells).toHaveLength(1);
         expect(TOOL_AUDIT("read_tabular_cells")).toHaveLength(3);
+    });
+
+    it("read_tabular_cells names no page of a file without pages, also in cells already stored", async () => {
+        const cell = tables().tabular_cells[0];
+        cell.content = JSON.stringify({ summary: `Diez mil [[document:${DOC_PUBLIC}||page:1||quote:renta mensual]]`, reasoning: "Cláusula primera [[page:1||quote:primera]]" });
+        const version = tables().document_versions.find((row) => row.id === VERSION_PUBLIC)!;
+        as("owner");
+        const token = await connect();
+        const read = async () => (await callTool(token, "read_tabular_cells", { review_id: REVIEW_PUBLIC, limit: 1 })).data.cells[0].data as string;
+
+        version.file_type = "docx";
+        const unpaged = await read();
+        expect(unpaged).toContain(`[[document:${DOC_PUBLIC}||quote:renta mensual]]`);
+        expect(unpaged).toContain("[[quote:primera]]");
+        expect(unpaged).not.toContain("page:1");
+
+        version.file_type = "pdf";
+        expect(await read()).toContain(`[[document:${DOC_PUBLIC}||page:1||quote:renta mensual]]`);
     });
 
     it("list_tabular_reviews pages and lists by workspace", async () => {

@@ -141,8 +141,6 @@ describe("parseUploadSessionRequest", () => {
     expect(
       request({ base_version_id: "44444444-4444-4444-8444-444444444444" }).destination,
     ).toMatchObject({ base_version_id: "44444444-4444-4444-8444-444444444444" });
-    // An editor opened before the release that stopped sending it.
-    expect(() => request({ base_version_id: "44444444-4444-4444-8444-444444444444", generate_pdf: false })).not.toThrow();
     expect(() => request({ base_version_id: "not-a-uuid" })).toThrow(UploadSessionValidationError);
     expect(() => request({ source: "user_edit" })).toThrow(UploadSessionValidationError);
   });

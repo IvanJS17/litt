@@ -304,6 +304,24 @@ describe("exports enforce current read access", () => {
         expect(ids(restored.tabular_cells).sort()).toEqual(["cell-elsewhere", "cell-mixed", "cell-readable"]);
     });
 
+    it("account export names no page of a file without pages in a stored cell", async () => {
+        const marked = JSON.stringify({ summary: "Diez mil [[document:document-personal||page:1||quote:renta mensual]]", reasoning: "[[page:1||quote:primera]]" });
+        const tables: Record<string, Row[]> = {
+            tabular_reviews: [resource("review-own")],
+            tabular_review_rows: [{ id: "row-own", review_id: "review-own", document_id: "document-personal", sort_index: 0 }],
+            tabular_cells: [{ id: "cell-own", review_id: "review-own", row_id: "row-own", content: marked }],
+            documents: [resource("document-personal", { current_version_id: "version-own" })],
+            document_versions: [{ id: "version-own", document_id: "document-personal", filename: "contrato.docx", file_type: "docx" }],
+        };
+        const content = async () =>
+            (await buildUserAccountExport(makeExportDb(tables).db, userId, email, null)).tabular_cells[0].content as string;
+
+        expect(JSON.parse(await content())).toEqual({ summary: "Diez mil [[document:document-personal||quote:renta mensual]]", reasoning: "[[quote:primera]]" });
+
+        tables.document_versions[0].file_type = "pdf";
+        expect(await content()).toBe(marked);
+    });
+
     it("does not treat stale direct project grants as organization membership", async () => {
         const { db } = makeExportDb({
             projects: [resource("team-project", { user_id: "colleague", org_id: "departed-org", visibility: "organization" })],

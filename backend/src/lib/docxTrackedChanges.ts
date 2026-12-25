@@ -1378,6 +1378,7 @@ function resolveInTree(
     // Which of the asked ids the file carried: a caller deciding several changes in one pass checks each.
     const matched = new Set<string>();
     const asked: AskedDecision = { mode, ids, others: new Set(otherPendingIds.map((s) => String(s))), matched, removed: new Set() };
+    let tablesDropped = 0;
 
     const rewrite = (parentKids: XNode[]): XNode[] => {
         const out: XNode[] = [];
@@ -1402,13 +1403,23 @@ function resolveInTree(
             const hadRows = name === "w:tbl" && partsOf(n, "w:tr").length > 0;
 
             // Recurse first so nested tables/sdts get processed
+            const dropped = tablesDropped;
             const kids = elChildren(n);
             if (kids.length) {
                 const newKids = rewrite(kids);
                 if (newKids !== kids) setChildren(n, newKids);
             }
             // A table the decision left without any row is not a table any longer.
-            if (hadRows && partsOf(n, "w:tr").length === 0) continue;
+            if (hadRows && partsOf(n, "w:tr").length === 0) {
+                tablesDropped++;
+                continue;
+            }
+            // Where it was all the body or a cell held, an empty paragraph takes its place: Word needs one there.
+            if ((name === "w:body" || name === "w:tc") && tablesDropped > dropped && partsOf(n, "w:p").length === 0) {
+                const blocks = elChildren(n);
+                const section = blocks.findIndex((block) => elName(block) === "w:sectPr");
+                blocks.splice(section < 0 ? blocks.length : section, 0, { "w:p": [] });
+            }
 
             if (name === "w:ins" || name === "w:del") {
                 const a = elAttrs(n);
