@@ -152,13 +152,11 @@ version, version labels and table rows (later slices of layer 1).
 
 **Open:**
 
-- the web's triage card should check Donna's drafts with `keepReadableDerived` when it is read, as the connected
-  application does (`AGENTS.md`, security rule 2);
-- the stored run records which versions an analysis read (`read_version_ids`) but the card does not give them, so
-  whether its drafts may leave is judged by the request's rounds, the unlinked ones included; those come from its
-  events, read oldest first up to 500, and a round unlinked after that many would not count. Judging by the
-  stored versions closes both;
 - an analysis cut by a restart of the server leaves no trace: the card stays as it was.
+
+**Closed:** the web's card serves Donna's drafts only to who can open the versions her analysis read
+(`read_version_ids`, which the card now gives), and the connected application judges by the same versions instead of
+the request's rounds and events.
 
 **Out of scope:** linking a document to a request as a round; the team's load in figures; a person's capacity;
 the firm's request types; marking a matter as a retainer.
@@ -178,6 +176,7 @@ the firm's request types; marking a matter as a retainer.
   check (in #644); a scan too large to read has its own card, an earlier version replaced in place lends no summary,
   `.ppt` is summarized like `.pptx`, and the token figure in the documentation follows the code's constant.
 - The reading on upload no longer has a page limit (#625).
+- `read_tabular_cells` and the account export name no page for a file without pages, in stored cells too.
 - A tracked edit, a decision on changes, a clean copy, a Markdown conversion and a playbook's reading of a source
   over 25 MiB wait for their turn before they download it, and the assistant's files get their PDF view from the queue.
 - A summary runs on the model and the key of the moment it was requested, and a row left `generating` without its
@@ -189,8 +188,6 @@ the firm's request types; marking a matter as a retainer.
 - `retainerCreate.supabase.test.ts` failed once on `main` (2026-12-24, `3e5e0eaa8`: `setMatterTeam` returned `ok: false`) and
   passed on a second run of the same commit. The cause is not known: the test did not print the answer, and now it does.
   The stack test files run at the same time against one database.
-- A citation of a file without pages names none on screen, but the text of a table's cell still carries `page:1` in its
-  marker, and `read_tabular_cells` and the account export give that text as stored.
 - A playbook import keeps its file (up to 50 MiB) in memory until its rules are compiled, to store it then
   ([`document-conversion.md`](document-conversion.md)).
 
