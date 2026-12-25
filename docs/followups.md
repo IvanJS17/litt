@@ -77,12 +77,27 @@ Sections below that say a PR is pending or a test is flaky were written before t
   current, a change decided by hand in the editor) keeps its number, which a later revision can take. A decision or a
   withdrawal then acts on that revision: a withdrawal is refused when the revision is another pending change LiTT
   recorded, and cannot tell when LiTT did not record it (another author's redline in a file uploaded later);
-- accepting or rejecting from the web card or `resolve_document_changes` still removes a change made inside the words
-  of a rejected insertion and leaves its row pending («Known limits» in [document-editing.md](document-editing.md));
-  only the withdrawal refuses;
 - `all: true` writes nothing while one of the connection's own pending rows is no longer in the file: the others are
   withdrawn by `edit_ids`;
 - `document_edits.origin_grant_id` has no index: deleting an old grant row reads the table.
+
+## Rejecting an insertion that has changes made on it (2026-12-25)
+
+**Open** (the rule is in [document-editing.md](document-editing.md), «Rejecting an insertion that has changes made
+on it»):
+
+- accepting a change made on an insertion and then rejecting the insertion still keeps the text of the accepted
+  change, which by then reads as text of its own;
+- accepting a deletion that covers the words of a pending insertion leaves the insertion pending with a space;
+- an insertion typed right at the edge of another one is not closed with it: by its marks it cannot be told from an
+  unrelated one;
+- a decision taken inside the viewer (right-click) and one taken by the Word add-in do not go through this rule;
+- rows left half done before the rule are not repaired;
+- no column tells «closed with another» from «rejected»: such a row counts as rejected in the supervision signals
+  and makes its batch count as decided;
+- the note on a closed card speaks of rejected text also when what closed it was accepting the removal of a
+  paragraph or a row;
+- `resolve_document_changes` confirms no decision that would close more than 101 other changes.
 
 ## Table rows (MCP v2, layer 1d) (2026-12-24)
 
@@ -119,8 +134,6 @@ new row other than that of the row it goes next to.
 
 - a mark of the same kind and author that LiTT did not record (made in Word under the same name, for example)
   cannot be told apart from the paragraph's own and leaves with its mark when the paragraph stays;
-- the web does not say which changes a decision closed: the route's answer is the same as before, and deciding a
-  closed change later answers `already_resolved` with `rejected`;
 - a decision taken inside the viewer (right-click) is the editor's own: it closes no other change;
 - moved-text and format marks are outside the rule, and nothing is decided for marks LiTT did not record.
 
