@@ -94,7 +94,9 @@ describe("the conversation document of a day", () => {
     expect(mocks.room).toHaveBeenCalledWith(db, expect.objectContaining({ purpose: "document_version_create", destination: { document_id: "doc-1" } }), expect.any(Number));
     const uploaded = Buffer.from(mocks.uploadFile.mock.calls[0]![1] as ArrayBuffer).toString("utf8");
     expect(uploaded).toBe("# titulo\n\nantes\n**10:00 · Ana**\nhola\n");
-    expect(mocks.create).toHaveBeenCalledWith(db, expect.objectContaining({ source: "whatsapp", document_id: "doc-1", base_version_id: "ver-1", version_number: 4, file_type: "md" }));
+    expect(mocks.create).toHaveBeenCalledWith(db, expect.objectContaining({ source: "whatsapp", document_id: "doc-1", base_version_id: "ver-1", file_type: "md" }));
+    // The database numbers it, after every version of the document.
+    expect(mocks.create.mock.calls[0]![1]).not.toHaveProperty("version_number");
     expect(mocks.room.mock.invocationCallOrder[0]).toBeLessThan(mocks.uploadFile.mock.invocationCallOrder[0]!);
   });
 

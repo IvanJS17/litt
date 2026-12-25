@@ -79,6 +79,15 @@ describe.skipIf(!container)("Markdown versions in PostgreSQL", () => {
             where document_id = ${q(DOC)}`)).toBe("3");
     });
 
+    it("numbers a version after every version of the document, whatever its source and deleted ones too", () => {
+        expect(create(V1, "mcp_client", `, 'version_number', 1`)).toBe("1");
+        const sources = ["mcp_client", "mcp_client", "user_edit", "upload"];
+        expect(sources.map((source, at) => create(V2 + at, source))).toEqual(["2", "3", "4", "5"]);
+        // The highest one is deleted: its number stays taken.
+        psql(`select public.delete_document_version(${q(DOC)}, ${q(V2 + 3)}, ${q(USER)});`);
+        expect(create(V2 + 4, "generated")).toBe("6");
+    });
+
     it("has ONE create_upload_session, so a call with the seven leading arguments is not ambiguous", () => {
         expect(psql(`select count(*) from pg_proc where proname = 'create_upload_session' and pronamespace = 'public'::regnamespace`)).toBe("1");
     });

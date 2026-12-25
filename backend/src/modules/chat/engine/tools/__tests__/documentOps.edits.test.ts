@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { scriptedDb } from "../../../../../__tests__/helpers/scriptedDb";
 import type { Db } from "../../../../../lib/supabase";
-import { numberedSources } from "../../../../../__tests__/helpers/numberedSources";
 const mocks = vi.hoisted(() => ({
   reportError: vi.fn(),
   active: vi.fn(),
@@ -546,7 +545,6 @@ describe("assistant document-edit lifecycle", () => {
     expect(rpc.mock.calls.map(([name]) => name)).toEqual(["create_document_version", "activate_document_version"]);
     expect(rpc.mock.calls[1][1]).toMatchObject({ p_version_id: "next", p_base_version_id: "reused" });
     expect(rpc.mock.calls[0][1]).toMatchObject({ p_version: { training_author_user_id: "other-trainee", training_stage: "pasante" } });
-    expect(numberedSources()).toContain((rpc.mock.calls[0][1] as { p_version: { source: string } }).p_version.source);
     expect(fake.calls.filter((call) => call.op === "update")).toHaveLength(1);
     expect(mocks.uploadFile).toHaveBeenCalledOnce();
     expect(mocks.deleteFileBestEffort).not.toHaveBeenCalled();

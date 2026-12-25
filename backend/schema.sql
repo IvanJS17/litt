@@ -7701,10 +7701,11 @@ begin
   end if;
   v_number := (p_version->>'version_number')::integer;
   if v_number is null then
+    -- Every version counts, deleted ones too: counting only some sources gave
+    -- two versions in a row from any other source the same number.
     select coalesce(max(version_number), 1) + 1 into v_number
     from public.document_versions
-    where document_id = p_document_id
-      and source in ('upload', 'user_upload', 'assistant_edit', 'user_edit');
+    where document_id = p_document_id;
   end if;
   insert into public.document_versions(
     id, document_id, storage_path, pdf_storage_path, source, version_number,
@@ -30461,5 +30462,6 @@ insert into public.schema_migrations (filename) values
   ('20261224_01_litt_document_edit_reason.sql'),
   ('20261224_02_litt_version_label_and_origin.sql'),
   ('20261224_03_litt_docx_text_in_links.sql'),
-  ('20261224_04_litt_search_folder_filter.sql')
+  ('20261224_04_litt_search_folder_filter.sql'),
+  ('20261225_01_litt_version_number_all_sources.sql')
 on conflict (filename) do nothing;
