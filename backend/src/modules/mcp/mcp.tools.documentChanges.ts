@@ -698,6 +698,7 @@ export const resolveDocumentChangesTool = defineMcpTool({
         const bound =
             claims.u === userId &&
             claims.g === call.principal.grantId &&
+            claims.w === (call.workspace ?? "") &&
             claims.d.doc === args.document_id &&
             claims.d.act === args.action;
         if (!bound)

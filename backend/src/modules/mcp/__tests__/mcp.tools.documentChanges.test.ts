@@ -60,6 +60,7 @@ import type { McpPrincipal } from "../mcp.principal";
 
 const DOC_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_DOC = "22222222-2222-4222-8222-222222222222";
+const OTHER_ORG = "33333333-3333-4333-8333-333333333333";
 const E1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
 const E2 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
 const E3 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3";
@@ -268,6 +269,17 @@ describe("resolve_document_changes: nothing is decided without the confirmation"
         expect(person.body.code).toBe("confirmation_invalid");
         const connection = await prepare({ confirm: first.confirm_token }, principal({ grantId: "grant-2" }));
         expect(connection.body.code).toBe("confirmation_invalid");
+        expect(h.resolve).not.toHaveBeenCalled();
+    });
+
+    it("a token given in one workspace is refused in another, though everything else is the same", async () => {
+        const both = principal({ workspaces: [...principal().workspaces, { id: OTHER_ORG, kind: "organization", mode: "B", authorizationEpoch: null }] });
+        const { body: first } = await prepare({}, both);
+        // The document now belongs to the other workspace of the same connection.
+        h.doc.data.org_id = OTHER_ORG;
+        const { error, body } = await prepare({ confirm: first.confirm_token }, both);
+        expect(error).toBe(true);
+        expect(body.code).toBe("confirmation_invalid");
         expect(h.resolve).not.toHaveBeenCalled();
     });
 
