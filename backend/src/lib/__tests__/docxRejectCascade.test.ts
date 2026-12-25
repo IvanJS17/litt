@@ -181,6 +181,14 @@ describe("what counts as made on an insertion, in a file another editor saved", 
         expect(await marksOf(out.bytes)).toEqual(["3"]);
     });
 
+    it("closes only changes that have a record: of another editor's change, what was outside the insertion stays", async () => {
+        const deleted = `<w:del w:id="3" ${by}><w:r><w:delText xml:space="preserve">Beta</w:delText></w:r></w:del>`;
+        const out = await resolveTrackedChange(await word(`<w:p>${ins(2, `${run("Alfa ")}${deleted}`)}${ins(4, run("Gamma"))}</w:p>`), ["2"], "reject");
+
+        expect(out.rejectedWithIds).toEqual([]);
+        expect(await marksOf(out.bytes)).toEqual(["4"]);
+    });
+
     it("compares only tracked changes: a bookmark that shares a number is not one", async () => {
         const out = await decided(`<w:p>${ins(2, `${run("Alfa ")}<w:bookmarkStart w:id="3" w:name="marca"/><w:bookmarkEnd w:id="3"/>`)}${run(" y ")}${ins(3, run("Beta"))}</w:p>`);
 

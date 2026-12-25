@@ -93,6 +93,9 @@ on it»):
   unrelated one;
 - a decision taken inside the viewer (right-click) and one taken by the Word add-in do not go through this rule;
 - rows left half done before the rule are not repaired;
+- a tracked change that has no record in LiTT (made in Word by someone else) on an insertion is not closed with
+  it: what of it sat inside the insertion leaves with it, and what sat outside stays in the file as that person's
+  tracked change;
 - no column tells «closed with another» from «rejected»: such a row counts as rejected in the supervision signals
   and makes its batch count as decided;
 - `resolve_document_changes` confirms no decision that would close more than 101 other changes.
