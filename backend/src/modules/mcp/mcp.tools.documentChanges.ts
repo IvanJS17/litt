@@ -197,7 +197,7 @@ export function refuseEdit(result: { error: string; code?: string; failed?: Refu
 const idsHash = (ids: readonly string[]): string => createHash("sha256").update([...ids].sort().join(",")).digest("hex");
 
 /** A refusal of a document service, in the words the module authored. */
-function refuseChanges(failure: ServiceFailure, operation: string): never {
+export function refuseChanges(failure: ServiceFailure, operation: string): never {
     switch (failure.kind) {
         case "error":
             throw serviceFailure(operation, failure.error);

@@ -3045,4 +3045,222 @@ describe("a batch of edits over several documents (prepare_document_batch, apply
 
         expect(unwrapUntrusted(tried.data.content)).toBe(`paragraph_edits[0]: insert «${ADDED}»`);
     });
+
+    const current = (i: number) => String(rowOf(DOCS[i].id).current_version_id);
+    const linesOf = async (token: string, i: number) =>
+        numberedLines((await callTool(token, "read_document", { document_id: DOCS[i].id, view: "marked", version_id: current(i) })).data.content).map((l) => l.text);
+    /** The three documents with the batch applied, and the connection that holds it. */
+    async function applied() {
+        await three();
+        const mine = await prepared();
+        const done = await apply(mine.token, mine.documents, mine.confirm);
+        expect(done.ok, done.raw).toBe(true);
+        const batchId = done.data.batch_id as string;
+        const written = done.data.documents as { document_id: string; version_id: string; changes: { edit_id: string }[] }[];
+        return { ...mine, batchId, written, editIds: written.map((d) => d.changes[0].edit_id) };
+    }
+    const takeBack = (token: string, batchId: string) => tool(token, "withdraw_document_batch", { batch_id: batchId });
+    /** Every row and pointer a withdrawal could write, to compare before and after a refusal. */
+    const state = () => JSON.stringify([tables().documents, tables().document_versions, tables().document_edits]);
+    const withdrawnEvents = () => audits().filter((a) => a.action === "mcp.document_batch_withdrawn");
+    /** As if `grant` had proposed the batch: what a person who can no longer edit, or is in training, still holds. */
+    const heldBy = (grant: string) => {
+        for (const row of tables().document_edits) row.origin_grant_id = grant;
+    };
+
+    it("takes the whole batch back with no confirmation: a new version of every document, the original text, one record", async () => {
+        const mine = await applied();
+        const proposed = DOCS.map((_, i) => current(i));
+        const registered = bodyOf(await rpc(mine.token, "tools/list")).result!.tools!.find((t) => t.name === "withdraw_document_batch")!;
+        expect(registered.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
+
+        const done = await takeBack(mine.token, mine.batchId);
+
+        expect(done.ok, done.raw).toBe(true);
+        expect(done.data).toMatchObject({ batch_id: mine.batchId, withdrawn: 3, nothing_pending: [] });
+        expect(done.data.documents).toEqual(DOCS.map((d, i) => ({
+            document_id: d.id, previous_version_id: proposed[i], version_id: current(i), version_number: 3,
+            withdrawn_edit_ids: [mine.editIds[i]], closed_edit_ids: [], remaining_pending: 0,
+        })));
+        for (const text of ["Parte A", "Parte B", "la renta", ADDED]) expect(done.raw).not.toContain(text);
+        for (const [i] of DOCS.entries()) expect(await linesOf(mine.token, i)).toEqual(LINES);
+        // The versions with the tracked changes stay as they were.
+        expect(proposed.map((id) => !!versionRow(id).deleted_at)).toEqual([false, false, false]);
+        for (const [i, row] of tables().document_edits.entries())
+            expect(row).toMatchObject({ status: "rejected", resolved_via: "mcp_withdrawal", resolved_by: PEOPLE.owner.id, resolved_version_id: current(i), batch_id: mine.batchId });
+        expect(audits().filter((a) => a.action === "mcp.withdraw_document_batch")).toMatchObject([{ user_id: PEOPLE.owner.id }]);
+        expect(withdrawnEvents()).toMatchObject([{ user_id: PEOPLE.owner.id, project_id: PROJECT_PUBLIC, detail: expect.objectContaining({
+            grant_id: mine.grant,
+            batch_id: mine.batchId,
+            documents: DOCS.map((d, i) => ({ document_id: d.id, from_version_id: proposed[i], version_id: current(i), edit_ids: [mine.editIds[i]], closed_edit_ids: [] })),
+        }) }]);
+        expect(JSON.stringify(withdrawnEvents())).not.toContain(ADDED);
+
+        // A second call finds nothing pending and writes nothing.
+        const before = state();
+        const again = await takeBack(mine.token, mine.batchId);
+        expect(again.data, again.raw).toMatchObject({ withdrawn: 0, documents: [], nothing_pending: DOCS.map((d) => d.id) });
+        expect(state()).toBe(before);
+        expect(withdrawnEvents()).toHaveLength(1);
+    });
+
+    it("skips a document already withdrawn on its own and takes the rest back", async () => {
+        const mine = await applied();
+        const one = await tool(mine.token, "withdraw_document_changes", { document_id: DOCS[0].id, base_version_id: current(0), all: true });
+        expect(one.data, one.raw).toMatchObject({ withdrawn: 1 });
+        const first = current(0);
+
+        const done = await takeBack(mine.token, mine.batchId);
+
+        expect(done.data, done.raw).toMatchObject({ withdrawn: 2, nothing_pending: [DOCS[0].id] });
+        expect(done.data.documents.map((d: { document_id: string }) => d.document_id)).toEqual([DOCS[1].id, DOCS[2].id]);
+        expect(current(0)).toBe(first);
+        for (const [i] of DOCS.entries()) expect(await linesOf(mine.token, i)).toEqual(LINES);
+    });
+
+    it("writes nothing once the person accepted a change of the batch, and names its document", async () => {
+        const mine = await applied();
+        const asked = { document_id: DOCS[1].id, action: "accept", edit_ids: [mine.editIds[1]] };
+        const shown = await tool(mine.token, "resolve_document_changes", asked);
+        expect((await tool(mine.token, "resolve_document_changes", { ...asked, confirm: shown.data.confirm_token })).ok).toBe(true);
+        const before = state();
+        const files = h.written.length;
+
+        const refused = await takeBack(mine.token, mine.batchId);
+
+        expect(refused.code, refused.raw).toBe("batch_partly_decided");
+        expect(refused.data.detail).toContain(DOCS[1].id);
+        expect(refused.data.detail).not.toContain(DOCS[0].id);
+        expect(refused.data.suggested_action).toContain("withdraw_document_changes");
+        expect(state()).toBe(before);
+        expect(h.written).toHaveLength(files);
+        expect(withdrawnEvents()).toEqual([]);
+    });
+
+    it("changes no document and removes the stored files when one moves while the withdrawal is being written", async () => {
+        const mine = await applied();
+        const moved = "cccccccc-0000-4000-8000-0000000000ff";
+        const db = h.state!.db as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
+        const rpcOf = db.rpc.bind(db);
+        db.rpc = async (fn, args) => {
+            if (fn === "withdraw_document_edit_batch") rowOf(DOCS[2].id).current_version_id = moved;
+            return rpcOf(fn, args);
+        };
+        const rows = JSON.stringify([tables().document_versions, tables().document_edits]);
+        const files = h.written.length;
+        vi.mocked(deleteFileBestEffort).mockClear();
+
+        const out = await takeBack(mine.token, mine.batchId);
+
+        expect(out.code, out.raw).toBe("document_version_conflict");
+        expect(out.data.detail).toContain(`documents[2] (${DOCS[2].id})`);
+        expect(h.written).toHaveLength(files + 3);
+        expect(vi.mocked(deleteFileBestEffort).mock.calls.map((call) => call[0])).toEqual(h.written.slice(files));
+        expect(JSON.stringify([tables().document_versions, tables().document_edits])).toBe(rows);
+        expect(withdrawnEvents()).toEqual([]);
+    });
+
+    it("answers another connection, another person and an unknown batch alike", async () => {
+        const mine = await applied();
+        const second = await connectAs("owner");
+        const colleague = await connectAs("editor");
+        const before = state();
+        as("owner");
+        const unknown = await takeBack(mine.token, "99999999-0000-4000-8000-000000000000");
+        expect(unknown.code, unknown.raw).toBe("not_found");
+
+        for (const [person, other] of [["owner", second], ["editor", colleague]] as const) {
+            as(person);
+            expect((await takeBack(other.token, mine.batchId)).data).toEqual(unknown.data);
+        }
+        expect(state()).toBe(before);
+    });
+
+    it("refuses a viewer, an outsider, a connection without the write permission and a person in training", async () => {
+        const mine = await applied();
+        const reader = await connectAs("owner", { scopes: ["litt.read"] });
+        const names = bodyOf(await rpc(reader.token, "tools/list")).result!.tools!.map((t) => t.name);
+        expect(names).not.toContain("withdraw_document_batch");
+        const unscoped = await rpc(reader.token, "tools/call", { name: "withdraw_document_batch", arguments: { batch_id: mine.batchId } });
+        expect(unscoped.status).toBe(403);
+        const before = state();
+        const files = h.written.length;
+
+        const viewer = await connectAs("viewer");
+        heldBy(viewer.grant);
+        const forbidden = await takeBack(viewer.token, mine.batchId);
+        expect(forbidden.code, forbidden.raw).toBe("forbidden");
+        expect(forbidden.data.detail).toContain(`documents[0] (${DOC_PUBLIC})`);
+        const outsider = await connectAs("outsider", { workspaces: [ORG2] });
+        heldBy(outsider.grant);
+        expect((await takeBack(outsider.token, mine.batchId)).code).toBe("not_found");
+        tables().training_stages.push({ org_id: ORG, trainee_user_id: PEOPLE.apprentice.id, practice: null, stage: "pasante" });
+        const apprentice = await connectAs("apprentice");
+        heldBy(apprentice.grant);
+        expect((await takeBack(apprentice.token, mine.batchId)).code).toBe("training_stage_refused");
+
+        heldBy(mine.grant);
+        expect(state()).toBe(before);
+        expect(h.written).toHaveLength(files);
+    });
+
+    it.each([
+        ["a version held for approval", "training_approval_required", () => Object.assign(versionRow(String(rowOf(DOCS[1].id).current_version_id)), { training_stage: "pasante", training_author_user_id: PEOPLE.apprentice.id })],
+        ["a file that is not Word", "not_a_word_document", () => Object.assign(versionRow(String(rowOf(DOCS[1].id).current_version_id)), { file_type: "pdf" })],
+        ["a document in the Papelera", "not_found", () => Object.assign(rowOf(DOCS[1].id), { trashed_at: new Date().toISOString(), trashed_via: "web" })],
+    ])("writes nothing in any document for %s, and names the document", async (_label, code, spoil) => {
+        const mine = await applied();
+        spoil();
+        const before = state();
+        const files = h.written.length;
+        vi.mocked(deleteFileBestEffort).mockClear();
+
+        const refused = await takeBack(mine.token, mine.batchId);
+
+        expect(refused.code, refused.raw).toBe(code);
+        expect(refused.data.detail).toContain(`documents[1] (${DOCS[1].id})`);
+        expect(state()).toBe(before);
+        // Whatever was stored before the refusal is removed.
+        expect(vi.mocked(deleteFileBestEffort).mock.calls.map((call) => call[0])).toEqual(h.written.slice(files));
+    });
+
+    it("writes nothing in any document when another connection's change is inside a paragraph of the batch", async () => {
+        const mine = await applied();
+        const other = await connectAs("editor");
+        const inside = await tool(other.token, "edit_document", { document_id: DOCS[2].id, base_version_id: current(2), edits: [{ ...substitute("300", "350", "de ", " pesos"), paragraph: 3 }] });
+        expect(inside.ok, inside.raw).toBe(true);
+        as("owner");
+        const before = state();
+        const files = h.written.length;
+
+        const refused = await takeBack(mine.token, mine.batchId);
+
+        expect(refused.code, refused.raw).toBe("would_close_other_changes");
+        expect(refused.data.detail).toContain(`documents[2] (${DOCS[2].id})`);
+        expect(refused.data.suggested_action).toContain("resolve_document_changes");
+        expect(state()).toBe(before);
+        // The first two files were stored before the third was refused, and are removed.
+        expect(h.written).toHaveLength(files + 2);
+        expect(vi.mocked(deleteFileBestEffort).mock.calls.slice(-2).map((call) => call[0])).toEqual(h.written.slice(files));
+    });
+
+    it("asks for a later change of its own on the batch's words to be withdrawn first", async () => {
+        const mine = await applied();
+        const later = await tool(mine.token, "edit_document", { document_id: DOCS[0].id, base_version_id: current(0), edits: [substitute("B", "C", "La Parte ", " paga")] });
+        expect(later.ok, later.raw).toBe(true);
+        const laterId = later.data.changes[0].edit_id as string;
+        const before = state();
+
+        const refused = await takeBack(mine.token, mine.batchId);
+
+        expect(refused.code, refused.raw).toBe("withdraw_together");
+        expect(refused.data.detail).toContain(`documents[0] (${DOCS[0].id})`);
+        expect(refused.data.detail).toContain(laterId);
+        expect(state()).toBe(before);
+        // Following the suggestion gets the batch back.
+        const first = await tool(mine.token, "withdraw_document_changes", { document_id: DOCS[0].id, base_version_id: current(0), edit_ids: [laterId] });
+        expect(first.ok, first.raw).toBe(true);
+        expect((await takeBack(mine.token, mine.batchId)).data).toMatchObject({ withdrawn: 3 });
+        for (const [i] of DOCS.entries()) expect(await linesOf(mine.token, i)).toEqual(LINES);
+    });
 });

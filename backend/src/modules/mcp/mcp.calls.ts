@@ -171,6 +171,50 @@ export async function recordMcpDocumentBatch(
 }
 
 /**
+ * A batch of edits was taken back by the connection that proposed it: the batch
+ * and, for each document written, the version it was on, the one it made and
+ * the ids of the changes withdrawn and closed (never their text). One
+ * insert-only row for the whole batch, as for applying it.
+ */
+export async function recordMcpDocumentBatchWithdrawal(
+    db: Db,
+    args: {
+        principal: McpPrincipal;
+        workspace: string | null;
+        projectId: string | null;
+        batchId: string;
+        documents: readonly {
+            documentId: string;
+            fromVersionId: string;
+            versionId: string;
+            withdrawnEditIds: readonly string[];
+            closedEditIds: readonly string[];
+        }[];
+    },
+): Promise<void> {
+    await insertAuditEvent(db, {
+        userId: args.principal.userId,
+        orgId: args.workspace && args.workspace !== "personal" ? args.workspace : null,
+        action: "mcp.document_batch_withdrawn",
+        surface: MCP_AUDIT_SURFACE,
+        projectId: args.projectId,
+        detail: {
+            grant_id: args.principal.grantId,
+            client_id: args.principal.clientId,
+            workspace: args.workspace,
+            batch_id: args.batchId,
+            documents: args.documents.map((d) => ({
+                document_id: d.documentId,
+                from_version_id: d.fromVersionId,
+                version_id: d.versionId,
+                edit_ids: [...d.withdrawnEditIds],
+                closed_edit_ids: [...d.closedEditIds],
+            })),
+        },
+    });
+}
+
+/**
  * Who a person gave or took access to through a connected application: the
  * firm member (by id, never by address), the role and the thing (a matter or a
  * conversation). Insert-only. The tool writes it after the change; the strict

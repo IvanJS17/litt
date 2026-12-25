@@ -83,7 +83,7 @@ import {
     resolveDocumentChangesTool,
     withdrawDocumentChangesTool,
 } from "./mcp.tools.documentChanges";
-import { applyDocumentBatchTool, prepareDocumentBatchTool } from "./mcp.tools.documentBatch";
+import { applyDocumentBatchTool, prepareDocumentBatchTool, withdrawDocumentBatchTool } from "./mcp.tools.documentBatch";
 import { listDocumentCommentsTool } from "./mcp.tools.documentComments";
 import { getDocumentOutlineTool } from "./mcp.tools.documentOutline";
 import { setDocumentVersionLabelTool } from "./mcp.tools.versionLabel";
@@ -206,6 +206,7 @@ export const MCP_TOOLS: readonly AnyMcpTool[] = [
     withdrawDocumentChangesTool,
     prepareDocumentBatchTool,
     applyDocumentBatchTool,
+    withdrawDocumentBatchTool,
     listDocumentCommentsTool,
     getDocumentOutlineTool,
     setDocumentVersionLabelTool,

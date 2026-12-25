@@ -3269,7 +3269,7 @@
             "i6": "It only decides on the changes LiTT made. Changes by another author inside the file, such as the counterparty’s, do not appear here.",
             "i7": "You need edit rights on the document, and the connection needs the “Save, upload and edit” permission. If you are a pasante or junior in that workspace, you can see the pending changes but not edit or decide.",
             "i8": "Your app can withdraw, without asking you, the changes it proposed itself that nobody has accepted or rejected: it makes a new version and it is recorded. Every other change always goes through your confirmation.",
-            "i9": "For changes to several documents of one matter, your app prepares the batch without writing anything and shows you the whole list. You confirm once and it applies to all of them or to none, as tracked changes. A batch takes up to 20 documents and 100 changes."
+            "i9": "For changes to several documents of one matter, your app prepares the batch without writing anything and shows you the whole list. You confirm once and it applies to all of them or to none, as tracked changes. A batch takes up to 20 documents and 100 changes. While nobody has accepted or rejected anything of a batch, your app can withdraw the whole batch without asking you, and it is recorded."
           }
         },
         "s5": {
@@ -8303,6 +8303,7 @@
         "withdraw_document_changes": "Withdraw its own proposed changes",
         "prepare_document_batch": "Prepare changes to several documents",
         "apply_document_batch": "Apply prepared changes to several documents",
+        "withdraw_document_batch": "Withdraw its own batch of changes",
         "list_matter_tree": "List a matter's folders and documents",
         "create_folder": "Create a folder in a matter",
         "move_documents": "Move documents to a folder",

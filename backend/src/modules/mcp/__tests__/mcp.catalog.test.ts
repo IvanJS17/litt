@@ -106,6 +106,7 @@ describe("MCP catalog", () => {
             propose_case_file_split: "sync",
             create_split_documents: "sync",
             apply_document_batch: "sync", // the engine once per document, up to 20 files stored and one transaction
+            withdraw_document_batch: "sync", // the engine up to three times per document, the files stored and one transaction
         };
         // Every other tool that writes is light on purpose: it stores rows or a file, sets a grid up, or stops work.
         const lightWrites = new Set([
@@ -151,8 +152,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 92 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera, the six of a retainer's requests (one read with Donna's card, five writes) the two of the temporary panel test, the update of a note, the withdrawal of a connection's own changes and the two of a batch of edits over several documents", () => {
-        expect(MCP_TOOLS).toHaveLength(92);
+    it("offers 93 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera, the six of a retainer's requests (one read with Donna's card, five writes) the two of the temporary panel test, the update of a note, the withdrawal of a connection's own changes and the three of a batch of edits over several documents (prepare, apply, withdraw)", () => {
+        expect(MCP_TOOLS).toHaveLength(93);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
@@ -188,7 +189,7 @@ describe("MCP catalog", () => {
             expect(byName(name).mode ?? "A", name).toBe("A");
     });
 
-    it("classifies the batch tools: preparing is a strict read, applying is destructive and needs the documents and the confirmation token, none in mode B", () => {
+    it("classifies the batch tools: preparing is a strict read, applying is destructive and needs the documents and the confirmation token, withdrawing takes only the batch and asks for no confirmation, none in mode B", () => {
         const byName = (name: string) => MCP_TOOLS.find((t) => t.name === name)!;
         expect(byName("prepare_document_batch")).toMatchObject({ scope: "litt.read", lane: "read", readOnly: true, audit: "strict" });
         expect(byName("apply_document_batch")).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: true, idempotent: true, audit: "strict", heavy: "sync" });
@@ -196,20 +197,23 @@ describe("MCP catalog", () => {
         const applying = byName("apply_document_batch").inputSchema.shape as Record<string, { isOptional(): boolean }>;
         expect(Object.keys(applying).sort()).toEqual(["confirm", "documents"]);
         expect(applying.confirm.isOptional()).toBe(false);
-        for (const name of ["prepare_document_batch", "apply_document_batch"]) expect(byName(name).mode ?? "A", name).toBe("A");
+        // Taking the whole batch back is the connection's own withdrawal: no confirmation, one argument.
+        expect(byName("withdraw_document_batch")).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, idempotent: true, audit: "strict", heavy: "sync" });
+        expect(Object.keys(byName("withdraw_document_batch").inputSchema.shape)).toEqual(["batch_id"]);
+        for (const name of ["prepare_document_batch", "apply_document_batch", "withdraw_document_batch"]) expect(byName(name).mode ?? "A", name).toBe("A");
     });
 
-    it("lets only two tools decide changes: the confirmed accept or reject, and a connection's withdrawal of its own; a third is a new rule", () => {
+    it("lets only three tools decide changes: the confirmed accept or reject, and a connection's withdrawal of its own, by document or by batch; a fourth is a new rule", () => {
         const dir = join(__dirname, "..");
         const sources = readdirSync(dir).filter((file) => file.endsWith(".ts")).map((file) => readFileSync(join(dir, file), "utf8"));
-        // What decides a tracked change is one of these two services.
-        const DECIDES = /\b(resolveChanges|resolveEdit)\(/g;
+        // What decides a tracked change is one of these three services.
+        const DECIDES = /\b(resolveChanges|resolveEdit|withdrawDocumentBatch)\(/g;
         const tools = sources.flatMap((source) => source.split("defineMcpTool(").slice(1))
             .filter((definition) => definition.match(DECIDES))
             .map((definition) => /name: "(\w+)"/.exec(definition)?.[1]);
-        expect(tools.sort()).toEqual(["resolve_document_changes", "withdraw_document_changes"]);
+        expect(tools.sort()).toEqual(["resolve_document_changes", "withdraw_document_batch", "withdraw_document_changes"]);
         // Nor from a helper outside a tool's definition: one call each, the ones above.
-        expect(sources.flatMap((source) => source.match(DECIDES) ?? [])).toHaveLength(2);
+        expect(sources.flatMap((source) => source.match(DECIDES) ?? [])).toHaveLength(3);
     });
 
     it("offers no tool that deletes a document, a version or a folder, or that downloads in bulk; «remove» only moves to the Papelera", () => {
