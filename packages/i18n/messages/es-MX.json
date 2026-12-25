@@ -324,7 +324,7 @@
       "alreadyAccepted": "Este cambio ya se había aceptado antes; tu decisión no se aplicó.",
       "alreadyRejected": "Este cambio ya se había rechazado o retirado antes (por ejemplo, al volver a la versión anterior); tu decisión no se aplicó.",
       "alsoClosed": "{count, plural, one {También se cerró # cambio hecho sobre ese texto.} other {También se cerraron # cambios hechos sobre ese texto.}}",
-      "closedWithAnother": "Se cerró al rechazarse el texto sobre el que estaba hecho.",
+      "closedWithAnother": "Se cerró con otro cambio: el texto sobre el que estaba hecho ya no está en el documento.",
       "replacedWith": "reemplazado por",
       "withdrawnNote": "Este cambio se retiró al volver a la versión anterior."
     },

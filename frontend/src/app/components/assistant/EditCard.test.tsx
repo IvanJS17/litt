@@ -157,7 +157,7 @@ describe("EditCard: a decision that closes other changes", () => {
         fireEvent.click(screen.getAllByRole("button", { name: "Reject" })[0]);
 
         expect(await screen.findByText(said)).toHaveAttribute("role", "status");
-        expect(screen.getAllByText("Closed when the text it was made on was rejected.")).toHaveLength(later.length);
+        expect(screen.getAllByText("Closed with another change: the text it was made on is no longer in the document.")).toHaveLength(later.length);
         const rejected = screen.getAllByRole("button", { name: "Rejected" });
         expect(rejected).toHaveLength(later.length + 1);
         for (const button of rejected) expect(button).toBeDisabled();
@@ -189,7 +189,7 @@ describe("EditCard: a decision that closes other changes", () => {
 
         fireEvent.click(screen.getAllByRole("button", { name: "Reject" })[0]);
 
-        expect(await screen.findByText("Closed when the text it was made on was rejected.")).toBeVisible();
+        expect(await screen.findByText("Closed with another change: the text it was made on is no longer in the document.")).toBeVisible();
         await waitFor(() => expect(screen.getAllByRole("button", { name: "Rejected" })).toHaveLength(2));
     });
 });

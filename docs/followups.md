@@ -95,8 +95,6 @@ on it»):
 - rows left half done before the rule are not repaired;
 - no column tells «closed with another» from «rejected»: such a row counts as rejected in the supervision signals
   and makes its batch count as decided;
-- the note on a closed card speaks of rejected text also when what closed it was accepting the removal of a
-  paragraph or a row;
 - `resolve_document_changes` confirms no decision that would close more than 101 other changes.
 
 ## Table rows (MCP v2, layer 1d) (2026-12-24)
