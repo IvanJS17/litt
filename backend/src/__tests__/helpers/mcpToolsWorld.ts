@@ -302,7 +302,13 @@ export function buildWorld() {
         // A new version, active at once (what documents.lifecycle asks of the database).
         create_document_version: (args) => {
             const meta = args.p_version as Row;
-            const row: Row = { ...meta, id: meta.id ?? randomUUID(), document_id: args.p_document_id, deleted_at: null, created_at: new Date().toISOString() };
+            // Like the SQL function: a number not given is one past the highest of the document, whatever
+            // the source and deleted versions included, and a number is used once per document.
+            const versions = tables.document_versions.filter((v) => v.document_id === args.p_document_id);
+            const number = meta.version_number ?? Math.max(1, ...versions.map((v) => Number(v.version_number ?? 1))) + 1;
+            if (versions.some((v) => v.version_number === number))
+                throw { code: "23505", message: 'duplicate key value violates unique constraint "document_versions_doc_version_unique"' };
+            const row: Row = { ...meta, version_number: number, id: meta.id ?? randomUUID(), document_id: args.p_document_id, deleted_at: null, created_at: new Date().toISOString() };
             tables.document_versions.push(row);
             if (args.p_activate !== false) {
                 const doc = tables.documents.find((d) => d.id === args.p_document_id);

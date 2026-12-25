@@ -8238,6 +8238,7 @@
         "read_document": "Leer un documento",
         "list_document_versions": "Ver las versiones de un documento",
         "create_note_document": "Crear una nota",
+        "update_note_document": "Actualizar una nota",
         "request_document_upload": "Pedir subir un documento",
         "complete_document_upload": "Terminar de subir un documento",
         "get_upload_status": "Ver el avance de una subida",

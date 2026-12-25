@@ -62,7 +62,7 @@ Papelera, and:
 * once when an upload session that created documents in the matter ends as `completed` (the web and connected
   applications, in the name of the uploader);
 * after a connected application's `create_note_document`, `convert_document`, `compare_documents` or
-  `create_split_documents` made a document in the matter.
+  `create_split_documents` made a document in the matter, or `update_note_document` rewrote a note of it.
 
 A rewrite that loses the race to another one is left to the other and not reported. Like any version it carries the
 pasante seal of the person it is written for, and one made from a held index stays held (docs/training.md). It is out of

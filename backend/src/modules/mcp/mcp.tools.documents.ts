@@ -21,6 +21,8 @@ import {
     NOTE_MAX_TITLE_CHARS,
     readDocumentParagraphs,
     readStoredDocumentText,
+    updateNoteDocument,
+    VERSION_CONFLICT_CODE,
 } from "../documents/documents.service";
 import { recordMcpEgress } from "./mcp.calls";
 import { registeredClientNames } from "./mcp.clients";
@@ -482,7 +484,7 @@ export const listDocumentVersions = defineMcpTool({
     name: "list_document_versions",
     title: "List a document's versions",
     description:
-        "Lists the versions of one document, oldest first: number, where each came from (upload, conversion, edit...), when, size, its label, who made it (created_by), the connected application its uploaded file arrived through (via_app) and whether it is waiting for a mentor's approval. created_by and via_app are null on versions where they were not recorded.",
+        "Lists the versions of one document, oldest first: number, where each came from (upload, conversion, edit...), when, size, its label, who made it (created_by), the connected application its uploaded file or note arrived through (via_app) and whether it is waiting for a mentor's approval. created_by and via_app are null on versions where they were not recorded.",
     inputSchema: z.object({ document_id: idSchema("document_id") }),
     scope: "litt.read",
     lane: "read",
@@ -525,7 +527,7 @@ export const createNoteDocumentTool = defineMcpTool({
     name: "create_note_document",
     title: "Create a note document",
     description:
-        `Creates a NEW Markdown document (a note) in a matter (its top level, or the folder you name) from the text you give, and returns its document id, version id and the address of the matter. It never changes or deletes an existing document: calling it again makes another note. Needs the same permission as adding a file to the matter in the web app. The markdown is limited to ${NOTE_MAX_MARKDOWN_CHARS} characters. / Crea un documento nuevo de notas en Markdown en un asunto; nunca modifica ni borra documentos existentes.`,
+        `Creates a NEW Markdown document (a note) in a matter (its top level, or the folder you name) from the text you give, and returns its document id, version id and the address of the matter. It never changes or deletes an existing document: calling it again makes another note; to change a note that already exists, use update_note_document. Needs the same permission as adding a file to the matter in the web app. The markdown is limited to ${NOTE_MAX_MARKDOWN_CHARS} characters. / Crea un documento nuevo de notas en Markdown en un asunto; nunca modifica ni borra documentos existentes.`,
     inputSchema: z.object({
         matter_id: idSchema("matter_id"),
         title: z
@@ -556,6 +558,7 @@ export const createNoteDocumentTool = defineMcpTool({
             title: args.title,
             markdown: args.markdown,
             folderId: args.folder_id ?? null,
+            viaClientId: call.principal.clientId,
         });
         if (!created.ok) {
             switch (created.kind) {
@@ -581,6 +584,70 @@ export const createNoteDocumentTool = defineMcpTool({
             matter_id: created.data.project_id,
             folder_id: args.folder_id ?? null,
             url: `${mcpConfig().webUrl}/projects/${created.data.project_id}`,
+        });
+    },
+});
+
+export const updateNoteDocumentTool = defineMcpTool({
+    name: "update_note_document",
+    title: "Update a note document",
+    description:
+        `Rewrites an existing note as a NEW version, so that ONE living note (for example the state of the matter) is kept up to date instead of another one being created. Send the whole new text (at most ${NOTE_MAX_MARKDOWN_CHARS} characters); the earlier text stays as a previous version. Only notes created with create_note_document can be rewritten, and base_version_id is the current version id given by read_document or list_document_versions.`,
+    inputSchema: z.object({
+        document_id: idSchema("document_id"),
+        base_version_id: idSchema("base_version_id").describe("The current version you read; refused if the note has changed since."),
+        markdown: z
+            .string()
+            .min(1)
+            .max(NOTE_MAX_MARKDOWN_CHARS)
+            .describe(`The note's whole new text in Markdown (at most ${NOTE_MAX_MARKDOWN_CHARS} characters).`),
+    }),
+    scope: "litt.write",
+    lane: "write",
+    readOnly: false,
+    // It adds a version; the earlier text stays in the history.
+    destructive: false,
+    audit: "strict",
+    auditRefs: (args) => ({ documentId: args.document_id }),
+    resolveWorkspace: (args, call) => documentWorkspace(call, args.document_id),
+    handler: async (args, call) => {
+        const updated = await updateNoteDocument(call.db, {
+            documentId: args.document_id,
+            userId: call.principal.userId,
+            userEmail: await call.userEmail(),
+            markdown: args.markdown,
+            baseVersionId: args.base_version_id,
+            viaClientId: call.principal.clientId,
+        });
+        if (!updated.ok) {
+            switch (updated.kind) {
+                case "error":
+                    throw serviceFailure("update note document", updated.error);
+                case "not_found":
+                    throw notFound("The document");
+                case "forbidden":
+                    throw new McpToolError("forbidden", updated.detail);
+                case "conflict":
+                    // The same answer edit_document gives for a version that is no longer current.
+                    throw new McpToolError(
+                        VERSION_CONFLICT_CODE,
+                        "This document changed after you read it. Nothing was written.",
+                        "Read the document again with read_document and call update_note_document with the new version_id.",
+                    );
+                case "unavailable":
+                    throw new McpToolError("storage_unavailable", updated.detail, "Try again later.");
+                default:
+                    throw new McpToolError(updated.code ?? "invalid_request", updated.detail);
+            }
+        }
+        await indexMatter(call, updated.data.project_id);
+        return mcpText({
+            document_id: args.document_id,
+            version_id: updated.data.id,
+            version_number: updated.data.version_number,
+            previous_version_id: args.base_version_id,
+            matter_id: updated.data.project_id,
+            url: `${mcpConfig().webUrl}/projects/${updated.data.project_id}`,
         });
     },
 });

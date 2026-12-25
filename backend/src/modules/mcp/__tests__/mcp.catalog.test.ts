@@ -14,8 +14,8 @@ describe("MCP catalog", () => {
         for (const name of names) expect(name.length).toBeLessThanOrEqual(64);
     });
 
-    it("declares the two tools that only add content as additive writes on the write lane, audited strictly", () => {
-        for (const name of ["create_matter", "create_note_document"]) {
+    it("declares the tools that only add content as additive writes on the write lane, audited strictly", () => {
+        for (const name of ["create_matter", "create_note_document", "update_note_document"]) {
             const tool = MCP_TOOLS.find((t) => t.name === name);
             expect(tool, name).toBeDefined();
             expect(tool).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, audit: "strict" });
@@ -110,6 +110,7 @@ describe("MCP catalog", () => {
         const lightWrites = new Set([
             "create_matter",
             "create_note_document",
+            "update_note_document", // stores one version of one Markdown note
             "request_document_upload",
             "complete_document_upload", // extraction runs on the extraction worker (concurrency 3)
             "submit_playbook_review", // stores the findings the client's own AI wrote
@@ -148,8 +149,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 88 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera, the six of a retainer's requests (one read with Donna's card, five writes) and the two of the temporary panel test", () => {
-        expect(MCP_TOOLS).toHaveLength(88);
+    it("offers 89 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera, the six of a retainer's requests (one read with Donna's card, five writes) the two of the temporary panel test and the update of a note", () => {
+        expect(MCP_TOOLS).toHaveLength(89);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {

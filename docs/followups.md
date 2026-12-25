@@ -85,8 +85,9 @@ new row other than that of the row it goes next to.
 - completing an already completed file upload again does not ask for the matter's index;
 - the web does not show a version's label, who made it or the connected application (a design pass when layer 1
   closes);
-- `via_client_id` is recorded only for uploaded files: what LiTT writes during a connected application's call (edits,
-  conversions, comparisons, notes) carries none (layer 2, which needs to know which connection proposed each change);
+- `via_client_id` is recorded only for uploaded files and for the notes a connected application writes: what else
+  LiTT writes during a connected application's call (edits, conversions, comparisons) carries none (layer 2, which
+  needs to know which connection proposed each change);
 - no label at upload time, no structured «sent to» or «sent on» fields (layer 4, counterparty version), no count of
   changes and comments when an upload ends, no replacement of a version, no filling of older rows;
 - a replacement of a version's file keeps the `created_by` and `via_client_id` recorded when the version was created;

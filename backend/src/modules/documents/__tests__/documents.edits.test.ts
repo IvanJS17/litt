@@ -52,7 +52,6 @@ import {
 } from "../../../lib/storageQuota";
 import { loadActiveVersion } from "../../../lib/documentVersions";
 import { resolveEdit } from "../documents.edits";
-import { numberedSources } from "../../../__tests__/helpers/numberedSources";
 
 const PENDING_EDIT = {
   id: "edit-1",
@@ -168,8 +167,6 @@ describe("resolving a tracked edit", () => {
     expect(fake.calls.filter(call => call.table === "document_versions" && call.op === "update")).toHaveLength(0);
     expect(storage.deleteFile).not.toHaveBeenCalled();
     expect(storage.deleteFileBestEffort).not.toHaveBeenCalled();
-    // The database numbers this version: later versions must not repeat its number.
-    expect(numberedSources()).toContain((rpc.args as { p_version: { source: string } }).p_version.source);
     fake.done();
   });
 

@@ -10,7 +10,7 @@ import { createHash, randomBytes } from "node:crypto";
 const h = vi.hoisted(() => ({
     caller: { id: "", email: "" },
     state: null as null | { db: unknown; tables: Record<string, Record<string, unknown>[]>; failNext: (t: string, o: string, e: unknown) => void; usage: { usedBytes: number; limitBytes: number } },
-    stored: new Map<string, { size: number; contentType: string }>(),
+    stored: new Map<string, { size: number; contentType: string; text?: string }>(),
 }));
 
 vi.mock("../../lib/supabase", () => ({
@@ -37,18 +37,20 @@ vi.mock("../../lib/storage", async (importOriginal) => ({
     getSignedUploadUrl: vi.fn(async (path: string) => `https://storage.test.example/put?path=${encodeURIComponent(path)}`),
     headFile: vi.fn(async (path: string) => (h.stored.has(path) ? { ...h.stored.get(path)!, etag: "etag" } : null)),
     copyFile: vi.fn(async (from: string, to: string) => void h.stored.set(to, h.stored.get(from)!)),
-    uploadFile: vi.fn(async (path: string, bytes: ArrayBuffer, contentType: string) => void h.stored.set(path, { size: bytes.byteLength, contentType })),
+    uploadFile: vi.fn(async (path: string, bytes: ArrayBuffer, contentType: string) => void h.stored.set(path, { size: bytes.byteLength, contentType, text: Buffer.from(bytes).toString("utf8") })),
     deleteFile: vi.fn(async (path: string) => void h.stored.delete(path)),
     deleteFileBestEffort: vi.fn(async () => undefined),
     deleteFilesBestEffort: vi.fn(async () => undefined),
 }));
 import { app } from "../../app";
 import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
+import { storeClientDraftDocument } from "../../modules/documents/documents.service";
 import {
     buildWorld,
     ORG,
     ORG2,
     PEOPLE,
+    DOC_PRIVATE,
     DOC_PUBLIC,
     PROJECT_PRIVATE,
     PROJECT_PUBLIC,
@@ -525,6 +527,158 @@ describe("create_note_document", () => {
         const second = await rpc(token, "tools/call", { name: "create_note_document", arguments: { matter_id: PROJECT_PUBLIC, title: "b", markdown: "b" } });
         expect(second.status).toBe(429);
         expect(calls().at(-1)).toMatchObject({ tool: "create_note_document", outcome: "rate_limited" });
+    });
+});
+
+// ---------------------------------------------------------------------------
+// update_note_document
+// ---------------------------------------------------------------------------
+
+describe("update_note_document", () => {
+    const FIRST = "# Estado del asunto\n\nParte A envió el borrador.";
+    const SECOND = "# Estado del asunto\n\nParte B respondió.";
+    const createNote = async (token: string, matter = PROJECT_PUBLIC) =>
+        (await callTool(token, "create_note_document", { matter_id: matter, title: "Estado del asunto", markdown: FIRST })).data;
+    const update = (token: string, documentId: string, baseVersionId: string, markdown = SECOND) =>
+        callTool(token, "update_note_document", { document_id: documentId, base_version_id: baseVersionId, markdown });
+    const versionsOf = (documentId: string) => tables().document_versions.filter((v) => v.document_id === documentId);
+    /** Everything a refused call must leave as it was. */
+    const written = () => ({
+        versions: tables().document_versions.length,
+        files: h.stored.size,
+        current: tables().documents.map((d) => d.current_version_id),
+    });
+    /** Stands in for the extraction worker: the stored file's text becomes the version's text. */
+    const extract = (versionId: string) => {
+        const version = tables().document_versions.find((v) => v.id === versionId)!;
+        version.text_revision = `rev-${versionId}`;
+        tables().document_version_texts.push({
+            version_id: versionId, source_revision: version.text_revision, extractor_version: 1, status: "ready",
+            text_content: h.stored.get(String(version.storage_path))!.text, textless_page_count: 0,
+        });
+    };
+
+    it("is a write of the same note: a new current version, the earlier one kept, one strict audit row", async () => {
+        as("editor");
+        const token = await connect();
+        const note = await createNote(token);
+        const documents = tables().documents.length;
+
+        const updated = await update(token, note.document_id, note.version_id);
+
+        expect(updated.data).toEqual({
+            document_id: note.document_id,
+            version_id: expect.any(String),
+            version_number: 2,
+            previous_version_id: note.version_id,
+            matter_id: PROJECT_PUBLIC,
+            url: `http://localhost:3000/projects/${PROJECT_PUBLIC}`,
+        });
+        expect(tables().documents).toHaveLength(documents);
+        expect(audits().filter((a) => a.action === "mcp.update_note_document")).toEqual([
+            expect.objectContaining({ surface: "mcp", org_id: ORG, document_id: note.document_id }),
+        ]);
+        expect(writeCalls("update_note_document")).toEqual([expect.objectContaining({ outcome: "ok", workspace: ORG })]);
+        // Both versions name the application: the first is what makes the note one that can be rewritten.
+        const [{ client_id: clientId }] = writeCalls("update_note_document");
+        expect(versionsOf(note.document_id).map((v) => v.via_client_id)).toEqual([clientId, clientId]);
+
+        extract(updated.data.version_id);
+        const read = await callTool(token, "read_document", { document_id: note.document_id });
+        expect(read.data.version_id).toBe(updated.data.version_id);
+        expect(read.data.content).toContain("Parte B respondió.");
+        const listed = await callTool(token, "list_document_versions", { document_id: note.document_id });
+        expect(listed.data.current_version_id).toBe(updated.data.version_id);
+        expect((listed.data.versions as { id: string; source: string }[]).map((v) => [v.id, v.source])).toEqual([
+            [note.version_id, "mcp_client"],
+            [updated.data.version_id, "mcp_client"],
+        ]);
+    });
+
+    it("keeps taking versions: a second rewrite and then a save in the web", async () => {
+        as("editor");
+        const token = await connect();
+        const note = await createNote(token);
+
+        const first = await update(token, note.document_id, note.version_id);
+        const second = await update(token, note.document_id, first.data.version_id, "Tercera redacción.");
+        expect([first.data.version_number, second.data.version_number]).toEqual([2, 3]);
+        const web = await request(app).post(`/single-documents/${note.document_id}/versions/markdown`).send({ text: "Corrección de la persona.", base_version_id: second.data.version_id });
+        expect(web.status).toBe(201);
+        expect(web.body.version_number).toBe(4);
+    });
+
+    it("writes nothing on a version the note is no longer at", async () => {
+        as("editor");
+        const token = await connect();
+        const note = await createNote(token);
+        // A person saves the note in the web after the application read it.
+        const web = await request(app).post(`/single-documents/${note.document_id}/versions/markdown`).send({ text: "Corrección de la persona.", base_version_id: note.version_id });
+        expect(web.status).toBe(201);
+        const before = written();
+
+        expect((await update(token, note.document_id, note.version_id)).code).toBe("document_version_conflict");
+        expect(written()).toEqual(before);
+    });
+
+    it("rewrites nothing that a connected application did not create as a note", async () => {
+        as("owner");
+        const token = await connect();
+        await createNote(token); // writes the matter's index too
+        const uploaded = { document: "bbbbbbbb-0000-4000-8000-00000000000a", version: "cccccccc-0000-4000-8000-00000000000a" };
+        tables().documents.push({ id: uploaded.document, project_id: PROJECT_PUBLIC, org_id: ORG, user_id: PEOPLE.owner.id, status: "ready", folder_id: null, library_kind: "file", archived_at: null, current_version_id: uploaded.version });
+        tables().document_versions.push({ id: uploaded.version, document_id: uploaded.document, storage_path: "p/a", source: "upload", version_number: 1, filename: "apuntes.md", file_type: "md", deleted_at: null });
+        // The draft a firm's client sent with their own AI: 'mcp_client' too.
+        const draft = await storeClientDraftDocument(h.state!.db as never, { projectId: PROJECT_PUBLIC, orgId: ORG, userId: PEOPLE.owner.id, filename: "borrador.md", bytes: Buffer.from("Borrador de Parte A."), fileType: "md" });
+        if (!draft.ok) throw new Error("draft_not_stored");
+        const before = written();
+
+        for (const documentId of [uploaded.document, String(indexOf(PROJECT_PUBLIC)), draft.data.document_id]) {
+            const current = String(tables().documents.find((d) => d.id === documentId)!.current_version_id);
+            const refused = await update(token, documentId, current);
+            expect(refused.code, documentId).toBe("not_a_connected_app_note");
+            expect(refused.data.detail).toContain("create_note_document");
+        }
+        expect(written()).toEqual(before);
+    });
+
+    it("says «not found» to who cannot open the document and «forbidden» to a reader, note or not", async () => {
+        as("owner");
+        const note = await createNote(await connect(), PROJECT_PRIVATE);
+        const open = await createNote(await connect());
+        const before = written();
+
+        as("admin");
+        const admin = await connect();
+        expect((await update(admin, note.document_id, note.version_id)).code).toBe("not_found");
+        expect((await update(admin, DOC_PRIVATE, note.version_id)).code).toBe("not_found");
+        as("narrow");
+        expect((await update(await connect({ workspaces: [ORG2] }), open.document_id, open.version_id)).code).toBe("not_found");
+        as("viewer");
+        expect((await update(await connect(), open.document_id, open.version_id)).code).toBe("forbidden");
+        expect(written()).toEqual(before);
+    });
+
+    it("refuses a text over the limit, a blank one and a space with no room", async () => {
+        as("owner");
+        const token = await connect();
+        const note = await createNote(token);
+        const before = written();
+
+        expect((await update(token, note.document_id, note.version_id, "x".repeat(100_001))).ok).toBe(false);
+        expect((await update(token, note.document_id, note.version_id, "  \n ")).code).toBe("invalid_request");
+        h.state!.usage.usedBytes = h.state!.usage.limitBytes * 2;
+        expect((await update(token, note.document_id, note.version_id)).code).toBe("storage_quota_exceeded");
+        expect(written()).toEqual(before);
+    });
+
+    it("is not offered, and not run, without litt.write", async () => {
+        as("owner");
+        const token = await connect({ scopes: ["litt.read"] });
+        const listed = bodyOf(await rpc(token, "tools/list")).result!.tools!.map((t) => t.name);
+        expect(listed).not.toContain("update_note_document");
+        const res = await rpc(token, "tools/call", { name: "update_note_document", arguments: { document_id: DOC_PUBLIC, base_version_id: DOC_PUBLIC, markdown: "hola" } });
+        expect(res.status).toBe(403);
     });
 });
 

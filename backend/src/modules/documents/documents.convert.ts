@@ -483,6 +483,8 @@ export async function storeDerivedDocument(
         /** A type the product stores (`ALLOWED_DOCUMENT_TYPES`); the conversions pass md, docx or pdf. */
         fileType: string;
         source: "converted" | "compared" | "split" | "generated" | "mcp_client" | "email_intake" | "whatsapp";
+        /** The connected application the document arrived through. */
+        viaClientId?: string;
         /** A PDF that is made from known pages (a split): its page count. */
         pageCount?: number;
     },
@@ -551,6 +553,7 @@ export async function storeDerivedDocument(
         page_count: args.pageCount ?? null,
         textless_page_count: null,
         content_sha256: Buffer.isBuffer(output) ? contentSha256(output) : output.sha256,
+        ...(args.viaClientId ? { via_client_id: args.viaClientId } : {}),
     });
     if (versionError || !created) {
         const removed = await deleteDocumentAndVersionFiles(db, documentId);

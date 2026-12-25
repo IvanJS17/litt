@@ -53,7 +53,7 @@ export type NewDocumentVersion = {
   page_count?: number | null;
   textless_page_count?: number | null;
   content_sha256?: string | null;
-  /** The connected application this version's uploaded file arrived through. */
+  /** The connected application this version's file or text arrived through. */
   via_client_id?: string | null;
   /** A user edit: the version it was made on. The RPC refuses it if it is no longer current. */
   base_version_id?: string | null;
