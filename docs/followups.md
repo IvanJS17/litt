@@ -9,6 +9,15 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Search (connected apps) (2026-12-24)
+
+**Open:**
+
+- searching by pattern (regular expressions) is not offered. It needs its own design: the time an expression a
+  person writes may take has to be bounded before it runs over stored text;
+- the internal report of a failed tool call does not name the tool or the cause: the report line carries the
+  operation `mcp.tool` and, when a service failed, the kind `mcp.service_failed`, nothing more.
+
 ## Panel test (MCP Apps) (2026-12-24)
 
 `show_panel_test`, `answer_panel_test` and the resource `ui://litt/panel-test.html`
