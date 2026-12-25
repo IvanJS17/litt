@@ -4,27 +4,27 @@
 > not the project roadmap or source of truth. Dated history up to 2026-11-19 (deploy `20261119c`) is in
 > [`PROJECT_STATUS_HISTORY.md`](PROJECT_STATUS_HISTORY.md).
 
-**Last reconciled:** 2026-12-24<br>
+**Last reconciled:** 2026-12-25<br>
 **Repository:** `IvanJS17/litt` (standalone since 2026-10-23; previously the GitHub fork `IvanJS17/mike`)<br>
 **Upstream:** `Open-Legal-Products/mike` (fetch-only; pin and intake in [`UPSTREAM_POLICY.md`](UPSTREAM_POLICY.md))
 
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261224l`, tag `prod-20261224l`, commit `1516e2f3c` (full SHA
-  `1516e2f3cfac0d01fb60d7083bdfdb68b29822a3`, the merge of #689; it also carries #688), deployed on 2026-12-24,
-  with no migration (387 files in `backend/migrations`, none new). Previous deploy: `20261224k` (`441f300df`),
-  whose images stay on the server for a rollback. Checked on the server after the deploy: the public health
-  address, `RELEASE_SHA` and the running images give that commit; the other domains of the shared proxy answer as
-  before; the pending tracked changes and the stored texts of documents are as many as before; no error in the
-  logs since it started; and the deployed code, run inside the container, lists 88 connected-app tools,
-  publishes the panel mark (`_meta.ui`) on
-  the two tools of the panel test only, and serves the panel's resource and no other `ui://` address. Not checked:
-  the panel inside a real client (Claude, ChatGPT), which is what the test is for, nor any signed-in flow.
-- **Merged and not deployed:** #691: `search_documents`, the connected-apps search of stored text, takes up to five
-  phrases in one call and, inside a matter, searches only some folders or leaves some out, sub-folders included
-  ([`mcp-server.md`](mcp-server.md), «Searching document text»). It carries one migration
-  (`20261224_04_litt_search_folder_filter.sql`), which goes before the new backend.
+- **Deploy:** `20261225b`, tag `prod-20261225b`, commit `1db142779` (full SHA
+  `1db1427798e4918031c1553e933e63c02e78d8de`, the merge of #692), deployed on 2026-12-25, with no migration. It
+  publishes the new start page (`/`) and the Terms and the Notice of privacy of 2026-12-25 (`LEGAL_VERSION`
+  `2026-12-25`: every account accepts them again). The page's pictures are licensed artwork that cannot be
+  published as files: they are not in this repository but in a private one, and the production build adds them
+  (`--build-context portada-arte`); `deploy/prod/litt-deploy.sh` now refuses a frontend image without them
+  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261225a` (`65b1c67ec`, #691), whose
+  images stay on the server for a rollback; a database backup was taken just before (09:28 UTC). Checked after the
+  deploy: the public health address (`/api/health`), `LITT_SOURCE_COMMIT` and the running images give that
+  commit; every service of the stack is healthy and no error is in the logs of the backend and the web container
+  in the ten minutes after the start; the other domains of the shared proxy and the Word manifest answer as
+  before; `/` answers 200 with the page, its pictures and `og.png`, the «Código fuente» link points to that commit, and
+  `/privacidad` and `/terminos` carry «25 de diciembre de 2026»; the designer's checks (`visitante.mjs` at 1440
+  and 390 px, `discos.mjs`, `revisa.mjs`) were run against production. Not checked: any signed-in flow.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -110,6 +110,11 @@
     apps (MCP Apps): two read-only tools and a `ui://` resource that show a sample panel with invented text, to
     learn with real clients whether a LiTT panel shows inside the conversation
     ([`mcp-server.md`](mcp-server.md), «The panel test»).
+  - `20261225a` (`65b1c67ec`, 2026-12-25, with a migration): #691, `search_documents`, the connected-apps search of
+    stored text, takes up to five phrases in one call and, inside a matter, searches only some folders or leaves
+    some out, sub-folders included ([`mcp-server.md`](mcp-server.md), «Searching document text»).
+  - `20261225b` (`1db142779`, 2026-12-25): #692, the new start page and the Terms and the Notice of privacy of
+    2026-12-25 (with «Cambios de ley», «Revisar fundamentos» and the pictures kept out of this repository).
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
@@ -371,7 +376,7 @@
 | Chat subagents, web search | on (compose default `enabled`) | [`subagents.md`](subagents.md), [`web-search.md`](web-search.md) |
 | Account links (sign-up confirmation, e-mail change, password recovery) | on | Work in any browser since `20261118a` (#247) and `20261118c` (#249). |
 | Connected apps (Settings) | on | Redesigned in `20261118d` (#252); review notes in `20261118e` (#254). |
-| Public landing | on | Formación (layers 1 to 4, including the gym) and the guides inside the app since `20261118e` (#253). The home, privacy and terms pages are indexable and the other pages are noindex since `20261124a` (#276, #277). |
+| Public landing | on | Formación (layers 1 to 4, including the gym) and the guides inside the app since `20261118e` (#253). The home, privacy and terms pages are indexable and the other pages are noindex since `20261124a` (#276, #277). The home page is a new one since `20261225b` (#692): a plain HTML document served by `src/app/route.ts` from `frontend/landing/`, in Spanish only ([`design-system.md`](design-system.md), «Public start page»). |
 | WhatsApp link (a firm's own number as a linked device; groups assigned to a matter) | merged (#535, #538); **switch state: see the server** (`WHATSAPP_ENABLED` and the compose profile; the repository default is `false`) | Link by QR in Ajustes del despacho › WhatsApp, status and alerts, group list and assignment, in-app guide. On in production: a firm's phone is linked since 2026-12-08 and one group is assigned since 2026-12-09. [`whatsapp.md`](whatsapp.md) |
 | WhatsApp → Donna (W-3: messages and files of assigned groups) | merged (#541, #543); on with the link | Untested in production: it waits for the assigned group's first message (2026-12-23). Assigning a group is the acceptance. In an iguala each petition becomes a Donna request (counts toward the cap); in any other matter files are saved as documents. [`whatsapp.md`](whatsapp.md) |
 | WhatsApp → Donna, pictures and voice notes (layer 5, point 4) | merged (#546); **switch state: see the server** | Pictures are read by the firm's Donna model on the firm's key when it reads images, else «imagen sin leer»; voice notes are transcribed with the firm's OpenAI, Mistral or Groq key, else «nota de voz sin transcribir». Never a platform key. Audited as `llm.egress`, 200 reads a firm a day; the worker's memory is 768m for HEIC. [`media.md`](media.md) |
