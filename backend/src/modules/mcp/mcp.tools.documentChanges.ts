@@ -59,6 +59,7 @@ import {
     listPendingChanges,
     planResolution,
     resolveChanges,
+    DECIDE_FIRST_CODE,
     MAX_CHANGES_PER_DECISION,
     VERSION_CHANGED_CODE,
     CHANGES_CHANGED_CODE,
@@ -215,6 +216,17 @@ export function refuseChanges(failure: ServiceFailure, operation: string): never
         default:
             throw new McpToolError(failure.code ?? "request_refused", failure.detail);
     }
+}
+
+/** An accept that waits for another change: listing again does not help, deciding those does. */
+function refuseDecision(failure: ServiceFailure): never {
+    if (failure.kind === "conflict" && failure.code === DECIDE_FIRST_CODE)
+        throw new McpToolError(
+            failure.code,
+            failure.detail,
+            "Show the person those changes too, then call again with their edit_ids added to accept them together, or decide them first.",
+        );
+    refuseChanges(failure, "resolve document changes");
 }
 
 /** A version of the document a pasante's draft is not yet released from: its text stays in LiTT. */
@@ -580,7 +592,7 @@ export const resolveDocumentChangesTool = defineMcpTool({
     name: "resolve_document_changes",
     title: "Accept or reject tracked changes",
     description:
-        `Accepts or rejects tracked changes LiTT proposed in a document, in TWO STEPS. Step 1: call it with action and either edit_ids (up to ${MAX_CHANGES_TO_CONFIRM}) or all: true, WITHOUT confirm. Nothing changes: it returns the changes that would be decided, with their text, and a confirm token valid for 10 minutes. A decision can close other changes too, as rejected: those inside a paragraph or a table row it removes and, when rejecting an insertion, those made on its words; step 1 names them in also_closed, with their text. SHOW all of those changes to the person, also_closed included, ask whether to accept or reject, and only if they say yes, Step 2: call it again with the same arguments plus that confirm token. Never pass confirm without showing the changes and getting a yes. The result is a NEW version of the document; the version that carried the changes stays as it was. If the document changed in between, nothing is written and you must start again. Only editors of the document; only the changes listed by list_document_changes. Nothing is ever deleted.`,
+        `Accepts or rejects tracked changes LiTT proposed in a document, in TWO STEPS. Step 1: call it with action and either edit_ids (up to ${MAX_CHANGES_TO_CONFIRM}) or all: true, WITHOUT confirm. Nothing changes: it returns the changes that would be decided, with their text, and a confirm token valid for 10 minutes. A decision can close other changes too, as rejected: those inside a paragraph or a table row it removes and, when rejecting an insertion, those made on its words; step 1 names them in also_closed, with their text. A change made on the text of another change still pending cannot be accepted before it: step 1 answers decide_first naming those changes, with no confirm token; accept them together or decide them first (rejecting is always possible). SHOW all of those changes to the person, also_closed included, ask whether to accept or reject, and only if they say yes, Step 2: call it again with the same arguments plus that confirm token. Never pass confirm without showing the changes and getting a yes. The result is a NEW version of the document; the version that carried the changes stays as it was. If the document changed in between, nothing is written and you must start again. Only editors of the document; only the changes listed by list_document_changes. Nothing is ever deleted.`,
     inputSchema: z.object({
         document_id: idSchema("document_id"),
         action: z.enum(["accept", "reject"]).describe("accept keeps the proposed text; reject restores the original text."),
@@ -667,7 +679,7 @@ export const resolveDocumentChangesTool = defineMcpTool({
                 userId,
                 userEmail: await emailOf(call),
             });
-            if (!planned.ok) refuseChanges(planned, "resolve document changes");
+            if (!planned.ok) refuseDecision(planned);
             const { closedEditIds } = planned.data;
             let also: typeof selected = [];
             if (closedEditIds.length) {
@@ -764,7 +776,7 @@ export const resolveDocumentChangesTool = defineMcpTool({
             via: "mcp",
             expectedClosedEditIds: claims.d.also ? claims.d.also.split(",") : [],
         });
-        if (!resolved.ok) refuseChanges(resolved, "resolve document changes");
+        if (!resolved.ok) refuseDecision(resolved);
         const done = resolved.data;
         try {
             await recordMcpResolution(call.db, {

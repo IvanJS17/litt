@@ -2386,6 +2386,67 @@ describe("deciding a proposed paragraph decides only what is its own", () => {
         });
     });
 
+    it("accepts a change made on a proposed substitution after it or with it, never before", async () => {
+        store(await word(["El anticipo es de 300 pesos.", LAST]));
+        const token = await connectAs("owner", "Ana Prueba");
+        const first = await propose(token, { edits: [substitute("300", "350", "de ", " pesos")] });
+        const later = await propose(token, { edits: [substitute("350", "360", "de ", " pesos")] });
+        const written = h.written.length;
+
+        const refused = await callTool(token, "resolve_document_changes", { document_id: DOC_PUBLIC, action: "accept", edit_ids: [later] });
+        const card = await request(app).post(`/single-documents/${DOC_PUBLIC}/edits/${later}/accept`);
+
+        expect(refused.code).toBe("decide_first");
+        expect(refused.data.detail).toBe(`These changes were made on the text of 1 change(s) still pending: ${first}. Nothing was written.`);
+        expect(refused.data).not.toHaveProperty("confirm_token");
+        expect(card.status, card.text).toBe(409);
+        expect(card.body).toMatchObject({ code: "decide_first", edit_ids: [first] });
+        expect(h.written).toHaveLength(written);
+        expect([row(first).status, row(later).status]).toEqual(["pending", "pending"]);
+
+        expect(await decide(token, "accept", [first, later])).toMatchObject({ decided: 2, remaining_pending: 0 });
+        expect(await lines(token, "marked")).toEqual(["El anticipo es de 360 pesos.", LAST]);
+    });
+
+    it("names the change inside a paragraph whose deletion is accepted, and closes it", async () => {
+        store(await word([FIRST, ADDED, LAST]));
+        const author = await connectAs("owner", "Ana Prueba");
+        const inside = await propose(author, substitution);
+        const other = await connectAs("editor", "Parte B");
+        const removal = await propose(other, { paragraph_edits: [{ op: "delete", paragraph: 2 }] });
+        const asked = { document_id: DOC_PUBLIC, action: "accept", edit_ids: [removal] };
+
+        const shown = await callTool(other, "resolve_document_changes", asked);
+        const done = await callTool(other, "resolve_document_changes", { ...asked, confirm: shown.data.confirm_token });
+
+        expect(shown.data).toMatchObject({ count: 1, also_closed: [{ number: 2, edit_id: inside }] });
+        expect(done.data, done.raw).toMatchObject({ decided: 1, closed_edit_ids: [inside], remaining_pending: 0 });
+        publish();
+        expect(await lines(other, "marked")).toEqual([FIRST, LAST]);
+        expect(row(inside)).toMatchObject({ status: "rejected", resolved_via: "mcp" });
+    });
+
+    it("accepts at the second step a confirmation longer than 2,000 characters", async () => {
+        const words = Array.from({ length: 31 }, (_, i) => `Alfa${String(i + 1).padStart(2, "0")}`);
+        store(await word([FIRST, LAST]));
+        const token = await connectAs("owner", "Ana Prueba");
+        const paragraph = await propose(token, { paragraph_edits: [{ op: "insert_after", anchor: 1, text: `${words.join(" y ")}.` }] });
+        const edited = await callTool(token, "edit_document", {
+            ...onPublic,
+            edits: words.map((word) => ({ ...substitute(word, word.replace("Alfa", "Beta"), "", ""), paragraph: 2 })),
+        });
+        expect(edited.ok, edited.raw).toBe(true);
+        publish();
+        const asked = { document_id: DOC_PUBLIC, action: "reject", edit_ids: [paragraph] };
+
+        const shown = await callTool(token, "resolve_document_changes", asked);
+        const done = await callTool(token, "resolve_document_changes", { ...asked, confirm: shown.data.confirm_token });
+
+        expect(shown.data.confirm_token.length).toBeGreaterThan(2000);
+        expect(done.data, done.raw).toMatchObject({ decided: 1, remaining_pending: 0 });
+        expect(done.data.closed_edit_ids).toHaveLength(31);
+    });
+
     it("decides the same way from the web card", async () => {
         const token = await connectAs("owner", "Ana Prueba");
         const web = async (action: "accept" | "reject", id: string) => {
