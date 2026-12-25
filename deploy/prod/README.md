@@ -78,7 +78,10 @@ gh api "repos/IvanJS17/litt/commits/$SHA" --jq .sha                   # == $SHA 
 docker build -f backend/Dockerfile  --build-arg GIT_SHA="$SHA" -t "litt-backend:$SHA" .
 # Informes de errores (§Informes de errores): con --build-arg NEXT_PUBLIC_SENTRY_DSN="$FRONTEND_DSN" (y
 # REACT_APP_SENTRY_DSN="$WORD_DSN" en el complemento) el navegador reporta; sin ellos, no.
-docker build -f frontend/Dockerfile --build-arg GIT_SHA="$SHA" -t "litt-frontend:$SHA" .
+# La página de inicio (§Imágenes de la portada): las imágenes viven en el repositorio privado, nunca en este.
+ART="$STRATEGY/assets/portada"   # $STRATEGY: checkout limpio y al día del repositorio privado de estrategia
+docker build -f frontend/Dockerfile --build-arg GIT_SHA="$SHA" --build-arg REQUIRE_LANDING_ART=1 \
+  --build-context portada-arte="$ART" -t "litt-frontend:$SHA" .
 # Complemento de Word (§9). REACT_APP_API_BASE_URL=/api lo fija el Dockerfile.
 docker build -f word-addin/Dockerfile --build-arg GIT_SHA="$SHA" \
   --build-arg WORD_ADDIN_PUBLIC_URL=https://word.litt.asteroitt.com \
@@ -144,6 +147,29 @@ host (`HOST-RULES.md` §3–§5):
 6. Solo entonces aplica la retención: imagen viva + 1 anterior, retirando el resto por tag
    explícito. Nunca usa `docker system/image/volume/builder prune`.
 
+**Imágenes de la portada (obligatorias desde el release que publicó la página nueva).** La
+página de inicio (`/`, `frontend/landing/`) usa piezas compradas (Indieground) que se pueden
+mostrar en el sitio pero **no publicar como archivos ni modificadas**: por eso no están en
+`IvanJS17/litt` (`frontend/public/portada/art/` y `og.png` están en `.gitignore`) y viven en el
+repositorio privado de estrategia, en `assets/portada/` (`art/*.png` y `og.png`, y nada más en esa carpeta: se copia entera). Nunca
+se agregan a un commit, a un PR ni a una captura del repositorio público. Se incorporan al
+construir la imagen del frontend: `frontend/Dockerfile` trae una etapa vacía `portada-arte` y el
+build de producción la sustituye con `--build-context portada-arte="$ART"` y
+`--build-arg REQUIRE_LANDING_ART=1`, con lo que `scripts/checkLandingArt.mjs --required` hace
+fallar el build si falta una sola o alguna difiere de `frontend/landing/arte.sha256`. Quien
+construya LiTT por su cuenta, sin el paquete, obtiene una imagen que funciona y sin imágenes.
+**Todo build del frontend que vaya a producción lleva ambas banderas**, también el de otra
+sesión que despliegue otra cosa: el deploy lo rechaza si no (siguiente párrafo). Cambiar,
+agregar o quitar una imagen se hace en el repositorio privado y en `frontend/landing/arte.sha256`,
+en el mismo PR.
+
+**Chequeo de las imágenes de la portada (paso 3, antes de tocar el árbol).** Con
+`--network none`, `litt-deploy.sh` comprueba dentro de `litt-frontend:<SHA>` que estén todas las
+imágenes de la portada, con `sha256sum -c` contra `frontend/landing/arte.sha256` **del árbol del
+mismo release** (lo lee de `TREE_TGZ`, cuyo sha256 ya verificó). Si falta alguna, o no hay lista,
+aborta antes de sincronizar el árbol o tocar los contenedores: la versión viva sigue igual. En el
+registro aparece «imagen del frontend con las imágenes de la portada (N archivos verificados)».
+
 **Chequeo de la imagen del frontend (paso 3, antes de tocar el árbol).** Con `--network none`,
 `litt-deploy.sh` busca dentro de `litt-frontend:<SHA>` las rutas que solo sirven para desarrollo
 (`node_modules/@parcel/watcher`, `micromatch` y `@opennextjs`). Si encuentra alguna, aborta
@@ -157,7 +183,8 @@ imágenes antes de cargar (si falta espacio, el paso 2 aborta sin tocar nada) y 
 paso 6 conserva la viva + 1 anterior. Se corre el mismo procedimiento con el SHA anterior: las
 imágenes se mandan por stdin, reconstruyéndolas en la máquina de build desde ese commit (o con
 `docker save` desde el VPS, donde siguen cargadas), y el árbol sale de `git archive` de ese
-commit.
+commit. Reconstruir el frontend de un commit posterior a la página nueva necesita las imágenes de
+la portada (arriba); la imagen anterior, ya cargada en el VPS, no hace falta reconstruirla.
 
 La etiqueta de las imágenes es el SHA completo y queda en `.env` como
 `LITT_SOURCE_COMMIT`; `compose.yaml` no arranca sin ella. El contexto de build

@@ -26,7 +26,8 @@
 #      con IMAGE_BYTES = tamaño de la unión de capas de las tres imágenes (README §1).
 #      Si no alcanza, aborta sin tocar nada: no retira imágenes (la viva y la anterior
 #      siguen cargadas, el rollback depende de ello);
-#   3. carga las imágenes y verifica sus IDs contra los de la máquina de build;
+#   3. carga las imágenes y verifica sus IDs contra los de la máquina de build, que la del frontend
+#      no traiga rutas solo de desarrollo y que traiga las imágenes de la portada (README §1);
 #   4. reemplaza el árbol del release sin dejarlo vacío en ningún momento (extrae aparte y
 #      sincroniza con rsync; conserva .env y backups/) y fija LITT_SOURCE_COMMIT;
 #   5. `up -d --remove-orphans` y espera a que todo quede healthy, /health reporte el SHA y
@@ -108,6 +109,18 @@ DEV_ONLY=$(docker run --rm --network none --entrypoint sh "litt-frontend:$SHA" -
   ) || die "no se pudo inspeccionar la imagen litt-frontend:$SHA"
 [ -z "$DEV_ONLY" ] || die "litt-frontend:$SHA contiene rutas solo de desarrollo: $(echo "$DEV_ONLY" | tr '\n' ' ')"
 log "imagen del frontend sin rutas solo de desarrollo"
+
+# Las imágenes de la portada son piezas con licencia que no están en el repositorio público: el
+# build de producción las agrega (README §1, --build-context portada-arte). Una imagen del frontend
+# sin ellas dejaría la página de inicio sin imágenes, y se despliega varias veces al día: aquí se
+# comprueba que estén todas, con la lista de huellas del árbol de este mismo release
+# (frontend/landing/arte.sha256). Antes de tocar el árbol o los contenedores, como la comprobación anterior.
+ART_LIST=$(tar -xzOf "$TREE_TGZ" --wildcards '*frontend/landing/arte.sha256') || die "el árbol del release no trae frontend/landing/arte.sha256"
+[ -n "$ART_LIST" ] || die "frontend/landing/arte.sha256 del árbol del release está vacío"
+ART_BAD=$(printf '%s\n' "$ART_LIST" | docker run --rm -i --network none --entrypoint sh "litt-frontend:$SHA" -c \
+  "{ cd /app/frontend/public/portada && sha256sum -c --quiet -; } 2>&1; true") || die "no se pudo inspeccionar las imágenes de la portada en litt-frontend:$SHA"
+[ -z "$ART_BAD" ] || die "litt-frontend:$SHA no trae las imágenes de la portada (README §1, --build-context portada-arte): $(echo "$ART_BAD" | head -3 | tr '\n' ' ')"
+log "imagen del frontend con las imágenes de la portada ($(printf '%s\n' "$ART_LIST" | wc -l) archivos verificados)"
 
 # 4. Árbol del release. Se extrae aparte y se sincroniza: rsync reemplaza cada archivo con
 # un rename atómico, así que los bind-mounts de contenedores vivos (gateway.conf,

@@ -13,7 +13,9 @@ setup() {
   T=$(mktemp -d); mkdir -p "$T/bin" "$T/app/backups" "$T/app/deploy/prod"
   printf 'LITT_SOURCE_COMMIT=%s\nOTRA=1\nWORD_ADDIN_URL=https://word.example.test\nLITT_EDGE_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n' "$LIVE" > "$T/app/.env"; echo "$LIVE" > "$T/app/RELEASE_SHA"
   echo dump > "$T/app/backups/db.dump"; echo viejo > "$T/app/viejo.txt"
-  mkdir -p "$T/tree/deploy/prod"; echo nuevo > "$T/tree/nuevo.txt"
+  mkdir -p "$T/tree/deploy/prod" "$T/tree/frontend/landing"; echo nuevo > "$T/tree/nuevo.txt"
+  # La lista de huellas de las imágenes de la portada viaja en el árbol del release (como en `git archive`).
+  printf '%s  %s\n' "$(printf 'e%.0s' {1..64})" og.png "$(printf 'f%.0s' {1..64})" art/av-acepta.png > "$T/tree/frontend/landing/arte.sha256"
   tar -czf "$T/tree.tgz" -C "$T/tree" .; chmod 600 "$T/tree.tgz"
   # El script y el archivo del release viven en un directorio privado (mktemp -d, modo 700) y el
   # digest es el real del archivo: las comprobaciones de entrada se cumplen de verdad, sin atajos.
@@ -32,7 +34,10 @@ case "\$1 \$2" in
   "image ls") [ "\$3" = --filter ] && exit 0; grep -v '^\$' "$T/tags-\$3" || true; echo '<none>' ;;
   "rmi "*) repo=\${2%%:*} tag=\${2#*:}; [ "\$tag" = '<none>' ] && { echo "Error: invalid reference" >&2; exit 1; }; grep -vx "\$tag" "$T/tags-\$repo" > "$T/t2" || true; mv "$T/t2" "$T/tags-\$repo"
            echo \$(( \$(cat "$T/free") + $GIB )) > "$T/free" ;;
-  "run --rm") [ -f "$T/devonly" ] && cat "$T/devonly"; exit 0 ;;
+  "run --rm") case "\$*" in
+      *" -i "*) cat > /dev/null; [ -f "$T/noart" ] && echo "art/av-acepta.png: FAILED open or read"; exit 0 ;;   # comprobación de las imágenes de la portada
+    esac
+    [ -f "$T/devonly" ] && cat "$T/devonly"; exit 0 ;;
   "load ") cat > /dev/null; for r in litt-backend litt-frontend litt-word; do echo "$NEW" >> "$T/tags-\$r"; done ;;
   "image inspect") case "\$5" in litt-backend:*) echo "$BID";; litt-word:*) echo "$WID";; *) echo "$FID";; esac ;;
   "compose --env-file")
@@ -75,7 +80,8 @@ check "retención también para litt-word" 'grep -qx "rmi litt-word:$OLD" "$T/ca
 check "nunca usa prune" '! grep -q prune "$T/calls"'
 check "ignora imágenes colgantes (<none>)" '! grep -q "rmi .*<none>" "$T/calls"'
 check "sin carpeta temporal del release" '! ls -d "$T/app"/.release-* > /dev/null 2>&1'
-check "inspecciona la imagen del frontend antes del up" 'grep -n "^run --rm" "$T/calls" | cut -d: -f1 > "$T/a"; grep -n "up -d" "$T/calls" | cut -d: -f1 > "$T/b"; [ "$(cat "$T/a")" -lt "$(cat "$T/b")" ]'
+check "inspecciona la imagen del frontend antes del up" 'grep -n "^run --rm" "$T/calls" | cut -d: -f1 | sort -n | tail -1 > "$T/a"; grep -n "up -d" "$T/calls" | cut -d: -f1 > "$T/b"; [ "$(cat "$T/a")" -lt "$(cat "$T/b")" ]'
+check "comprueba las imágenes de la portada con la lista del árbol, antes del up" 'grep -c "^run --rm -i " "$T/calls" | grep -qx 1 && grep -q "imágenes de la portada (2 archivos verificados)" "$T/out" && grep -n "^run --rm -i " "$T/calls" | cut -d: -f1 > "$T/a" && grep -n "up -d" "$T/calls" | cut -d: -f1 > "$T/b" && [ "$(cat "$T/a")" -lt "$(cat "$T/b")" ]'
 check "marcador borrado al terminar" '[ ! -e "$T/app/.deploy-in-progress" ]'
 rm -rf "$T"
 
@@ -85,6 +91,22 @@ echo /app/node_modules/@opennextjs > "$T/devonly"
 if run $((2 * GIB)); then st=0; else st=$?; fi
 check "rechaza imagen con rutas solo de desarrollo" '[ $st -ne 0 ] && grep -q "solo de desarrollo" "$T/out" && grep -q "^run --rm" "$T/calls"'
 check "no toca árbol, .env ni arranca contenedores" '[ -f "$T/app/viejo.txt" ] && grep -qx "LITT_SOURCE_COMMIT=$LIVE" "$T/app/.env" && ! grep -q "up -d" "$T/calls"'
+rm -rf "$T"
+
+# 2c. Una imagen del frontend sin las imágenes de la portada (build sin --build-context portada-arte):
+#     aborta antes de tocar el árbol y la versión viva sigue.
+setup $((20 * GIB))
+: > "$T/noart"
+if run $((2 * GIB)); then st=0; else st=$?; fi
+check "rechaza una imagen del frontend sin las imágenes de la portada" '[ $st -ne 0 ] && grep -q "no trae las imágenes de la portada" "$T/out" && grep -q "art/av-acepta.png" "$T/out"'
+check "sin imágenes de la portada: no toca árbol, .env ni arranca contenedores" '[ -f "$T/app/viejo.txt" ] && grep -qx "LITT_SOURCE_COMMIT=$LIVE" "$T/app/.env" && ! grep -q "up -d" "$T/calls" && ! grep -q "^rmi" "$T/calls" && [ ! -e "$T/app/.deploy-in-progress" ]'
+rm -rf "$T"
+
+# 2d. Un árbol de release sin la lista de huellas: aborta igual.
+setup $((20 * GIB))
+rm -rf "$T/tree/frontend"; tar -czf "$T/tree.tgz" -C "$T/tree" .; chmod 600 "$T/tree.tgz"; DIG=$(sha256sum "$TGZ" | cut -d' ' -f1)
+if run $((2 * GIB)); then st=0; else st=$?; fi
+check "rechaza un árbol sin frontend/landing/arte.sha256" '[ $st -ne 0 ] && grep -q "arte.sha256" "$T/out" && [ -f "$T/app/viejo.txt" ] && ! grep -q "up -d" "$T/calls"'
 rm -rf "$T"
 
 # 3. Sin WORD_ADDIN_URL en .env: aborta antes de marcar, cargar o tocar el árbol.
