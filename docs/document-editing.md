@@ -132,7 +132,17 @@ version row and change rows. What differs is the order of writing (`documents.ed
 
 The rows carry `document_edits.batch_id` (null for every other writer; no foreign key, there is no
 batch table) and the proposing connection, so `withdraw_document_changes` takes them back document
-by document.
+by document, and `withdraw_document_batch` takes the whole batch back.
+
+The withdrawal of a batch writes the same way (`documents.batchWithdrawal.ts`). Each document is
+worked out by the part of `resolveChanges` that writes nothing (`planResolution`), its result is
+stored, and then a second function, `withdraw_document_edit_batch` (migration
+`20261225_04_litt_document_batch_withdrawal.sql`), in ONE transaction: it locks the documents in id
+order; refuses if a person decided any change of the batch, or if a pending change of it is not among
+the ones named; and, per document, with the same conditions on the current version and its object,
+creates the version, marks the changes `rejected` / `mcp_withdrawal` with that version, and activates
+it. One refusal leaves no version, changed row or job in any document. The version row and the change
+rows are the ones a withdrawal of one document leaves.
 
 ## Paragraph numbers
 
