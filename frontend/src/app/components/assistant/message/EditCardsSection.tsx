@@ -69,7 +69,13 @@ function BulkEditActions({
             // Sequential so the per-document version counter advances in a
             // predictable order and the viewer doesn't race between bumps.
             let done = 0;
+            // What an answer of this same run already closed is not asked about again.
+            const closed = new Set<string>();
             for (const { annotation } of pending) {
+                if (closed.has(annotation.edit_id)) {
+                    setProgress({ done: ++done, total: pending.length });
+                    continue;
+                }
                 onResolveStart?.({
                     editId: annotation.edit_id,
                     documentId: annotation.document_id,
@@ -87,7 +93,12 @@ function BulkEditActions({
                     );
                 }
                 try {
-                    await resolveEdit(annotation, verb, { onResolved });
+                    await resolveEdit(annotation, verb, {
+                        onResolved: (args) => {
+                            if (args.closedWithAnother) closed.add(args.editId);
+                            onResolved?.(args);
+                        },
+                    });
                 } catch (e) {
                     console.error("[BulkEditActions] resolve failed", e);
                     try {

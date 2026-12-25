@@ -161,4 +161,29 @@ describe("EditCardsSection", () => {
         fireEvent.click(screen.getByRole("button", { name: "Reject all" }));
         await waitFor(() => expect(screen.getByRole("status")).toHaveClass("text-warning"));
     });
+
+    it("does not ask about a card an earlier answer of the same run already closed", async () => {
+        resolveDocumentEdit
+            .mockResolvedValueOnce({ ok: true, version_id: "version-2", download_url: null, closed_edit_ids: ["edit-2"] })
+            .mockResolvedValueOnce({ ok: true, version_id: "version-3", download_url: null });
+        const onResolved = vi.fn();
+        const onResolveStart = vi.fn();
+        render(
+            <EditCardsSection
+                pending={["edit-1", "edit-2", "edit-3"].map((edit_id) => ({ annotation: { ...annotation, edit_id }, filename: "agreement.docx" }))}
+                filenameByDocId={new Map([["document-1", "agreement.docx"]])}
+                cards={[<div key="one">First change</div>, <div key="two">Second change</div>]}
+                resolvedCount={0}
+                onResolveStart={onResolveStart}
+                onResolved={onResolved}
+            />,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Reject all" }));
+
+        await waitFor(() => expect(screen.getByRole("button", { name: "Reject all" })).toBeEnabled());
+        expect(resolveDocumentEdit.mock.calls.map((call) => call[1])).toEqual(["edit-1", "edit-3"]);
+        expect(onResolveStart.mock.calls.map(([args]) => args.editId)).toEqual(["edit-1", "edit-3"]);
+        expect(onResolved.mock.calls.map(([args]) => args.editId)).toEqual(["edit-1", "edit-2", "edit-3"]);
+    });
 });

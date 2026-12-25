@@ -4848,6 +4848,8 @@ interface DocumentEditResolution {
     /** The resulting version may not leave LiTT yet (docs/training.md). */
     training_held?: boolean;
     remaining_pending?: number;
+    /** Other changes this decision closed as rejected: they were made on text it removed. */
+    closed_edit_ids?: string[];
 }
 
 export async function resolveDocumentEdit(
