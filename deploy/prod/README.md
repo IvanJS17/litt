@@ -157,7 +157,8 @@ construir la imagen del frontend: `frontend/Dockerfile` trae una etapa vacía `p
 build de producción la sustituye con `--build-context portada-arte="$ART"` y
 `--build-arg REQUIRE_LANDING_ART=1`, con lo que `scripts/checkLandingArt.mjs --required` hace
 fallar el build si falta una sola o alguna difiere de `frontend/landing/arte.sha256`. Quien
-construya LiTT por su cuenta, sin el paquete, obtiene una imagen que funciona y sin imágenes.
+construya LiTT por su cuenta, sin el paquete, obtiene una imagen que arranca pero con la página incompleta (sin imágenes y con dos errores de
+script en la consola): no sirve para publicarse.
 **Todo build del frontend que vaya a producción lleva ambas banderas**, también el de otra
 sesión que despliegue otra cosa: el deploy lo rechaza si no (siguiente párrafo). Cambiar,
 agregar o quitar una imagen se hace en el repositorio privado y en `frontend/landing/arte.sha256`,

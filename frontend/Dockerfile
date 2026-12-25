@@ -23,7 +23,8 @@
 # published as files, so they are not in this repository. This empty stage stands for
 # them; the production build replaces it with the private folder (`--build-context
 # portada-arte=<folder>`, deploy/prod/README.md §1) and sets REQUIRE_LANDING_ART. Anyone
-# else builds with the empty stage: the page works and shows no pictures.
+# else builds with the empty stage: the image runs, but the page is incomplete (no pictures,
+# and two script errors in the browser console), so it is not meant to be served.
 FROM scratch AS portada-arte
 
 FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS build

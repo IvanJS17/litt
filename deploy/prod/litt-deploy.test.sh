@@ -81,7 +81,7 @@ check "nunca usa prune" '! grep -q prune "$T/calls"'
 check "ignora imágenes colgantes (<none>)" '! grep -q "rmi .*<none>" "$T/calls"'
 check "sin carpeta temporal del release" '! ls -d "$T/app"/.release-* > /dev/null 2>&1'
 check "inspecciona la imagen del frontend antes del up" 'grep -n "^run --rm" "$T/calls" | cut -d: -f1 | sort -n | tail -1 > "$T/a"; grep -n "up -d" "$T/calls" | cut -d: -f1 > "$T/b"; [ "$(cat "$T/a")" -lt "$(cat "$T/b")" ]'
-check "comprueba las imágenes de la portada con la lista del árbol, antes del up" 'grep -c "^run --rm -i " "$T/calls" | grep -qx 1 && grep -q "imágenes de la portada (2 archivos verificados)" "$T/out" && grep -n "^run --rm -i " "$T/calls" | cut -d: -f1 > "$T/a" && grep -n "up -d" "$T/calls" | cut -d: -f1 > "$T/b" && [ "$(cat "$T/a")" -lt "$(cat "$T/b")" ]'
+check "comprueba las imágenes de la portada con la lista del árbol, antes del up" '[ "$(grep -c "^run --rm -i " "$T/calls")" = 1 ] && grep -q "imágenes de la portada (2 archivos verificados)" "$T/out" && grep -n "^run --rm -i " "$T/calls" | cut -d: -f1 > "$T/a" && grep -n "up -d" "$T/calls" | cut -d: -f1 > "$T/b" && [ "$(cat "$T/a")" -lt "$(cat "$T/b")" ]'
 check "marcador borrado al terminar" '[ ! -e "$T/app/.deploy-in-progress" ]'
 rm -rf "$T"
 

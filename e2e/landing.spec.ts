@@ -6,12 +6,20 @@ import { test, expect } from "@playwright/test";
 // content security policy. The page's own design checks live with its designer. Every /api call is mocked: this
 // spec needs no backend, and the page itself calls no API; a session is only a cookie.
 //
-// The licensed pictures are not in the repository, so here the page has no pictures and their
-// requests answer 404: those are not errors of the page.
+// The licensed pictures are not in the repository (nor in CI), so every request for one is answered
+// here with a one-pixel PNG: the page runs as it does in production, where the pictures exist. Without
+// them the page throws two script errors and does not draw its city or its hand; that only happens in
+// a build made without the pictures, which `litt-deploy.sh` refuses to deploy.
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
+const PIXEL = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
+    "base64",
+);
+
 test.beforeEach(async ({ page }) => {
+    await page.route(/\/portada\/(art\/.+|og)\.png$/, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PIXEL }));
     await page.route("**/api/**", (route) => route.fulfill({ status: 401, json: { detail: "Not signed in" } }));
 });
 
@@ -45,7 +53,7 @@ test("the server fills in the nonce of the policy, the source of the running com
     const nonce = /'nonce-([^']+)'/.exec(policy ?? "")?.[1];
     expect(nonce).toBeTruthy();
     const html = await response.text();
-    const scripts = [...html.matchAll(/<script\b[^>]*>/g)].map((match) => match[0]);
+    const scripts = [...html.matchAll(/<script\b[^>]*>/gi)].map((match) => match[0]);
     expect(scripts.length).toBeGreaterThanOrEqual(4);
     for (const tag of scripts) expect(tag).toContain(`nonce="${nonce}"`);
     expect(html).toMatch(/href="https:\/\/github\.com\/IvanJS17\/litt(\/tree\/[0-9a-f]{40})?"[^>]*>Código fuente/);
@@ -58,7 +66,7 @@ test("a 390 × 844 phone runs the page under the policy: no errors, no sideways 
     const calls: string[] = [];
     page.on("pageerror", (error) => problems.push(error.message));
     page.on("console", (message) => {
-        if (message.type() === "error" && !message.text().startsWith("Failed to load resource")) problems.push(message.text());
+        if (message.type() === "error") problems.push(message.text());
     });
     page.on("request", (request) => request.url().includes("/api/") && calls.push(request.url()));
     await page.setViewportSize({ width: 390, height: 844 });

@@ -62,7 +62,7 @@ fetch an AI crawler or IndexNow makes.
 
 The start page (`/`) renders a `SoftwareApplication`/`WebSite`
 `application/ld+json` block server-side (`frontend/src/app/lib/jsonLd.ts`,
-wired into `page.tsx`), so a crawler that does not run JavaScript still
+wired into `route.ts`), so a crawler that does not run JavaScript still
 sees it in the HTML the server sends. No `offers` (no public price; the
 beta is invitation-only) and no `FAQPage` (the landing shows no visible
 question-and-answer content — add one only if it does). The script needs
@@ -74,7 +74,7 @@ script, even though `application/ld+json` is not executable.
 1. Add its path to `PUBLIC_INDEXABLE_PATHS`.
 2. Give it its own `generateMetadata` with `alternates.canonical` and
    `robots: { index: true, follow: true }` (see `lib/legalPageMeta.ts` for
-   the two legal pages, or `page.tsx` for the start page).
+   the two legal pages, or `frontend/landing/cabeza.html` for the start page).
 3. `frontend/public/_headers` gets a matching `! X-Robots-Tag` block for the
    new path.
 4. Verify from outside: `curl -sI https://litt.asteroitt.com/<path>` has no
