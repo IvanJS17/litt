@@ -345,7 +345,8 @@ export function TriageCard({ projectId, matterId, request, types, assignees, can
   const run = card.run;
   const items = card.items;
   const classification = (kind: TriageItem["kind"]) => items.find((item) => item.kind === kind);
-  const drafts = (kind: TriageItem["kind"]) => items.filter((item) => item.kind === kind);
+  // A reader who can no longer open what Donna read gets one line in place of the drafts.
+  const drafts = (kind: TriageItem["kind"]) => (card.drafts_withheld ? [] : items.filter((item) => item.kind === kind));
   const rows: { kind: "type" | "complexity" | "urgency" | "candidate"; label: string }[] = [
     { kind: "type", label: t("requests.fields.type") },
     { kind: "complexity", label: t("requests.fields.complexity") },
@@ -463,6 +464,10 @@ export function TriageCard({ projectId, matterId, request, types, assignees, can
             <p className="text-sm text-gray-600">{t("donna.card.draftFailed")}</p>
           ) : null}
           {run.generative_status === "empty" ? <p className="text-sm text-gray-600">{t("donna.card.draftEmpty")}</p> : null}
+
+          {card.drafts_withheld && items.some((item) => item.kind === "strategy" || item.kind === "question" || item.kind === "document") ? (
+            <p className="text-sm text-gray-600">{t("donna.card.draftsWithheld")}</p>
+          ) : null}
 
           {drafts("strategy").length > 0 ? (
             <div className="space-y-1">

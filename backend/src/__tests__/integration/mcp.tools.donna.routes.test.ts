@@ -12,7 +12,31 @@ const h = vi.hoisted(() => ({
     caller: { id: "", email: "" },
     state: null as null | { db: unknown; tables: Record<string, Record<string, unknown>[]>; failNext: (t: string, o: string, e: unknown) => void; withSecondFactor: Set<string> },
     texts: {} as Record<string, string | null>,
+    /** The wait of a tool runs out just after what it waits for has settled. */
+    lateWait: false,
+    /** The reads behind «is this version held for a mentor» fail. */
+    heldUnreadable: false,
 }));
+// The file connects more applications than one address may register in an hour.
+vi.hoisted(() => {
+    process.env.RATE_LIMIT_MCP_REGISTER_MAX = "1000";
+});
+vi.mock("../../lib/trainingRelease", async (importOriginal) => {
+    const real = await importOriginal<typeof import("../../lib/trainingRelease")>();
+    const broken = { from: () => { throw new Error("synthetic outage"); } } as unknown as Parameters<typeof real.isVersionHeld>[0];
+    return { ...real, isVersionHeld: (...[db, versionId]: Parameters<typeof real.isVersionHeld>) => real.isVersionHeld(h.heldUnreadable ? broken : db, versionId) };
+});
+vi.mock("../../modules/mcp/mcp.toolkit", async (importOriginal) => {
+    const real = await importOriginal<typeof import("../../modules/mcp/mcp.toolkit")>();
+    return {
+        ...real,
+        waitFor: async <T,>(check: () => Promise<T | null>) => {
+            if (!h.lateWait) return real.waitFor(check);
+            while (!(await check())) await new Promise((done) => setTimeout(done, 5));
+            return null;
+        },
+    };
+});
 
 vi.mock("../../lib/supabase", () => ({
     createServerSupabase: vi.fn(() => h.state!.db),
@@ -106,6 +130,8 @@ beforeEach(() => {
     h.state = buildWorld();
     h.texts = { [VERSION_PRIVATE]: TEXT, [VERSION_R2]: TEXT, [VERSION_RHELD]: HELD_TEXT };
     resetGrantBudgets();
+    h.lateWait = false;
+    h.heldUnreadable = false;
     vi.stubEnv("LITT_MCP_SERVER", "enabled");
     vi.stubEnv("LITT_MCP_PUBLIC_URL", ISSUER);
     vi.stubEnv("FRONTEND_URL", "http://localhost:3000");
@@ -1014,6 +1040,7 @@ describe("a retainer's requests from a connected application", () => {
             { kind: "document", draft_text: "BORRADOR-DOCUMENTO", draft_purpose: "BORRADOR-PROPOSITO" },
         ]);
         tables().matter_request_rounds.push({ id: id("fe000000", 1), request_id: requestId, matter_id: MATTER, round_number: 1, round_date: plusDays(-1), document_id: DOC_RHELD, version_id: VERSION_RHELD });
+        tables().matter_request_triage_runs[0].read_version_ids = [VERSION_RHELD];
         const token = await writer("owner");
         const read = await callTool(token, "get_retainer_request", { matter_id: PROJECT_PRIVATE, request_id: requestId });
         const decided = await callTool(token, "decide_triage_item", { matter_id: PROJECT_PRIVATE, request_id: requestId, item_id: itemId(1), action: "discarded" });
@@ -1022,6 +1049,40 @@ describe("a retainer's requests from a connected application", () => {
             expect(out.data.triage.items[0].type_id).toBe(TYPE_B);
             expect(out.raw).not.toContain("BORRADOR-");
         }
+    });
+
+    it("sends no draft when what Donna read cannot be checked", async () => {
+        const requestId = seedCard([{ kind: "strategy", draft_text: "BORRADOR-ESTRATEGIA" }]);
+        // What the run read, though no round of the request names it any longer.
+        tables().matter_request_triage_runs[0].read_version_ids = [VERSION_PRIVATE];
+        const token = await writer("owner");
+        const args = { matter_id: PROJECT_PRIVATE, request_id: requestId };
+        expect((await callTool(token, "get_retainer_request", args)).raw).toContain("BORRADOR-");
+        h.heldUnreadable = true;
+        const out = await callTool(token, "get_retainer_request", args);
+        expect(out.data.triage.items[0].text_withheld).toBe(true);
+        expect(out.raw).not.toContain("BORRADOR-");
+    });
+
+    it("says a decision was saved when reading it back fails, and does not call it a failure", async () => {
+        const requestId = seedCard([{ kind: "urgency", value_enum: "normal" }, { kind: "candidate", value_user_id: PEOPLE.editor.id }]);
+        const token = await writer("owner");
+        const discard = (n: number) => callTool(token, "decide_triage_item", { matter_id: PROJECT_PRIVATE, request_id: requestId, item_id: itemId(n), action: "discarded" });
+        // The card that the service reads back, then the request that the tool reads back.
+        for (const [n, table] of [[1, "request_type_playbooks"], [2, "matter_request_rounds"]] as const) {
+            h.state!.failNext(table, "select", { message: "synthetic outage" });
+            const out = await discard(n);
+            expect([out.ok, out.data.saved, out.data.next], table).toEqual([true, true, expect.stringContaining("get_retainer_request")]);
+        }
+        expect(tables().matter_request_triage_decisions).toHaveLength(2);
+    });
+
+    it("answers a failure of the analysis that arrives as the wait runs out, not pending", async () => {
+        const requestId = seedCard([]);
+        const token = await writer("owner");
+        h.lateWait = true;
+        const out = await callTool(token, "run_request_triage", { matter_id: PROJECT_PRIVATE, request_id: requestId });
+        expect(out.code).toBe("donna_disabled");
     });
 
     it("adds a person as editor only with the token given for that person", async () => {

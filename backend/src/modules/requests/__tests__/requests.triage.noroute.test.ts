@@ -39,7 +39,7 @@ function world(fromRule: boolean) {
 const card = (db: Db, deps: Parameters<typeof buildCard>[2]) =>
   buildCard(
     db,
-    { userId: "u1", orgId: "org", projectId: "p", matterId: "m", request: { id: REQUEST, type_id: "t1", created_at: new Date().toISOString() }, canWrite: true, mayAddMember: false },
+    { userId: "u1", userEmail: null, orgId: "org", projectId: "p", matterId: "m", request: { id: REQUEST, type_id: "t1", created_at: new Date().toISOString() }, canWrite: true, mayAddMember: false },
     deps,
   );
 

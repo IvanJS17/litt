@@ -37,6 +37,7 @@ export {
   listRequestTypes,
   updateRequestType,
 } from "./requests.types";
+export { TITLE_MAX } from "./requests.shared";
 export { decideTriageItem, runTriageNow } from "./requests.triage.act";
 export { getTriageCard } from "./requests.triage.read";
 export { flushDocumentTriage, settleTriageRuns, triageTiming } from "./requests.triage.run";

@@ -105,6 +105,13 @@ General): runs used and left, Jev runs with input/output tokens and cost
 | `POST …/requests/:requestId/triage/items/:itemId/decision` | the same; `{ action: accepted\|edited\|discarded, … }` |
 | `GET /orgs/:orgId/donna/usage` | firm owner or admin |
 
+**Who sees the drafts.** Strategy, questions and documents to draft are computed from the documents the run read
+(`read_version_ids`), so the card serves them only to a reader who can open every one of them now (`AGENTS.md`,
+security rule 2; `keepReadableDerived`). A version that no longer exists counts as one that cannot be opened, and a
+read that fails is an error. Otherwise their `text` and `purpose`, and the text a lawyer edited, come empty, the card
+says `drafts_withheld: true`, the screen says it in one line, and deciding on one is refused (403
+`triage_drafts_withheld`). Type, complexity, urgency and candidate are the same for every reader.
+
 **Deciding.** Accepting or editing a *type* or *complexity* changes the request through
 the usual `PATCH` (`version`, `409 request_version_conflict`). An *urgency* or *candidate*
 is recorded as the lawyer's decision and nothing more (the request has no urgency field and
@@ -259,7 +266,7 @@ the request.
 
 ## From a connected application
 
-`get_retainer_request` reads the card, `decide_triage_item` decides on it and `run_request_triage` is «Analizar ahora» ([mcp-server.md](mcp-server.md), «A retainer's requests»). The services, the caps, the training rule and the key are the web's. What leaves for the application is narrower than the screen: no confidence or usage figure, no count of past requests, of the training route only that there is one, and no drafted text when a document of the rounds is a trainee's unapproved version or one the person cannot open.
+`get_retainer_request` reads the card, `decide_triage_item` decides on it and `run_request_triage` is «Analizar ahora» ([mcp-server.md](mcp-server.md), «A retainer's requests»). The services, the caps, the training rule and the key are the web's. What leaves for the application is narrower than the screen: no confidence or usage figure, no count of past requests, of the training route only that there is one, and no drafted text when a document the run read is a trainee's unapproved version or one the person cannot open.
 
 ## Never
 

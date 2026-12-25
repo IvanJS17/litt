@@ -224,7 +224,8 @@ beforeEach(() => {
             { org_id: ORG, user_id: PASANTE, role: "member" },
         ],
         workspaces: [{ id: WORKSPACE, organization_id: ORG }],
-        projects: [{ id: PROJECT, org_id: ORG, donna_enabled: true }],
+        // Real access for the reads that do not go through the mocked checkProjectAccess: the drafts' source documents.
+        projects: [{ id: PROJECT, org_id: ORG, donna_enabled: true, visibility: "organization" }],
         matters: [{ id: MATTER, project_id: PROJECT, workspace_id: WORKSPACE, is_retainer: true, visibility: "private" }],
         matter_memberships: [OWNER, EDITOR, VIEWER, PASANTE].map((user_id) => ({
             matter_id: MATTER,
@@ -258,7 +259,7 @@ beforeEach(() => {
         matter_request_triage_items: [],
         matter_request_triage_decisions: [],
         matter_request_triage_reservations: [],
-    }, { reserve_donna_run: reserveDonnaRun, person_open_load: () => h.loadRows });
+    }, { reserve_donna_run: reserveDonnaRun, person_open_load: () => h.loadRows, private_matter_denied_project_ids: () => [] });
 });
 
 /** Creates a request (with one linked document) and waits for the automatic run. */
@@ -596,6 +597,46 @@ describe("a document in the matter's Papelera", () => {
         trash(DOC);
         const after = await card(created.body.id);
         expect(JSON.stringify(after.body)).not.toContain("contrato.docx");
+    });
+});
+
+describe("drafts are served only to who can open what Donna read", () => {
+    const drafted = ["strategy", "question", "document"];
+    const draftsOf = (body: { items: { kind: string; text: string | null; purpose: string | null }[] }) => body.items.filter((item) => drafted.includes(item.kind));
+    const decide = (requestId: string, itemId: string, body: Record<string, unknown>) => request(app).post(`${base}/${requestId}/triage/items/${itemId}/decision`).send(body);
+
+    async function analysed() {
+        const requestId = await createRequest();
+        const open = (await card(requestId)).body;
+        const [step, question] = draftsOf(open) as unknown as { id: string; kind: string }[];
+        as(EDITOR);
+        expect((await decide(requestId, step.id, { action: "edited", text: "Mi propio paso" })).status).toBe(200);
+        return { requestId, open, question };
+    }
+    async function expectWithheld({ requestId, open, question }: Awaited<ReturnType<typeof analysed>>) {
+        const held = (await card(requestId)).body;
+        expect(held).toMatchObject({ drafts_withheld: true, run: { read_version_ids: [VERSION] } });
+        expect(draftsOf(held).map((item) => [item.text, item.purpose])).toEqual(draftsOf(open).map(() => [null, null]));
+        expect(JSON.stringify(held)).not.toContain("Mi propio paso");
+        // The rest of the card is the same.
+        const rest = (body: typeof open) => body.items.filter((item: { kind: string }) => !drafted.includes(item.kind));
+        expect(rest(held)).toEqual(rest(open));
+        const refused = await decide(requestId, question.id, { action: "accepted" });
+        expect([refused.status, refused.body.code]).toEqual([403, "triage_drafts_withheld"]);
+        expect(tables().matter_request_triage_decisions).toHaveLength(1);
+    }
+
+    it("withholds them when a document she read is in the Papelera", async () => {
+        const before = await analysed();
+        expect(before.open.drafts_withheld).toBe(false);
+        tables().documents.find((doc) => doc.id === DOC)!.trashed_at = "2026-12-01T00:00:00Z";
+        await expectWithheld(before);
+    });
+
+    it("withholds them when a version she read no longer exists", async () => {
+        const before = await analysed();
+        tables().document_versions.find((version) => version.id === VERSION)!.deleted_at = "2026-12-01T00:00:00Z";
+        await expectWithheld(before);
     });
 });
 

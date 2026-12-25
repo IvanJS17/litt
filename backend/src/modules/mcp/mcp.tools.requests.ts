@@ -24,11 +24,12 @@ import {
     createMatterRequest,
     decideTriageItem,
     runTriageNow,
+    TITLE_MAX,
     updateMatterRequest,
 } from "../requests/requests.service";
 import { recordMcpAccessChange } from "./mcp.calls";
 import { signTicket, verifyTicket } from "./mcp.tickets";
-import { defineMcpTool, mcpText, McpToolError } from "./mcp.tools";
+import { defineMcpTool, mcpText, McpToolError, type McpCall } from "./mcp.tools";
 import {
     actorOf,
     matterIdSchema,
@@ -50,6 +51,8 @@ const ASK_FIRST_EN = "Before calling, tell the person what will change and wait 
 const ASK_FIRST_ES = "Antes de llamar, di qué va a cambiar y espera su sí.";
 const TWO_STEP =
     "If the person has two-step verification on in LiTT, this works only on a connection made with it; otherwise the answer tells them to reconnect once.";
+const TWO_STEP_ES =
+    "Si la persona tiene activada en LiTT la verificación en dos pasos, solo funciona en una conexión hecha con ella; si no, la respuesta le pide volver a conectar una vez.";
 
 /** What to do about each refusal of the requests services; the code and the sentence are the service's. */
 const NEXT_STEP: Record<string, string> = {
@@ -63,6 +66,7 @@ const NEXT_STEP: Record<string, string> = {
     invalid_triage_decision: "Correct that field; the ids and the version come from get_retainer_request.",
     triage_item_decided: "Each proposal is decided once. Read the card with get_retainer_request.",
     triage_item_obsolete: "Read the card again with get_retainer_request and use the ids of the latest analysis.",
+    triage_drafts_withheld: "Somebody who can open every document Donna read decides on her drafts, or she analyses the request again.",
     add_member_forbidden: "Ask the matter owner, or a firm owner or admin who is on the matter.",
     already_member: "They are already on the matter. An owner or editor can be assigned with update_retainer_request; a role is changed in LiTT.",
     cannot_add_self: "Name another person of the firm.",
@@ -94,9 +98,32 @@ function written(scope: Scope, request: MatterRequestDetail) {
     });
 }
 
+/** The answer of a decision or of an analysis, both already saved: a read that fails says that, not that the call failed. */
+async function savedAnswer(call: McpCall, scope: Scope, requestId: string, result: Awaited<ReturnType<typeof runTriageNow>>, what: string) {
+    let cause: unknown;
+    if (result.ok) {
+        try {
+            return mcpText(await requestAnswer(call, scope, requestId, result.data));
+        } catch (error) {
+            cause = error;
+        }
+    } else if (!result.saved) throw refused(result, what);
+    else if (result.kind === "error") cause = result.error;
+    if (cause)
+        reportError(new AppError("mcp.reread_failed", "[mcp] a saved change could not be read back", { cause }), {
+            tags: { component: "mcp", operation: "mcp.reread" },
+        });
+    return mcpText({
+        matter_id: scope.projectId,
+        request_id: requestId,
+        saved: true,
+        next: "It was saved, but the request could not be read back. Read it with get_retainer_request; do not repeat this call.",
+    });
+}
+
 const complexitySchema = z.enum(["routine", "standard", "complex"]);
 const levelSchema = z.enum(["apprentice", "junior", "senior", "partner"]);
-const titleSchema = z.string().max(500).describe("The request's title, 1 to 160 characters.");
+const titleSchema = z.string().max(TITLE_MAX).describe("The request's title, 1 to 160 characters.");
 const typeIdSchema = idSchema("type_id").describe("A request type, from the types of list_retainer_requests.");
 const dateSchema = z.string().max(10).describe("YYYY-MM-DD.");
 const assigneeSchema = idSchema("assignee_user_id")
@@ -111,7 +138,7 @@ export const createRetainerRequest = defineMcpTool({
     title: "Create a retainer request",
     description:
         `Creates a request (solicitud) in a retainer matter. If the project has Donna on, she then analyses it in the background (the web does the same): that spends a model key (the person's own if they saved one and the firm allows it, otherwise the firm's) and counts against the firm's monthly and the person's daily limit; read her card later with get_retainer_request. Calling it twice creates two requests. Nothing is sent to the client. ${ASK_FIRST_EN} ${TWO_STEP} | ` +
-        `Crea una solicitud en un asunto de iguala. Si el proyecto tiene a Donna encendida, la analiza en segundo plano con la llave propia de la persona, si la guardó y el despacho lo permite, o con la del despacho, y cuenta contra los topes. Llamarla dos veces crea dos solicitudes. ${ASK_FIRST_ES}`,
+        `Crea una solicitud en un asunto de iguala. Si el proyecto tiene a Donna encendida, la analiza en segundo plano con la llave propia de la persona, si la guardó y el despacho lo permite, o con la del despacho, y cuenta contra los topes. Llamarla dos veces crea dos solicitudes. ${ASK_FIRST_ES} ${TWO_STEP_ES}`,
     inputSchema: z.object({
         matter_id: matterIdSchema,
         title: titleSchema,
@@ -143,7 +170,7 @@ export const updateRetainerRequest = defineMcpTool({
     title: "Change a retainer request",
     description:
         `Changes a request of a retainer matter: title, type, complexity, state, dates or who has it. Send the version last read; a stale one is refused and nothing is written. Closing or cancelling sets its closing date; nothing is deleted. A request that came from the client (their portal or WhatsApp) shows its new state in the client's portal; no message is sent. ${ASK_FIRST_EN} ${TWO_STEP} | ` +
-        `Cambia una solicitud: título, tipo, complejidad, estado, fechas o quién la lleva, con la versión leída. No borra nada; si la solicitud vino del cliente, su portal muestra el estado nuevo. ${ASK_FIRST_ES}`,
+        `Cambia una solicitud: título, tipo, complejidad, estado, fechas o quién la lleva, con la versión leída. No borra nada; si la solicitud vino del cliente, su portal muestra el estado nuevo. ${ASK_FIRST_ES} ${TWO_STEP_ES}`,
     inputSchema: z.object({
         matter_id: matterIdSchema,
         request_id: requestIdSchema,
@@ -178,7 +205,7 @@ export const decideTriageItemTool = defineMcpTool({
     title: "Decide one of Donna's proposals",
     description:
         `Accepts, edits or discards ONE proposal of Donna's card (an item of get_retainer_request); each is decided once. Accepting or editing a type or a complexity changes the request and needs its version: the answer carries the request with its new version, for the next one. Accepting the suggested person does NOT assign them: assign with update_retainer_request. A draft marked text_withheld should be read in LiTT before deciding. Sends nothing to the client. ${ASK_FIRST_EN} ${TWO_STEP} | ` +
-        `Acepta, edita o descarta UNA propuesta de la tarjeta de Donna. Aceptar el tipo o la complejidad cambia la solicitud y pide su versión. Aceptar a la persona sugerida NO la asigna: usa update_retainer_request. ${ASK_FIRST_ES}`,
+        `Acepta, edita o descarta UNA propuesta de la tarjeta de Donna. Aceptar el tipo o la complejidad cambia la solicitud y pide su versión. Aceptar a la persona sugerida NO la asigna: usa update_retainer_request. ${ASK_FIRST_ES} ${TWO_STEP_ES}`,
     inputSchema: z.object({
         matter_id: matterIdSchema,
         request_id: requestIdSchema,
@@ -203,8 +230,7 @@ export const decideTriageItemTool = defineMcpTool({
     handler: async ({ matter_id, request_id, item_id, ...body }, call) => {
         const scope = await retainerScope(call, matter_id);
         const decided = await decideTriageItem(call.db, { ...(await actorOf(call, scope)), requestId: request_id, itemId: item_id, body });
-        if (!decided.ok) throw refused(decided, "The request or that proposal");
-        return mcpText(await requestAnswer(call, scope, request_id, decided.data));
+        return savedAnswer(call, scope, request_id, decided, "The request or that proposal");
     },
 });
 
@@ -213,7 +239,7 @@ export const runRequestTriage = defineMcpTool({
     title: "Ask Donna to analyze a request",
     description:
         `Has Donna analyse a request again, as the web's «Analizar ahora»: the request's title and the text of its linked documents go to LiTT's classifier and to the workspace's AI route. THIS SPENDS A MODEL KEY (the person's own if they saved one and the firm allows it, otherwise the firm's) and counts against the firm's monthly and the person's daily limit. Tell the person so, and wait for their yes before calling. Waits up to about 45 seconds; otherwise pending is true: read the card with get_retainer_request. Assigns nobody and sends nothing to the client. ${TWO_STEP} | ` +
-        `Pide a Donna analizar de nuevo una solicitud. Gasta la llave propia de la persona, si la guardó y el despacho lo permite, o la del despacho, y cuenta contra los topes: dilo y espera su sí. Si tarda, responde pending y se consulta con get_retainer_request.`,
+        `Pide a Donna analizar de nuevo una solicitud. Gasta la llave propia de la persona, si la guardó y el despacho lo permite, o la del despacho, y cuenta contra los topes: dilo y espera su sí. Si tarda, responde pending y se consulta con get_retainer_request. ${TWO_STEP_ES}`,
     inputSchema: z.object({ matter_id: matterIdSchema, request_id: requestIdSchema }),
     scope: "litt.write",
     lane: "write",
@@ -240,9 +266,13 @@ export const runRequestTriage = defineMcpTool({
                     });
             });
         call.heavy?.hold(() => outcome === null);
-        const done = await waitFor(async () => outcome);
+        let done = await waitFor(async () => outcome);
         if (!done) {
             answeredPending = true;
+            // A run that settled just as the wait ran out is answered, its failure included.
+            done = outcome as typeof done;
+        }
+        if (!done) {
             return mcpText({
                 matter_id: args.matter_id,
                 request_id: args.request_id,
@@ -250,8 +280,7 @@ export const runRequestTriage = defineMcpTool({
                 next: "Donna is still analyzing it. Read the card with get_retainer_request in a moment.",
             });
         }
-        if (!done.ok) throw refused(done, "The request");
-        return mcpText(await requestAnswer(call, scope, args.request_id, done.data));
+        return savedAnswer(call, scope, args.request_id, done, "The request");
     },
 });
 
@@ -260,7 +289,7 @@ export const addMatterMemberTool = defineMcpTool({
     title: "Add a person of the firm to a retainer matter",
     description:
         `Adds ONE member of the firm, by work email, to a retainer matter, from one of its requests, always as editor: they will be able to open EVERYTHING in the matter. Only the matter owner or a firm owner or admin on the matter, never a person in training. TWO STEPS. Step 1: call it WITHOUT confirm: nothing is written; it returns who would be added and a confirm token valid for 10 minutes. TELL the person, and only if they say yes, Step 2: call it again with the same arguments plus that confirm token. Never pass confirm without asking. Sends no message to anybody. ${TWO_STEP} | ` +
-        `Agrega a UNA persona del despacho, por su correo, a un asunto de iguala, siempre como editora: verá TODO el asunto. En dos pasos: sin confirm no escribe y devuelve a quién se agregaría; di qué va a cambiar, espera el sí y vuelve a llamar con el token.`,
+        `Agrega a UNA persona del despacho, por su correo, a un asunto de iguala, siempre como editora: verá TODO el asunto. En dos pasos: sin confirm no escribe y devuelve a quién se agregaría; di qué va a cambiar, espera el sí y vuelve a llamar con el token. ${TWO_STEP_ES}`,
     inputSchema: z.object({
         matter_id: matterIdSchema,
         request_id: requestIdSchema,

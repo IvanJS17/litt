@@ -53,6 +53,9 @@ export const TRIAGE_IN_PROGRESS_CODE = "triage_in_progress";
 export const TRIAGE_ITEM_DECIDED_CODE = "triage_item_decided";
 export const TRIAGE_ITEM_OBSOLETE_CODE = "triage_item_obsolete";
 export const INVALID_TRIAGE_DECISION_CODE = "invalid_triage_decision";
+export const TRIAGE_DRAFTS_WITHHELD_CODE = "triage_drafts_withheld";
+/** The items Donna writes in her own words from the documents. */
+export const DRAFT_KINDS: readonly string[] = ["strategy", "question", "document"];
 
 export const DONNA_CAP_DETAIL = "Límite mensual de Donna alcanzado para este despacho. Se reanuda el día 1 del mes.";
 

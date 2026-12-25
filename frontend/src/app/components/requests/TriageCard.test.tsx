@@ -74,7 +74,7 @@ const card = (over: Partial<TriageCardData> = {}): TriageCardData => ({
   usage: { used: 3, limit: 1000 },
   run: {
     id: "run-1", trigger: "auto", created_at: "2026-11-02T10:00:00Z", classify_status: "ok", generative_status: "ok",
-    docs_total: 1, docs_read: 1, docs_partial: 0, unread: [], quotes_rejected: 0,
+    docs_total: 1, docs_read: 1, docs_partial: 0, read_version_ids: [], unread: [], quotes_rejected: 0,
   },
   items: [
     item({ id: "i-type", kind: "type", type_id: TYPE_B, confidence: 0.9 }),
@@ -85,6 +85,7 @@ const card = (over: Partial<TriageCardData> = {}): TriageCardData => ({
     item({ id: "i-q1", kind: "question", text: "¿Hay anexos firmados?" }),
     item({ id: "i-d1", kind: "document", text: "Respuesta al cliente", purpose: "Contestar la consulta", playbook: { id: "p1", name: "Playbook laboral" } }),
   ],
+  drafts_withheld: false,
   playbooks: [{ id: "p1", name: "Playbook laboral" }],
   suggested_owner: null,
   not_run_reason: null,
@@ -182,6 +183,21 @@ describe("TriageCard", () => {
     expect(await screen.findByText(/Poderes notariales/)).toBeInTheDocument();
     for (const name of ["Accept", "Edit", "Discard", "Analyse again"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     expect(screen.getByText(/up to a responsible lawyer/)).toBeInTheDocument();
+  });
+
+  it("puts one plain line in place of drafts built on a document the reader can no longer open", async () => {
+    const held = card().items.map((one) => (["strategy", "question", "document"].includes(one.kind) ? { ...one, text: null, purpose: null } : one));
+    mocks.getTriageCard.mockResolvedValue(card({ drafts_withheld: true, items: held }));
+    render(
+      <IntlClientProvider locale="es-MX" messages={esMX as never}>
+        <TriageCard projectId="p-1" matterId="m-1" request={request} types={types} assignees={assignees} onChanged={mocks.onChanged} onStale={mocks.onStale} />
+      </IntlClientProvider>,
+    );
+    expect(await screen.findByText("No puedes ver estos borradores porque ya no puedes abrir uno de los documentos que Donna leyó.")).toBeInTheDocument();
+    expect(screen.getByText(/Poderes notariales/)).toBeInTheDocument();
+    for (const heading of ["Estrategia", "Preguntas", "Documentos"]) expect(screen.queryByRole("heading", { name: new RegExp(heading) })).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: /Estrategia/ })).not.toBeInTheDocument();
+    expect(document.querySelector("ol")).toBeNull();
   });
 
   it("says «clasificación no disponible» when Jev failed, and that no AI key means no drafts", async () => {
