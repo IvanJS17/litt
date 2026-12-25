@@ -1023,7 +1023,9 @@ current version; the caller names none.
   call is refused even when that document has nothing pending: withdraw the others one at a time.
 * **Tests.** `mcp.tools.routes.test.ts` (over `/mcp` with the real Word engine), `documents.batchWithdrawal.test.ts`
   (same rows as a withdrawal of one document, storage, lost replies),
-  `documentBatchWithdrawal.postgres.test.ts` (the transaction), `mcp.catalog.test.ts`.
+  `documentBatchWithdrawal.postgres.test.ts` (the transaction), `documentEditBatch.supabase.test.ts` (the rows the
+  backend builds, through the real REST layer: what the database answers, and that its refusal arrives with the
+  code, the message and the document it names), `mcp.catalog.test.ts`.
 
 ### Uploading a new version and labelling versions
 
