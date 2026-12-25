@@ -559,6 +559,25 @@ describe("documents", () => {
         expect((await callTool(token, "search_documents", { query: "renta", scope: "matter" })).code).toBe("invalid_arguments");
     });
 
+    it("answers every search of a burst sent at once on one connection", async () => {
+        as("owner");
+        const token = await connect();
+        const reached = () => audits().filter((a) => a.action === "mcp.search_documents").length;
+        // No search ends before all five calls are in, so they really overlap.
+        const db = h.state!.db as { rpc: (name: string, args: unknown) => Promise<unknown> };
+        const rpcNow = db.rpc.bind(db);
+        db.rpc = async (name, args) => {
+            if (name === "find_document_text") await vi.waitFor(() => expect(reached()).toBe(5));
+            return rpcNow(name, args);
+        };
+        const answers = await Promise.all(
+            ["renta", "mensual", "renta mensual", "de", "renta"].map((query) => callTool(token, "search_documents", { query, scope: "matter", matter_id: PROJECT_PUBLIC })),
+        );
+        expect(answers.map((a) => a.code)).toEqual([null, null, null, null, null]);
+        for (const answer of answers) expect(answer.data.matches.length).toBeGreaterThan(0);
+        expect(calls().map((c) => [c.tool, c.outcome, c.error_code])).toEqual(Array(5).fill(["search_documents", "ok", null]));
+    });
+
     it("list_document_versions marks a held draft and hides hashes and authors", async () => {
         as("owner");
         const out = await callTool(await connect(), "list_document_versions", { document_id: DOC_HELD });
