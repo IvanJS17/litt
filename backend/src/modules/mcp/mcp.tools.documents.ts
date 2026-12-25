@@ -12,7 +12,7 @@ import { PARAGRAPH_VIEWS, paragraphLine } from "../../lib/docxEditInput";
 import { loadActiveVersion } from "../../lib/documentVersions";
 import { isVersionHeld, assertVersionReleasable } from "../../lib/trainingRelease";
 import { TRAINING_APPROVAL_REQUIRED_CODE } from "../../lib/httpError";
-import { getProjectDirectoryLevel } from "../projects/projects.service";
+import { expandProjectFolders, getProjectDirectoryLevel, type ProjectFolderFilter } from "../projects/projects.service";
 import {
     createNoteDocument,
     findDocumentText,
@@ -25,7 +25,7 @@ import {
 import { recordMcpEgress } from "./mcp.calls";
 import { registeredClientNames } from "./mcp.clients";
 import { mcpConfig } from "./mcp.config";
-import { defineMcpTool, mcpText, McpToolError, type McpCall } from "./mcp.tools";
+import { defineMcpTool, MCP_MAX_RESULT_CHARS, mcpText, McpToolError, type McpCall } from "./mcp.tools";
 import { indexMatter, refuse } from "./mcp.tools.documentOps";
 import {
     cursorSchema,
@@ -179,20 +179,49 @@ export const listMatterDocuments = defineMcpTool({
 });
 
 const SEARCH_SCOPES = ["matter", "document", "library"] as const;
+/** Phrases one search call takes, and folders in each of its two lists. */
+const SEARCH_MAX_PHRASES = 5;
+const SEARCH_MAX_FOLDERS = 20;
+
+const folderListSchema = z.array(idSchema("folder_id")).min(1).max(SEARCH_MAX_FOLDERS).optional();
+
+/** A phrase given twice, whatever the case of its letters, is searched once. */
+const distinctPhrases = (queries: string[]) =>
+    queries.filter((query, at) => queries.findIndex((other) => other.toLowerCase() === query.toLowerCase()) === at);
+
+/** What the schema cannot say: which arguments go together. */
+function checkSearchArguments(args: { scope: string; queries: string[]; cursor?: string; folder_ids?: string[]; exclude_folder_ids?: string[] }) {
+    const refuse = (detail: string) => {
+        throw new McpToolError("invalid_arguments", detail);
+    };
+    if (args.scope !== "matter" && (args.folder_ids || args.exclude_folder_ids))
+        refuse("folder_ids and exclude_folder_ids are only for scope matter.");
+    const excluded = new Set(args.exclude_folder_ids?.map((id) => id.toLowerCase()));
+    if (args.folder_ids?.some((id) => excluded.has(id.toLowerCase())))
+        refuse("A folder cannot be in both folder_ids and exclude_folder_ids.");
+    if (args.cursor && distinctPhrases(args.queries).length > 1)
+        refuse("A cursor continues one phrase: send in queries only the phrase whose next_cursor this is.");
+}
 
 export const searchDocuments = defineMcpTool({
     name: "search_documents",
     title: "Search document text",
     description:
-        "Finds a phrase in the stored text of documents: inside one matter, inside one document, or in the person's own library of one workspace. Returns where it occurs (document, version, character offsets) with a short excerpt. The match is literal and case-insensitive; the phrase needs at least 2 characters.",
+        `Finds phrases in the stored text of documents: inside one matter, inside one document, or in the person's own library of one workspace. Send together in queries the phrases you want to find (up to ${SEARCH_MAX_PHRASES}) instead of making several calls; with scope "matter" you can narrow the search by folder with folder_ids or exclude_folder_ids. Returns, for each phrase, where it occurs (document, version, character offsets) with a short excerpt. If phrases_not_returned names phrases, their results did not fit in this reply: search them again in another call. The match is literal and case-insensitive; a phrase needs at least 2 characters.`,
     inputSchema: z.object({
-        query: z.string().trim().min(2).max(500),
+        queries: z
+            .array(z.string().trim().min(2).max(500))
+            .min(1)
+            .max(SEARCH_MAX_PHRASES)
+            .describe(`The phrases to find (1-${SEARCH_MAX_PHRASES}), each searched on its own; one given twice counts once.`),
         scope: z.enum(SEARCH_SCOPES).describe("matter: needs matter_id. document: needs document_id. library: the person's own files in one workspace."),
         matter_id: idSchema("matter_id").optional(),
         document_id: idSchema("document_id").optional(),
         workspace: z.string().optional().describe("Only for scope library. Defaults to the connection's default workspace."),
-        limit: z.number().int().min(1).max(20).optional().describe("How many matches (1-20, default 10)."),
-        cursor: cursorSchema,
+        folder_ids: folderListSchema.describe("Only for scope matter: search only these folders, sub-folders included (ids from get_matter or list_matter_tree). Documents at the matter's top level are then left out."),
+        exclude_folder_ids: folderListSchema.describe("Only for scope matter: leave these folders out, sub-folders included."),
+        limit: z.number().int().min(1).max(20).optional().describe("How many matches per phrase (1-20, default 10)."),
+        cursor: cursorSchema.describe("The next_cursor of one phrase's results, to get its next page; queries must then hold that phrase alone."),
     }),
     scope: "litt.read",
     lane: "read",
@@ -201,6 +230,7 @@ export const searchDocuments = defineMcpTool({
     audit: "strict",
     auditRefs: (args) => ({ projectId: args.matter_id ?? null, documentId: args.document_id ?? null }),
     resolveWorkspace: async (args, call) => {
+        checkSearchArguments(args);
         if (args.scope === "matter") {
             if (!args.matter_id) throw missing("matter_id", "matter");
             return matterWorkspace(call, args.matter_id);
@@ -220,38 +250,54 @@ export const searchDocuments = defineMcpTool({
     },
     handler: async (args, call) => {
         const offset = decodeCursor(args.cursor);
-        const found = await findDocumentText(call.db, {
-            userId: call.principal.userId,
-            userEmail: await call.userEmail(),
-            workspace: call.workspace,
-            scope: args.scope === "matter" ? "project" : args.scope,
-            query: args.query,
-            projectId: args.scope === "matter" ? args.matter_id : null,
-            documentId: args.scope === "document" ? args.document_id : null,
-            limit: args.limit ?? 10,
-            offset,
-        });
-        if (!found.ok) {
-            if (found.kind === "validation") throw new McpToolError("invalid_arguments", found.detail);
-            if (found.kind === "unavailable") throw new McpToolError("unavailable", found.detail, "Try again in a moment.");
-            throw serviceFailure("search documents", found.kind === "error" ? found.error : found.detail);
+        const userId = call.principal.userId;
+        const userEmail = await call.userEmail();
+        let folders: ProjectFolderFilter = { folderIds: null, excludeFolderIds: null };
+        if (args.folder_ids || args.exclude_folder_ids) {
+            const expanded = await expandProjectFolders(call.db, {
+                projectId: args.matter_id!,
+                userId,
+                userEmail,
+                folderIds: args.folder_ids,
+                excludeFolderIds: args.exclude_folder_ids,
+            });
+            if (!expanded.ok) {
+                if (expanded.kind === "not_found")
+                    throw new McpToolError("not_found", expanded.detail, "Use folder ids from get_matter or list_matter_tree.");
+                throw serviceFailure("expand search folders", expanded.kind === "error" ? expanded.error : expanded.detail);
+            }
+            folders = expanded.data;
+        }
+        // One phrase after another: each takes and frees its own search place, so a call holds one at a time.
+        const searched = [];
+        for (const query of distinctPhrases(args.queries)) {
+            const found = await findDocumentText(call.db, {
+                userId,
+                userEmail,
+                workspace: call.workspace,
+                scope: args.scope === "matter" ? "project" : args.scope,
+                query,
+                projectId: args.scope === "matter" ? args.matter_id : null,
+                documentId: args.scope === "document" ? args.document_id : null,
+                limit: args.limit ?? 10,
+                offset,
+                ...folders,
+            });
+            if (!found.ok) {
+                if (found.kind === "validation") throw new McpToolError("invalid_arguments", found.detail);
+                if (found.kind === "unavailable") throw new McpToolError("unavailable", found.detail, "Try again in a moment.");
+                throw serviceFailure("search documents", found.kind === "error" ? found.error : found.detail);
+            }
+            searched.push({ query, ...found.data });
         }
         // A pasante's unapproved draft may not leave LiTT, in a search result either.
-        const versions = [...new Set(found.data.matches.map((match) => match.version_id))];
         const held = new Set<string>();
-        for (const id of versions) if (await isVersionHeld(call.db, id)) held.add(id);
-        const visible = found.data.matches.filter((match) => !held.has(match.version_id));
-        // Excerpts are about to leave: record each document's share first, or do not return them.
-        const sent = new Map<string, { documentId: string; versionId: string; characters: number }>();
-        for (const match of visible) {
-            const entry = sent.get(match.version_id) ?? { documentId: match.document_id, versionId: match.version_id, characters: 0 };
-            entry.characters += match.excerpt.length;
-            sent.set(match.version_id, entry);
-        }
-        for (const entry of sent.values()) await recordEgressOrFail(call, entry.documentId, entry.versionId, entry.characters);
+        for (const id of new Set(searched.flatMap((result) => result.matches.map((match) => match.version_id))))
+            if (await isVersionHeld(call.db, id)) held.add(id);
+        const results = searched.map((result) => ({ ...result, visible: result.matches.filter((match) => !held.has(match.version_id)) }));
         const token = randomBytes(9).toString("base64url");
-        return mcpText({
-            query: args.query,
+        const groups = results.map(({ query, matches, visible, coverage, next_offset }) => ({
+            query,
             matches: visible.map((match) => ({
                 document_id: match.document_id,
                 version_id: match.version_id,
@@ -264,11 +310,25 @@ export const searchDocuments = defineMcpTool({
                 excerpt_start_char: match.excerpt_start_char,
                 excerpt: untrusted(match.excerpt, token),
             })),
-            withheld_until_approved: held.size > 0 ? found.data.matches.length - visible.length : 0,
-            coverage: found.data.coverage,
-            next_cursor: found.data.next_offset == null ? null : encodeCursor(found.data.next_offset),
-            notice: UNTRUSTED_NOTICE,
-        });
+            withheld_until_approved: matches.length - visible.length,
+            coverage,
+            next_cursor: next_offset == null ? null : encodeCursor(next_offset),
+        }));
+        // One reply carries a bounded text. The phrases whose results do not fit, from the last one back, are named
+        // instead of sent; the first phrase is always answered.
+        const reply = (kept: number) =>
+            mcpText({ results: groups.slice(0, kept), phrases_not_returned: groups.slice(kept).map((group) => group.query), notice: UNTRUSTED_NOTICE });
+        let kept = groups.length;
+        while (kept > 1 && reply(kept).content[0]!.text.length > MCP_MAX_RESULT_CHARS) kept -= 1;
+        // Excerpts are about to leave: record each document's share of all that leave first, or do not return them.
+        const sent = new Map<string, { documentId: string; versionId: string; characters: number }>();
+        for (const match of results.slice(0, kept).flatMap((result) => result.visible)) {
+            const entry = sent.get(match.version_id) ?? { documentId: match.document_id, versionId: match.version_id, characters: 0 };
+            entry.characters += match.excerpt.length;
+            sent.set(match.version_id, entry);
+        }
+        for (const entry of sent.values()) await recordEgressOrFail(call, entry.documentId, entry.versionId, entry.characters);
+        return reply(kept);
     },
 });
 

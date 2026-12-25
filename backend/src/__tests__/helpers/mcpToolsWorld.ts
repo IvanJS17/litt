@@ -248,6 +248,9 @@ export function buildWorld() {
                 if (args.p_scope === "document" && doc.id !== args.p_document_id) continue;
                 if (args.p_scope === "library" && doc.project_id) continue;
                 if (String(doc.org_id ?? "personal") !== args.p_workspace) continue;
+                // The folder filter of the SQL function (documents.textSearch.sql proves the real one).
+                if (args.p_folder_ids && !(args.p_folder_ids as unknown[]).includes(doc.folder_id)) continue;
+                if (args.p_exclude_folder_ids && (args.p_exclude_folder_ids as unknown[]).includes(doc.folder_id)) continue;
                 const access = await ensureDocAccess(doc as never, String(args.p_user_id), String(args.p_user_email ?? ""), db);
                 if (!access.ok) continue;
                 const version = tables.document_versions.find((v) => v.id === doc.current_version_id)!;

@@ -159,9 +159,11 @@ $$;
 rollback;
 
 -- B + C. Upstream's migration run over it loses every guard; LiTT's guards
--- migration after it restores them all.
+-- migration after it restores them all. find_document_text had its ten former
+-- arguments then: the later signature goes first, or there would be two.
 begin;
 select pg_temp.skills_fixture();
+drop function public.find_document_text(text,text,text,text,text,uuid,uuid,uuid,integer,integer,uuid[],uuid[]);
 \ir ../../../migrations/20261210_02_rename_workflows_to_skills.sql
 do $$
 declare broken text[] := pg_temp.skills_guards_broken();
@@ -175,6 +177,14 @@ do $$
 declare broken text[] := pg_temp.skills_guards_broken();
 begin
   assert coalesce(array_length(broken,1),0) = 0, 'after 20261215_01: broken guards: ' || array_to_string(broken,'; ');
+end;
+$$;
+-- The folder filter redefines find_document_text: its guards hold there too.
+\ir ../../../migrations/20261224_04_litt_search_folder_filter.sql
+do $$
+declare broken text[] := pg_temp.skills_guards_broken();
+begin
+  assert coalesce(array_length(broken,1),0) = 0, 'after 20261224_04: broken guards: ' || array_to_string(broken,'; ');
 end;
 $$;
 rollback;

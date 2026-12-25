@@ -8,7 +8,7 @@ vi.mock("../../../lib/access", async (original) => ({
 vi.mock("../../../lib/dbq/enqueue", () => ({
   enqueueStorageCleanup: mocks.cleanup,
 }));
-import { createProject, updateProject, createProjectFolder, updateProjectFolder, deleteProjectFolder } from "../projects.service";
+import { createProject, updateProject, createProjectFolder, updateProjectFolder, deleteProjectFolder, expandProjectFolders } from "../projects.service";
 import {
   createLibraryFolder,
   updateLibraryFolder,
@@ -251,4 +251,30 @@ it("counts a folder name in characters, not UTF-16 units: 200 emoji are accepted
   expect(await createProjectFolder(accepted.db, { ...actor, name: fits })).toMatchObject({ ok: true });
   expect(await updateProjectFolder(accepted.db, { ...actor, body: { name: fits } })).toMatchObject({ ok: true });
   accepted.done();
+});
+
+describe("the folders a search is narrowed to", () => {
+  // Alfa > Anexos > Notas, and beside Alfa: Carpeta vieja > Copias.
+  const tree = [
+    { id: "alfa", parent_folder_id: null }, { id: "anexos", parent_folder_id: "alfa" }, { id: "notas", parent_folder_id: "anexos" },
+    { id: "vieja", parent_folder_id: null }, { id: "copias", parent_folder_id: "vieja" },
+  ];
+  const expand = (lists: { folderIds?: string[]; excludeFolderIds?: string[] }) =>
+    expandProjectFolders(scriptedDb(paged("project_subfolders", tree)).db, { projectId: "p", userId: "actor", ...lists });
+
+  it("takes each folder with its sub-folders, at any depth, and leaves the other branches", async () => {
+    expect(await expand({ folderIds: ["alfa"] })).toEqual({ ok: true, data: { folderIds: ["alfa", "anexos", "notas"], excludeFolderIds: null } });
+    expect(await expand({ excludeFolderIds: ["vieja"] })).toEqual({ ok: true, data: { folderIds: null, excludeFolderIds: ["vieja", "copias"] } });
+    expect(await expand({ folderIds: ["alfa", "notas"], excludeFolderIds: ["anexos"] })).toEqual({
+      ok: true, data: { folderIds: ["alfa", "notas", "anexos"], excludeFolderIds: ["anexos", "notas"] },
+    });
+  });
+
+  it("names an id that is not a folder of the matter, and reads nothing for a matter the person cannot open", async () => {
+    expect(await expand({ folderIds: ["alfa", "ajena"] })).toEqual({ ok: false, kind: "not_found", detail: "Folder ajena was not found in this matter." });
+    mocks.access.mockResolvedValue({ ok: false });
+    const fake = scriptedDb([]);
+    expect(await expandProjectFolders(fake.db, { projectId: "p", userId: "actor", folderIds: ["alfa"] })).toMatchObject({ ok: false, kind: "not_found" });
+    fake.done();
+  });
 });

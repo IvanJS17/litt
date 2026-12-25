@@ -58,6 +58,8 @@ export {
   deleteProjectFolder,
   moveProjectDocument,
   resolveProjectFolderPath,
+  expandProjectFolders,
+  type ProjectFolderFilter,
 } from "./projects.folders";
 
 export {

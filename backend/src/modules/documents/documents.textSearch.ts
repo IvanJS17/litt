@@ -61,6 +61,8 @@ export async function findDocumentText(db: Db, args: {
   scope: string; query: string; projectId?: string | null;
   documentId?: string | null; versionId?: string | null;
   limit?: number; offset?: number;
+  /** Scope project only: exact folder ids (the caller adds the folders below each one). */
+  folderIds?: string[] | null; excludeFolderIds?: string[] | null;
 }): Promise<ServiceResult<DocumentTextSearch>> {
   const limit = args.limit ?? 10;
   const offset = args.offset ?? 0;
@@ -71,7 +73,8 @@ export async function findDocumentText(db: Db, args: {
     || (args.scope === "project" && !args.projectId)
     || (args.scope === "document" && !args.documentId)
     || (args.versionId && args.scope !== "document")
-    || [args.projectId, args.documentId, args.versionId].some((id) => id != null && !UUID.test(id))) {
+    || ((args.folderIds || args.excludeFolderIds) && args.scope !== "project")
+    || [args.projectId, args.documentId, args.versionId, ...(args.folderIds ?? []), ...(args.excludeFolderIds ?? [])].some((id) => id != null && !UUID.test(id))) {
     return failure("validation", "Choose a scope and a phrase of 2–500 characters, with a limit of 1–20.");
   }
   if (!(await takeSearchPlace(args.userId)))
@@ -82,6 +85,7 @@ export async function findDocumentText(db: Db, args: {
       p_workspace: args.workspace ?? "personal", p_scope: args.scope, p_query: args.query,
       p_project_id: args.projectId ?? null, p_document_id: args.documentId ?? null,
       p_version_id: args.versionId ?? null, p_limit: limit, p_offset: offset,
+      p_folder_ids: args.folderIds ?? null, p_exclude_folder_ids: args.excludeFolderIds ?? null,
     });
     if (error) return internalFailure(error);
     const found = data as DocumentTextSearch;

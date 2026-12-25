@@ -264,7 +264,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `find_matters` | `litt.read` | read-only | Lists or searches matters in one workspace (default: the connection's), newest activity first, with `match_score` and `ambiguous` when a query is given. Cursor pagination. |
 | `get_matter` | `litt.read` | read-only | One matter: details, role, folders, document count (the matter's index is not counted, as in `list_matter_tree`), `index` (`document_id`, `up_to_date`), participants (display name and role only, no addresses). |
 | `list_matter_documents` | `litt.read` | read-only | Documents and sub-folders of one folder level, with current version, status, `has_scan_pages`, `training_held`. Cursor pagination. |
-| `search_documents` | `litt.read` | read-only, strict audit | Literal phrase search in the stored text of a matter, one document or the person's library; located excerpts (version id and character offsets). |
+| `search_documents` | `litt.read` | read-only, strict audit | Literal search of 1 to 5 phrases in the stored text of a matter (all of it or some folders), one document or the person's library; located excerpts (version id and character offsets), grouped by phrase. See «Searching document text». |
 | `read_document` | `litt.read` | read-only, strict audit | A window of a version's stored text (`offset`, `limit_chars` ≤ 60 000, default 30 000) with `next_offset` and `total_chars`. With `view` (`final`, `original`, `marked`), `from_paragraph` or `to_paragraph`, a Word version by numbered paragraph; see «Reading by paragraph». |
 | `list_document_versions` | `litt.read` | read-only | Versions of a document: number, source, size, `training_held`, `label`, `created_by` (the person's name, as on their tracked changes) and `via_app` (the connected application the uploaded file arrived through). See «Uploading a new version and labelling versions». |
 | `create_matter` | `litt.write` | additive (`destructiveHint: false`), strict audit | Creates an empty matter with `createProject`, the service behind `POST /projects`: `name` (required, ≤ 300), optional `workspace` (default: the connection's), `matter_number` (the web's `cm_number`, ≤ 100), `practice` (≤ 100) and `visibility` (`private` default, or `organization`, firms only). Returns `id`, `name`, `matter_number`, `practice`, `workspace`, `visibility` and `url` to open it. Membership of the firm, Personal closed to managed accounts and who may open a matter to the firm are the web's rules. |
@@ -655,6 +655,54 @@ document, carries no document text and changes nothing. It goes away when the re
   with no tool behind it: it is the same fixed text for everyone. It needs the same token, Terms
   and read budget as any request.
 * **Which clients show it** is not established until it has been tried with them.
+
+### Searching document text (`mcp.tools.documents.ts`)
+
+`search_documents` looks only at the current version of each document. The match is literal and
+case-insensitive.
+
+| Argument | Meaning |
+| --- | --- |
+| `queries` | 1 to 5 phrases of 2 to 500 characters. A phrase given twice, whatever its case, is searched once. |
+| `scope` | `matter` (with `matter_id`), `document` (with `document_id`) or `library` (with `workspace`, default: the connection's). |
+| `folder_ids`, `exclude_folder_ids` | Only with `scope: "matter"`, at most 20 ids each, and no id in both. Search only these folders, or leave these out; each folder includes its sub-folders. With `folder_ids`, documents at the matter's top level are left out. An id that is not a folder of the matter answers `not_found` and names it. |
+| `limit` | Matches per phrase, 1 to 20 (default 10). |
+| `cursor` | The `next_cursor` of one phrase's results; `queries` then holds that phrase alone. Send the same scope and folders again. |
+
+A matter that keeps old copies as separate documents in a folder, searched without them:
+
+```json
+{ "queries": ["Parte A", "fecha por definir"], "scope": "matter", "matter_id": "<matter id>",
+  "exclude_folder_ids": ["<id of «Carpeta vieja»>"] }
+```
+
+The answer has one element per phrase, in the order asked:
+
+```json
+{ "results": [
+    { "query": "Parte A",
+      "matches": [ { "document_id": "…", "version_id": "…", "version_number": 2, "filename": "Alfa.docx",
+                     "file_type": "docx", "start_char": 120, "end_char": 127, "excerpt_start_char": 0,
+                     "excerpt": "<<<LITT_UNTRUSTED_DOCUMENT_TEXT …>>>\n…\n<<<END_…>>>" } ],
+      "withheld_until_approved": 0,
+      "coverage": { "total_versions": 4, "indexed_versions": 4, "pending_versions": 0, "failed_versions": 0,
+                    "versions_needing_ocr": 0, "search_incomplete": false },
+      "next_cursor": null },
+    { "query": "fecha por definir", "matches": [], "…": "…" } ],
+  "phrases_not_returned": [],
+  "notice": "…" }
+```
+
+`coverage` counts what is inside the folder filter. The phrases are searched one after another, so
+one call holds one of the person's search places at a time. A phrase that runs out of its time
+budget says so in its own `coverage` (`search_incomplete`, `incomplete_notice`) and the others are
+answered; any other failure of one phrase fails the call. The call writes one audit row, and what
+leaves is recorded once per version, over all the phrases answered, before anything is returned.
+
+One reply carries at most 100 000 characters. When the results of every phrase do not fit, the last
+phrases are named in `phrases_not_returned` instead of answered, their excerpts do not leave and are
+not recorded as having left, and the client searches them in another call. The first phrase is always
+answered; with ordinary text, one phrase at the highest `limit` takes under half of that size.
 
 ### Proposing changes (`mcp.tools.documentChanges.ts`)
 
