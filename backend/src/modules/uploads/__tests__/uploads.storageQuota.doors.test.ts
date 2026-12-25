@@ -15,7 +15,8 @@ import { describe, expect, it } from "vitest";
 // working when the space is full (uploadSessions.routes.test.ts and
 // uploads.storageQuota.sql exercise both). The other server writers (generated
 // documents, the assistant's edits, the Markdown save, derived documents, the
-// edit resolution, the review's edited version, the approved review report) ask through `requireStorageRoom`
+// edit resolution, the review's edited version, the approved review report, a
+// batch of edits over several documents) ask through `requireStorageRoom`
 // before they store, with the same margin; downloads and deletions never ask. Two reads, a person's own
 // personal space and a firm's space (owners and administrators), only report
 // the usage and refuse nothing. This pins which files may know about the quota.
@@ -54,6 +55,7 @@ describe("who asks the storage quota", () => {
       "modules/chat/engine/tools/toolDispatcher.ts",
       "modules/documents/documents.convert.ts",
       "modules/documents/documents.copyFiles.ts",
+      "modules/documents/documents.editBatch.ts",
       "modules/documents/documents.edits.ts",
       "modules/documents/documents.markdown.ts",
       "modules/documents/documents.reviewPublication.ts",
@@ -138,6 +140,7 @@ describe("who asks the storage quota", () => {
       "lib/storageQuota.ts",
       "modules/chat/engine/tools/documentOps.ts",
       "modules/documents/documents.convert.ts",
+      "modules/documents/documents.editBatch.ts",
       "modules/documents/documents.edits.ts",
       "modules/documents/documents.markdown.ts",
       "modules/documents/documents.reviewPublication.ts",

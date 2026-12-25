@@ -1,7 +1,7 @@
 // The tools /mcp offers. Each one is declared with defineMcpTool in a
 // mcp.tools.<topic>.ts file (context, matters, documents, uploads, playbooks,
 // tabular, chat, projectChats, tabularChats, firmProfile, donna, requests, skills,
-// documentOps, scans, documentChanges, documentComments, versionLabel, organize, sharing, exportDocument, playbookWrites, trash) or, for the panel
+// documentOps, scans, documentChanges, documentBatch, documentComments, versionLabel, organize, sharing, exportDocument, playbookWrites, trash) or, for the panel
 // test, in mcp.panel.ts, and listed here. They get scope enforcement, the
 // per-grant budget, the live workspace check and the audit from mcp.tools.ts.
 
@@ -83,6 +83,7 @@ import {
     resolveDocumentChangesTool,
     withdrawDocumentChangesTool,
 } from "./mcp.tools.documentChanges";
+import { applyDocumentBatchTool, prepareDocumentBatchTool } from "./mcp.tools.documentBatch";
 import { listDocumentCommentsTool } from "./mcp.tools.documentComments";
 import { getDocumentOutlineTool } from "./mcp.tools.documentOutline";
 import { setDocumentVersionLabelTool } from "./mcp.tools.versionLabel";
@@ -203,6 +204,8 @@ export const MCP_TOOLS: readonly AnyMcpTool[] = [
     listDocumentChangesTool,
     resolveDocumentChangesTool,
     withdrawDocumentChangesTool,
+    prepareDocumentBatchTool,
+    applyDocumentBatchTool,
     listDocumentCommentsTool,
     getDocumentOutlineTool,
     setDocumentVersionLabelTool,

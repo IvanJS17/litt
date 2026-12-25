@@ -107,6 +107,8 @@ import {
     VERSION_PUBLIC,
     type PersonName,
 } from "../helpers/mcpToolsWorld";
+import { signTicket } from "../../modules/mcp/mcp.tickets";
+import { deleteFileBestEffort } from "../../lib/storage";
 
 const ISSUER = "https://mcp.test.example";
 const RESOURCE = `${ISSUER}/mcp`;
@@ -2559,6 +2561,17 @@ describe("a connection withdrawing what it proposed (withdraw_document_changes)"
     }
     const twoInsertions = { paragraph_edits: [{ op: "insert_after", anchor: 1, text: ADDED }, { op: "insert_before", anchor: 2, text: SECOND }] };
 
+    it("refuses a version held for approval, as editing and deciding do", async () => {
+        const mine = await connectAs("owner");
+        const edits = [substitute("primera", "segunda", "cláusula ", ".")];
+
+        const refused = await tool(mine.token, "withdraw_document_changes", { document_id: DOC_HELD, base_version_id: VERSION_HELD, all: true });
+        const edited = await tool(mine.token, "edit_document", { document_id: DOC_HELD, base_version_id: VERSION_HELD, edits });
+
+        expect([refused.code, edited.code]).toEqual(["training_approval_required", "training_approval_required"]);
+        expect(h.written).toEqual([]);
+    });
+
     it("takes back its own proposals with no confirmation, as a new version, and records it apart from a confirmed rejection", async () => {
         await contract(FIRST, LAST);
         const mine = await connectAs("owner");
@@ -2743,5 +2756,293 @@ describe("a connection withdrawing what it proposed (withdraw_document_changes)"
         expect(versions()).toHaveLength(written);
         expect(await lines(mine.token)).toEqual(before);
         expect([row(figure).status, row(foreign).status]).toEqual(["pending", "pending"]);
+    });
+});
+
+describe("a batch of edits over several documents (prepare_document_batch, apply_document_batch)", () => {
+    beforeEach(signing);
+
+    const DOCS = [
+        { id: DOC_PUBLIC, version: VERSION_PUBLIC, path: "p/1", filename: "contrato.docx" },
+        { id: "bbbbbbbb-0000-4000-8000-00000000000a", version: "cccccccc-0000-4000-8000-00000000000a", path: "p/a", filename: "anexo.docx" },
+        { id: "bbbbbbbb-0000-4000-8000-00000000000b", version: "cccccccc-0000-4000-8000-00000000000b", path: "p/b", filename: "pagare.docx" },
+    ];
+    const LINES = ["La Parte A paga la renta.", "Firmas."];
+    const SWAP = substitute("Parte A", "Parte B", "La ", " paga", "Cambia quien paga");
+    const ADDED = "El anticipo es de 300 pesos.";
+
+    const rowOf = (id: string) => tables().documents.find((d) => d.id === id)!;
+    const versionRow = (id: string) => tables().document_versions.find((v) => v.id === id)!;
+
+    function addDocument(doc: (typeof DOCS)[number], over: object = {}) {
+        tables().documents.push({ ...rowOf(DOC_PUBLIC), id: doc.id, current_version_id: doc.version, ...over });
+        tables().document_versions.push({ ...versionRow(VERSION_PUBLIC), id: doc.version, document_id: doc.id, storage_path: doc.path, filename: doc.filename });
+    }
+
+    /** Three Word documents of the public matter. */
+    async function three(lines: string[] = LINES) {
+        const bytes = await word(lines);
+        for (const doc of DOCS) h.bytes.set(doc.path, bytes);
+        for (const doc of DOCS.slice(1)) addDocument(doc);
+        tables().document_edits = [];
+        const db = h.state!.db as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
+        const rpcOf = db.rpc.bind(db);
+        db.rpc = async (fn, args) => {
+            if (fn !== "activate_document_version") return rpcOf(fn, args);
+            rowOf(String(args.p_document_id)).current_version_id = args.p_version_id;
+            return { data: true, error: null };
+        };
+    }
+    const entry = (i: number, change: object = { edits: [SWAP] }) => ({ document_id: DOCS[i].id, base_version_id: DOCS[i].version, ...change });
+    const all = () => [entry(0), entry(1), entry(2, { paragraph_edits: [{ op: "insert_after", anchor: "Firmas.", text: ADDED }] })];
+    async function tool(token: string, name: string, args: object) {
+        const out = await callTool(token, name, args);
+        for (const [path, bytes] of h.uploaded) h.bytes.set(path, bytes);
+        return out;
+    }
+    const prepare = (token: string, documents: object[]) => tool(token, "prepare_document_batch", { documents });
+    const apply = (token: string, documents: object[], confirm: string) => tool(token, "apply_document_batch", { documents, confirm });
+    async function connectAs(person: PersonName, opts: Parameters<typeof connect>[0] = {}) {
+        as(person);
+        const token = await connect(opts);
+        return { token, grant: String(tables().mcp_grants[tables().mcp_grants.length - 1].id) };
+    }
+    /** A token for the three documents, and the connection that holds it. */
+    async function prepared(documents: object[] = all()) {
+        const mine = await connectAs("owner");
+        const out = await prepare(mine.token, documents);
+        expect(out.ok, out.raw).toBe(true);
+        return { ...mine, confirm: out.data.confirm_token as string, documents };
+    }
+    const nothingWritten = () => {
+        expect(tables().document_edits).toEqual([]);
+        expect(tables().document_versions.filter((v) => v.source === "assistant_edit")).toEqual([]);
+        expect(audits().map((a) => a.action)).not.toContain("mcp.document_batch_applied");
+    };
+
+    it("shows every change of every document, writes nothing, then writes all of them with their connection and batch", async () => {
+        await three();
+        const mine = await connectAs("owner");
+
+        const seen = await prepare(mine.token, all());
+
+        expect(seen.data).toMatchObject({ nothing_written: true, confirmation_required: true, document_count: 3, change_count: 3 });
+        expect(seen.data.documents.map((d: { document_id: string; title: string; base_version_id: string; change_count: number }) => [d.document_id, d.title, d.base_version_id, d.change_count]))
+            .toEqual(DOCS.map((d) => [d.id, d.filename, d.version, 1]));
+        expect(unwrapUntrusted(seen.data.documents[0].changes)).toBe("1. edits[0]: delete «A», insert «B»");
+        // A paragraph's text is part of the list the person confirms.
+        expect(unwrapUntrusted(seen.data.documents[2].changes)).toBe(`1. paragraph_edits[0]: insert «${ADDED}»`);
+        expect(seen.data.next_step).toContain("apply_document_batch");
+        expect(audits().filter((a) => a.action === "mcp.client_ai_egress").map((a) => a.document_id)).toEqual(DOCS.map((d) => d.id));
+        expect(h.written).toEqual([]);
+        nothingWritten();
+
+        const done = await apply(mine.token, all(), seen.data.confirm_token);
+
+        expect(done.ok, done.raw).toBe(true);
+        expect(done.data).toMatchObject({ document_count: 3, change_count: 3 });
+        const batchId = done.data.batch_id as string;
+        const written = done.data.documents as { document_id: string; version_id: string; version_number: number; previous_version_id: string; changes: { edit_id: string; reason: string | null }[] }[];
+        expect(written.map((d) => [d.document_id, d.previous_version_id, d.version_number])).toEqual(DOCS.map((d) => [d.id, d.version, 2]));
+        for (const d of written) expect(rowOf(d.document_id).current_version_id).toBe(d.version_id);
+        expect(written[0].changes).toEqual([{ number: 1, edit_id: expect.any(String), reason: "Cambia quien paga" }]);
+        expect(tables().document_edits.map((e) => [e.id, e.document_id, e.batch_id, e.origin_grant_id, e.status]))
+            .toEqual(written.map((d) => [d.changes[0].edit_id, d.document_id, batchId, mine.grant, "pending"]));
+        // No text of any document in the answer or in the record of the batch.
+        for (const text of ["Parte A", "Parte B", "la renta", ADDED]) expect(done.raw).not.toContain(text);
+        const events = audits().filter((a) => a.action === "mcp.document_batch_applied");
+        expect(events).toMatchObject([{ user_id: PEOPLE.owner.id, project_id: PROJECT_PUBLIC, detail: expect.objectContaining({
+            grant_id: mine.grant,
+            batch_id: batchId,
+            documents: written.map((d) => ({ document_id: d.document_id, from_version_id: d.previous_version_id, version_id: d.version_id, edit_ids: d.changes.map((c) => c.edit_id) })),
+        }) }]);
+        expect(JSON.stringify(events)).not.toContain(ADDED);
+        expect(audits().filter((a) => a.action === "mcp.apply_document_batch")).toMatchObject([{ user_id: PEOPLE.owner.id }]);
+
+        // Each document's changes say their batch, and this connection takes them back one document at a time.
+        for (const d of written) {
+            const listed = await tool(mine.token, "list_document_changes", { document_id: d.document_id });
+            expect(listed.data.changes).toMatchObject([{ edit_id: d.changes[0].edit_id, batch_id: batchId, withdrawable: true }]);
+            const back = await tool(mine.token, "withdraw_document_changes", { document_id: d.document_id, base_version_id: d.version_id, all: true });
+            expect(back.data, back.raw).toMatchObject({ withdrawn: 1, remaining_pending: 0 });
+        }
+
+        // The same token again: the documents have moved on.
+        expect((await apply(mine.token, all(), seen.data.confirm_token)).code).toBe("batch_stale");
+    });
+
+    it("makes no confirmation when an edit of the second document cannot be located, and names it", async () => {
+        await three();
+        const mine = await connectAs("owner");
+
+        const seen = await prepare(mine.token, [entry(0), entry(1, { edits: [SWAP, substitute("Parte Z", "Parte B", "", "")] })]);
+
+        expect(seen.data.confirm_token).toBeUndefined();
+        expect(seen.data.problem.code).toBe("edit_not_applied");
+        expect(seen.data.not_applied).toEqual([{ document_id: DOCS[1].id, list: "edits", index: 1, reason: expect.stringContaining("Parte Z") }]);
+        expect(h.written).toEqual([]);
+        nothingWritten();
+    });
+
+    it("changes no document when one moved, or its stored file was rewritten, after preparing", async () => {
+        await three();
+        const moved = await prepared();
+        rowOf(DOCS[2].id).current_version_id = "cccccccc-0000-4000-8000-0000000000ff";
+
+        const stale = await apply(moved.token, moved.documents, moved.confirm);
+
+        expect(stale.code).toBe("batch_stale");
+        expect(stale.data.detail).toContain(`documents[2] (${DOCS[2].id})`);
+        rowOf(DOCS[2].id).current_version_id = DOCS[2].version;
+        // The same version, holding another object than the one the person was shown.
+        h.bytes.set("p/a-rewritten", await word(LINES));
+        versionRow(DOCS[1].version).storage_path = "p/a-rewritten";
+
+        expect((await apply(moved.token, moved.documents, moved.confirm)).code).toBe("batch_stale");
+        expect(h.written).toEqual([]);
+        nothingWritten();
+    });
+
+    it("removes the stored files when a document moves while the batch is being written", async () => {
+        await three();
+        const mine = await prepared();
+        const db = h.state!.db as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
+        const rpcOf = db.rpc.bind(db);
+        db.rpc = async (fn, args) => {
+            if (fn === "commit_document_edit_batch") rowOf(DOCS[2].id).current_version_id = "cccccccc-0000-4000-8000-0000000000ff";
+            return rpcOf(fn, args);
+        };
+        vi.mocked(deleteFileBestEffort).mockClear();
+
+        const out = await apply(mine.token, mine.documents, mine.confirm);
+
+        expect(out.code).toBe("batch_stale");
+        expect(out.data.detail).toContain(`documents[2] (${DOCS[2].id})`);
+        expect(h.written).toHaveLength(3);
+        expect(vi.mocked(deleteFileBestEffort).mock.calls.map((call) => call[0])).toEqual(h.written);
+        nothingWritten();
+    });
+
+    it("applies only what was prepared, to the connection and workspace it was prepared for, while the confirmation lasts", async () => {
+        await three();
+        const mine = await prepared();
+        const otherConnection = await connectAs("owner");
+        const otherPerson = await connectAs("editor");
+
+        const changed = await apply(mine.token, [entry(0, { edits: [{ ...SWAP, replace: "Parte C" }] }), ...mine.documents.slice(1)], mine.confirm);
+        expect(changed.code).toBe("batch_changed");
+        expect((await apply(mine.token, mine.documents.slice(0, 2), mine.confirm)).code).toBe("batch_changed");
+        expect((await apply(otherConnection.token, mine.documents, mine.confirm)).code).toBe("confirmation_invalid");
+        expect((await apply(otherPerson.token, mine.documents, mine.confirm)).code).toBe("confirmation_invalid");
+        expect((await apply(mine.token, mine.documents, `${mine.confirm}x`)).code).toBe("confirmation_invalid");
+        const claims = JSON.parse(Buffer.from(mine.confirm.split(".")[0], "base64url").toString("utf8"));
+        const old = signTicket({ kind: claims.kind, u: claims.u, g: claims.g, w: claims.w, d: claims.d }, Date.now() - 11 * 60_000, 10 * 60).ticket;
+        expect((await apply(mine.token, mine.documents, old)).code).toBe("confirmation_expired");
+        const elsewhere = signTicket({ kind: claims.kind, u: claims.u, g: claims.g, w: ORG2, d: claims.d }, Date.now(), 10 * 60).ticket;
+        expect((await apply(mine.token, mine.documents, elsewhere)).code).toBe("confirmation_invalid");
+
+        expect(h.written).toEqual([]);
+        nothingWritten();
+    });
+
+    it("refuses a viewer, an outsider, a connection without the write permission and a person in training", async () => {
+        await three();
+        const viewer = await connectAs("viewer");
+        const refused = await prepare(viewer.token, all());
+        expect(refused.code).toBe("forbidden");
+        expect(refused.data.detail).toContain(`documents[0] (${DOC_PUBLIC})`);
+
+        const outsider = await connectAs("outsider", { workspaces: [ORG2] });
+        expect((await prepare(outsider.token, all())).code).toBe("not_found");
+
+        const reader = await connectAs("owner", { scopes: ["litt.read"] });
+        const names = bodyOf(await rpc(reader.token, "tools/list")).result!.tools!.map((t) => t.name);
+        expect(names).toContain("prepare_document_batch");
+        expect(names).not.toContain("apply_document_batch");
+
+        tables().training_stages.push({ org_id: ORG, trainee_user_id: PEOPLE.apprentice.id, practice: null, stage: "pasante" });
+        const apprentice = await connectAs("apprentice");
+        expect((await prepare(apprentice.token, all())).code).toBe("training_stage_refused");
+        expect((await apply(apprentice.token, all(), "x")).code).toBe("training_stage_refused");
+
+        expect(audits().map((a) => a.action)).not.toContain("mcp.client_ai_egress");
+        expect(h.written).toEqual([]);
+        nothingWritten();
+    });
+
+    it("refuses a held version, a file that is not Word, two matters, two workspaces and a repeated document, naming the document", async () => {
+        await three();
+        const mine = await connectAs("owner");
+        h.bytes.set("p/3", await word(LINES));
+
+        const held = await prepare(mine.token, [entry(0), { document_id: DOC_HELD, base_version_id: VERSION_HELD, edits: [SWAP] }]);
+        expect(held.code).toBe("training_approval_required");
+        expect(held.data.detail).toContain(`documents[1] (${DOC_HELD})`);
+
+        versionRow(DOCS[1].version).file_type = "pdf";
+        const notWord = await prepare(mine.token, [entry(0), entry(1)]);
+        expect(notWord.code).toBe("not_a_word_document");
+        expect(notWord.data.detail).toContain(`documents[1] (${DOCS[1].id})`);
+
+        const matters = await prepare(mine.token, [entry(0), { document_id: DOC_PRIVATE, base_version_id: VERSION_PRIVATE, edits: [SWAP] }]);
+        expect(matters.code).toBe("mixed_matter");
+        expect(matters.data.detail).toContain(DOC_PRIVATE);
+
+        const twice = await prepare(mine.token, [entry(0), entry(0)]);
+        expect(twice.code).toBe("duplicate_document");
+
+        const other = { id: "bbbbbbbb-0000-4000-8000-00000000000c", version: "cccccccc-0000-4000-8000-00000000000c", path: "p/c", filename: "otro.docx" };
+        h.bytes.set(other.path, await word(LINES));
+        addDocument(other, { org_id: ORG2, project_id: null, user_id: PEOPLE.narrow.id });
+        const both = await connectAs("narrow", { workspaces: [ORG, ORG2] });
+        const spaces = await prepare(both.token, [entry(0), { document_id: other.id, base_version_id: other.version, edits: [SWAP] }]);
+        expect(spaces.code).toBe("mixed_workspace");
+        expect(spaces.data.detail).toContain(other.id);
+
+        expect(audits().map((a) => a.action)).not.toContain("mcp.client_ai_egress");
+        expect(h.written).toEqual([]);
+        nothingWritten();
+    });
+
+    it("confirms at most 100 changes, counted after the simulation, and cuts each text at 200 characters", async () => {
+        await three(Array.from({ length: 101 }, (_, i) => `Renglon ${i} Alfa fin.`));
+        const mine = await connectAs("owner");
+        const every = { find: "Alfa", replace: "Beta", context_before: "", context_after: "", occurrence: "all" };
+
+        const many = await prepare(mine.token, [entry(0, { edits: [every] })]);
+
+        expect(many.data).toMatchObject({ change_count: 101, problem: { code: "too_many_changes" } });
+        expect(many.data.confirm_token).toBeUndefined();
+        expect(many.data.documents[0].changes).toBeNull();
+        expect(audits().map((a) => a.action)).not.toContain("mcp.client_ai_egress");
+
+        const long = "informe ".repeat(60);
+        const cut = await prepare(mine.token, [entry(1, { paragraph_edits: [{ op: "insert_after", anchor: 1, text: long }] })]);
+        const shown = /insert «(.*)»/.exec(unwrapUntrusted(cut.data.documents[0].changes))![1];
+        expect(Array.from(shown)).toHaveLength(200);
+        expect(shown.endsWith("…")).toBe(true);
+    });
+
+    it("makes no confirmation of a list that does not fit in one reply, and records only what left", async () => {
+        await three();
+        for (const doc of DOCS) versionRow(doc.version).filename = `${"n".repeat(40_000)}.docx`;
+        const mine = await connectAs("owner");
+
+        const seen = await prepare(mine.token, all());
+
+        expect(seen.data.problem.code).toBe("list_too_long");
+        expect(seen.data.confirm_token).toBeUndefined();
+        expect(seen.data.documents.map((d: { document_id: string }) => d.document_id)).toEqual([DOCS[0].id, DOCS[1].id]);
+        expect(seen.data.documents_not_shown).toEqual([DOCS[2].id]);
+        expect(audits().filter((a) => a.action === "mcp.client_ai_egress").map((a) => a.document_id)).toEqual([DOCS[0].id, DOCS[1].id]);
+    });
+
+    it("shows the paragraphs of a dry run of edit_document too", async () => {
+        await three();
+        const mine = await connectAs("owner");
+
+        const tried = await tool(mine.token, "edit_document", { ...onPublic, paragraph_edits: [{ op: "insert_after", anchor: "Firmas.", text: ADDED }], dry_run: true });
+
+        expect(unwrapUntrusted(tried.data.content)).toBe(`paragraph_edits[0]: insert «${ADDED}»`);
     });
 });

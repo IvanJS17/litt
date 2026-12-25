@@ -105,6 +105,7 @@ describe("MCP catalog", () => {
             convert_document: "sync",
             propose_case_file_split: "sync",
             create_split_documents: "sync",
+            apply_document_batch: "sync", // the engine once per document, up to 20 files stored and one transaction
         };
         // Every other tool that writes is light on purpose: it stores rows or a file, sets a grid up, or stops work.
         const lightWrites = new Set([
@@ -150,8 +151,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 90 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera, the six of a retainer's requests (one read with Donna's card, five writes) the two of the temporary panel test, the update of a note and the withdrawal of a connection's own changes", () => {
-        expect(MCP_TOOLS).toHaveLength(90);
+    it("offers 92 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera, the six of a retainer's requests (one read with Donna's card, five writes) the two of the temporary panel test, the update of a note, the withdrawal of a connection's own changes and the two of a batch of edits over several documents", () => {
+        expect(MCP_TOOLS).toHaveLength(92);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
@@ -185,6 +186,17 @@ describe("MCP catalog", () => {
         expect(Object.keys(byName("withdraw_document_changes").inputSchema.shape).sort()).toEqual(["all", "base_version_id", "document_id", "edit_ids"]);
         for (const name of ["edit_document", "list_document_changes", "resolve_document_changes", "withdraw_document_changes"])
             expect(byName(name).mode ?? "A", name).toBe("A");
+    });
+
+    it("classifies the batch tools: preparing is a strict read, applying is destructive and needs the documents and the confirmation token, none in mode B", () => {
+        const byName = (name: string) => MCP_TOOLS.find((t) => t.name === name)!;
+        expect(byName("prepare_document_batch")).toMatchObject({ scope: "litt.read", lane: "read", readOnly: true, audit: "strict" });
+        expect(byName("apply_document_batch")).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: true, idempotent: true, audit: "strict", heavy: "sync" });
+        expect(Object.keys(byName("prepare_document_batch").inputSchema.shape)).toEqual(["documents"]);
+        const applying = byName("apply_document_batch").inputSchema.shape as Record<string, { isOptional(): boolean }>;
+        expect(Object.keys(applying).sort()).toEqual(["confirm", "documents"]);
+        expect(applying.confirm.isOptional()).toBe(false);
+        for (const name of ["prepare_document_batch", "apply_document_batch"]) expect(byName(name).mode ?? "A", name).toBe("A");
     });
 
     it("lets only two tools decide changes: the confirmed accept or reject, and a connection's withdrawal of its own; a third is a new rule", () => {

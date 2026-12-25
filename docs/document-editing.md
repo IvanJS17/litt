@@ -115,6 +115,25 @@ with the same marks and elements (`reconstructParagraph`, `lib/docxTrackedChange
   own insertion is refused instead when that deletion is another's
   («Withdrawing its own proposals» in [mcp-server.md](mcp-server.md)).
 
+## Several documents at once
+
+A connected application edits up to 20 documents as one delivery (`apply_document_batch`,
+[mcp-server.md](mcp-server.md)). Each document is built by the same code as one edit
+(`buildTrackedEdits` and the row helpers of `documents.trackedEdits.ts`), so it leaves the same
+version row and change rows. What differs is the order of writing (`documents.editBatch.ts`):
+
+1. every file is built and stored, asking the storage limit for all the bytes the batch adds to
+   the document's space so far; no row is written;
+2. `commit_document_edit_batch` (migration `20261225_03_litt_document_edit_batch.sql`), in ONE
+   transaction: it locks the documents in id order and, for each, requires that it is not in the
+   Papelera, that the current version is the base and that the base holds the object the changes
+   were built from; creates the version, inserts the change rows and activates it. One refusal
+   leaves no version, row or job in any document, and names that document.
+
+The rows carry `document_edits.batch_id` (null for every other writer; no foreign key, there is no
+batch table) and the proposing connection, so `withdraw_document_changes` takes them back document
+by document.
+
 ## Paragraph numbers
 
 A paragraph is named by its position, from 1, in `bodyParagraphs` (`lib/docxTrackedChanges.ts`): the one walk

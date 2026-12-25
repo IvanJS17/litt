@@ -134,6 +134,43 @@ export async function recordMcpResolution(
 }
 
 /**
+ * A batch of edits was applied through a connected application: its id and,
+ * for each document, the version it was made on, the one it made and the ids
+ * of the changes proposed (never their text). One insert-only row for the
+ * whole batch; the strict row of the call names no single document.
+ */
+export async function recordMcpDocumentBatch(
+    db: Db,
+    args: {
+        principal: McpPrincipal;
+        workspace: string | null;
+        projectId: string | null;
+        batchId: string;
+        documents: readonly { documentId: string; fromVersionId: string; versionId: string; editIds: readonly string[] }[];
+    },
+): Promise<void> {
+    await insertAuditEvent(db, {
+        userId: args.principal.userId,
+        orgId: args.workspace && args.workspace !== "personal" ? args.workspace : null,
+        action: "mcp.document_batch_applied",
+        surface: MCP_AUDIT_SURFACE,
+        projectId: args.projectId,
+        detail: {
+            grant_id: args.principal.grantId,
+            client_id: args.principal.clientId,
+            workspace: args.workspace,
+            batch_id: args.batchId,
+            documents: args.documents.map((d) => ({
+                document_id: d.documentId,
+                from_version_id: d.fromVersionId,
+                version_id: d.versionId,
+                edit_ids: [...d.editIds],
+            })),
+        },
+    });
+}
+
+/**
  * Who a person gave or took access to through a connected application: the
  * firm member (by id, never by address), the role and the thing (a matter or a
  * conversation). Insert-only. The tool writes it after the change; the strict

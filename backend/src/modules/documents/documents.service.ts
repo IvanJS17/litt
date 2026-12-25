@@ -17,6 +17,7 @@
 //   documents.comments.ts  — the Word comments of a version, as a list
 //   documents.paragraphs.ts — a Word version read by paragraph number
 //   documents.trackedEdits.ts — apply tracked-change edits as a new version
+//   documents.editBatch.ts — the same edits over several documents, all or none
 //   documents.trainingApproval.ts — approve a pasante's sealed version
 //   documents.authorship.ts — estimated authorship of a version (training)
 //   documents.convert.ts   — convert between Markdown, Word and PDF as a new document
@@ -97,6 +98,13 @@ export {
     applyTrackedEditsToDocument,
     loadCurrentVersionBytes,
 } from "./documents.trackedEdits";
+export {
+    previewDocumentEdits,
+    applyDocumentEditBatch,
+    currentStoredObject,
+    type BatchDocumentEdits,
+    type DocumentEditPreview,
+} from "./documents.editBatch";
 
 export {
     saveMarkdownEdit,
