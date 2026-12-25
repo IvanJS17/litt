@@ -10,8 +10,9 @@ import { uniqueArchiveFilename } from "./zipExport";
 
 export const MAX_EXPORT_FILENAME_CHARS = 200;
 
-// Separators, the characters Windows keeps to itself, control characters and halves of a surrogate pair.
-const FORBIDDEN_CHARACTER = /[/\\:*?"<>|\p{Cc}\p{Cs}]/u;
+// Separators, the characters Windows keeps to itself, control characters, the ones that are not seen (text-direction
+// marks, zero-width spaces: a name must read on screen as it is written) and halves of a surrogate pair.
+const FORBIDDEN_CHARACTER = /[/\\:*?"<>|\p{Cc}\p{Cf}\p{Cs}]/u;
 const RESERVED_WINDOWS_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 /** The asked-for name without surrounding spaces, or the rule it breaks. */
@@ -22,7 +23,7 @@ export function checkAskedFilename(asked: string): { ok: true; name: string } | 
         length < 1 || length > MAX_EXPORT_FILENAME_CHARS
             ? `a file name has 1 to ${MAX_EXPORT_FILENAME_CHARS} characters`
             : FORBIDDEN_CHARACTER.test(name)
-              ? `a file name cannot contain / \\ : * ? " < > | or a control character`
+              ? `a file name cannot contain / \\ : * ? " < > |, a control character or an invisible one`
               : name === "." || name === ".."
                 ? `a file name cannot be "." or ".."`
                 : /[. ]$/.test(name)

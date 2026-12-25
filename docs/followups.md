@@ -18,8 +18,6 @@ Sections below that say a PR is pending or a test is flaky were written before t
 - the confirmation is not single-use (10 minutes): a repeated call sends and records the same files again;
 - the token fixes the asked-for names, not the stored ones: a document renamed between the two steps leaves under
   its new name;
-- `filename` accepts invisible formatting characters (for example text-direction marks), which can change how a
-  name reads on screen;
 - not verified with real clients: several files attached to one reply; not measured: the time of 25 files that are
   made.
 

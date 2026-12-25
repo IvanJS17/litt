@@ -27,6 +27,12 @@ describe("an asked-for file name", () => {
         },
     );
 
+    // Characters that are not seen: a text-direction mark makes a name read as another one, and two names that look
+    // the same would be two files.
+    it.each(["Contrato\u202excod", "Alfa\u200bBeta", "Al\ufefffa", "Alfa\u2066Beta", "Al\u00adfa"])("is refused when it carries an invisible character: %j", (name) => {
+        expect(checkAskedFilename(name)).toMatchObject({ ok: false, rule: expect.stringContaining("invisible") });
+    });
+
     it.each(["CON", "con.docx", "Prn", "aux.pdf", "NUL.tar.gz", "COM1", "com9.docx", "LPT1", "lpt9.pdf", "CON .docx"])("is refused when it is the reserved name %j", (name) => {
         expect(checkAskedFilename(name)).toMatchObject({ ok: false, rule: expect.stringContaining("reserved") });
     });
