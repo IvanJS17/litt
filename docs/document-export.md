@@ -1,30 +1,36 @@
-# Export one document from a connected application
+# Export documents' files from a connected application
 
-A person working in Claude or ChatGPT can take ONE document's file (Word, PDF…) into the conversation with the
-connected-apps tool `export_document`. It is never the whole matter and never a zip. Status: built on
-`feat/mcp-export-document`; not deployed.
+A person working in Claude or ChatGPT can take the files (Word, PDF…) of up to 25 documents they chose into the
+conversation with the connected-apps tool `export_documents`. The files leave loose: never a zip and never a whole
+matter.
 
 ## Rules
 
-- **One document at a time.** The tool takes one `document_id` (and optionally one `version_id`). There is no
-  matter, folder or list argument.
-- **Confirmed inside the chat.** The first call sends nothing and says which file would leave; the second carries
-  a token (10 minutes, bound to the person, the connection, the document and its version) and returns the file.
-  The token is for one operation, not single-use: repeating the same call inside the 10 minutes returns the same
-  file and writes another export record (it grants nothing new: same person, connection and version). Known
-  limit; if single-use is wanted it needs a nonce stored server-side.
-  If the stored content hash is empty, the content-change check is empty and the version id alone pins the file.
-  Details and error codes: [mcp-server.md](mcp-server.md#exporting-one-document-mcptoolsexportdocumentts).
-- **Same rule as the web's download.** Whoever may open the document may export it, except a pasante's draft a mentor
-  has not approved: `describeDocumentExport` and `readDocumentExport` in `documents.download.ts` share one check
-  with the signed download link (`getDownloadUrl`).
-- **Bounded.** At most 5 MB per file (`DOCUMENT_EXPORT_MAX_BYTES`); a larger one is downloaded in LiTT.
-- **Recorded.** An insert-only `audit_events` row `mcp.document_exported` (`surface = 'mcp'`): grant, client, document,
-  version, byte count, SHA-256, extension. Never the name or the content. It is written before the file is returned.
+- **Chosen documents.** The tool takes a list of 1 to 25 documents (`document_id`, optionally `version_id`), each
+  once, all of one workspace. There is no matter or folder argument.
+- **One confirmation that lists them.** The first call sends nothing and lists every file that would leave with its
+  final name; the second carries a token (10 minutes, bound to the person, the connection, the workspace, the list and
+  each document's version and content) and returns the files. If one document of the list cannot leave, the call is
+  refused and names it. The token is not single-use: repeating a call inside the 10 minutes sends the same files again
+  and records them again. Known limit; single use would need a nonce stored server-side. If a stored content hash is
+  empty, the version id alone pins that file.
+  Details and error codes: [mcp-server.md](mcp-server.md#exporting-chosen-documents-mcptoolsexportdocumentsts).
+- **Names.** The person may name each file (their firm's convention is theirs to say; LiTT stores none). LiTT checks
+  the name, adds the extension and numbers repeated names; it never changes a name silently.
+- **Same rule as the web's download.** Whoever may open a document may export it, except a pasante's draft a mentor
+  has not approved: the export shares one check with the signed download link (`getDownloadUrl`).
+- **Bounded.** At most 5 MB per file and per reply (`DOCUMENT_EXPORT_MAX_BYTES`); a larger file is downloaded in LiTT.
+  Files that do not fit in one reply are named in `not_sent` and asked for with `only`, under the same confirmation.
+- **Recorded, file by file.** An insert-only `audit_events` row `mcp.document_exported` (`surface = 'mcp'`) per file:
+  grant, client, document, version, byte count, SHA-256, extension. Never the name or the content. All are written
+  before the files are returned.
 - **Nothing stored.** The bytes are read and returned; no storage is written, so the storage limit is not asked for.
   Nothing is changed or deleted in LiTT.
 
 ## Not verified
 
-How Claude and ChatGPT present an embedded file in a tool result, and the largest file each accepts, are not
-verified with the real clients.
+- How Claude and ChatGPT present an embedded file in a tool result, and the largest file each accepts, are not
+  verified with the real clients.
+- Several files attached to one reply are not verified with the real clients either; `only` asks again for one that
+  did not arrive.
+- The time of a call that makes 25 Word files (clean copies or with reasons) is not measured.

@@ -92,9 +92,18 @@ describe("connected-apps tool labels", () => {
         expect(missing).toEqual([]);
     });
 
-    it.each(["es-MX", "en-US"])("%s has no label for a tool that does not exist", (locale) => {
-        const names = new Set<string>(MCP_TOOLS.map((tool) => tool.name));
+    // A tool that was retired keeps its label: the activity of a connection still lists its past calls by name.
+    const RETIRED_TOOLS = ["export_document"];
+
+    it.each(["es-MX", "en-US"])("%s has no label for a tool that never existed", (locale) => {
+        const names = new Set<string>([...MCP_TOOLS.map((tool) => tool.name), ...RETIRED_TOOLS]);
         const stale = Object.keys(labels(locale)).filter((name) => !names.has(name));
         expect(stale).toEqual([]);
+    });
+
+    it.each(["es-MX", "en-US"])("%s keeps the label of a retired tool, and a retired tool is not offered", (locale) => {
+        const map = labels(locale);
+        expect(RETIRED_TOOLS.filter((name) => !map[name]?.trim())).toEqual([]);
+        expect(MCP_TOOLS.map((tool) => tool.name).filter((name) => RETIRED_TOOLS.includes(name))).toEqual([]);
     });
 });

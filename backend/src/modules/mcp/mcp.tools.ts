@@ -67,14 +67,14 @@ export type McpToolContent = { type: "text"; text: string };
 /** One file inside a result, the way the protocol puts a binary document there (an embedded resource). */
 export type McpToolFile = { uri: string; mimeType: string; blob: string };
 /**
- * `file` is only for `export_document`: the person's one document, after their
- * confirmation. `registerMcpTools` adds it to the reply as an embedded
- * resource, after the text.
+ * `files` is only for `export_documents`: the documents the person chose, after
+ * their confirmation. `registerMcpTools` adds each to the reply as an embedded
+ * resource, after the text and in this order.
  */
 export type McpToolOutput = {
     content: McpToolContent[];
     isError?: boolean;
-    file?: McpToolFile;
+    files?: McpToolFile[];
     /** Both reach the client as they are (the panel test, mcp.panel.ts); MCP_MAX_RESULT_CHARS does not measure them. */
     structuredContent?: Record<string, unknown>;
     _meta?: Record<string, unknown>;
@@ -375,8 +375,9 @@ export function registerMcpTools(
                 ...(tool.ui ? { _meta: uiMeta(tool.ui) } : {}),
             },
             async (args: unknown) => {
-                const { file, ...output } = await runTool(tool, principal, args);
-                return file ? { ...output, content: [...output.content, { type: "resource" as const, resource: file }] } : output;
+                const { files, ...output } = await runTool(tool, principal, args);
+                if (!files?.length) return output;
+                return { ...output, content: [...output.content, ...files.map((resource) => ({ type: "resource" as const, resource }))] };
             },
         );
     }

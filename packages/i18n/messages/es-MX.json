@@ -3283,13 +3283,14 @@
           }
         },
         "s6": {
-          "heading": "Exportar el archivo de un documento",
+          "heading": "Exportar archivos de documentos",
           "items": {
-            "i1": "Pídele que exporte un documento: solo el archivo de ese documento pasa a la conversación, nunca un asunto completo ni un zip.",
-            "i2": "Es en dos pasos. Primero LiTT le dice a tu app qué archivo saldría (nombre, versión y tamaño), sin enviar nada, y tu app te pregunta. El archivo pasa a la conversación cuando confirmas. La confirmación vence a los 10 minutos.",
-            "i3": "Sigue la misma regla que descargar en LiTT: tienes que poder abrir el documento, y un borrador de pasante que un mentor no ha aprobado no puede salir.",
-            "i4": "Archivos de hasta 5 MB. Uno más grande se descarga en LiTT.",
-            "i5": "Cada exportación queda registrada: quién, qué documento y versión, y el tamaño. Nunca el contenido."
+            "i1": "Pídele hasta 25 documentos elegidos de una vez. Salen como archivos sueltos a la conversación: nunca un zip ni el asunto completo. Todos deben ser del mismo despacho, o todos de tu espacio personal.",
+            "i2": "Es en dos pasos. Primero tu app te enseña la lista completa, con el nombre que llevará cada archivo, y te pregunta una sola vez, sin enviar nada. Los archivos pasan cuando confirmas. La confirmación vence a los 10 minutos.",
+            "i3": "Puedes pedirle que los nombre con la convención de tu despacho: dile cuál es y revisa los nombres en la lista antes de confirmar.",
+            "i4": "Cada archivo sigue la misma regla que descargar en LiTT: tienes que poder abrir el documento, y el borrador de un pasante que un mentor no ha aprobado no sale. Si un documento de la lista no puede salir, no se envía ninguno y tu app te dice cuál.",
+            "i5": "Un archivo de más de 5 MB se descarga en LiTT. Si entre todos pasan de 5 MB, llegan en varias tandas.",
+            "i6": "Cada archivo que sale queda registrado: quién, qué documento y versión, y el tamaño. Nunca su nombre ni su contenido."
           }
         },
         "s7": {
@@ -7009,8 +7010,8 @@
       "chartLabel": "Uso de las llaves de IA por día",
       "none": "Todavía no hay uso en este periodo.",
       "activity": "{requests, plural, one {# solicitud} other {# solicitudes}}, {amounts}",
-        "credits": "{credits} créditos de LandingAI",
-        "creditsNotice": "LandingAI cobra en créditos; se estiman a USD 0.01 cada uno. Se cuentan desde que LiTT empezó a registrarlos: las lecturas anteriores no aparecen.",
+      "credits": "{credits} créditos de LandingAI",
+      "creditsNotice": "LandingAI cobra en créditos; se estiman a USD 0.01 cada uno. Se cuentan desde que LiTT empezó a registrarlos: las lecturas anteriores no aparecen.",
       "total": "{activity} en total.",
       "totalWithCost": "{activity} en total, {cost}.",
       "cost": "{amount} a precio de lista",
@@ -7050,8 +7051,8 @@
         "training": "Formación",
         "radar": "Radar de vencimientos",
         "client_work": "Trabajo de clientes",
-          "scan_reading": "Lectura de escaneados (LandingAI)",
-          "deed_extract": "Datos clave con LandingAI Extract"
+        "scan_reading": "Lectura de escaneados (LandingAI)",
+        "deed_extract": "Datos clave con LandingAI Extract"
       }
     },
     "appearance": {
@@ -8315,6 +8316,7 @@
         "restore_document": "Restaurar un documento de la papelera",
         "list_matter_trash": "Ver la papelera de un asunto",
         "export_document": "Exportar el archivo de un documento",
+        "export_documents": "Exportar archivos de documentos",
         "share_matter": "Compartir un asunto con alguien del despacho",
         "share_chat": "Compartir una conversación con alguien del despacho",
         "create_playbook": "Crear un playbook",

@@ -105,7 +105,7 @@ import {
 } from "./mcp.tools.organize";
 import { createPlaybookTool, updatePlaybookTool } from "./mcp.tools.playbookWrites";
 import { createPlaybookDraftTool, importPlaybookTool } from "./mcp.tools.playbookDraft";
-import { exportDocumentTool } from "./mcp.tools.exportDocument";
+import { exportDocumentsTool } from "./mcp.tools.exportDocuments";
 import { shareChatTool, shareMatterTool } from "./mcp.tools.sharing";
 import { listMatterTrashTool, removeDocumentTool, restoreDocumentTool } from "./mcp.tools.trash";
 import { completeDocumentUpload, getUploadStatus, requestDocumentUpload } from "./mcp.tools.uploads";
@@ -217,7 +217,7 @@ export const MCP_TOOLS: readonly AnyMcpTool[] = [
     proposeOrganizationTool,
     applyOrganizationTool,
     undoLastOrganizationTool,
-    exportDocumentTool,
+    exportDocumentsTool,
     shareMatterTool,
     shareChatTool,
     createPlaybookTool,

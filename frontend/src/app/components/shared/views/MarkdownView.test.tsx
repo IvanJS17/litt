@@ -100,9 +100,10 @@ describe("MarkdownView reading", () => {
         const scrolled = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
         const quotes = [{ quote: "1. La **renta** es de [$8,000.00](https://example.com/a) al mes." }];
         const { rerender } = await open({ canEdit: false, quotes, quoteFocusKey: 1 });
-        expect(painted).toEqual(["La renta es de $8,000.00 al mes"]);
+        // The page is shown first and marked after: the mark is waited for, not read at once.
+        await waitFor(() => expect(painted).toEqual(["La renta es de $8,000.00 al mes"]));
         rerender(<MarkdownView documentId="doc" quotes={quotes} quoteFocusKey={2} />);
-        expect(scrolled).toHaveBeenCalledTimes(2);
+        await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(2));
         vi.unstubAllGlobals();
     });
 
@@ -113,7 +114,7 @@ describe("MarkdownView reading", () => {
         vi.stubGlobal("CSS", { highlights: { set: vi.fn(), delete: vi.fn() } });
         vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
         await open({ canEdit: false, quotes: [{ quote: "Ver [el anexo](https://example.com/x_(y)_z) firmado." }], quoteFocusKey: 1 });
-        expect(painted).toEqual(["Ver el anexo firmado"]);
+        await waitFor(() => expect(painted).toEqual(["Ver el anexo firmado"]));
         vi.unstubAllGlobals();
     });
 

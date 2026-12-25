@@ -503,6 +503,14 @@ type ExportAsk = {
     audience?: CommentAudience;
 };
 
+/** The name the file leaves with: the stored version's, or the variant's own. */
+async function exportName(db: Db, ask: ExportAsk, located: Located): Promise<string> {
+    const variant = ask.variant ?? "original";
+    return variant === "original"
+        ? located.file.filename
+        : cleanCopyFilename(located.active.filename, await readAnnexLocale(db, ask.userId), new Set(), variant === "clean" ? "clean" : "reasons");
+}
+
 /** The stored file goes out as it is, never opened. */
 const asStored = (ask: ExportAsk) => (ask.variant ?? "original") === "original" && (ask.audience ?? "internal") === "internal";
 
@@ -616,9 +624,7 @@ async function makeExportFile(
     }
     if (made.tooLarge || made.bytes.byteLength > DOCUMENT_EXPORT_MAX_BYTES) return exportTooLarge();
     const counts = "counts" in made ? made.counts : undefined;
-    const filename = variant === "original"
-        ? located.file.filename
-        : cleanCopyFilename(active.filename, await readAnnexLocale(db, ask.userId), new Set(), variant === "clean" ? "clean" : "reasons");
+    const filename = await exportName(db, ask, located);
     return {
         ok: true,
         made: {
@@ -653,11 +659,29 @@ export async function describeDocumentExport(
 > {
     const located = await locateExport(db, ask);
     if (!located.ok) return located;
-    if (asStored(ask)) return { ok: true, file: located.file };
+    if (asStored(ask)) return located.file.size_bytes > DOCUMENT_EXPORT_MAX_BYTES ? exportTooLarge() : { ok: true, file: located.file };
     const built = await makeExportFile(db, ask, located);
     if (!built.ok) return built;
     const { filename, contents, bytes } = built.made;
     return { ok: true, file: { ...located.file, filename, contents, size_bytes: bytes.byteLength } };
+}
+
+/**
+ * The download rule for that export with no file read: the version it would be,
+ * its content hash and its name. `size_bytes` is what would leave only when
+ * `storedAsIs`; a file that is made has its own size once made.
+ */
+export async function locateDocumentExport(
+    db: Db,
+    ask: ExportAsk,
+): Promise<
+    | { ok: true; file: DocumentExportFile; storedAsIs: boolean }
+    | { ok: false; kind: "not_found"; detail: string }
+    | ServiceFailure
+> {
+    const located = await locateExport(db, ask);
+    if (!located.ok) return located;
+    return { ok: true, storedAsIs: asStored(ask), file: { ...located.file, filename: await exportName(db, ask, located) } };
 }
 
 /**

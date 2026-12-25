@@ -208,8 +208,8 @@ new write tool that is neither heavy nor listed as a light write):
 | Class | Tools |
 | --- | --- |
 | `background` (the work outlives the call; the slot stays until it ends) | `run_playbook_review`, `run_tabular_review`, `start_chat`, `send_chat_message`, `start_project_chat`, `send_project_chat_message`, `send_tabular_chat_message`, `run_skill`, `run_quick_action`, `read_scanned_document`, `create_playbook_draft`, `import_playbook` |
-| `sync` (the work is the call; the slot is released when the handler settles, whether it succeeds, fails or aborts) | `compare_documents`, `convert_document`, `propose_case_file_split`, `create_split_documents`, `apply_document_batch`, `withdraw_document_batch` |
-| light (no slot) | every read, and `create_matter`, `create_note_document`, `update_note_document`, `edit_document`, `resolve_document_changes`, `withdraw_document_changes`, `set_document_version_label`, `create_folder`, `move_documents`, `rename_document`, `apply_organization`, `undo_last_organization`, `export_document` (one stored file, at most 5 MB, read and handed back), `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
+| `sync` (the work is the call; the slot is released when the handler settles, whether it succeeds, fails or aborts) | `compare_documents`, `convert_document`, `propose_case_file_split`, `create_split_documents`, `apply_document_batch`, `withdraw_document_batch`, `export_documents` (up to 25 Word files opened in one call) |
+| light (no slot) | every read, and `create_matter`, `create_note_document`, `update_note_document`, `edit_document`, `resolve_document_changes`, `withdraw_document_changes`, `set_document_version_label`, `create_folder`, `move_documents`, `rename_document`, `apply_organization`, `undo_last_organization`, `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
 
 A background tool tells the wrapper its job is running with
 `call.heavy.hold(probe)`; the probe reads state that already exists: the chat,
@@ -333,7 +333,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `propose_organization` | `litt.read` | read-only | A plan (new folders, moves, renames) by file name or the client's own `operations`, a numbered text and a `confirm_token`. Writes nothing. |
 | `apply_organization` | `litt.write` | `destructiveHint: true`, strict audit | Applies the confirmed plan: same operations, the token, an unchanged matter. |
 | `undo_last_organization` | `litt.write` | `destructiveHint: true`, strict audit | Reverts the last applied change by its ledger row; an item changed since is left. |
-| `export_document` | `litt.write` | `destructiveHint: false`, `idempotentHint: true`, strict audit | Takes ONE document's file (a version; the current one by default) out of LiTT into the conversation, in two steps inside the chat. For a Word file: `variant` (`original`, `with_reasons`, `clean`) and `audience` (`internal`, `client`, `counterparty`); see «Exporting one document». |
+| `export_documents` | `litt.write` | `destructiveHint: false`, `idempotentHint: true`, strict audit, `sync` | Takes the files of 1 to 25 chosen documents out of LiTT into the conversation, with one confirmation and a record per file, in two steps inside the chat. Each file may be given a name. For Word files: `variant` (`original`, `with_reasons`, `clean`) and `audience` (`internal`, `client`, `counterparty`); see «Exporting chosen documents». |
 | `share_matter` | `litt.write` | `destructiveHint: true`, strict audit, `mfa: aal2` | Gives (`add`, with a `role`) or takes away (`remove`) one firm member's access to a matter through `grantProjectAccess` / `revokeProjectAccess`, the services behind `POST` and `DELETE /projects/:id/access`. Only owners of the matter; only firm workspaces; the person must be a member of the same firm, otherwise `not_found` (a stranger and an unknown address answer the same). See «Second factor». |
 | `share_chat` | `litt.write` | `destructiveHint: true`, strict audit, `mfa: aal2` | The same for a conversation (`grantChatAccess` / `revokeChatAccess`); a conversation of a matter answers `access_inherited` (use `share_matter`). |
 | `create_playbook` | `litt.write` | additive (`destructiveHint: false`), strict audit, `mfa: aal2` | `createPlaybook`, the service behind `POST /playbooks`: a playbook with one blank rule, private unless `visibility: organization` (firms only). Returns `id`, `content_hash`, `url`. Firm playbooks are refused to a person in training. |
@@ -1003,7 +1003,7 @@ current version; the caller names none.
   (`would_close_other_changes`), and no later change of its own, outside the batch, on the same words
   (`withdraw_together`, which names them: withdraw those first). Its own changes that leave whole with a paragraph or
   row are closed and named in `closed_edit_ids`. A refusal about one document refuses the whole call and names it by
-  its id (`Document (id): …`): the call carries no list of documents to give a place in.
+  its id (`Document <id>: …`): the call carries no list of documents to give a place in.
 * **All or none.** Each document's result is built and stored first, asking the storage limit for everything the
   call adds to each space; then one transaction writes every version, closes the changes and activates them (see
   «Several documents at once» in [document-editing.md](document-editing.md)). It checks again, itself, that nothing
@@ -1055,19 +1055,34 @@ e-mail address; null when not recorded or the account is gone; recorded for auth
 `via_app` (the name the application is registered with; «a connected application» once the registration was removed;
 null when the version did not come through one). Versions older than migration `20261224_02` have all three empty.
 
-### Exporting one document (`mcp.tools.exportDocument.ts`)
+### Exporting chosen documents (`mcp.tools.exportDocuments.ts`)
 
-`export_document` puts ONE document's file, in its own format (Word, PDF…), into the conversation. Reading a
-document already sends its text to the client's AI; what is new is the file, so it has its own confirmation and its
-own record (decision Q4 of the plan «Claude como LiTT»).
+`export_documents` puts the files of 1 to 25 documents the person chose, each in its own format (Word, PDF…), into
+the conversation, with **one** confirmation that lists them. Reading a document already sends its text to the
+client's AI; what is new is the file, so it has its own confirmation and its own record (decision Q4 of the plan
+«Claude como LiTT»).
 
-* **One document, never the case file.** The tool takes a `document_id`, an optional `version_id`, `variant` and
-  `audience`, and the token. It has no matter, folder or list argument and builds no archive: the whole matter
-  cannot leave this way, and `mcp.tools.exportDocument.test.ts` pins the arguments. The web's zip download is not
-  reachable from a tool.
-* **Variants (Word only).** With `variant: original` and `audience: internal`, the defaults, the stored file
-  leaves as it is, never opened. Otherwise `documents.download.ts` makes the file in memory, in the isolated
-  parser; it is stored nowhere and makes no version. Another file type is `not_a_word_document`.
+* **Chosen documents, never the case file.** The arguments are `documents` (1 to 25 of `{ document_id, version_id?,
+  filename? }`), `variant`, `audience`, `confirm` and `only`; an unknown key is refused. There is no matter or folder
+  argument and no archive: the files leave loose, one by one, and `mcp.catalog.test.ts` pins the arguments. The same
+  document twice is `duplicate_document`. All are of one workspace, the first document's: one of another answers
+  `mixed_workspace` and is exported in a call of its own. The web's zip download is not reachable from a tool.
+* **All or nothing.** A document of the list that cannot leave refuses the whole call with the code it would get
+  alone, and the message starts with `documents[k] (id): …` (`k` is its place in the call's list): `not_found`
+  (unknown, not openable, in the Papelera, no file in storage), `mixed_workspace`, `no_version`,
+  `training_approval_required`, `not_a_word_document`, `file_too_large`, `clean_copy_unreadable`,
+  `document_version_conflict` (reasons asked for an older version), `invalid_filename`.
+* **File names** (`lib/exportFilename.ts`). Without `filename`, the name the web's download gives the file (a variant
+  has its own). With it, the name the person wants for that file: trimmed, 1 to 200 characters; refused, never
+  corrected (`invalid_filename`), when it carries `/ \ : * ? " < > |`, a control character or half a surrogate pair,
+  is `.` or `..`, ends in a dot, or its part before the first dot is a reserved Windows name (`CON`, `PRN`, `AUX`,
+  `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`). The server adds the extension of the file that leaves unless the name already
+  ends in it; no variant suffix is added to an asked-for name. Names that repeat within the list get ` (2)`, ` (3)`…
+  (`uniqueArchiveFilename`, which also turns a path separator in a stored name into `_`). The final name is in both
+  answers and in the resource's `uri`, never in the audit.
+* **Variants (Word only), for the whole list.** With `variant: original` and `audience: internal`, the defaults, the
+  stored file leaves as it is, never opened. Otherwise `documents.download.ts` makes the file in memory, in the
+  isolated parser; it is stored nowhere and makes no version. Another file type is `not_a_word_document`.
   * `audience: client` removes the comments marked `[Interno]`, `counterparty` those marked `[Interno]` or
     `[Cliente]`; a thread whose first comment is marked goes whole. A marked comment that cannot be removed, or
     comments that cannot all be read, stop the export.
@@ -1079,40 +1094,57 @@ own record (decision Q4 of the plan «Claude como LiTT»).
   * `variant: clean` accepts every change and removes every comment (`… (copia limpia).docx`, or `(clean copy)`);
     what the engine cannot resolve stops the export. The reasons file is named `… (con motivos).docx`.
   * Every file made passes `validateDocxPackage` and the export's size limit.
-* **Two steps, inside the chat.** Without `confirm` it sends nothing: it answers the file that would leave (name,
-  version, size; for a file that is made, `contents`: comments kept and removed, reasons added, withheld and not
-  added, pending changes marked and without reason) and a `confirm_token` (`mcp.tickets.ts`, kind
-  `document_export`), valid 10 minutes, bound to the person, the connection (grant), the workspace, the document,
-  its version, the variant and the audience. The second step makes the file again, the same way. The tool's description and
-  `next_step` tell the client's AI to say which file would leave and ask the person. The second call carries the
-  token. A different person, connection, document, version, variant or audience is `confirmation_invalid`; an old token
-  `confirmation_expired`; a document with a new current version, or a version whose content hash changed,
-  `document_version_conflict`. In each, no file is read into the reply and no export is recorded.
-* **Limit, stated plainly.** `confirm` can be written by the model; the server's guarantees are the exact version
-  and content hash the token fixes, the record, and the web's access rules below. `destructiveHint` is `false`
-  (nothing in LiTT changes), so the client's own prompt is not guaranteed.
-* **Same rule as the web's download.** `describeDocumentExport` and `readDocumentExport` (`documents.download.ts`)
-  share one check with the signed download link (`getDownloadUrl`): the person must be able to open the document
-  and the version must be live and not a pasante's draft a mentor has not approved (`training_approval_required`,
-  sealed bytes never leave). A person who cannot open it, or whose connection does not cover its workspace, gets
-  `not_found`. A person in training may export what the web lets them download. The permission is `litt.write`
-  (write lane): a connection that only reads cannot export.
-* **Size.** At most 5 MB (`DOCUMENT_EXPORT_MAX_BYTES`), checked before and after the read (`file_too_large`: download
-  it in LiTT). The file comes back as an embedded MCP resource (`blob` in base64) after the text part, with the
-  file's SHA-256. [VERIFICAR] with a real Claude and ChatGPT how each presents an embedded file.
-* **Recorded.** Every call writes the strict `mcp.export_document` audit row before running. The second step also
-  inserts an `audit_events` row `mcp.document_exported` (`surface = 'mcp'`, `exported_via: 'mcp'`): grant, client,
-  document, version, variant, audience, byte count and SHA-256 of the bytes that leave, and the file's extension;
-  never the name or the bytes. It is written before
-  the file is returned; with no record, nothing leaves (`audit_unavailable`).
-* **No stored bytes.** The bytes are read from storage (or made in memory) and returned; nothing is written to storage, so the storage
-  limit (AGENTS rule 15) is not asked for. `keepReadableDerived` (rule 2) does not apply: the file is the stored
-  document, or that document with its own recorded reasons, not content computed from other documents.
+* **Step 1, without `confirm`: sends nothing.** It answers `count`, `total_bytes` and, per document, the version, the
+  final name, the type, the size and, for a file that is made, `contents` (comments kept and removed, reasons added,
+  withheld and not added, pending changes marked and without reason), plus a `confirm_token`. The file names are
+  text people wrote, so the answer carries the untrusted-data notice. No export is recorded. The tool's description
+  and `next_step` tell the client's AI to show the person the whole list and ask once.
+* **The token** (`mcp.tickets.ts`, kind `document_export_list`) is valid 10 minutes and bound to the person, the
+  connection (grant), the workspace, the variant, the audience and two digests: the list as asked (ids, order,
+  versions named and file names) and, per document, its id, version and content hash. It is not single-use:
+  repeating a call inside the 10 minutes sends the same files again and records them again (same person, connection
+  and versions). Known limit; single use would need a nonce stored server-side.
+* **Step 2, with `confirm`.** Before any file is read it checks the signature and age (`confirmation_invalid`,
+  `confirmation_expired`), then the person, connection, workspace, variant, audience and list
+  (`confirmation_invalid`), then resolves the **whole** list again under the download rule and compares the versions
+  (`document_version_conflict` when any document moved on or its content changed, also one not being sent). If a
+  file to be sent cannot be read or made, the call is refused naming it and nothing of that call leaves.
+* **What one reply carries.** The documents of the list, or those of `only` (ids that must be in `documents`; only
+  with `confirm`), in the list's order, while their bytes add up to 5 MB at most (`DOCUMENT_EXPORT_MAX_BYTES`, what
+  one file may weigh, so the first always goes). The first that does not fit and all after it are neither sent nor
+  recorded: they come back in `not_sent`, and the client calls again with the same `documents` and `confirm` plus
+  `only`. A stored file that does not fit is not read; a file that is made is measured once made. `only` also asks
+  again for a file that did not reach the conversation. The answer is `sent` (per file: version, final name, type,
+  size, SHA-256, `contents`), `not_sent`, and the files as embedded MCP resources (`blob` in base64) after the text
+  part, in the order of `sent`. [VERIFICAR] with a real Claude and ChatGPT how each presents several embedded files.
+* **Limit, stated plainly.** `confirm` can be written by the model; the server's guarantees are the exact versions
+  and content hashes the token fixes, the records, and the web's access rules below. `destructiveHint` is `false`
+  (nothing in LiTT changes), so the client's own prompt is not guaranteed. A stored file renamed between the two
+  steps, with the same version and content, leaves under its new name: the token fixes the asked-for names, not the
+  stored ones.
+* **Same rule as the web's download.** `describeDocumentExport`, `locateDocumentExport` and `readDocumentExport`
+  (`documents.download.ts`) share one check with the signed download link (`getDownloadUrl`): the person must be able
+  to open the document and the version must be live and not a pasante's draft a mentor has not approved
+  (`training_approval_required`, sealed bytes never leave). A person in training may export what the web lets them
+  download. The permission is `litt.write` (write lane): a connection that only reads cannot export.
+* **Size.** At most 5 MB per file, checked at step 1 and before and after the read (`file_too_large`: download it in
+  LiTT). The call takes a `sync` heavy-job slot: it may open up to 25 Word files in the isolated process.
+* **Recorded.** Every call writes the strict `mcp.export_documents` audit row before running, naming no single
+  document. Step 2 also inserts, for each file that leaves, one `audit_events` row `mcp.document_exported`
+  (`surface = 'mcp'`, `exported_via: 'mcp'`): grant, client, document, version, variant, audience, byte count and
+  SHA-256 of the bytes that leave, and the file's extension; never the name or the bytes. All are written before the
+  reply is returned; if one cannot be, no file leaves (`audit_unavailable`) and the rows already written stay, so
+  there can be more on record than left, never less.
+* **No stored bytes.** The bytes are read from storage (or made in memory) and returned; nothing is written to
+  storage, so the storage limit (AGENTS rule 15) is not asked for. `keepReadableDerived` (rule 2) does not apply: each
+  file is the stored document, or that document with its own recorded reasons, not content computed from other
+  documents.
 * **MFA.** The tool is on no route that asks for the second factor and calls none of the guarded services; exporting a
   file does not change who can reach something (AGENTS rule 1).
-* **Tests.** `mcp.tools.exportDocument.test.ts` (two steps, binding, expiry, stale version and hash, record before
-  return, size, training stage, one document, wire shape), `documents.exportFile.test.ts` (the seal and access rule
-  shared with the web's download, size), `mcp.catalog.test.ts`.
+* **Tests.** `mcp.tools.exportDocuments.test.ts` (arguments, two steps, all or nothing, binding, expiry, stale version
+  and hash, what one reply carries, record before return, training stage, wire shape), `exportFilename.test.ts`,
+  `documents.exportFile.test.ts` (the seal and access rule shared with the web's download, size),
+  `documents.exportTrash.test.ts`, `mcp.catalog.test.ts`, `mcp.tools.routes.test.ts`.
 
 ### Organizing a matter's files (`mcp.tools.organize.ts`)
 

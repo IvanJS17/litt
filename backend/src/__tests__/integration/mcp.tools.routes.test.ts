@@ -1369,15 +1369,22 @@ describe("list_document_comments", () => {
     });
 });
 
-/** Both steps of export_document: what step 1 announced, and the answer and file of step 2. */
+/** One document of export_documents: which, and which version. */
+const chosen = (documentId: string, more: Record<string, unknown> = {}) => ({ documents: [{ document_id: documentId, ...more }] });
+
+type ExportedPart = { type: string; text?: string; resource?: { blob: string; uri: string } };
+
+/** Both steps of export_documents: what step 1 announced, and the answer and files of step 2. */
 async function exportBoth(token: string, ask: Record<string, unknown>) {
-    const announced = await callTool(token, "export_document", ask);
-    const res = await rpc(token, "tools/call", { name: "export_document", arguments: { ...ask, confirm: announced.data.confirm_token } });
-    const content = bodyOf(res).result!.content as unknown as { text?: string; resource?: { blob: string } }[];
-    return { announced, sent: JSON.parse(content[0].text!), file: Buffer.from(content[1].resource!.blob, "base64") };
+    const announced = await callTool(token, "export_documents", ask);
+    const res = await rpc(token, "tools/call", { name: "export_documents", arguments: { ...ask, confirm: announced.data.confirm_token } });
+    const content = bodyOf(res).result!.content as unknown as ExportedPart[];
+    const resources = content.slice(1).map((part) => part.resource!);
+    const files = resources.map((resource) => Buffer.from(resource.blob, "base64"));
+    return { announced, answer: JSON.parse(content[0].text!), content, resources, files, file: files[0]! };
 }
 
-describe("export_document variants", () => {
+describe("export_documents over the connection", () => {
     const CONTRACT = ["La Parte A paga en diez días.", "La entrega es en sobre cerrado.", `TERCERA.- ${"La Parte B conserva copia de cada entrega realizada. ".repeat(3)}`, "Fin."];
     beforeEach(signing);
 
@@ -1400,23 +1407,21 @@ describe("export_document variants", () => {
         await proposed(["Plazo acordado", "", "Se repite en el anexo"]);
         as("owner");
         const token = await connect();
-        const ask = { document_id: DOC_PUBLIC, variant: "with_reasons" };
-        const first = await callTool(token, "export_document", ask);
+        const ask = { ...chosen(DOC_PUBLIC), variant: "with_reasons" };
+        const first = await callTool(token, "export_documents", ask);
 
-        expect(first.data).toMatchObject({
-            nothing_sent: true,
-            variant: "with_reasons",
-            audience: "internal",
+        expect(first.data).toMatchObject({ nothing_sent: true, variant: "with_reasons", audience: "internal", count: 1 });
+        expect(first.data.documents[0]).toMatchObject({
             filename: "contrato (con motivos).docx",
             contents: { comments_kept: 0, comments_removed: 0, pending_changes_marked: 3, pending_changes_without_reason: 1, reasons_added: 2, reasons_withheld: 0, reasons_not_added: 0 },
         });
         for (const other of [{ variant: "clean" }, { variant: "with_reasons", audience: "client" }]) {
-            const reused = await callTool(token, "export_document", { document_id: DOC_PUBLIC, ...other, confirm: first.data.confirm_token });
+            const reused = await callTool(token, "export_documents", { ...chosen(DOC_PUBLIC), ...other, confirm: first.data.confirm_token });
             expect(reused.code).toBe("confirmation_invalid");
         }
         expect(sentActions()).toEqual([]);
 
-        const { sent, file } = await exportBoth(token, ask);
+        const { answer, file } = await exportBoth(token, ask);
 
         expect(await commentsOf(file)).toEqual([
             expect.objectContaining({ author: "Ana Prueba (LiTT)", text: "Plazo acordado", anchor: "quince" }),
@@ -1424,7 +1429,7 @@ describe("export_document variants", () => {
         ]);
         const record = audits().find((a) => a.action === "mcp.document_exported")!;
         expect(record.detail).toMatchObject({ variant: "with_reasons", audience: "internal", bytes: file.length, sha256: createHash("sha256").update(file).digest("hex") });
-        expect(sent).toMatchObject({ size_bytes: file.length, sha256: createHash("sha256").update(file).digest("hex") });
+        expect(answer.sent).toEqual([expect.objectContaining({ size_bytes: file.length, sha256: createHash("sha256").update(file).digest("hex") })]);
         expect(h.written).toEqual([]);
     });
 
@@ -1440,11 +1445,11 @@ describe("export_document variants", () => {
         const token = await connect();
         const texts = async (file: Buffer) => (await commentsOf(file)).map((c) => c.text).sort();
 
-        const outside = await exportBoth(token, { document_id: DOC_PUBLIC, variant: "with_reasons", audience: "counterparty" });
-        const client = await exportBoth(token, { document_id: DOC_PUBLIC, audience: "client" });
+        const outside = await exportBoth(token, { ...chosen(DOC_PUBLIC), variant: "with_reasons", audience: "counterparty" });
+        const client = await exportBoth(token, { ...chosen(DOC_PUBLIC), audience: "client" });
 
         expect(await texts(outside.file)).toEqual(["Precisión de forma", "Visible para todos"]);
-        expect(outside.announced.data.contents).toMatchObject({ comments_kept: 1, comments_removed: 4, reasons_added: 1, reasons_withheld: 2 });
+        expect(outside.announced.data.documents[0].contents).toMatchObject({ comments_kept: 1, comments_removed: 4, reasons_added: 1, reasons_withheld: 2 });
         expect(await texts(client.file)).toEqual(["Visible para todos", "[cliente] Favor de confirmar"]);
     });
 
@@ -1453,9 +1458,9 @@ describe("export_document variants", () => {
         as("owner");
         const token = await connect();
 
-        const { sent, file } = await exportBoth(token, { document_id: DOC_PUBLIC, variant: "clean" });
+        const { answer, file } = await exportBoth(token, { ...chosen(DOC_PUBLIC), variant: "clean" });
 
-        expect(sent.filename).toBe("contrato (copia limpia).docx");
+        expect(answer.sent[0].filename).toBe("contrato (copia limpia).docx");
         expect(await extractTrackedChangeIds(file)).toEqual([]);
         expect(await commentsOf(file)).toEqual([]);
         expect((await extractDocxBodyText(file)).split("\n").filter(Boolean)).toEqual(["La Parte A paga en quince días.", "La entrega es en sobre sellado.", "Fin."]);
@@ -1469,7 +1474,7 @@ describe("export_document variants", () => {
         as("owner");
         const token = await connect();
 
-        const out = await callTool(token, "export_document", { document_id: DOC_PUBLIC, version_id: older, variant: "with_reasons" });
+        const out = await callTool(token, "export_documents", { ...chosen(DOC_PUBLIC, { version_id: older }), variant: "with_reasons" });
 
         expect(out.code).toBe("document_version_conflict");
         expect(out.data.confirm_token).toBeUndefined();
@@ -1482,11 +1487,34 @@ describe("export_document variants", () => {
         as("owner");
         const token = await connect();
 
-        const out = await callTool(token, "export_document", { document_id: DOC_PRIVATE, variant: "clean" });
+        const out = await callTool(token, "export_documents", { ...chosen(DOC_PRIVATE), variant: "clean" });
 
         expect(out.code).toBe("not_a_word_document");
         expect(out.data.confirm_token).toBeUndefined();
         expect(sentActions()).toEqual([]);
+    });
+
+    it("two documents with one confirmation: two resources in order, under the asked-for names, and a record of each", async () => {
+        store(await word(["La Parte A firma."]));
+        h.stored.set("p/2", { size: 10, contentType: "application/pdf" });
+        h.bytes.set("p/2", Buffer.from("%PDF-1.7 x"));
+        as("owner");
+        const token = await connect();
+        const ask = { documents: [{ document_id: DOC_PUBLIC, filename: "Alfa - 01 contrato" }, { document_id: DOC_PRIVATE, filename: "Alfa - 02 anexo" }] };
+
+        const { announced, answer, content, resources, files } = await exportBoth(token, ask);
+
+        const names = ["Alfa - 01 contrato.docx", "Alfa - 02 anexo.pdf"];
+        expect(announced.data.documents.map((d: { filename: string }) => d.filename)).toEqual(names);
+        expect(content.map((part) => part.type)).toEqual(["text", "resource", "resource"]);
+        expect(answer.sent.map((d: { filename: string }) => d.filename)).toEqual(names);
+        expect(answer.not_sent).toEqual([]);
+        expect(resources.map((resource) => decodeURIComponent(resource.uri.split("/").pop()!))).toEqual(names);
+        expect(files).toEqual([h.bytes.get("p/1"), h.bytes.get("p/2")]);
+        const records = audits().filter((a) => a.action === "mcp.document_exported");
+        expect(records.map((a) => a.document_id)).toEqual([DOC_PUBLIC, DOC_PRIVATE]);
+        expect(JSON.stringify(records)).not.toContain("Alfa");
+        expect(h.written).toEqual([]);
     });
 });
 

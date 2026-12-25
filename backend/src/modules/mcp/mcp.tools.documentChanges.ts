@@ -234,7 +234,7 @@ export async function requireReleasable(call: McpCall, documentId: string, versi
 // ---------------------------------------------------------------------------
 
 const REASON_DESCRIPTION =
-    "A short reason, shown on the change in LiTT. An export with reasons (export_document) writes it in the margin of the Word file: start it with [Interno] to keep it inside the firm, or [Cliente] for the firm and the client.";
+    "A short reason, shown on the change in LiTT. An export with reasons (export_documents) writes it in the margin of the Word file: start it with [Interno] to keep it inside the firm, or [Cliente] for the firm and the client.";
 
 export const editSchema = z.object({
     find: z.string().min(1).max(2000).describe("Exact text to replace. As short as possible: just the words or characters that change."),
