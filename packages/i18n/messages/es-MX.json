@@ -2314,6 +2314,7 @@
       "cookie_session_required": "Vuelve a iniciar sesión para continuar.",
       "cost_changed": "El costo estimado subió desde que lo confirmaste. Revisa el nuevo costo y confirma de nuevo.",
       "cost_not_acknowledged": "Muestra el costo estimado y confirma con la persona antes de enviar el documento a LandingAI.",
+      "decide_first": "Este cambio está hecho sobre el texto de otro cambio que sigue pendiente. Decide primero ese otro; si no ves su tarjeta, decídelo en el documento.",
       "document_version_conflict": "Este documento cambió desde que lo abriste. Recárgalo para continuar.",
       "edit_unavailable": "La edición no está disponible en este momento. Inténtalo de nuevo en un momento.",
       "email_address_invalid": "Escribe un correo electrónico válido.",

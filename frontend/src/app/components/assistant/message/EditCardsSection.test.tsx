@@ -162,6 +162,21 @@ describe("EditCardsSection", () => {
         await waitFor(() => expect(screen.getByRole("status")).toHaveClass("text-warning"));
     });
 
+    it("goes on with the other cards after one that waits for another", async () => {
+        resolveDocumentEdit
+            .mockRejectedValueOnce(new MikeApiError({ message: "x", status: 409, code: "decide_first" }))
+            .mockResolvedValueOnce({ ok: true, version_id: "version-2", download_url: null });
+        const onResolved = vi.fn();
+        render2({ pending: ["edit-1", "edit-2"].map((edit_id) => ({ annotation: { ...annotation, edit_id }, filename: "agreement.docx" })), onResolved });
+
+        fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+
+        await waitFor(() => expect(screen.getByRole("button", { name: "Accept all" })).toBeEnabled());
+        expect(resolveDocumentEdit.mock.calls.map((call) => call[1])).toEqual(["edit-1", "edit-2"]);
+        expect(onResolved.mock.calls.map(([args]) => args.editId)).toEqual(["edit-2"]);
+        expect(screen.getByRole("status")).toHaveTextContent("Couldn't save one or more accepts. This change was made on the text of another change that is still pending.");
+    });
+
     it("does not ask about a card an earlier answer of the same run already closed", async () => {
         resolveDocumentEdit
             .mockResolvedValueOnce({ ok: true, version_id: "version-2", download_url: null, closed_edit_ids: ["edit-2"] })
