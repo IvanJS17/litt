@@ -150,6 +150,18 @@ describe("a batch is written whole or not at all", () => {
         expect(h.room.mock.calls.map((call) => call[2])).toEqual([a, a + b]);
     });
 
+    it("writes nothing when a base holds another object than the one the caller read", async () => {
+        const { db, tables } = world();
+        tables.document_versions.find((v) => v.id === OTHER_VERSION)!.storage_path = "p/9-rewritten";
+        h.bytes.set("p/9-rewritten", h.bytes.get("p/9")!);
+
+        const out = await apply(db);
+
+        expect(out).toMatchObject({ ok: false, code: "batch_stale", documentId: OTHER_DOC });
+        expect(h.deleted).toEqual(h.uploaded.map((u) => u.path));
+        expect(tables.document_edits).toEqual([]);
+    });
+
     it("removes the stored files and names the document when a later one cannot be applied", async () => {
         const { db, tables } = world();
         const missing = { ...second, edits: [{ find: "Parte Z", replace: "Parte B", context_before: "", context_after: "" }] };
