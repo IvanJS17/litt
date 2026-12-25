@@ -1452,7 +1452,7 @@ const linked = (inner: string) => `<w:hyperlink w:anchor="x">${inner}</w:hyperli
 const controlled = (inner: string) => `<w:sdt><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
 
 const NOTICE =
-    'Some text of this version is shown only in view "marked": text moved with tracked changes, and text inside a link or a control. Views final and original leave it out, and the find of a substitution does not reach it.';
+    'Read by paragraph, some text of this version is shown only in view "marked": text moved with tracked changes, and text inside a link or a control. Views final and original leave it out; a reading without paragraph arguments has it, except where it was moved from. A substitution cannot change it.';
 
 const ZONE_OPENINGS = ["{moved from here: ", "{moved to here: ", "{inside a link or control: "];
 

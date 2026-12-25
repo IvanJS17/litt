@@ -1550,8 +1550,9 @@ export async function readDocumentContent(
           `[read_document] pdf extracted length=${text.length} for filename="${docInfo.filename}"`,
         );
       } else if (fileType === "docx") {
-        // Use the same flattening as the edit_document matcher so the
-        // LLM sees exactly the characters it can anchor against.
+        // The accepted body as a person reads it. Text inside links, controls,
+        // fields and moved text is read here and cannot be rewritten: an edit
+        // that looks for it is refused with that reason.
         // (falls back to mammoth when the accepted view comes back empty)
         text = await readIsolated("docxText");
         devLog(

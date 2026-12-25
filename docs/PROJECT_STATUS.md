@@ -11,20 +11,20 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261224i`, tag `prod-20261224i`, commit `3b87a8400` (full SHA
-  `3b87a8400516e0706df8c128248365bc48320269`, the merge of #684), deployed on 2026-12-24, with no migration.
-  Previous deploy: `20261224h` (`17fd2d8d4`), whose images stay on the server for a rollback. Checked on the
+- **Deploy:** `20261224j`, tag `prod-20261224j`, commit `ca961075d` (full SHA
+  `ca961075dcdfc99bdf908f28f890d8a6c7ba459f`, the merge of #685), deployed on 2026-12-24, with no migration.
+  Previous deploy: `20261224i` (`3b87a8400`), whose images stay on the server for a rollback. Checked on the
   server after the deploy: the public health address, `RELEASE_SHA` and the running images give that commit; the
-  other domains of the shared proxy answer as before; 386 migrations, none new; no report line in the backend
-  since it started; the running catalogue of connected-app tools has 86, the six new ones among them, and the
-  five that write ask for the second factor. Not checked: a session of a real connected AI app, nor a real
-  retainer (in production there is none with requests yet).
-- **Merged and not deployed:** the change that updates this file (#685): a tracked substitution rewrites only the
-  runs it changes, where they are; everything else in the paragraph (another person's pending insertion or
-  deletion, links, fields, content controls) stays as it was, and a change that would run across a link or a
-  field is refused with the reason. No migration. The 52 versions the assistant had edited in production were
-  compared with the version before each one, by counts only: in all of them the text agrees with the recorded
-  changes.
+  other domains of the shared proxy answer as before; 386 migrations, none new; the pending tracked changes are
+  as many as before; no error in the logs since it started; and the deployed code, run inside the container on an
+  invented Word file, changes a word of another person's pending insertion and leaves the rest of it pending and
+  theirs, and refuses a change across a link. The same check failed before the deploy. Not checked: the resulting
+  file opened in Microsoft Word.
+- **Merged and not deployed:** the change that updates this file (#686): the text of a Word file inside links,
+  content controls, simple fields and moved text is read (assistant, search, citations), and an edit is located in
+  what was read, so it does not change the same words somewhere else. With a migration (`20261224_03`): the text
+  stored for every Word file is extracted again by the maintenance sweep, 100 versions every 10 minutes; until
+  then a search can miss some.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -102,6 +102,7 @@
   - `20261224i` (`3b87a8400`, 2026-12-24): #683, documents only; #684, connected apps: one request of a retainer
     with Donna's card, and five tools that write (create and change a request, decide on a proposal, ask for an
     analysis, add a person of the firm to the matter with a confirmation).
+  - `20261224j` (`ca961075d`, 2026-12-24): #685, a tracked substitution keeps everything it does not change.
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
@@ -359,7 +360,7 @@
 | Current Terms required by the server | on | Since `20261128a` (#370): a signed-in request or a connected-application tool call, prompt or resource read from a person who has not accepted the current version is refused (its handshake and tool list still answer), except the routes listed in `backend/src/lib/termsGate.ts`. [`backend-architecture.md`](backend-architecture.md) |
 | Firm profile, settings map, managed accounts, text size, Light/Dark/Auto theme | on | [`firm-profile.md`](firm-profile.md), [`settings-map.md`](settings-map.md), [`managed-accounts.md`](managed-accounts.md), [`design-system.md`](design-system.md) |
 | Notion and Airtable connectors (per person and per workspace) | on | Suggested one-click MCP presets. No firm-shared connector. [`connectors.md`](connectors.md) |
-| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). MCP v2 layer 0 since `20261224c` (#673), layer 1a since `20261224d` (#676), layer 1b since `20261224e` (#678), layer 1c since `20261224f` (#680) layer 1d since `20261224h` (#682) and a retainer's requests since `20261224i` (#684): 86 tools in production. Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
+| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). MCP v2 layer 0 since `20261224c` (#673), layer 1a since `20261224d` (#676), layer 1b since `20261224e` (#678), layer 1c since `20261224f` (#680), layer 1d since `20261224h` (#682) and a retainer's requests since `20261224i` (#684): 86 tools in production. Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
 | Chat subagents, web search | on (compose default `enabled`) | [`subagents.md`](subagents.md), [`web-search.md`](web-search.md) |
 | Account links (sign-up confirmation, e-mail change, password recovery) | on | Work in any browser since `20261118a` (#247) and `20261118c` (#249). |
 | Connected apps (Settings) | on | Redesigned in `20261118d` (#252); review notes in `20261118e` (#254). |

@@ -30333,5 +30333,6 @@ insert into public.schema_migrations (filename) values
   ('20261222_06_litt_api_key_usage_credits.sql'),
   ('20261222_07_litt_firm_key_job_release_lock.sql'),
   ('20261224_01_litt_document_edit_reason.sql'),
-  ('20261224_02_litt_version_label_and_origin.sql')
+  ('20261224_02_litt_version_label_and_origin.sql'),
+  ('20261224_03_litt_docx_text_in_links.sql')
 on conflict (filename) do nothing;
