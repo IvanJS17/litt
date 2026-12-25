@@ -22,7 +22,16 @@ Sections below that say a PR is pending or a test is flaky were written before t
 - two `insert_after` of the same row (or of the same paragraph) in one call land in the reverse order of the
   call;
 - the ids a row or paragraph is looked for in the editor by still include the same author's other pending changes
-  inside it.
+  inside it;
+- a decision that removes a table leaves the cell (or the body) it was in with no paragraph when the table was
+  the only block there. Word always writes a paragraph after a table, so this needs a file from another
+  producer; the engine opens the result and the package check accepts it. To do: add an empty paragraph when the
+  parent is left without a block, with its test;
+- the list of ids a decision reports as removed also carries the inner marks, not recorded as changes, of a
+  pending row nested in the one decided. Its one reader matches them against the recorded changes, so nothing is
+  closed by them;
+- no test pins, for a row, that the ids it is looked for by leave out another author's marks (the paragraph case
+  has one; the function is shared).
 
 **Out of scope:** columns; merging and splitting cells; new tables; deleting a whole table; rows in headers,
 footers and notes; naming a row by its text; a new row with no text; rows from LiTT's assistant; operating on a

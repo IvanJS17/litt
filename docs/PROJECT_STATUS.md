@@ -11,18 +11,19 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261224g`, tag `prod-20261224g`, commit `bf67311cf` (full SHA
-  `bf67311cfe0a191b80c47d99b18a58c09f688b43`, the merge of #681), deployed on 2026-12-24, with no migration.
-  Previous deploy: `20261224f` (`72dd93677`), whose images stay on the server for a rollback. Checked on the
+- **Deploy:** `20261224h`, tag `prod-20261224h`, commit `17fd2d8d4` (full SHA
+  `17fd2d8d4b9d29345c8bdcdcc43966d8f1aea53b`, the merge of #682), deployed on 2026-12-24, with no migration.
+  Previous deploy: `20261224g` (`bf67311cf`), whose images stay on the server for a rollback. Checked on the
   server after the deploy: the public health address, `RELEASE_SHA` and the running images give that commit; the
   other domains of the shared proxy answer as before; 386 migrations, none new; the pending tracked changes are
   as many as before the deploy; no report line in the backend since it started; the running catalogue of
-  connected-app tools has 80; and the deployed code, run inside the container on invented Word files, decides a
-  proposed paragraph that holds other changes as it does locally. Not checked: any signed-in flow (a real decision
-  on such a paragraph, from the web or from a connected AI app; no document holds that case today).
-- **Merged and not deployed:** the change that updates this file (#682): `edit_document` takes `row_edits`
-  (a table row deleted, or a new one inserted next to it, as a tracked change, the row named by the number of a
-  paragraph in it), a row is decided as a paragraph is, and a table left without rows is removed. No migration.
+  connected-app tools has 80 and `edit_document` offers `row_edits`; and the deployed code, run inside the
+  container on invented Word files, deletes the table row a call names when that call also inserts a paragraph
+  before two adjacent tables, and refuses text for a cell that continues a vertical merge, as it does locally.
+  Not checked: any signed-in flow (a real row change from a connected AI app, its decision from the web), nor
+  the resulting file opened in Microsoft Word.
+- **Merged and not deployed:** nothing that runs in production; the change that updates this file touches
+  documents only.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -92,6 +93,11 @@
   - `20261224g` (`bf67311cf`, 2026-12-24): #681, deciding a proposed paragraph that holds other pending changes
     decides only what is its own; the changes inside a removed paragraph are closed with it, and a paragraph that
     holds a pending insertion of the same author is not deleted.
+  - `20261224h` (`17fd2d8d4`, 2026-12-24): #682, connected apps (MCP v2, layer 1d, the last of layer 1): a table
+    row deleted, or a new one inserted next to it, as a tracked change (`row_edits` in `edit_document`); a row is
+    decided as a paragraph is and a table left without rows is removed; a failure to close the changes inside a
+    removed paragraph or row is reported, the audit event names them, and a paragraph or row is looked for in the
+    editor by its own marks.
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
