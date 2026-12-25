@@ -28,7 +28,16 @@ describe("batched PDF quote search", () => {
         expect(locatePdfQuoteSegment(`x${quote.slice(0, 40)}`, quote)).toEqual({ at: 1, length: 40 });
         expect(locatePdfQuoteSegment(`${quote.slice(0, 32)}zzz`, quote.repeat(2))).toBeNull();
         // The page may end within its first words, but a letter or two in common is nothing.
-        expect(locatePdfQuoteSegment(`x${quote.slice(0, 15)}`, quote)).toEqual({ at: 1, length: 15 });
+        expect(locatePdfQuoteSegment(`x${quote.slice(0, 15)}`, quote, 0, false, quote.slice(15))).toEqual({ at: 1, length: 15 });
         expect(locatePdfQuoteSegment(`x${quote.slice(0, 5)}`, quote)).toBeNull();
+    });
+    it("counts a few letters at the end of a page only when the next page goes on with the quote", () => {
+        const quote = normalizePdfQuoteText("La renta mensual será pagadera por adelantado");
+        const page = `clausulasegunda${quote.slice(0, 15)}`;
+        const at = page.length - 15;
+        expect(locatePdfQuoteSegment(page, quote)).toBeNull();
+        expect(locatePdfQuoteSegment(page, quote, 0, false, "anexounoinventariodebienes")).toBeNull();
+        // The next page may open with its own header before the sentence goes on.
+        expect(locatePdfQuoteSegment(page, quote, 0, false, `hoja2${quote.slice(15)}`)).toEqual({ at, length: 15 });
     });
 });

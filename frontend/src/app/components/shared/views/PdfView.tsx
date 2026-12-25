@@ -417,7 +417,10 @@ export function PdfView({
                         if (!page) continue;
                         await page.ensureRendered();
                         if (pages !== renderedPagesRef.current || !isCurrent()) return null;
-                        if (!(await highlightQuote(page.textDivs, entry.quote, page.readingOrder))) continue;
+                        // A quote cut by the end of a page is marked only when the next page goes on with it.
+                        const next = (await pages[pageNumber!]?.searchText()) ?? "";
+                        if (pages !== renderedPagesRef.current || !isCurrent()) return null;
+                        if (!(await highlightQuote(page.textDivs, entry.quote, page.readingOrder, { next }))) continue;
                         hits.set(index, pageNumber!);
                         break;
                     }

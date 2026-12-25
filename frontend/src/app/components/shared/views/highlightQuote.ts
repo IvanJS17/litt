@@ -100,12 +100,13 @@ const indexes = new WeakMap<HTMLElement[], ReturnType<typeof buildTextIndex>>();
  * it to match in drawing order.
  *
  * With `whole`, only a page that has a whole segment of the quote counts.
+ * `next` is the letters of the following page (see `locatePdfQuoteSegment`).
  */
 export async function highlightQuote(
     textDivs: HTMLElement[],
     quote: string,
     order?: readonly number[],
-    { whole = false }: { whole?: boolean } = {},
+    { whole = false, next = "" }: { whole?: boolean; next?: string } = {},
 ): Promise<boolean> {
     clearHighlights(textDivs);
     const segments = pdfQuoteSegments(quote);
@@ -122,7 +123,7 @@ export async function highlightQuote(
 
     let matchEnd = 0;
     for (const segment of segments) {
-        const match = locatePdfQuoteSegment(fullStripped, segment, matchEnd, whole);
+        const match = locatePdfQuoteSegment(fullStripped, segment, matchEnd, whole, next);
         if (!match) continue;
         const matchPos = match.at;
         matchEnd = matchPos + match.length;

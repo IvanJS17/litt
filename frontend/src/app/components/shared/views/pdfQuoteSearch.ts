@@ -12,9 +12,11 @@ const CUT_LENGTH = 12;
  * asked for, the longest stretch that starts like the segment, and only as far as
  * the two are the same: the page may end before the quote does, or a word may
  * differ further on. Clauses often start alike, so a stretch that is neither cut
- * by the end of the page nor at least half of the segment is another text.
+ * by the end of the page nor at least half of the segment is another text. A few
+ * letters at the very end of a page count only when `next`, the text of the page
+ * that follows, has the letters the segment goes on with.
  */
-export function locatePdfQuoteSegment(text: string, segment: string, from = 0, whole = false): { at: number; length: number } | null {
+export function locatePdfQuoteSegment(text: string, segment: string, from = 0, whole = false, next = ""): { at: number; length: number } | null {
     const later = text.indexOf(segment, from);
     const exact = later === -1 ? text.indexOf(segment) : later;
     if (exact !== -1) return { at: exact, length: segment.length };
@@ -29,7 +31,8 @@ export function locatePdfQuoteSegment(text: string, segment: string, from = 0, w
     }
     // The page ends before the key does.
     for (let length = Math.min(key.length - 1, text.length); !best && length >= CUT_LENGTH; length--)
-        if (text.endsWith(segment.slice(0, length))) best = { at: text.length - length, length };
+        if (text.endsWith(segment.slice(0, length)) && next.includes(segment.slice(length, length + CUT_LENGTH)))
+            best = { at: text.length - length, length };
     return best;
 }
 
