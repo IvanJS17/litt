@@ -8315,6 +8315,7 @@
         "remove_document": "Remove a document (to the Papelera)",
         "restore_document": "Restore a document from the Papelera",
         "list_matter_trash": "List a matter's Papelera",
+        "export_document": "Export one document's file",
         "export_documents": "Export documents' files",
         "share_matter": "Share a matter with a person of the firm",
         "share_chat": "Share a conversation with a person of the firm",

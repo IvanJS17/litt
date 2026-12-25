@@ -8315,6 +8315,7 @@
         "remove_document": "Quitar un documento (a la papelera)",
         "restore_document": "Restaurar un documento de la papelera",
         "list_matter_trash": "Ver la papelera de un asunto",
+        "export_document": "Exportar el archivo de un documento",
         "export_documents": "Exportar archivos de documentos",
         "share_matter": "Compartir un asunto con alguien del despacho",
         "share_chat": "Compartir una conversación con alguien del despacho",
