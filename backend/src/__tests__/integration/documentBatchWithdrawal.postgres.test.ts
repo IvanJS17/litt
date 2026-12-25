@@ -8,9 +8,9 @@ import { shippedMigration } from "../helpers/shippedMigration";
 // MIKE_TEST_POSTGRES_CONTAINER to a throwaway container.
 const container = process.env.MIKE_TEST_POSTGRES_CONTAINER;
 const database = `mike_test_batch_withdrawal_${process.pid}_${Date.now()}`;
-const sql = (query: string): string =>
+const sql = (query: string, timeout = 60_000): string =>
   execFileSync("docker", ["exec", "-i", container!, "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-XqAt"],
-    { input: query, encoding: "utf8", timeout: 60_000, stdio: ["pipe", "pipe", "pipe"] }).trim();
+    { input: query, encoding: "utf8", timeout, stdio: ["pipe", "pipe", "pipe"] }).trim();
 
 // A document is named; "alfa" is the connection that proposes and withdraws, "beta" another one.
 const FIXTURES = `
@@ -58,7 +58,8 @@ create function probe.loose(p_name text, p_client text) returns uuid language sq
     select id, current_version_id, 'loose', probe.grant_of(p_client) from public.documents where id = probe.doc_id(p_name)
   returning id $$;
 
-create function probe.pending(p_batch text, p_name text) returns jsonb language sql as $$
+-- stable: inside an update it reads the statement's snapshot, not the rows the update already changed
+create function probe.pending(p_batch text, p_name text) returns jsonb language sql stable as $$
   select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from public.document_edits
   where batch_id = probe.batch_id(p_batch) and document_id = probe.doc_id(p_name)
     and origin_grant_id = probe.grant_of('alfa') and status = 'pending' $$;
@@ -114,7 +115,8 @@ describe.skipIf(!container)("taking a whole batch of edits back, in PostgreSQL",
     execFileSync("docker", ["exec", container!, "createdb", "-U", "postgres", database]);
     created = true;
     sql("create schema auth; create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',created_at timestamptz default now()); create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$; create function auth.role() returns text language sql stable as $$ select 'anon' $$; create function auth.jwt() returns jsonb language sql stable as $$ select '{}'::jsonb $$;");
-    sql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"));
+    // The whole schema: slow on a loaded machine.
+    sql(readFileSync(resolve(process.cwd(), "schema.sql"), "utf8"), 240_000);
     // The migration over the schema that already has it, twice: it must stay re-runnable.
     const migration = shippedMigration("20261225_04_litt_document_batch_withdrawal.sql");
     sql(migration);
@@ -128,7 +130,7 @@ describe.skipIf(!container)("taking a whole batch of edits back, in PostgreSQL",
         select u.id, c.client_id, 'https://litt.example/mcp', array['litt.write'], array['personal'], 'personal', now() + interval '1 day'
         from auth.users u, public.mcp_oauth_clients c;
     `);
-  }, 120_000);
+  }, 300_000);
   afterAll(() => {
     if (created) execFileSync("docker", ["exec", container!, "dropdb", "-U", "postgres", "--force", database]);
   });
