@@ -87,9 +87,19 @@ with the same marks and elements (`reconstructParagraph`, `lib/docxTrackedChange
   refuses the edit. A change inside the result of a complex field is made like any other.
 - **What is read is more than what is edited.** The stored text and what the assistant reads
   (`extractDocxReadingText`) include the text inside links, content controls, simple fields, smart tags, custom
-  XML and moved-here text; `find` is located in `extractDocxBodyText`, which does not. When a `find` is not there
-  to edit but is in the text read (same normalization, same paragraph scope), the refusal says that all or part
-  of it is inside one of those, and to edit the text around it, one edit for each side.
+  XML and moved-here text; only what `extractDocxBodyText` has can be changed.
+- **An edit changes only the place that was pointed at.** A paragraph with such text is searched as it is read,
+  and also in its editable text (so a `find` that leaves that text out still counts); two matches that overlap are
+  one, as read. A match can be made when what `find` names can be edited, even if its context runs through a link.
+  It cannot when `find` touches that text, when a pure insertion points inside it or right before it, or when the
+  new text would be written on its other side (words added at the end of a `find` that stops right before a link,
+  text inserted after a link that ends its paragraph). Then:
+  - without `occurrence`, if it is the only match of a strategy, the edit is refused there, without looking with
+    less context; several matches are ambiguous as ever;
+  - with a number, the edit is refused when any match cannot be made, since a reader and an edit would not count
+    them alike: point to the place with context or `paragraph`;
+  - with `"all"`, the others are changed and `errors` says how many cannot be changed; if none can be made, it is refused. A connected
+    application writes all or nothing, so there that call writes nothing.
 
 **Known limits.**
 
@@ -100,8 +110,6 @@ with the same marks and elements (`reconstructParagraph`, `lib/docxTrackedChange
 - An export with reasons puts the reason of a change marked in several pieces with one `w:id` once, on the first
   piece. The engine takes no comment on a shared id, so in the exported copy, and only there, the other pieces get
   ids of their own.
-- Without `occurrence`, a `find` that appears once in the editable text is changed there even when its context does
-  not match: so also when the context given, or the appearance meant, is inside a link or control.
 - Rejecting a pending insertion also removes a later deletion made inside it. A change that was only that
   deletion keeps its `pending` row although the file no longer has its mark.
 

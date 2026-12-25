@@ -74,8 +74,8 @@ new row other than that of the row it goes next to.
 **Open:**
 
 - the edit matcher does not see text tracked as moved, nor text inside a link, an inline content control, a simple
-  field or any other element that wraps runs: it is not in the `final` view of a paragraph reading and `find` does
-  not reach it. The stored text, search and LiTT's assistant do read it (moved-from text excepted);
+  field or any other element that wraps runs: it is not in the `final` view of a paragraph reading and `find`
+  cannot change it. The stored text, search and LiTT's assistant do read it (moved-from text excepted);
 - the text of equations and text boxes is in no view of the reading by paragraph (read in the code, not measured);
 - an `original` export for a narrower reader keeps the stored file name, with no suffix (goes with the firm's file
   names, layer 2);
@@ -142,7 +142,9 @@ version, version labels and table rows (later slices of layer 1).
 - LiTT's own playbook review reads only the editable text of a Word document (`extractDocxBodyText`,
   `lib/docxTrackedChanges.ts`), so it does not review what is inside a link, a content control, a simple field, a
   smart tag, custom XML or moved text;
-- equations are not read.
+- equations are not read;
+- paragraphs inside block-level custom XML are not read, by either reading of the body (`PARAGRAPH_CONTAINERS`,
+  `lib/docxTrackedChanges.ts`);
 - a `find` with one space also matches two spaces that a link stands between; the change then takes the space
   after the link with it, marked as deleted like the rest.
 

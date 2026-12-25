@@ -17,9 +17,10 @@
  * (same w:id) around new text. A change that would have a link, a field, moved
  * text or another UNCROSSABLE element in its middle is refused.
  *
- * Two readings of the body: `extractDocxBodyText` is what the matcher can edit,
+ * Two readings of the body: `extractDocxBodyText` is what can be edited,
  * `extractDocxReadingText` is what a person reads, which also has the text
- * inside those elements.
+ * inside those elements. An edit is located in what was read, so that it never
+ * changes a place other than the one pointed at.
  */
 
 import { isWordChar, widenToWords } from "./docxEditDisplay";
@@ -227,6 +228,8 @@ interface Flattened {
     breaks: number[];
     /** Where an UNCROSSABLE element sits, and what a refusal calls it. */
     uncrossable: { at: number; what: string }[];
+    /** Has an element around runs: text that is read there may not be in paraText. */
+    wraps: boolean;
     /** Built on first use by charRuns(); only edited paragraphs need it. */
     charRun?: Int32Array;
 }
@@ -259,6 +262,7 @@ function flattenParagraph(paraChildren: XNode[]): Flattened {
     const breaks: number[] = [];
     const uncrossable: Flattened["uncrossable"] = [];
     let paraText = "";
+    let wraps = false;
 
     const noteUncrossable = (name: string | null) => {
         const what = name && UNCROSSABLE.get(name);
@@ -292,19 +296,21 @@ function flattenParagraph(paraChildren: XNode[]): Flattened {
             for (const inner of elChildren(child)) {
                 if (elName(inner) === "w:r") processRun(inner);
                 else {
+                    wraps = true;
                     breaks.push(paraText.length);
                     noteUncrossable(elName(inner));
                 }
             }
         } else if (name && name !== "w:del" && !ZERO_WIDTH.has(name)) {
             // A link, a content control, a simple field, an equation: its text is not in paraText.
+            wraps = true;
             breaks.push(paraText.length);
             noteUncrossable(name);
         }
         // w:del: skip entirely — accepted view excludes deleted text.
     }
 
-    return { paraText, runs, breaks, uncrossable };
+    return { paraText, runs, breaks, uncrossable, wraps };
 }
 
 /**
@@ -340,7 +346,8 @@ export function paragraphPieces(paraChildren: XNode[]): ParagraphPiece[] {
                     if (zone === "body" ? kind === (del ? "w:delText" : "w:t") : kind === "w:t" || kind === "w:delText")
                         pieces.push({ zone, ins, del, text: getTextContent(rk) });
                 }
-            } else if (name) {
+            } else if (name && name !== "mc:Fallback") {
+                // (mc:Fallback repeats what mc:Choice holds.)
                 const moved = name === "w:moveFrom" ? "movedFrom" : name === "w:moveTo" ? "movedTo" : null;
                 const tracked = name === "w:ins" || name === "w:del";
                 walk(elChildren(node), moved ?? (tracked ? wrapped : (wrapped ?? "enclosed")), ins || name === "w:ins", del || name === "w:del", depth + 1);
@@ -805,6 +812,64 @@ function mapNormRangeToOriginal(
 }
 
 // ---------------------------------------------------------------------------
+// A paragraph as it is read, against the text that can be edited
+// ---------------------------------------------------------------------------
+
+/**
+ * The pieces of a paragraph a person reads: the accepted view, with what is
+ * inside links, content controls, fields, smart tags, custom XML and moved-here
+ * text.
+ */
+const readPieces = (paraChildren: XNode[]): ParagraphPiece[] =>
+    paragraphPieces(paraChildren).filter((piece) => !piece.del && piece.zone !== "movedFrom");
+
+/** A paragraph's read text, and how its positions fall in the editable one (paraText). */
+interface Reading {
+    norm: Normalized;
+    length: number;
+    /** `before[r]`: how many editable characters precede position r of the read text. */
+    before: number[];
+    /** `at[p]`: where the editable character p is in the read text. */
+    at: number[];
+}
+
+/** Null when everything read there can be edited: the paragraph is searched as it is. */
+function readingOf({ paraChildren, flat }: ParagraphRef): Reading | null {
+    if (!flat.wraps) return null;
+    const pieces = readPieces(paraChildren);
+    if (pieces.every((piece) => piece.zone === "body" || !piece.text)) return null;
+    const before = [0];
+    const at: number[] = [];
+    let length = 0;
+    for (const { zone, text } of pieces)
+        for (let i = 0; i < text.length; i++, length++) {
+            if (zone === "body") at.push(length);
+            before.push(at.length);
+        }
+    return { norm: normalizeWs(pieces.map((piece) => piece.text).join("")), length, before, at };
+}
+
+/** Whether [from, to) of the read text holds a character that cannot be edited. */
+const holdsEnclosed = ({ before }: Reading, from: number, to: number): boolean => to - from > before[to] - before[from];
+
+/**
+ * Whether replacing what was read at [start, end) cannot be done there: it touches text
+ * that cannot be edited, or would be written on the other side of it. A pure insertion
+ * names a point: inside such text, or right before it, it cannot be made.
+ */
+function cannotBeMadeThere(reading: Reading, flat: Flattened, start: number, end: number, replace: string): boolean {
+    const named = start === end ? Math.min(end + 1, reading.length) : end;
+    if (holdsEnclosed(reading, start, named)) return true;
+    const { at, before } = reading;
+    const change = changeInWords(flat, before[start], before[end], replace);
+    // New text goes before the editable character that follows; at the end of the text, after the last one.
+    const point = (p: number) => (p < at.length ? at[p] : p > 0 ? at[p - 1] + 1 : 0);
+    const from = point(change.start);
+    const to = change.end > change.start ? at[change.end - 1] + 1 : from;
+    return holdsEnclosed(reading, Math.min(start, from), Math.max(end, to));
+}
+
+// ---------------------------------------------------------------------------
 // Main: applyTrackedEdits
 // ---------------------------------------------------------------------------
 
@@ -865,18 +930,6 @@ function maxTrackedId(doc: XNode[]): number {
 }
 
 /**
- * The text of a paragraph as a person reads it: the accepted view, with what is
- * inside links, content controls, fields, smart tags, custom XML and moved-here
- * text. Much of that cannot be rewritten: not for locating an edit.
- */
-function readingText(paraChildren: XNode[]): string {
-    return paragraphPieces(paraChildren)
-        .filter((piece) => !piece.del && piece.zone !== "movedFrom")
-        .map((piece) => piece.text)
-        .join("");
-}
-
-/**
  * Extract the body text of a .docx using the same flattening rules as the
  * tracked-changes matcher. Paragraphs are joined by a single newline. The
  * output exactly mirrors the string the anchor matcher operates against, so
@@ -888,11 +941,12 @@ export async function extractDocxBodyText(bytes: Buffer): Promise<string> {
 
 /**
  * The same paragraphs as `extractDocxBodyText`, each with all the text a person
- * reads in it: what the assistant, the search and the citations get. Without the
- * elements named in `readingText` it is the same string.
+ * reads in it (`readPieces`): what the assistant, the search and the citations
+ * get. Where nothing is inside a link, a control and the like, it is the same
+ * string.
  */
 export async function extractDocxReadingText(bytes: Buffer): Promise<string> {
-    return joinParagraphs(bytes, readingText);
+    return joinParagraphs(bytes, (children) => readPieces(children).map((piece) => piece.text).join(""));
 }
 
 async function joinParagraphs(bytes: Buffer, textOf: (paraChildren: XNode[]) => string): Promise<string> {
@@ -1036,16 +1090,19 @@ export async function applyTrackedEdits(
         normalizeWs(p.flat.paraText),
     );
 
-    // Built for the first `find` that is not there to edit.
-    let readingNorms: string[] | undefined;
+    // Only paragraphs with text that cannot be rewritten are also searched as they are read.
+    const readings = paragraphs.map(readingOf);
 
-    type Hit = { paraIdx: number; normStart: number; normEnd: number };
+    /** A place an edit points to, in offsets of its paraText; none when `enclosed`: it cannot be rewritten there. */
+    type Hit = { paraIdx: number; start: number; end: number; enclosed?: boolean };
 
     let nextWId = maxTrackedId(tree) + 1;
     const plansPerParagraph = new Map<number, PlannedChange[]>();
     const appliedChanges: AppliedChange[] = [];
     const errors: EditError[] = [];
     const matches = edits.map(() => 0);
+    // Per «all» edit: the places it leaves because they cannot be rewritten.
+    const leftOut = edits.map(() => 0);
     // Where each edit goes, found before anything is planned: «all» can name too many places.
     const targets: Hit[][] = edits.map(() => []);
 
@@ -1085,30 +1142,68 @@ export async function applyTrackedEdits(
             const hits: Hit[] = [];
             let ambiguous = false;
             for (let pi = only === undefined ? 0 : only - 1; pi < (only ?? paragraphs.length); pi++) {
-                const r = findAnchors(paraNorms[pi].norm, findNorm, cb, ca);
-                if (r.ambiguous) ambiguous = true;
-                for (const start of r.positions)
-                    hits.push({ paraIdx: pi, normStart: start, normEnd: start + findNorm.length });
+                const { flat } = paragraphs[pi];
+                const reading = readings[pi];
+                /** The ranges of the matches in one view of the paragraph. */
+                const search = (view: Normalized, length: number) => {
+                    const r = findAnchors(view.norm, findNorm, cb, ca);
+                    // Places that overlap count as several; separate ones are counted below.
+                    if (r.ambiguous && r.positions.length <= 1) ambiguous = true;
+                    return r.positions.map((pos) => mapNormRangeToOriginal(view, length, pos, pos + findNorm.length));
+                };
+                const editable = search(paraNorms[pi], flat.paraText.length);
+                if (!reading) {
+                    hits.push(...editable.map((range) => ({ paraIdx: pi, ...range })));
+                    continue;
+                }
+                // What matches as read, then what only the editable text matches (a `find` that leaves the enclosed text out).
+                const { at, before, length } = reading;
+                const read = search(reading.norm, length);
+                const places = read.map(({ start, end }) => ({
+                    from: start,
+                    hit: cannotBeMadeThere(reading, flat, start, end, replace)
+                        ? { paraIdx: pi, start: 0, end: 0, enclosed: true }
+                        : { paraIdx: pi, start: before[start], end: before[end] },
+                }));
+                for (const range of editable) {
+                    // Where it is in the read text. A point can be on either side of what is enclosed, anywhere
+                    // in the white space around it (both views collapse it).
+                    const point = range.start === range.end;
+                    let from: number;
+                    let to: number;
+                    if (point) {
+                        const text = preNormalize(flat.paraText);
+                        const left = text.slice(0, range.start).trimEnd().length;
+                        const right = text.length - text.slice(range.start).trimStart().length;
+                        from = left > 0 ? at[left - 1] + 1 : 0;
+                        to = right < at.length ? at[right] : length;
+                    } else {
+                        from = at[range.start];
+                        to = at[range.end - 1] + 1;
+                    }
+                    const same = read.some(({ start, end }) => (point ? from <= start && start <= to : start < to && from < end));
+                    if (!same) places.push({ from, hit: { paraIdx: pi, ...range } });
+                }
+                hits.push(...places.sort((a, b) => a.from - b.from).map((place) => place.hit));
             }
             return { hits, ambiguous: ambiguous || hits.length > 1 };
         };
-        /** Why nothing was located: a `find` that is read but not editable says so. */
-        const notFound = () => {
-            const searched = (_: unknown, pi: number) => only === undefined || pi === only - 1;
-            if (findNorm && !paraNorms.some((p, pi) => searched(p, pi) && p.norm.includes(findNorm))) {
-                readingNorms ??= paragraphs.map((p) => normalizeWs(readingText(p.paraChildren)).norm);
-                if (readingNorms.some((text, pi) => searched(text, pi) && text.includes(findNorm)))
-                    return `Could not rewrite find="${truncate(find, 80)}": it is in the document, but all or part of it is inside a link, a content control, a field or moved text, which can be read but not rewritten as a tracked change. Edit only the text around it, one edit for each side.`;
-            }
-            return `Could not locate find="${truncate(find, 80)}" in the document. Re-read the document and copy context verbatim (including punctuation & whitespace).`;
-        };
+        const notFound = `Could not locate find="${truncate(find, 80)}" in the document. Re-read the document and copy context verbatim (including punctuation & whitespace).`;
+        const enclosed = `Could not rewrite find="${truncate(find, 80)}": it is in the document, but all or part of it, or the spot where the new text would go, is inside a link, a content control, a field or moved text, which can be read but not rewritten as a tracked change. Edit only the text around it, one edit for each side.`;
 
         // With `occurrence`, the appearances are those of find with the context as given.
         if (occurrence !== undefined) {
             const { hits } = tryStrategy(ctxBeforeNorm, ctxAfterNorm);
             matches[editIdx] = hits.length;
-            if (hits.length === 0) refuse(notFound());
-            else if (occurrence === "all") targets[editIdx] = hits;
+            const open = hits.filter((hit) => !hit.enclosed);
+            const closed = hits.length - open.length;
+            if (hits.length === 0) refuse(notFound);
+            else if (open.length === 0) refuse(enclosed);
+            else if (occurrence === "all") {
+                targets[editIdx] = open;
+                leftOut[editIdx] = closed;
+            } else if (closed)
+                refuse(`occurrence cannot be counted for find="${truncate(find, 80)}": ${closed} of its ${hits.length} match(es) are inside a link, a content control, a field or moved text, so reading and editing would not number them alike. Point to the one you mean with context_before / context_after or with paragraph.`);
             else if (occurrence > hits.length)
                 refuse(`occurrence ${occurrence} does not exist: find="${truncate(find, 80)}" with that context has ${hits.length} match(es).`);
             else targets[editIdx] = [hits[occurrence - 1]];
@@ -1130,6 +1225,7 @@ export async function applyTrackedEdits(
         // The strictest strategy that found several places: how many, and whether with the whole context.
         let several: { count: number; exact: boolean } | null = null;
         let sawAmbiguous = false;
+        let single: Hit | undefined;
         for (let i = 0; i < attempts.length; i++) {
             const r = tryStrategy(attempts[i].cb, attempts[i].ca);
             if (r.ambiguous) {
@@ -1138,16 +1234,19 @@ export async function applyTrackedEdits(
                 continue;
             }
             if (r.hits.length === 1) {
-                targets[editIdx] = r.hits;
+                single = r.hits[0];
                 break;
             }
         }
-        if (targets[editIdx].length) {
+        if (single) {
             matches[editIdx] = 1;
+            // What was pointed at cannot be rewritten: the context is not loosened to reach another place.
+            if (single.enclosed) refuse(enclosed);
+            else targets[editIdx] = [single];
             continue;
         }
         matches[editIdx] = several?.count ?? 0;
-        if (!sawAmbiguous) refuse(notFound());
+        if (!sawAmbiguous) refuse(notFound);
         else if (several?.exact)
             refuse(`Ambiguous match for find="${truncate(find, 80)}": ${several.count} match(es). Add longer context_before / context_after so the anchor is unique, or set occurrence (1 to ${several.count}, or "all").`);
         else
@@ -1162,12 +1261,11 @@ export async function applyTrackedEdits(
 
     for (let editIdx = 0; editIdx < edits.length; editIdx++) {
         const edit = edits[editIdx];
-        const found = targets[editIdx].map(({ paraIdx, normStart, normEnd }) => {
+        const found = targets[editIdx].map(({ paraIdx, start, end }) => {
             const flat = paragraphs[paraIdx].flat;
-            const { start: findStart, end: findEnd } = mapNormRangeToOriginal(paraNorms[paraIdx], flat.paraText.length, normStart, normEnd);
             // The document's own text is what gets replaced — its whitespace
             // and quote style, not the normalized needle the caller sent.
-            return { paraIdx, flat, change: changeInWords(flat, findStart, findEnd, edit.replace ?? "") };
+            return { paraIdx, flat, change: changeInWords(flat, start, end, edit.replace ?? "") };
         });
         // One place where the change would cross something refuses the whole edit.
         const crossed = found.flatMap(({ flat, change }) => flat.uncrossable.filter(({ at }) => at > change.start && at < change.end))[0];
@@ -1178,6 +1276,11 @@ export async function applyTrackedEdits(
             });
             continue;
         }
+        if (leftOut[editIdx])
+            errors.push({
+                index: editIdx,
+                reason: `${leftOut[editIdx]} match(es) of find="${truncate(edit.find, 80)}" cannot be changed: all or part of each is inside a link, a content control, a field or moved text, which can be read but not rewritten as a tracked change.`,
+            });
         for (const [nth, { paraIdx, flat, change }] of found.entries()) {
             const deleted = flat.paraText.slice(change.start, change.end);
             const inserted = change.inserted;

@@ -637,6 +637,9 @@ it is in the file's header; `assets/litt-icon-128.png` is the same image). No ot
   one says how many there are. With a number from 1 it is that appearance in document order, counting with the
   context exactly as given; with `"all"` each appearance is its own change, with its own `edit_id` and the same
   reason. A call that would make more than 200 changes writes nothing and says how many.
+* **Text inside a link, a control, a field or moved text** can be read but not changed. A substitution that points
+  to it is refused, and so is a number counted over an appearance there, or `"all"` that includes one (see
+  «What a tracked substitution leaves as it was» in [document-editing.md](document-editing.md)).
 * **All or nothing**, over the four lists. When any item cannot be applied (a substitution that is not located
   or overlaps another in the same word, a paragraph or anchor that is not found once, a row that cannot be
   changed, a `comment_id` the version does not have), nothing is written (no version, no rows, no stored bytes) and `edit_not_applied` lists every
@@ -712,7 +715,8 @@ it is in the file's header; `assets/litt-icon-128.png` is the same image). No ot
 * **Marked-only text.** When the version has text outside the body zone (white space alone does not count), every
   numbered answer of `read_document` (in any view) and every outline says, outside the untrusted block:
   `marked_only_paragraphs` (how many paragraphs of the whole document), `marked_only_paragraph_numbers` (the
-  first 50) and `marked_only_notice` (that text is only in `marked`, and `find` does not reach it). The notice
+  first 50) and `marked_only_notice` (read by paragraph, that text is only in `marked`; a reading without paragraph
+  arguments has it, except moved-from text; and a substitution cannot change it). The notice
   says nothing about other operations: each one answers with its own reason. Without such text the three fields
   are absent.
 * **Paging.** By paragraph: `limit_chars` as in the plain reading, `from_paragraph` / `to_paragraph`, and

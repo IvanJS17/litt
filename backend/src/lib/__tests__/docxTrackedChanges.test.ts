@@ -749,7 +749,7 @@ describe("a tracked edit keeps everything it does not change", () => {
 
         const result = await applyTrackedEdits(bytes, [
             { find: "precio de la  se paga", replace: "costo de la se cobra", context_before: "El ", context_after: "" },
-            { find: "la cláusula octava se", replace: "el anexo se", context_before: "de ", context_after: "" },
+            { find: "la cláusula octava se", replace: "el anexo se", context_before: "de ", context_after: "", paragraph: 2 },
             { find: "vence", replace: "termina", context_before: "renta ", context_after: "" },
         ]);
 
@@ -795,7 +795,8 @@ describe("text inside links, content controls, fields and moved text", () => {
         `${run(" dos ")}<w:sdt><w:sdtPr/><w:sdtContent>${run("en control")}</w:sdtContent></w:sdt>` +
         `${run(" tres ")}<w:fldSimple w:instr=" REF alfa ">${run("en campo")}</w:fldSimple>` +
         `${run(" cuatro ")}<w:moveTo w:id="4" ${by}>${run("movido aquí")}</w:moveTo>` +
-        `<w:moveFrom w:id="5" ${by}>${run("movido de aquí")}</w:moveFrom>${run(".")}</w:p>`;
+        `<w:moveFrom w:id="5" ${by}>${run("movido de aquí")}</w:moveFrom>` +
+        `<mc:AlternateContent><mc:Choice Requires="x">${run(".")}</mc:Choice><mc:Fallback>${run(".")}</mc:Fallback></mc:AlternateContent></w:p>`;
     const read = "Uno en enlace dos en control tres en campo cuatro movido aquí.";
 
     it("is read in its place, and stays out of the text that edits are located in", async () => {
@@ -805,7 +806,8 @@ describe("text inside links, content controls, fields and moved text", () => {
         await expect(extractDocumentText(raw, "docx")).resolves.toMatchObject({ text: read });
         await expect(EXTRACTION_OPS.docxText(raw)).resolves.toBe(read);
         await expect(extractDocxReadingText(bytes)).resolves.toBe(read);
-        await expect(extractDocxBodyText(bytes)).resolves.toBe("Uno  dos  tres  cuatro .");
+        // The last period is inside mc:AlternateContent: read, not editable.
+        await expect(extractDocxBodyText(bytes)).resolves.toBe("Uno  dos  tres  cuatro ");
     });
 
     it("says why an edit cannot rewrite it, and writes nothing", async () => {
@@ -821,5 +823,75 @@ describe("text inside links, content controls, fields and moved text", () => {
         ]);
         // The same as a call that asks for nothing.
         expect(await readDocumentXml(result.bytes)).toBe(await readDocumentXml((await applyTrackedEdits(bytes, [])).bytes));
+    });
+});
+
+describe("an edit changes only the place that was pointed at", () => {
+    const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+    const link = (text: string) => `<w:hyperlink w:anchor="alfa">${run(text)}</w:hyperlink>`;
+    const p = (inner: string) => `<w:p>${inner}</w:p>`;
+    const near = p(run("La renta se ajusta según la ") + link("cláusula octava") + run(" cada año."));
+    const far = p(run("Conforme a la cláusula octava, el pago vence hoy."));
+    const edit = (find: string, replace: string, context_before = "", context_after = "") => ({ find, replace, context_before, context_after });
+    const paragraphsOf = async (bytes: Buffer) => (await readDocumentXml(bytes)).match(/<w:p>.*?<\/w:p>/g)!;
+    const changed = async (before: Buffer, after: Buffer) => {
+        const old = await paragraphsOf((await applyTrackedEdits(before, [])).bytes);
+        return (await paragraphsOf(after)).flatMap((xml, i) => (xml === old[i] ? [] : [i + 1]));
+    };
+    const enclosed = /is inside a link, a content control, a field or moved text/;
+
+    it("refuses one that is inside a link, not changing the same words elsewhere", async () => {
+        const bytes = await makeDocx(near + far);
+
+        const result = await applyTrackedEdits(bytes, [edit("cláusula octava", "cláusula novena", "según la ", " cada año")]);
+
+        expect(result.errors).toEqual([{ index: 0, reason: expect.stringMatching(enclosed) }]);
+        expect(await changed(bytes, result.bytes)).toEqual([]);
+    });
+
+    it("finds by a context that is inside a link the place that context names", async () => {
+        const bytes = await makeDocx(
+            p(link("cláusula octava") + run(" se paga hoy.")) + p(run("La cláusula octava se paga siempre.")),
+        );
+
+        const result = await applyTrackedEdits(bytes, [edit("se paga", "se cobra", "cláusula octava ", " hoy")]);
+
+        expect(result.errors).toEqual([]);
+        expect(await changed(bytes, result.bytes)).toEqual([1]);
+    });
+
+    it("inserts after a link where it was asked, and refuses what would land on its other side", async () => {
+        const bytes = await makeDocx(
+            p(run("Ver ") + link("cláusula octava") + run(" vigente.")) +
+                p(run("La cláusula octava rige.")) +
+                p(run("Anexo de ") + link("la primera parte")),
+        );
+
+        const after = await applyTrackedEdits(bytes, [edit("", " y décima", "cláusula octava", " vigente")]);
+        expect(after.errors).toEqual([]);
+        expect(await changed(bytes, after.bytes)).toEqual([1]);
+        await expect(extractDocxReadingText(after.bytes)).resolves.toContain("Ver cláusula octava y décima vigente.");
+
+        const refused = await applyTrackedEdits(bytes, [
+            edit("", "la ", "Ver "),
+            edit("Ver ", "Ver la "),
+            edit("", " firmada", "primera parte"),
+        ]);
+        expect(refused.errors.map((e) => e.index)).toEqual([0, 1, 2]);
+        for (const error of refused.errors) expect(error.reason).toMatch(enclosed);
+        expect(await changed(bytes, refused.bytes)).toEqual([]);
+    });
+
+    it("changes every editable place with «all», saying how many it left, and does not number them", async () => {
+        const bytes = await makeDocx(near + far);
+        const words = edit("cláusula octava", "cláusula novena");
+
+        const all = await applyTrackedEdits(bytes, [{ ...words, occurrence: "all" }]);
+        expect(all.errors).toEqual([{ index: 0, reason: expect.stringMatching(/^1 match\(es\).*cannot be changed/) }]);
+        expect(await changed(bytes, all.bytes)).toEqual([2]);
+
+        const first = await applyTrackedEdits(bytes, [{ ...words, occurrence: 1 }]);
+        expect(first.errors).toEqual([{ index: 0, reason: expect.stringContaining("occurrence cannot be counted") }]);
+        expect(await changed(bytes, first.bytes)).toEqual([]);
     });
 });
