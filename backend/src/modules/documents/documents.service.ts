@@ -96,6 +96,7 @@ export {
     NOT_YOUR_CHANGE_CODE,
     WOULD_CLOSE_OTHER_CHANGES_CODE,
     WITHDRAW_TOGETHER_CODE,
+    DECIDE_FIRST_CODE,
 } from "./documents.editResolution";
 
 export {

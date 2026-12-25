@@ -23,7 +23,9 @@ import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
 import {
     changesClosedBy,
+    changesToDecideFirst,
     closeRemovedChanges,
+    DECIDE_FIRST_CODE,
     otherPendingChanges,
     wIdsOf,
     writeResolvedVersion,
@@ -43,8 +45,13 @@ export const NOT_YOUR_CHANGE_CODE = "not_your_change";
 export const WOULD_CLOSE_OTHER_CHANGES_CODE = "would_close_other_changes";
 /** A withdrawal would leave only part of another change of the same connection in the file: they go in one call. */
 export const WITHDRAW_TOGETHER_CODE = "withdraw_together";
+/** An accept would come before a pending insertion it was made on (see documents.edits). */
+export { DECIDE_FIRST_CODE };
 /** The most ids a refusal names. */
 const MAX_NAMED_CHANGES = 20;
+
+const namedChanges = (ids: readonly string[]): string =>
+    `${ids.slice(0, MAX_NAMED_CHANGES).join(", ")}${ids.length > MAX_NAMED_CHANGES ? ", and more" : ""}`;
 
 const DOCX_TYPES = new Set(["docx"]);
 
@@ -346,6 +353,13 @@ export async function planResolution(db: Db, params: ResolutionRequest): Promise
     const seen = new Set(step.foundIds);
     if (!step.found || found.some((row) => !wIdsOf(row).some((id) => seen.has(id))))
         return failure("conflict", "Some of these changes are no longer in the document.", CHANGES_CHANGED_CODE);
+    const decideFirst = changesToDecideFirst(others, step.madeOnPendingIds);
+    if (decideFirst.length)
+        return failure(
+            "conflict",
+            `These changes were made on the text of ${decideFirst.length} change(s) still pending: ${namedChanges(decideFirst)}. Nothing was written.`,
+            DECIDE_FIRST_CODE,
+        );
     const rejectedWith = new Set(step.rejectedWithIds);
     const removedIds = [...new Set([...(step.removedIds ?? []), ...rejectedWith, ...lost])];
     if (withdrawingGrantId !== undefined) {
@@ -360,7 +374,7 @@ export async function planResolution(db: Db, params: ResolutionRequest): Promise
         if (together.length)
             return failure(
                 "conflict",
-                `This connection made ${together.length} later change(s) on the text these proposed. ${params.wholeBatch ? "They are not part of this batch" : "Withdraw them in the same call"}: ${together.slice(0, MAX_NAMED_CHANGES).map((row) => row.id).join(", ")}${together.length > MAX_NAMED_CHANGES ? ", and more" : ""}.`,
+                `This connection made ${together.length} later change(s) on the text these proposed. ${params.wholeBatch ? "They are not part of this batch" : "Withdraw them in the same call"}: ${namedChanges(together.map((row) => row.id))}.`,
                 WITHDRAW_TOGETHER_CODE,
             );
     }
