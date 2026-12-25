@@ -421,7 +421,7 @@ export const editDocumentTool = defineMcpTool({
                     : "Fix the items that cannot be applied: without dry_run, one of them stops the whole call.",
             });
         }
-        const result = await applyTrackedEditsToDocument({ ...params, allOrNothing: true });
+        const result = await applyTrackedEditsToDocument({ ...params, allOrNothing: true, originGrantId: call.principal.grantId });
         const listed: Record<string, { positions: number[] }> = { paragraph_edits: paragraphs, row_edits: rows, comment_edits: comments };
         if (!result.ok)
             refuseEdit(

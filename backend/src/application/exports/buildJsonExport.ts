@@ -91,9 +91,9 @@ async function selectByIds(
 }
 
 /**
- * The id of the connection a conversation or a message came from is never
- * returned to a client: a row of the chats or review-chat messages leaves
- * without it, and keeps its origin and the app's name.
+ * The id of the connection a conversation, a message or a tracked change came
+ * from is never returned to a client: its row leaves without it (a chat or a
+ * message keeps its origin and the app's name).
  */
 function withoutConnectionIds<T extends Row>(rows: T[]): T[] {
     return rows.map(withoutConnectionId);
@@ -1336,7 +1336,7 @@ export async function buildUserAccountExport(
         library_folders: libraryFolders,
         documents,
         document_versions: versions,
-        document_edits: edits,
+        document_edits: withoutConnectionIds(edits),
         skills,
         skill_shares_by_user: skillSharesByUser.filter(
             (row) =>

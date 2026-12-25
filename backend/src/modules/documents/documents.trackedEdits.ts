@@ -129,6 +129,11 @@ type EditParams = {
   allOrNothing?: boolean;
   /** Write nothing: answer what each text edit would do, and which of the rest cannot be applied. */
   simulate?: boolean;
+  /**
+   * The connected application's grant proposing these changes: that connection
+   * may withdraw them while nobody has decided them. No other writer sets it.
+   */
+  originGrantId?: string;
 };
 
 type AppliedEdits = {
@@ -449,6 +454,7 @@ export async function applyTrackedEditsToDocument(
     context_after: c.contextAfter ?? "",
     reason: storedReason(c.reason),
     status: "pending" as const,
+    ...(params.originGrantId ? { origin_grant_id: params.originGrantId } : {}),
   }));
   const { data: insertedEdits, error: editsErr } = editRows.length === 0
     ? { data: [] as never[], error: null }

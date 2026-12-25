@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildUserAccountExport, buildUserChatsExport, buildUserTabularReviewsExport } from "../buildJsonExport";
+import { buildUserAccountExport, buildUserChatsExport, buildUserFunctionExport, buildUserTabularReviewsExport } from "../buildJsonExport";
 import { makeExportDb, type Row } from "./exportDb.fixture";
 
 // A message a connected app wrote keeps its origin and the app's name in the
 // download; the id of the connection that wrote it is never part of it, and
-// neither is the id of the connection a conversation was started by.
+// neither is the id of the connection a conversation was started by or a
+// tracked change was proposed by.
 const holder = "associate";
 const email = "associate@example.test";
 const GRANT = "00000000-0000-4000-8000-0000000000c1";
@@ -20,6 +21,8 @@ const world = (): Record<string, Row[]> => ({
     tabular_review_chat_messages: [
         { id: "tm1", chat_id: "tchat", role: "user", content: "FROM-APP", source_document_ids: [], origin: "mcp", origin_grant_id: GRANT, origin_label: "Notes app", created_at: "2026-02-01T00:00:01Z" },
     ],
+    documents: [{ id: "doc", user_id: holder, org_id: null, project_id: null, created_at: "2026-02-01T00:00:00Z" }],
+    document_edits: [{ id: "edit", document_id: "doc", status: "pending", origin_grant_id: GRANT, created_at: "2026-02-01T00:00:01Z" }],
 });
 
 type Section = { chats: Row[]; messages: Row[] };
@@ -39,6 +42,14 @@ describe("exports of messages a connected app wrote", () => {
     it("keeps origin and the app's name and carries no connection id, in the account download", async () => {
         const out = (await buildUserAccountExport(makeExportDb(world()).db, holder, email, null)) as unknown as { chats: Section; tabular_review_chats: Section };
         assertMarked(out, out.chats, out.tabular_review_chats);
+    });
+
+    it("carries none on a proposed change, in the account download and in the documents download", async () => {
+        const account = (await buildUserAccountExport(makeExportDb(world()).db, holder, email, null)) as unknown as { document_edits: Row[] };
+        const documents = (await buildUserFunctionExport(makeExportDb(world()).db, holder, email, null, "library")) as unknown as { document_edits: Row[] };
+        expect(account.document_edits.map((row) => row.id)).toEqual(["edit"]);
+        expect(documents.document_edits.map((row) => row.id)).toEqual(["edit"]);
+        expect(JSON.stringify([account.document_edits, documents.document_edits])).not.toContain(GRANT);
     });
 
     it("does the same in the chats download", async () => {

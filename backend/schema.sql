@@ -30072,6 +30072,17 @@ $$;
 revoke all on function public.find_document_text(text,text,text,text,text,uuid,uuid,uuid,integer,integer,uuid[],uuid[]) from public,anon,authenticated;
 grant execute on function public.find_document_text(text,text,text,text,text,uuid,uuid,uuid,integer,integer,uuid[],uuid[]) to service_role;
 
+-- 20261225_02_litt_document_edits_proposer: a tracked change keeps the connection that proposed it (null for every
+-- other writer; null again when the grant row is deleted), and 'mcp_withdrawal' says that connection took it back.
+alter table public.document_edits
+  add column if not exists origin_grant_id uuid references public.mcp_grants(id) on delete set null;
+
+alter table public.document_edits
+  drop constraint if exists document_edits_resolved_via_check;
+alter table public.document_edits
+  add constraint document_edits_resolved_via_check
+  check (resolved_via is null or resolved_via in ('web', 'word', 'mcp', 'mcp_withdrawal'));
+
 notify pgrst, 'reload schema';
 
 insert into public.schema_migrations (filename) values
@@ -30463,5 +30474,6 @@ insert into public.schema_migrations (filename) values
   ('20261224_02_litt_version_label_and_origin.sql'),
   ('20261224_03_litt_docx_text_in_links.sql'),
   ('20261224_04_litt_search_folder_filter.sql'),
-  ('20261225_01_litt_version_number_all_sources.sql')
+  ('20261225_01_litt_version_number_all_sources.sql'),
+  ('20261225_02_litt_document_edits_proposer.sql')
 on conflict (filename) do nothing;

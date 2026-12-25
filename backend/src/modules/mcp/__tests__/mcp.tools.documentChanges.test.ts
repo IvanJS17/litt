@@ -128,7 +128,7 @@ describe("edit_document", () => {
         const { error, body, text } = await call("edit_document", { document_id: DOC_ID, base_version_id: V1, edits });
         expect(error).toBe(false);
         expect(h.apply).toHaveBeenCalledOnce();
-        expect(h.apply.mock.calls[0][0]).toMatchObject({ documentId: DOC_ID, userId: "user-ana", userEmail: "ana@firm.test", expectedVersionId: V1, edits, allOrNothing: true });
+        expect(h.apply.mock.calls[0][0]).toMatchObject({ documentId: DOC_ID, userId: "user-ana", userEmail: "ana@firm.test", expectedVersionId: V1, edits, allOrNothing: true, originGrantId: "grant-1" });
         expect(body).toMatchObject({
             previous_version_id: V1,
             version_id: V2,
