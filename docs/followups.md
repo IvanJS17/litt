@@ -92,7 +92,12 @@ on it»):
 - an insertion typed right at the edge of another one is not closed with it: by its marks it cannot be told from an
   unrelated one;
 - a decision taken inside the viewer (right-click) and one taken by the Word add-in do not go through this rule;
-- rows left half done before the rule are not repaired;
+- rows left half done before the rule are not repaired (counted on 2026-12-25, after deploy `20261225h`: of 78
+  pending changes, 1 with one of its two marks and 1 with none);
+- a deletion written **beside** the parts of an insertion instead of inside it, or an insertion inside such a
+  deletion, is not taken as made on the insertion. Word nests the deletion, which is the form covered; another
+  editor may save it this way;
+- the note on a closed card lasts until the page is loaded again; the card stays rejected;
 - a tracked change that has no record in LiTT (made in Word by someone else) on an insertion is not closed with
   it: what of it sat inside the insertion leaves with it, and what sat outside stays in the file as that person's
   tracked change;
