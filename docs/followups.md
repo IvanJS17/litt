@@ -9,6 +9,18 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Connected apps (MCP v2, layer 2: a batch of edits over several documents) (2026-12-25)
+
+**Open:**
+
+- withdrawing a whole batch at once, all or none; today it is withdrawn document by document;
+- a process that dies between storing the files and the transaction leaves objects no row references, as the
+  single-document edit does; nothing sweeps them;
+- no cap on the bytes of a batch: 20 large documents are built and stored in one call (one `sync` heavy slot);
+- `prepare_document_batch` runs the engine once per document on the read lane, with no heavy slot;
+- the `mcp.document_batch_applied` event is written after the transaction, best effort: if it fails, the rows'
+  `batch_id` and the strict row of the call remain.
+
 ## Search (connected apps) (2026-12-24)
 
 **Open:**

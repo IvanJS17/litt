@@ -18,7 +18,7 @@
 //   set of changes, is refused (`document_version_conflict`,
 //   `changes_changed`) and nothing is written.
 // - withdraw_document_changes: the connection takes back changes it proposed
-//   with edit_document that nobody has decided. No confirmation: it can only
+//   (with edit_document or apply_document_batch) that nobody has decided. No confirmation: it can only
 //   restore the text those proposals would have changed, never touch another's.
 //
 // Only changes LiTT recorded (document_edits) can be decided here, never the
@@ -771,7 +771,7 @@ export const withdrawDocumentChangesTool = defineMcpTool({
     name: "withdraw_document_changes",
     title: "Withdraw your own proposed changes",
     description:
-        `Takes back tracked changes that THIS connection proposed with edit_document and that nobody has accepted or rejected. No confirmation is needed. It makes a NEW version of the document with the original text in their place; the version with the tracked changes stays. Give either edit_ids (up to ${MAX_CHANGES_PER_DECISION}, those list_document_changes marks withdrawable) or all: true (this connection's pending changes, oldest first, at most ${MAX_CHANGES_PER_DECISION} per call). All or nothing. A later change of this connection made on the text of one being withdrawn goes in the same call (withdraw_together names it). It cannot withdraw what another connection or LiTT's assistant proposed, or a change proposed before LiTT recorded the connection, nor one whose removal would also remove such a change: for those use resolve_document_changes, which the person confirms. Format changes and Word comments are not changes with an id and are not withdrawn here. Pass the version_id you read as base_version_id: if the document changed since, nothing is written. Only editors of the document.`,
+        `Takes back tracked changes that THIS connection proposed with edit_document or apply_document_batch and that nobody has accepted or rejected. No confirmation is needed. It makes a NEW version of the document with the original text in their place; the version with the tracked changes stays. Give either edit_ids (up to ${MAX_CHANGES_PER_DECISION}, those list_document_changes marks withdrawable) or all: true (this connection's pending changes, oldest first, at most ${MAX_CHANGES_PER_DECISION} per call). All or nothing. A later change of this connection made on the text of one being withdrawn goes in the same call (withdraw_together names it). It cannot withdraw what another connection or LiTT's assistant proposed, or a change proposed before LiTT recorded the connection, nor one whose removal would also remove such a change: for those use resolve_document_changes, which the person confirms. Format changes and Word comments are not changes with an id and are not withdrawn here. Pass the version_id you read as base_version_id: if the document changed since, nothing is written. Only editors of the document.`,
     inputSchema: z.object({
         document_id: idSchema("document_id"),
         base_version_id: idSchema("base_version_id").describe("The current version_id you read; refused if the document has moved on."),
