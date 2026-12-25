@@ -1165,6 +1165,9 @@ export async function applyTrackedEdits(
                         ? { paraIdx: pi, start: 0, end: 0, enclosed: true }
                         : { paraIdx: pi, start: before[start], end: before[end] },
                 }));
+                // Both lists are in document order, so one pointer walks `read` once; the text is normalized once.
+                let next = 0;
+                let text: string | undefined;
                 for (const range of editable) {
                     // Where it is in the read text. A point can be on either side of what is enclosed, anywhere
                     // in the white space around it (both views collapse it).
@@ -1172,7 +1175,7 @@ export async function applyTrackedEdits(
                     let from: number;
                     let to: number;
                     if (point) {
-                        const text = preNormalize(flat.paraText);
+                        text ??= preNormalize(flat.paraText);
                         const left = text.slice(0, range.start).trimEnd().length;
                         const right = text.length - text.slice(range.start).trimStart().length;
                         from = left > 0 ? at[left - 1] + 1 : 0;
@@ -1181,7 +1184,9 @@ export async function applyTrackedEdits(
                         from = at[range.start];
                         to = at[range.end - 1] + 1;
                     }
-                    const same = read.some(({ start, end }) => (point ? from <= start && start <= to : start < to && from < end));
+                    // What ends before this place starts cannot be the same as it, nor as any place after it.
+                    while (next < read.length && (point ? read[next].start < from : read[next].end <= from)) next++;
+                    const same = next < read.length && (point ? read[next].start <= to : read[next].start < to);
                     if (!same) places.push({ from, hit: { paraIdx: pi, ...range } });
                 }
                 hits.push(...places.sort((a, b) => a.from - b.from).map((place) => place.hit));

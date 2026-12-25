@@ -200,13 +200,15 @@ describe("docxEdit: what is refused before the engine sees it", () => {
 });
 
 describe("docxEdit: export with reasons", () => {
-  it("adds once the reason of a change whose insertion a later change split in two", async () => {
+  it("adds once the reason of a change whose insertion two later changes split in three", async () => {
     const first = await applyTrackedEdits(await contract(), [sub("buen estado", "condiciones de uso inmediato")]);
     const change = first.changes[0]!;
     const second = await applyTrackedEdits(first.bytes, [sub("uso", "goce")]);
-    expect(count(await part(second.bytes), new RegExp(`<w:ins w:id="${change.insId}"`, "g"))).toBe(2);
+    const third = await applyTrackedEdits(second.bytes, [{ find: "de", replace: "para", context_before: "condiciones ", context_after: " " }]);
+    expect(third.errors).toEqual([]);
+    expect(count(await part(third.bytes), new RegExp(`<w:ins w:id="${change.insId}"`, "g"))).toBe(3);
 
-    const out = await exportBytes(second.bytes, {
+    const out = await exportBytes(third.bytes, {
       audience: "internal",
       addReasons: true,
       changes: [{ insId: change.insId!, delId: change.delId!, insertedText: change.insertedText, deletedText: change.deletedText, reason: "Motivo de prueba" }],
