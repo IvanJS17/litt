@@ -9,6 +9,25 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Panel test (MCP Apps) (2026-12-24)
+
+`show_panel_test`, `answer_panel_test` and the resource `ui://litt/panel-test.html`
+([`mcp-server.md`](mcp-server.md), «The panel test») are a temporary probe.
+
+**Open:**
+
+- remove the two tools and the resource when the real panel exists (`mcp.panel.ts`, `mcp.panel.view.ts`, the branch
+  and list entry in `mcp.resources.ts`, the catalog and key-class entries, the two labels, their tests and docs);
+- not established: whether a client needs to see a `ui://` resource in `resources/list`. The real panel's resource
+  should be listed or left out according to what clients are seen to need;
+- not established: by which channel (`content`, `structuredContent`, `_meta`) document text should travel to a
+  panel. It should reach the panel only by a channel that does not also give it to the model without the
+  untrusted-data mark;
+- not established: whether clients hide a `visibility: ["app"]` tool from the model. A real decision tool should be
+  safe when the model calls it, with its own confirmation;
+- the result size cap should count `structuredContent` and `_meta` before a tool puts anything but fixed text there
+  (today it measures `content`).
+
 ## Table rows (MCP v2, layer 1d) (2026-12-24)
 
 **Open:**

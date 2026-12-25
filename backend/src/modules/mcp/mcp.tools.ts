@@ -71,7 +71,17 @@ export type McpToolFile = { uri: string; mimeType: string; blob: string };
  * confirmation. `registerMcpTools` adds it to the reply as an embedded
  * resource, after the text.
  */
-export type McpToolOutput = { content: McpToolContent[]; isError?: boolean; file?: McpToolFile };
+export type McpToolOutput = {
+    content: McpToolContent[];
+    isError?: boolean;
+    file?: McpToolFile;
+    /** Both reach the client as they are (the panel test, mcp.panel.ts); MCP_MAX_RESULT_CHARS does not measure them. */
+    structuredContent?: Record<string, unknown>;
+    _meta?: Record<string, unknown>;
+};
+
+/** MCP Apps: the view a tool shows and who may call it (`_meta.ui` in tools/list). */
+export type McpToolUi = { resourceUri?: string; visibility?: ("model" | "app")[] };
 
 /** What a handler gets besides its arguments. */
 export type McpCall = {
@@ -145,6 +155,7 @@ export type McpToolSpec<S extends z.ZodObject = z.ZodObject> = {
      * MCP_AAL2_ACTIONS, and checked against the web's routes by the catalog test.
      */
     mfa?: "aal2";
+    ui?: McpToolUi;
     /** Ids a `strict` audit row records about the call (never names, text or secrets). */
     auditRefs?: (args: z.infer<S>) => McpAuditRefs;
     handler: (args: z.infer<S>, call: McpCall) => Promise<McpToolOutput>;
@@ -337,6 +348,9 @@ export async function runMcpTool(tool: AnyMcpTool, principal: McpPrincipal, args
     return runTool(tool, principal, parsed.data);
 }
 
+// The flat key is what ext-apps 2.2.0 `registerAppTool` also writes, for hosts that predate `_meta.ui`.
+const uiMeta = (ui: McpToolUi) => ({ ui, ...(ui.resourceUri ? { "ui/resourceUri": ui.resourceUri } : {}) });
+
 /** Register the tools the grant may use; the rest do not appear in tools/list. */
 export function registerMcpTools(
     server: McpServer,
@@ -358,6 +372,7 @@ export function registerMcpTools(
                     // LiTT only talks to the person's own data.
                     openWorldHint: false,
                 },
+                ...(tool.ui ? { _meta: uiMeta(tool.ui) } : {}),
             },
             async (args: unknown) => {
                 const { file, ...output } = await runTool(tool, principal, args);

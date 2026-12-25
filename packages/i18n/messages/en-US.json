@@ -8840,7 +8840,9 @@
         "create_playbook": "Create a playbook",
         "update_playbook": "Edit a playbook",
         "create_playbook_draft": "Draft a playbook from questions",
-        "import_playbook": "Import a playbook from a document"
+        "import_playbook": "Import a playbook from a document",
+        "show_panel_test": "Show the panel test",
+        "answer_panel_test": "Answer the panel test"
       }
     },
     "storage": {

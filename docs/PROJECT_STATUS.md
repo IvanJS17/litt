@@ -22,7 +22,10 @@
   for a file that has pages. The reading, the refusal and the page failed the same check before the deploy. The
   migration sends the stored text of every Word file to be extracted again, 100 versions every 10 minutes. Not
   checked: an edited file opened in Microsoft Word.
-- **Merged and not deployed:** the change that updates this file. It touches CI and documents only.
+- **Merged and not deployed:** #688, which touches CI and documents only; and #689, a temporary panel test for
+  connected apps (MCP Apps): two read-only tools and a `ui://` resource that show a sample panel with invented
+  text, to learn with real clients whether a LiTT panel shows inside the conversation. It reads no document and
+  changes no existing tool ([`mcp-server.md`](mcp-server.md), «The panel test»).
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.

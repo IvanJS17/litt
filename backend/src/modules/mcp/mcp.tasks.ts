@@ -242,7 +242,8 @@ async function readTask(principal: McpPrincipal, taskId: string) {
     const answer = answerOf(output);
     const working = !!answer && reader.working(answer);
     // What the tool would have answered, as `tools/call` carries it (these tools return no file).
-    return { ref, working, result: { content: output.content } };
+    const { content, structuredContent, _meta } = output;
+    return { ref, working, result: { content, ...(structuredContent ? { structuredContent } : {}), ...(_meta ? { _meta } : {}) } };
 }
 
 /**

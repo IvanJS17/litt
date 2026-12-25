@@ -129,6 +129,7 @@ vi.mock("../../modules/chat/chat.turn", async (importOriginal) => {
 
 import { app } from "../../app";
 import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
+import { getChatTurn } from "../../modules/mcp/mcp.tools.chat";
 import { resetMcpChatOutcomesForTests } from "../../modules/mcp/mcp.chatSink";
 import { resetAssistantTurnRunsForTests } from "../../lib/assistantTurnRuns";
 import { checkTrainingTurn } from "../../lib/training";
@@ -305,6 +306,22 @@ describe("the Tasks extension on /mcp", () => {
         expect(tables().audit_events.filter((a) => a.action === "mcp.chat_egress").length).toBeGreaterThan(0);
         // The poll was recorded as the tool that did the reading.
         expect(tables().mcp_tool_calls.filter((c) => c.tool === "get_chat_turn").length).toBeGreaterThan(0);
+    });
+
+    it("keeps the structuredContent and _meta of the tool's answer in tasks/get", async () => {
+        as("owner");
+        const token = await connect();
+        const { release, body } = await startSlowChat(token);
+        release();
+        const read = getChatTurn.handler;
+        const spy = vi.spyOn(getChatTurn, "handler").mockImplementation(async (args, call) => ({
+            ...(await read(args, call)),
+            structuredContent: { marker: "structured" },
+            _meta: { "litt/marker": "meta" },
+        }));
+        const done = await untilDone(token, body.result!.taskId as string);
+        spy.mockRestore();
+        expect(done.result!.result).toMatchObject({ structuredContent: { marker: "structured" }, _meta: { "litt/marker": "meta" } });
     });
 
     it("gives a task only when the work is still going: an answer that is already final is the tool's own", async () => {
