@@ -83,11 +83,13 @@ maybeDescribe("db_jobs claim SQL", () => {
     it("claims parser-bound jobs fairly per owner and only for free parser slots", async () => {
         const tag = `fair-${Date.now()}`;
         const parserKind = "document.extract_text";
-        const hourAgo = (s: number) => new Date(Date.now() - 3_600_000 + s * 1000).toISOString();
-        await insertJob({ kind: parserKind, owner_key: `${tag}-a`, status: "running", claimed_at: new Date().toISOString(), run_at: hourAgo(0) });
-        for (let i = 1; i <= 8; i++) await insertJob({ kind: parserKind, owner_key: `${tag}-a`, run_at: hourAgo(i) });
-        const other = await insertJob({ kind: parserKind, owner_key: `${tag}-b`, run_at: new Date().toISOString() });
-        const plain = await insertJob({ kind: "export.build", run_at: new Date().toISOString() });
+        // Every row is due long before any row another file leaves (see DUE_LONG_AGO), in the order this test is
+        // about: owner a's rows first, the other owner's row and the plain one after them.
+        const longAgo = (s: number) => new Date(Date.parse(DUE_LONG_AGO) + s * 1000).toISOString();
+        await insertJob({ kind: parserKind, owner_key: `${tag}-a`, status: "running", claimed_at: new Date().toISOString(), run_at: longAgo(0) });
+        for (let i = 1; i <= 8; i++) await insertJob({ kind: parserKind, owner_key: `${tag}-a`, run_at: longAgo(i) });
+        const other = await insertJob({ kind: parserKind, owner_key: `${tag}-b`, run_at: longAgo(60) });
+        const plain = await insertJob({ kind: "export.build", run_at: longAgo(60) });
         const none = await db.rpc("claim_db_jobs", { p_limit: 5, p_stale_seconds: STALE, p_kind: parserKind, p_parser_limit: 0 });
         expect((none.data as { kind: string }[]).some((j) => j.kind === parserKind)).toBe(false);
         const claimed = await claimBatch(20);
