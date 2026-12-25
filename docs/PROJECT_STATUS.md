@@ -26,6 +26,12 @@
   before; `/` answers 200 with the page, its pictures and `og.png`, the «Código fuente» link points to that commit, and
   `/privacidad` and `/terminos` carry «25 de diciembre de 2026»; the designer's checks (`visitante.mjs` at 1440
   and 390 px, `discos.mjs`, `revisa.mjs`) were run against production. Not checked: any signed-in flow.
+- **Merged and not deployed:** #694: a new version of a document is numbered after every version it has, whatever
+  their source (before, two versions in a row from a source other than an upload or an edit got the same number
+  and the second was refused, so the matter's index could be rewritten only once); and `update_note_document`,
+  with which a connected application rewrites a note it created, as a new version, instead of creating another
+  note: 89 tools on `main` ([`mcp-server.md`](mcp-server.md), «A living note»). It carries one migration
+  (`20261225_01_litt_version_number_all_sources.sql`).
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -345,7 +351,7 @@
   open items). After `20261130a`: the health endpoint reported that commit, there were no backend errors, and the
   other domains of the shared proxy were unchanged. The conversion of a synthetic `.docx` inside the container was
   last run after `20261127a`.
-- **Migrations:** 388 files in `backend/migrations` on `main` (the last is `20261224_04_litt_search_folder_filter.sql`; how many are applied in production: see the server, the ledger table; this file no longer carries it). At `20261201d`: 307 files, 307 applied. `20261201d` carried none. `20261201c` applied
+- **Migrations:** 389 files in `backend/migrations` on `main` (the last is `20261225_01_litt_version_number_all_sources.sql`; how many are applied in production: see the server, the ledger table; this file no longer carries it). At `20261201d`: 307 files, 307 applied. `20261201d` carried none. `20261201c` applied
   `20261201_01_litt_firm_key_member_limit.sql` (306 before, 307 after). `20261201b` carried none (306 before and
   after). `20261201a` applied `20261130_01_litt_activation_checks_base.sql` and
   `20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql` (304 before). `20261128f` applied
