@@ -206,7 +206,7 @@ describe("export_documents: step 1 sends nothing", () => {
 
     const secondCannotLeave: [string, string, () => void, Record<string, unknown>?][] = [
         ["not_found", "a document the person cannot open", () => h.docs.delete(DOC_B)],
-        ["not_found", "a document of another workspace than the first", () => put(DOC_B, {}, { org_id: ORG })],
+        ["mixed_workspace", "a document of another workspace than the first", () => put(DOC_B, {}, { org_id: ORG })],
         ["no_version", "a document with no file", () => put(DOC_B, {}, { current_version_id: null })],
         ["training_approval_required", "a held draft", () => failSecond(held)],
         [

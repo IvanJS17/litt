@@ -1066,10 +1066,10 @@ client's AI; what is new is the file, so it has its own confirmation and its own
   filename? }`), `variant`, `audience`, `confirm` and `only`; an unknown key is refused. There is no matter or folder
   argument and no archive: the files leave loose, one by one, and `mcp.catalog.test.ts` pins the arguments. The same
   document twice is `duplicate_document`. All are of one workspace, the first document's: one of another answers
-  `not_found`. The web's zip download is not reachable from a tool.
+  `mixed_workspace` and is exported in a call of its own. The web's zip download is not reachable from a tool.
 * **All or nothing.** A document of the list that cannot leave refuses the whole call with the code it would get
   alone, and the message starts with `documents[k] (id): …` (`k` is its place in the call's list): `not_found`
-  (unknown, not openable, in the Papelera, another workspace, no file in storage), `no_version`,
+  (unknown, not openable, in the Papelera, no file in storage), `mixed_workspace`, `no_version`,
   `training_approval_required`, `not_a_word_document`, `file_too_large`, `clean_copy_unreadable`,
   `document_version_conflict` (reasons asked for an older version), `invalid_filename`.
 * **File names** (`lib/exportFilename.ts`). Without `filename`, the name the web's download gives the file (a variant

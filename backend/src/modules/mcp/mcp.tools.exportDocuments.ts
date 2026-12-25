@@ -114,8 +114,14 @@ type Wanted = { userId: string; userEmail: string | undefined; variant: ExportVa
 /** What the documents module is asked about one item: a document of the call's workspace, and which version. */
 async function askFor(call: McpCall, item: Item, wanted: Wanted) {
     const { doc, workspace } = await loadDocument(call, item.document_id);
-    // One call works in one workspace, the first document's: the records below carry it.
-    if (workspace !== call.workspace) throw notFound("The document");
+    // One call works in one workspace, the first document's: the records below carry it. The person can open this
+    // document (it was just loaded), so the answer says what to do instead of calling it missing.
+    if (workspace !== call.workspace)
+        throw new McpToolError(
+            "mixed_workspace",
+            "This document is in another workspace than the first of the list. Nothing was sent.",
+            "Export the documents of each workspace in a call of their own.",
+        );
     const versionId = item.version_id ?? (typeof doc.current_version_id === "string" ? doc.current_version_id : null);
     if (!versionId) throw new McpToolError("no_version", "This document has no file yet.");
     return { ...wanted, documentId: item.document_id, versionId };
