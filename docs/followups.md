@@ -37,6 +37,21 @@ Sections below that say a PR is pending or a test is flaky were written before t
 - the result size cap should count `structuredContent` and `_meta` before a tool puts anything but fixed text there
   (today it measures `content`).
 
+## Connected apps (MCP v2, layer 2: withdrawing its own proposals) (2026-12-25)
+
+**Open:**
+
+- a change is known in the file by its `w:id` alone. A pending row whose mark left the file (an older version made
+  current, a change decided by hand in the editor) keeps its number, which a later revision can take. A decision or a
+  withdrawal then acts on that revision: a withdrawal is refused when the revision is another pending change LiTT
+  recorded, and cannot tell when LiTT did not record it (another author's redline in a file uploaded later);
+- accepting or rejecting from the web card or `resolve_document_changes` still removes a change made inside the words
+  of a rejected insertion and leaves its row pending («Known limits» in [document-editing.md](document-editing.md));
+  only the withdrawal refuses;
+- `all: true` writes nothing while one of the connection's own pending rows is no longer in the file: the others are
+  withdrawn by `edit_ids`;
+- `document_edits.origin_grant_id` has no index: deleting an old grant row reads the table.
+
 ## Table rows (MCP v2, layer 1d) (2026-12-24)
 
 **Open:**
@@ -86,8 +101,9 @@ new row other than that of the row it goes next to.
 - the web does not show a version's label, who made it or the connected application (a design pass when layer 1
   closes);
 - `via_client_id` is recorded only for uploaded files and for the notes a connected application writes: what else
-  LiTT writes during a connected application's call (edits, conversions, comparisons) carries none (layer 2, which
-  needs to know which connection proposed each change);
+  LiTT writes during a connected application's call (edits, conversions, comparisons) carries none, the version
+  itself included (the changes `edit_document` proposes do keep their connection, in
+  `document_edits.origin_grant_id`, since `withdraw_document_changes`);
 - no label at upload time, no structured «sent to» or «sent on» fields (layer 4, counterparty version), no count of
   changes and comments when an upload ends, no replacement of a version, no filling of older rows;
 - a replacement of a version's file keeps the `created_by` and `via_client_id` recorded when the version was created;
