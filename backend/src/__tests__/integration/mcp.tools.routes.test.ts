@@ -85,6 +85,7 @@ import { applyTrackedEdits, bodyParagraphs, createParser, elChildren, elName, ex
 import { applyTrackedEdits as applyWordEdits } from "../../lib/docxEditClient";
 import { readDocxComments } from "../../lib/docxNotes";
 import { getMatterTree } from "../../modules/projects/projects.service";
+import { applyTrackedEditsToDocument as applyAssistantEdits } from "../../modules/documents/documents.service";
 import { processUploadJob } from "../../modules/uploads/uploads.processing";
 import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
 import { unwrapUntrusted } from "../../modules/mcp/mcp.toolkit";
@@ -1033,7 +1034,7 @@ describe("list_document_changes", () => {
 
         for (const row of tables().document_edits.slice(0, 20)) row.status = "accepted";
         const second = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC, cursor: first.data.next_cursor });
-        expect(second.data.changes[0]).toEqual({ number: 51, edit_id: id(51) });
+        expect(second.data.changes[0]).toEqual({ number: 51, edit_id: id(51), withdrawable: false });
         expect(second.data).toMatchObject({ pending_count: 100, shown: 50, next_cursor: expect.any(String) });
 
         // Everything after the first page is decided too: nothing is left after that cursor.
@@ -1099,7 +1100,7 @@ describe("list_document_changes", () => {
         expect(first.data).toMatchObject({ pending_count: 5, shown: 2, next_cursor: expect.any(String) });
         const second = await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC, cursor: first.data.next_cursor });
 
-        expect(second.data.changes[0]).toEqual({ number: 3, edit_id: id(3) });
+        expect(second.data.changes[0]).toEqual({ number: 3, edit_id: id(3), withdrawable: false });
     });
 
     it("a change past the first hundred of a Word file is decided by the confirmation", async () => {
@@ -1126,6 +1127,28 @@ describe("list_document_changes", () => {
 
         expect(done.data).toMatchObject({ decided: 1, version_id: "new-version", remaining_pending: 101 });
         expect(tables().document_edits.filter((row) => row.status === "accepted").map((row) => row.id)).toEqual([id(102)]);
+    });
+
+    it("withdraws at most a hundred of its own in one call, the oldest first, and says that more are pending", async () => {
+        await storeContract();
+        const zip = await JSZip.loadAsync(h.bytes.get("p/1")!);
+        const body = "<w:p><w:r><w:t>La Parte A paga en diez días.</w:t></w:r></w:p>".repeat(102);
+        zip.file("word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`);
+        const edited = await applyTrackedEdits(await zip.generateAsync({ type: "nodebuffer" }), [
+            { find: "diez", replace: "quince", context_before: "en ", context_after: " días", occurrence: "all" },
+        ]);
+        h.bytes.set("p/1", edited.bytes);
+        vi.stubEnv("DOWNLOAD_SIGNING_SECRET", "test-signing-secret");
+        as("owner");
+        const token = await connect();
+        const grant = tables().mcp_grants[0].id;
+        tables().document_edits = pendingChanges(102).map((row, i) => ({ ...row, del_w_id: edited.changes[i].delId, ins_w_id: edited.changes[i].insId, origin_grant_id: grant }));
+
+        const done = await callTool(token, "withdraw_document_changes", { document_id: DOC_PUBLIC, base_version_id: VERSION_PUBLIC, all: true });
+
+        expect(done.data).toMatchObject({ withdrawn: 100, remaining_pending: 2, remaining_own_pending: 2 });
+        expect(done.data.summary).toContain("2 change(s) of this connection are still pending");
+        expect(tables().document_edits.filter((row) => row.status === "pending").map((row) => row.id)).toEqual([id(101), id(102)]);
     });
 });
 
@@ -2488,5 +2511,237 @@ describe("deciding a proposed paragraph decides only what is its own", () => {
             expect(audited()).toMatchObject({ edit_ids: [removed], closed_edit_ids: [removedInside] });
             expect(await lines(token, "marked")).toEqual(BASE_LINES);
         });
+    });
+});
+
+describe("a connection withdrawing what it proposed (withdraw_document_changes)", () => {
+    beforeEach(signing);
+    const FIRST = "Primera cláusula.";
+    const ADDED = "El anticipo es de 300 pesos.";
+    const SECOND = "La Parte A entrega el local.";
+    const LAST = "Firmas.";
+
+    /** The public document holds these lines; versions are the database's own, and each written file is readable. */
+    async function contract(...lines: string[]) {
+        h.bytes.set("p/1", await word(lines));
+        tables().document_edits = [];
+        const db = h.state!.db as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
+        const rpcOf = db.rpc.bind(db);
+        db.rpc = async (fn, args) => {
+            if (fn !== "activate_document_version") return rpcOf(fn, args);
+            tables().documents.find((d) => d.id === args.p_document_id)!.current_version_id = args.p_version_id;
+            return { data: true, error: null };
+        };
+    }
+    async function tool(token: string, name: string, args: object) {
+        const out = await callTool(token, name, args);
+        for (const [path, bytes] of h.uploaded) h.bytes.set(path, bytes);
+        return out;
+    }
+    const current = () => String(tables().documents.find((d) => d.id === DOC_PUBLIC)!.current_version_id);
+    const versions = () => tables().document_versions.filter((v) => v.document_id === DOC_PUBLIC);
+    const lines = async (token: string, version_id = current()) =>
+        numberedLines((await callTool(token, "read_document", { document_id: DOC_PUBLIC, view: "marked", version_id })).data.content).map((l) => l.text);
+    const row = (id: string) => tables().document_edits.find((r) => r.id === id)!;
+    const propose = async (token: string, args: object): Promise<string[]> => {
+        const out = await tool(token, "edit_document", { document_id: DOC_PUBLIC, base_version_id: current(), ...args });
+        expect(out.ok, out.raw).toBe(true);
+        return out.data.changes.map((c: { edit_id: string }) => c.edit_id);
+    };
+    const withdraw = (token: string, args: object) => tool(token, "withdraw_document_changes", { document_id: DOC_PUBLIC, base_version_id: current(), ...args });
+    const list = async (token: string) => (await tool(token, "list_document_changes", { document_id: DOC_PUBLIC })).data;
+    const flags = async (token: string) => Object.fromEntries((await list(token)).changes.map((c: { edit_id: string; withdrawable: boolean }) => [c.edit_id, c.withdrawable]));
+    /** Two connections of one person are two grants: the person is the same, the connection is not. */
+    async function connectAs(person: PersonName, opts: Parameters<typeof connect>[0] = {}) {
+        as(person);
+        const token = await connect(opts);
+        return { token, grant: String(tables().mcp_grants[tables().mcp_grants.length - 1].id) };
+    }
+    const twoInsertions = { paragraph_edits: [{ op: "insert_after", anchor: 1, text: ADDED }, { op: "insert_before", anchor: 2, text: SECOND }] };
+
+    it("takes back its own proposals with no confirmation, as a new version, and records it apart from a confirmed rejection", async () => {
+        await contract(FIRST, LAST);
+        const mine = await connectAs("owner");
+        const ids = await propose(mine.token, twoInsertions);
+        const proposed = current();
+        expect(ids.map((id) => row(id).origin_grant_id)).toEqual([mine.grant, mine.grant]);
+        const listed = await list(mine.token);
+        expect(listed.changes.map((c: { withdrawable: boolean }) => c.withdrawable)).toEqual([true, true]);
+        expect(listed.next_step).toContain("withdraw_document_changes");
+        const registered = bodyOf(await rpc(mine.token, "tools/list")).result!.tools!.find((t) => t.name === "withdraw_document_changes")!;
+        expect(registered.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
+
+        const done = await withdraw(mine.token, { all: true });
+
+        expect(done.ok, done.raw).toBe(true);
+        expect(done.data).toMatchObject({ withdrawn: 2, previous_version_id: proposed, version_id: current(), version_number: 3, remaining_pending: 0, remaining_own_pending: 0, training_held: false });
+        expect([...done.data.withdrawn_edit_ids].sort()).toEqual([...ids].sort());
+        expect(done.raw).not.toContain("anticipo");
+        expect(done.raw).not.toContain("Parte A");
+        expect(await lines(mine.token)).toEqual([FIRST, LAST]);
+        // The version with the tracked changes is still in the history, as it was.
+        expect(versions().map((v) => [v.version_number, !!v.deleted_at])).toEqual([[1, false], [2, false], [3, false]]);
+        expect(await lines(mine.token, proposed)).toContain(`{++${ADDED}++}`);
+        for (const id of ids)
+            expect(row(id)).toMatchObject({ status: "rejected", resolved_via: "mcp_withdrawal", resolved_by: PEOPLE.owner.id, resolved_version_id: current() });
+        expect(audits().filter((a) => a.action === "mcp.withdraw_document_changes")).toMatchObject([{ user_id: PEOPLE.owner.id, document_id: DOC_PUBLIC }]);
+        const [event, ...more] = audits().filter((a) => a.action === "mcp.document_changes_resolved");
+        expect(more).toEqual([]);
+        expect(event.detail).toMatchObject({ decision: "withdraw", resolved_via: "mcp_withdrawal", grant_id: mine.grant, from_version_id: proposed, version_id: current(), count: 2 });
+
+        // The same call again names a version that is no longer current, and decides nothing.
+        const again = await tool(mine.token, "withdraw_document_changes", { document_id: DOC_PUBLIC, base_version_id: proposed, all: true });
+        expect(again.code).toBe("document_version_conflict");
+        expect(versions()).toHaveLength(3);
+        // With nothing of its own left, all: true answers without an error and writes no version.
+        expect((await withdraw(mine.token, { all: true })).data).toMatchObject({ withdrawn: 0, withdrawn_edit_ids: [], version_id: current(), remaining_pending: 0 });
+        expect(versions()).toHaveLength(3);
+    });
+
+    it("never takes what another connection, another person or LiTT's assistant proposed, not even next to its own", async () => {
+        await contract(FIRST, "El pago es de 100 pesos.", "La renta vence en diez días.", LAST);
+        const mine = await connectAs("owner");
+        const [own] = await propose(mine.token, { edits: [substitute("100", "150", "de ", " pesos")] });
+        // The assistant in LiTT writes through the same engine, with no connection.
+        const assistant = await applyAssistantEdits({
+            documentId: DOC_PUBLIC,
+            userId: PEOPLE.owner.id,
+            userEmail: PEOPLE.owner.email,
+            edits: [substitute("diez", "quince", "en ", " días")],
+            db: h.state!.db as Db,
+        });
+        expect(assistant.ok).toBe(true);
+        for (const [path, bytes] of h.uploaded) h.bytes.set(path, bytes);
+        const theirs = assistant.ok ? assistant.annotations[0].edit_id! : "";
+        expect(row(theirs).origin_grant_id ?? null).toBeNull();
+        const second = await connectAs("owner");
+        const colleague = await connectAs("editor");
+        const written = versions().length;
+
+        for (const other of [second, colleague]) {
+            as(other === second ? "owner" : "editor");
+            expect(await flags(other.token)).toEqual({ [own]: false, [theirs]: false });
+            const refused = await withdraw(other.token, { edit_ids: [own] });
+            expect(refused.code).toBe("not_your_change");
+            expect(refused.data.detail).toContain("Nothing was written.");
+            expect(refused.data.suggested_action).toContain("resolve_document_changes");
+            expect((await withdraw(other.token, { all: true })).data).toMatchObject({ withdrawn: 0, remaining_pending: 2 });
+        }
+        as("owner");
+        expect(await flags(mine.token)).toEqual({ [own]: true, [theirs]: false });
+        expect((await withdraw(mine.token, { edit_ids: [theirs] })).code).toBe("not_your_change");
+        expect((await withdraw(mine.token, { edit_ids: [own, theirs] })).code).toBe("not_your_change");
+        expect(versions()).toHaveLength(written);
+        expect([row(own).status, row(theirs).status]).toEqual(["pending", "pending"]);
+
+        expect((await withdraw(mine.token, { all: true })).data).toMatchObject({ withdrawn: 1, withdrawn_edit_ids: [own], remaining_pending: 1, remaining_own_pending: 0 });
+        expect([row(own).status, row(theirs).status]).toEqual(["rejected", "pending"]);
+        expect(await lines(mine.token)).toContain("La renta vence en {--diez--}{++quince++} días.");
+    });
+
+    it("writes nothing for a change already decided, an old version, or a person or connection that may not edit", async () => {
+        await contract(FIRST, "El pago es de 100 pesos.", LAST);
+        const mine = await connectAs("owner");
+        const proposedOn = current();
+        const [kept] = await propose(mine.token, { edits: [substitute("100", "150", "de ", " pesos")] });
+        const [open] = await propose(mine.token, { edits: [substitute("Primera", "Única", "", " cláusula")] });
+        const asked = { document_id: DOC_PUBLIC, action: "accept", edit_ids: [kept] };
+        const shown = await tool(mine.token, "resolve_document_changes", asked);
+        expect((await tool(mine.token, "resolve_document_changes", { ...asked, confirm: shown.data.confirm_token })).ok).toBe(true);
+        const written = versions().length;
+
+        expect((await withdraw(mine.token, { edit_ids: [kept] })).code).toBe("changes_changed");
+        expect((await withdraw(mine.token, { edit_ids: [open, kept] })).code).toBe("changes_changed");
+        const stale = await tool(mine.token, "withdraw_document_changes", { document_id: DOC_PUBLIC, base_version_id: proposedOn, edit_ids: [open] });
+        expect(stale.code).toBe("document_version_conflict");
+        expect((await withdraw(mine.token, { edit_ids: [open], all: true })).code).toBe("invalid_arguments");
+
+        const viewer = await connectAs("viewer");
+        expect((await withdraw(viewer.token, { edit_ids: [open] })).code).toBe("forbidden");
+        expect((await flags(viewer.token))[open]).toBe(false);
+        const outsider = await connectAs("outsider", { workspaces: ["personal"] });
+        expect((await withdraw(outsider.token, { all: true })).code).toBe("not_found");
+        const reader = await connectAs("owner", { scopes: ["litt.read"] });
+        const names = bodyOf(await rpc(reader.token, "tools/list")).result!.tools!.map((t) => t.name);
+        expect(names).toContain("list_document_changes");
+        expect(names).not.toContain("withdraw_document_changes");
+        const unscoped = await rpc(reader.token, "tools/call", { name: "withdraw_document_changes", arguments: { document_id: DOC_PUBLIC, base_version_id: current(), all: true } });
+        expect(unscoped.status).toBe(403);
+
+        expect(versions()).toHaveLength(written);
+        expect(row(open).status).toBe("pending");
+    });
+
+    const paragraphWithFigure = { paragraph_edits: [{ op: "insert_after", anchor: 1, text: ADDED }] };
+    const figureInside = { edits: [{ ...substitute("300", "350", "de ", " pesos"), paragraph: 2 }] };
+
+    it("writes nothing when another connection's change is inside a paragraph it proposed", async () => {
+        await contract(FIRST, LAST);
+        const mine = await connectAs("owner");
+        const [paragraph] = await propose(mine.token, paragraphWithFigure);
+        const other = await connectAs("editor");
+        const [foreign] = await propose(other.token, figureInside);
+        as("owner");
+        const written = versions().length;
+
+        const refused = await withdraw(mine.token, { edit_ids: [paragraph] });
+
+        expect(refused.code).toBe("would_close_other_changes");
+        expect(refused.data.detail).toContain("Nothing was written.");
+        expect(refused.data.suggested_action).toContain("resolve_document_changes");
+        expect(versions()).toHaveLength(written);
+        expect([row(paragraph).status, row(foreign).status]).toEqual(["pending", "pending"]);
+    });
+
+    it("closes its own change that was inside a paragraph it takes back, and says so", async () => {
+        await contract(FIRST, LAST);
+        const mine = await connectAs("owner");
+        const [paragraph] = await propose(mine.token, paragraphWithFigure);
+        const [own] = await propose(mine.token, figureInside);
+
+        const done = await withdraw(mine.token, { edit_ids: [paragraph] });
+
+        expect(done.data).toMatchObject({ withdrawn: 1, closed_edit_ids: [own], remaining_pending: 0 });
+        expect(row(own)).toMatchObject({ status: "rejected", resolved_via: "mcp_withdrawal", resolved_by: PEOPLE.owner.id });
+        expect(await lines(mine.token)).toEqual([FIRST, LAST]);
+    });
+
+    it("takes back a change and its own later change on the same words only together", async () => {
+        await contract(FIRST, ADDED, LAST);
+        const mine = await connectAs("owner");
+        const [figure] = await propose(mine.token, { edits: [substitute("300", "350", "de ", " pesos")] });
+        const [later] = await propose(mine.token, { edits: [substitute("350", "360", "de ", " pesos")] });
+        const written = versions().length;
+
+        // Alone, the first would leave the second pending with only its insertion, next to the restored figure.
+        const refused = await withdraw(mine.token, { edit_ids: [figure] });
+
+        expect(refused.code, refused.raw).toBe("withdraw_together");
+        expect(refused.data.detail).toContain(later);
+        expect(refused.data.detail).toContain("Nothing was written.");
+        expect(refused.data.suggested_action).toContain("all: true");
+        expect(versions()).toHaveLength(written);
+        expect([row(figure).status, row(later).status]).toEqual(["pending", "pending"]);
+
+        expect((await withdraw(mine.token, { edit_ids: [figure, later] })).data).toMatchObject({ withdrawn: 2, remaining_pending: 0 });
+        expect(await lines(mine.token)).toEqual([FIRST, ADDED, LAST]);
+    });
+
+    it("writes nothing when another's change was made inside the words it proposed, which the engine does not name", async () => {
+        await contract(FIRST, ADDED, LAST);
+        const mine = await connectAs("owner");
+        const [figure] = await propose(mine.token, { edits: [substitute("300", "350", "de ", " pesos")] });
+        const other = await connectAs("editor");
+        const [foreign] = await propose(other.token, { edits: [substitute("350", "360", "de ", " pesos")] });
+        as("owner");
+        const written = versions().length;
+        const before = await lines(mine.token);
+
+        const refused = await withdraw(mine.token, { edit_ids: [figure] });
+
+        expect(refused.code, refused.raw).toBe("would_close_other_changes");
+        expect(versions()).toHaveLength(written);
+        expect(await lines(mine.token)).toEqual(before);
+        expect([row(figure).status, row(foreign).status]).toEqual(["pending", "pending"]);
     });
 });

@@ -8298,6 +8298,7 @@
         "get_document_outline": "Ver el índice de un documento",
         "set_document_version_label": "Etiquetar una versión de un documento",
         "resolve_document_changes": "Aceptar o rechazar cambios marcados",
+        "withdraw_document_changes": "Retirar sus propios cambios propuestos",
         "list_matter_tree": "Ver las carpetas y documentos de un asunto",
         "create_folder": "Crear una carpeta en un asunto",
         "move_documents": "Mover documentos a una carpeta",

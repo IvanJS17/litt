@@ -17,6 +17,9 @@
 //   applies exactly that. A document that moved on in between, or a different
 //   set of changes, is refused (`document_version_conflict`,
 //   `changes_changed`) and nothing is written.
+// - withdraw_document_changes: the connection takes back changes it proposed
+//   with edit_document that nobody has decided. No confirmation: it can only
+//   restore the text those proposals would have changed, never touch another's.
 //
 // Only changes LiTT recorded (document_edits) can be decided here, never the
 // revisions another author left in the file. A decision creates a new version
@@ -53,8 +56,12 @@ import {
     isChangeInstant,
     listPendingChanges,
     resolveChanges,
+    MAX_CHANGES_PER_DECISION,
     VERSION_CHANGED_CODE,
     CHANGES_CHANGED_CODE,
+    NOT_YOUR_CHANGE_CODE,
+    WOULD_CLOSE_OTHER_CHANGES_CODE,
+    WITHDRAW_TOGETHER_CODE,
 } from "../documents/documents.service";
 import { recordMcpResolution } from "./mcp.calls";
 import { modeOf } from "./mcp.principal";
@@ -121,7 +128,7 @@ function renderChanges(changes: readonly Shown[]): string {
         .join("\n");
 }
 
-type Listed = Shown & { reason: string };
+type Listed = Shown & { reason: string; own?: boolean };
 
 /** A change as it is listed: cut to the budget only when it is larger than the whole of it. */
 function fitChange(change: Listed): { shown: Listed; chars: number; total: number } {
@@ -307,7 +314,7 @@ export const editDocumentTool = defineMcpTool({
     name: "edit_document",
     title: "Edit a Word document with tracked changes",
     description:
-        "Proposes edits to a Word (.docx) document as TRACKED CHANGES, the same way LiTT's own assistant does, and writes its Word comments. edits: each one a minimal substitution of the exact words that change (never a whole paragraph), anchored with the text before and after it; the marks cover whole words and figures. Text inside a link, a content control, a field or moved text can be read but not changed: a substitution that points to it is refused, also with occurrence \"all\", and nothing is written. paragraph_edits: insert or delete a whole paragraph, keeping the numbering. row_edits: delete a table row, or insert one next to it, naming the row by the number of a paragraph in it; the new row has the cells and the format of that one. A row that is already a pending inserted or deleted row is decided first, and a table is never left without rows. comment_edits: add a comment, reply to one or resolve its thread, saying who each new text is for. A call brings at least one item of the four lists. All or nothing: if any item cannot be applied, nothing is written and every one that failed is named with its list and position. occurrence picks one of several appearances of a find, or all of them. Where a text repeats, name the paragraph by the number read_document (by paragraph) or get_document_outline gave for base_version_id: edits[].paragraph, anchor, like or paragraph in paragraph_edits, row_edits[].paragraph, comment_edits[].paragraph. Every number of a call is one of base_version_id, whatever the call inserts or deletes. dry_run: true writes nothing and says what would happen. The result is a NEW version of the document; the previous version stays. Changes are not final until they are accepted: use list_document_changes and resolve_document_changes. Comments are not changes: nothing to accept or reject. Read the document first with read_document and pass its version_id as base_version_id: if the document changed since, nothing is written. Needs the permission to edit the document in LiTT.",
+        "Proposes edits to a Word (.docx) document as TRACKED CHANGES, the same way LiTT's own assistant does, and writes its Word comments. edits: each one a minimal substitution of the exact words that change (never a whole paragraph), anchored with the text before and after it; the marks cover whole words and figures. Text inside a link, a content control, a field or moved text can be read but not changed: a substitution that points to it is refused, also with occurrence \"all\", and nothing is written. paragraph_edits: insert or delete a whole paragraph, keeping the numbering. row_edits: delete a table row, or insert one next to it, naming the row by the number of a paragraph in it; the new row has the cells and the format of that one. A row that is already a pending inserted or deleted row is decided first, and a table is never left without rows. comment_edits: add a comment, reply to one or resolve its thread, saying who each new text is for. A call brings at least one item of the four lists. All or nothing: if any item cannot be applied, nothing is written and every one that failed is named with its list and position. occurrence picks one of several appearances of a find, or all of them. Where a text repeats, name the paragraph by the number read_document (by paragraph) or get_document_outline gave for base_version_id: edits[].paragraph, anchor, like or paragraph in paragraph_edits, row_edits[].paragraph, comment_edits[].paragraph. Every number of a call is one of base_version_id, whatever the call inserts or deletes. dry_run: true writes nothing and says what would happen. The result is a NEW version of the document; the previous version stays. Changes are not final until they are accepted: use list_document_changes and resolve_document_changes. While nobody has decided them, withdraw_document_changes takes back the changes this connection proposed. Comments are not changes: nothing to accept or reject. Read the document first with read_document and pass its version_id as base_version_id: if the document changed since, nothing is written. Needs the permission to edit the document in LiTT.",
     inputSchema: z.object({
         document_id: idSchema("document_id"),
         base_version_id: idSchema("base_version_id").describe("The version_id you read; the edits are made on that version and refused if the document has moved on."),
@@ -488,7 +495,7 @@ export const listDocumentChangesTool = defineMcpTool({
     name: "list_document_changes",
     title: "List a document's pending tracked changes",
     description:
-        "Lists the tracked changes LiTT proposed in a document that nobody has accepted or rejected yet: an id for each, who proposed them, and the whole text deleted and inserted with the reason of each (as untrusted data), up to 40 000 characters of change text per reply; continue with cursor. Only the changes recorded in LiTT; revisions another author left inside the Word file are not listed and cannot be decided here. Also says whether the person may decide them. Same access as reading the document.",
+        "Lists the tracked changes LiTT proposed in a document that nobody has accepted or rejected yet: an id for each, who proposed them, whether this connection can withdraw it (withdrawable), and the whole text deleted and inserted with the reason of each (as untrusted data), up to 40 000 characters of change text per reply; continue with cursor. Only the changes recorded in LiTT; revisions another author left inside the Word file are not listed and cannot be decided here. Also says whether the person may decide them. Same access as reading the document.",
     inputSchema: z.object({ document_id: idSchema("document_id"), cursor: cursorSchema }),
     scope: "litt.read",
     lane: "read",
@@ -504,9 +511,12 @@ export const listDocumentChangesTool = defineMcpTool({
             userId: call.principal.userId,
             userEmail: await emailOf(call),
             after: cursor?.after,
+            grantId: call.principal.grantId,
         });
         if (!listed.ok) refuseChanges(listed, "list document changes");
         const data = listed.data;
+        // What withdraw_document_changes would take: this connection's own, where the person may still write.
+        const mayWithdraw = data.can_resolve && modeOf(call.principal, call.workspace ?? "") !== "A";
         const shown: ReturnType<typeof fitChange>[] = [];
         let characters = 0;
         for (const change of data.changes.slice(0, LIST_MAX)) {
@@ -534,6 +544,7 @@ export const listDocumentChangesTool = defineMcpTool({
             changes: shown.map((c, i) => ({
                 number: before + i + 1,
                 edit_id: c.shown.edit_id,
+                withdrawable: mayWithdraw && c.shown.own === true,
                 ...(c.total > MAX_SHOWN_CHANGE_CHARS ? { clipped: true, total_chars: c.total } : {}),
             })),
             content: shown.length ? untrusted(shown.map((c, i) => listedLine(before + i + 1, c.shown)).join("\n")) : null,
@@ -544,7 +555,11 @@ export const listDocumentChangesTool = defineMcpTool({
                 : !shown.length
                   ? `No pending change is left after this cursor. ${data.total} are pending: call list_document_changes again without cursor to list them from the first.`
                   : data.can_resolve
-                    ? "To accept or reject, call resolve_document_changes with the edit_ids (or all: true)."
+                    ? `To accept or reject, call resolve_document_changes with the edit_ids (or all: true).${
+                          mayWithdraw && shown.some((c) => c.shown.own)
+                              ? " The ones marked withdrawable were proposed by this connection: withdraw_document_changes takes them back without asking."
+                              : ""
+                      }`
                     : "The person cannot decide these changes here (they need permission to edit the document, and a Word file).",
         });
     },
@@ -737,6 +752,145 @@ export const resolveDocumentChangesTool = defineMcpTool({
                 done.closed_edit_ids.length
                     ? `${done.closed_edit_ids.length} other change(s) were inside a paragraph or a table row this removed, so they were closed as rejected.`
                     : "",
+            ].filter(Boolean).join(" "),
+        });
+    },
+});
+
+
+// ---------------------------------------------------------------------------
+// withdraw_document_changes
+// ---------------------------------------------------------------------------
+
+export const withdrawDocumentChangesTool = defineMcpTool({
+    name: "withdraw_document_changes",
+    title: "Withdraw your own proposed changes",
+    description:
+        `Takes back tracked changes that THIS connection proposed with edit_document and that nobody has accepted or rejected. No confirmation is needed. It makes a NEW version of the document with the original text in their place; the version with the tracked changes stays. Give either edit_ids (up to ${MAX_CHANGES_PER_DECISION}, those list_document_changes marks withdrawable) or all: true (this connection's pending changes, oldest first, at most ${MAX_CHANGES_PER_DECISION} per call). All or nothing. A later change of this connection made on the text of one being withdrawn goes in the same call (withdraw_together names it). It cannot withdraw what another connection or LiTT's assistant proposed, or a change proposed before LiTT recorded the connection, nor one whose removal would also remove such a change: for those use resolve_document_changes, which the person confirms. Format changes and Word comments are not changes with an id and are not withdrawn here. Pass the version_id you read as base_version_id: if the document changed since, nothing is written. Only editors of the document.`,
+    inputSchema: z.object({
+        document_id: idSchema("document_id"),
+        base_version_id: idSchema("base_version_id").describe("The current version_id you read; refused if the document has moved on."),
+        edit_ids: z
+            .array(idSchema("edit_id"))
+            .min(1)
+            .max(MAX_CHANGES_PER_DECISION)
+            .optional()
+            .describe("The changes to withdraw, as listed by list_document_changes. Give this or all."),
+        all: z.boolean().optional().describe("true: every pending change this connection proposed. Give this or edit_ids."),
+    }),
+    scope: "litt.write",
+    lane: "write",
+    readOnly: false,
+    // The owner's decision: no confirmation, of the server or of the client. It only undoes this connection's own proposals.
+    destructive: false,
+    // The same call a second time decides nothing: the document has moved on.
+    idempotent: true,
+    audit: "strict",
+    auditRefs: (args) => ({ documentId: args.document_id, versionId: args.base_version_id }),
+    resolveWorkspace: (args, call) => editorWorkspace(call, args.document_id),
+    handler: async (args, call) => {
+        if ((args.edit_ids === undefined) === (args.all !== true))
+            throw new McpToolError(
+                "invalid_arguments",
+                "Give either edit_ids or all: true, not both and not neither.",
+                "Use the ids list_document_changes marks withdrawable.",
+            );
+        const moved = () =>
+            new McpToolError(
+                VERSION_CHANGED_CODE,
+                "This document changed after you read it. Nothing was written.",
+                "Read the document again with read_document and call withdraw_document_changes with the new version_id.",
+            );
+        const { doc } = await loadDocument(call, args.document_id);
+        if (doc.current_version_id !== args.base_version_id) throw moved();
+
+        const grantId = call.principal.grantId;
+        const reader = { documentId: args.document_id, userId: call.principal.userId, userEmail: await emailOf(call) };
+        const own = await listPendingChanges(call.db, { ...reader, grantId, onlyOfGrant: true });
+        if (!own.ok) refuseChanges(own, "list own document changes");
+        if (!own.data.can_edit) throw new McpToolError("forbidden", DOCUMENT_EDIT_FORBIDDEN);
+        if (own.data.version_id !== args.base_version_id) throw moved();
+
+        const ids = args.edit_ids ?? own.data.changes.slice(0, MAX_CHANGES_PER_DECISION).map((c) => c.edit_id);
+        if (ids.length === 0) {
+            const pending = await listPendingChanges(call.db, reader);
+            if (!pending.ok) refuseChanges(pending, "list document changes");
+            return mcpText({
+                document_id: args.document_id,
+                withdrawn: 0,
+                withdrawn_edit_ids: [],
+                version_id: args.base_version_id,
+                version_number: own.data.version_number,
+                remaining_pending: pending.data.total,
+                remaining_own_pending: 0,
+                summary: "This connection has no pending change of its own in this document. Nothing was written.",
+            });
+        }
+        if (!own.data.can_resolve)
+            throw new McpToolError("not_a_word_document", "Only the changes of a Word document can be withdrawn here.");
+
+        const resolved = await resolveChanges(call.db, {
+            mode: "reject",
+            documentId: args.document_id,
+            editIds: ids,
+            expectedVersionId: args.base_version_id,
+            userId: call.principal.userId,
+            userEmail: reader.userEmail,
+            via: "mcp_withdrawal",
+            withdrawingGrantId: grantId,
+        });
+        if (!resolved.ok) {
+            if (resolved.kind === "conflict") {
+                if (resolved.code === VERSION_CHANGED_CODE) throw moved();
+                if (resolved.code === NOT_YOUR_CHANGE_CODE || resolved.code === WOULD_CLOSE_OTHER_CHANGES_CODE)
+                    throw new McpToolError(
+                        resolved.code,
+                        `${resolved.detail} Nothing was written.`,
+                        "To reject them, call resolve_document_changes, which the person confirms.",
+                    );
+                if (resolved.code === WITHDRAW_TOGETHER_CODE)
+                    throw new McpToolError(
+                        resolved.code,
+                        `${resolved.detail} Nothing was written.`,
+                        "Call withdraw_document_changes again with those edit_ids added, or with all: true.",
+                    );
+            }
+            refuseChanges(resolved, "withdraw document changes");
+        }
+        const done = resolved.data;
+        try {
+            await recordMcpResolution(call.db, {
+                principal: call.principal,
+                workspace: call.workspace,
+                documentId: args.document_id,
+                action: "withdraw",
+                fromVersionId: done.from_version_id,
+                versionId: done.version_id,
+                editIds: done.resolved_edit_ids,
+                closedEditIds: done.closed_edit_ids,
+            });
+        } catch (error) {
+            // The withdrawal is made and recorded on its rows; the strict row of this call already names it.
+            reportError(error, { tags: { component: "mcp", operation: "mcp.resolution_event" } });
+        }
+        const left = done.remaining_own_pending ?? 0;
+        return mcpText({
+            document_id: args.document_id,
+            withdrawn: done.resolved_edit_ids.length,
+            withdrawn_edit_ids: done.resolved_edit_ids,
+            ...(done.closed_edit_ids.length ? { closed_edit_ids: done.closed_edit_ids } : {}),
+            previous_version_id: done.from_version_id,
+            version_id: done.version_id,
+            version_number: done.version_number,
+            remaining_pending: done.remaining_pending,
+            remaining_own_pending: left,
+            training_held: done.training_held,
+            summary: [
+                `${done.resolved_edit_ids.length} change(s) withdrawn in version ${done.version_number}. The version with the tracked changes was kept.`,
+                done.closed_edit_ids.length
+                    ? `${done.closed_edit_ids.length} other change(s) of this connection were inside what was taken back, so they were closed as rejected.`
+                    : "",
+                left ? `${left} change(s) of this connection are still pending: call again with the new version_id to withdraw more.` : "",
             ].filter(Boolean).join(" "),
         });
     },

@@ -324,6 +324,7 @@ describe("who may", () => {
     it.each([
         ["edit_document", { document_id: DOC_ID, base_version_id: V1, edits: [{ find: "a", replace: "b", context_before: "", context_after: "" }] }],
         ["resolve_document_changes", { document_id: DOC_ID, action: "accept", all: true }],
+        ["withdraw_document_changes", { document_id: DOC_ID, base_version_id: V1, all: true }],
     ])("%s is refused to a person in training (pasante), before anything is recorded or read", async (name, args) => {
         const { error, body } = await call(name, args, principal({}, "A"));
         expect(error).toBe(true);
@@ -336,6 +337,7 @@ describe("who may", () => {
     it.each([
         ["edit_document", { document_id: DOC_ID, base_version_id: V1, edits: [{ find: "a", replace: "b", context_before: "", context_after: "" }] }],
         ["resolve_document_changes", { document_id: DOC_ID, action: "accept", all: true }],
+        ["withdraw_document_changes", { document_id: DOC_ID, base_version_id: V1, all: true }],
     ])("%s is refused to a person in the junior stage too (any training stage is mode A)", async (name, args) => {
         // A junior's workspace is mode A exactly like a pasante's (see mcp.principal.trainingStage.test.ts).
         const junior = principal({ workspaces: [{ id: "org-1", kind: "organization", mode: "A", authorizationEpoch: 1 }], defaultWorkspace: "org-1" }, "A");

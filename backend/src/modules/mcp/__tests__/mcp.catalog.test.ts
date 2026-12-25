@@ -120,6 +120,7 @@ describe("MCP catalog", () => {
             "stop_tabular_run",
             "edit_document", // the same in-process engine as the chat's edit_document; writes one version
             "resolve_document_changes", // up to 20 changes of one Word file, as one version
+            "withdraw_document_changes", // up to 100 of the connection's own changes of one Word file, as one version
             "set_document_version_label", // one column of one version row
             "create_folder", // one row, like the web's create-folder route
             "move_documents", // up to 20 document rows, through the web's move service
@@ -149,8 +150,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 89 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera, the six of a retainer's requests (one read with Donna's card, five writes) the two of the temporary panel test and the update of a note", () => {
-        expect(MCP_TOOLS).toHaveLength(89);
+    it("offers 90 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera, the six of a retainer's requests (one read with Donna's card, five writes) the two of the temporary panel test, the update of a note and the withdrawal of a connection's own changes", () => {
+        expect(MCP_TOOLS).toHaveLength(90);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
@@ -170,7 +171,7 @@ describe("MCP catalog", () => {
         expect(text).not.toMatch(/delete|remove|trash/i);
     });
 
-    it("classifies the tracked-changes tools: the edit adds a version (not destructive), listing is a strict read, deciding is destructive and asks for a confirmation token, none in mode B", () => {
+    it("classifies the tracked-changes tools: the edit adds a version (not destructive), listing is a strict read, accepting or rejecting is destructive and asks for a confirmation token, withdrawing one's own asks for none, none in mode B", () => {
         const byName = (name: string) => MCP_TOOLS.find((t) => t.name === name)!;
         expect(byName("edit_document")).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, audit: "strict" });
         expect(byName("list_document_changes")).toMatchObject({ scope: "litt.read", lane: "read", readOnly: true, audit: "strict" });
@@ -179,7 +180,24 @@ describe("MCP catalog", () => {
         expect(Object.keys(byName("resolve_document_changes").inputSchema.shape)).toContain("confirm");
         // An edit names the version it was made on.
         expect(Object.keys(byName("edit_document").inputSchema.shape)).toContain("base_version_id");
-        for (const name of ["edit_document", "list_document_changes", "resolve_document_changes"]) expect(byName(name).mode ?? "A", name).toBe("A");
+        // Taking back one's own proposals is the one decision with no confirmation, of the server or of the client (owner's decision).
+        expect(byName("withdraw_document_changes")).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, idempotent: true, audit: "strict" });
+        expect(Object.keys(byName("withdraw_document_changes").inputSchema.shape).sort()).toEqual(["all", "base_version_id", "document_id", "edit_ids"]);
+        for (const name of ["edit_document", "list_document_changes", "resolve_document_changes", "withdraw_document_changes"])
+            expect(byName(name).mode ?? "A", name).toBe("A");
+    });
+
+    it("lets only two tools decide changes: the confirmed accept or reject, and a connection's withdrawal of its own; a third is a new rule", () => {
+        const dir = join(__dirname, "..");
+        const sources = readdirSync(dir).filter((file) => file.endsWith(".ts")).map((file) => readFileSync(join(dir, file), "utf8"));
+        // What decides a tracked change is one of these two services.
+        const DECIDES = /\b(resolveChanges|resolveEdit)\(/g;
+        const tools = sources.flatMap((source) => source.split("defineMcpTool(").slice(1))
+            .filter((definition) => definition.match(DECIDES))
+            .map((definition) => /name: "(\w+)"/.exec(definition)?.[1]);
+        expect(tools.sort()).toEqual(["resolve_document_changes", "withdraw_document_changes"]);
+        // Nor from a helper outside a tool's definition: one call each, the ones above.
+        expect(sources.flatMap((source) => source.match(DECIDES) ?? [])).toHaveLength(2);
     });
 
     it("offers no tool that deletes a document, a version or a folder, or that downloads in bulk; «remove» only moves to the Papelera", () => {
