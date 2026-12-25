@@ -25,7 +25,7 @@ import {
 import { recordMcpEgress } from "./mcp.calls";
 import { registeredClientNames } from "./mcp.clients";
 import { mcpConfig } from "./mcp.config";
-import { defineMcpTool, mcpText, McpToolError, type McpCall } from "./mcp.tools";
+import { defineMcpTool, MCP_MAX_RESULT_CHARS, mcpText, McpToolError, type McpCall } from "./mcp.tools";
 import { indexMatter, refuse } from "./mcp.tools.documentOps";
 import {
     cursorSchema,
@@ -207,7 +207,7 @@ export const searchDocuments = defineMcpTool({
     name: "search_documents",
     title: "Search document text",
     description:
-        `Finds phrases in the stored text of documents: inside one matter, inside one document, or in the person's own library of one workspace. Send together in queries the phrases you want to find (up to ${SEARCH_MAX_PHRASES}) instead of making several calls; with scope "matter" you can narrow the search by folder with folder_ids or exclude_folder_ids. Returns, for each phrase, where it occurs (document, version, character offsets) with a short excerpt. The match is literal and case-insensitive; a phrase needs at least 2 characters.`,
+        `Finds phrases in the stored text of documents: inside one matter, inside one document, or in the person's own library of one workspace. Send together in queries the phrases you want to find (up to ${SEARCH_MAX_PHRASES}) instead of making several calls; with scope "matter" you can narrow the search by folder with folder_ids or exclude_folder_ids. Returns, for each phrase, where it occurs (document, version, character offsets) with a short excerpt. If phrases_not_returned names phrases, their results did not fit in this reply: search them again in another call. The match is literal and case-insensitive; a phrase needs at least 2 characters.`,
     inputSchema: z.object({
         queries: z
             .array(z.string().trim().min(2).max(500))
@@ -295,36 +295,40 @@ export const searchDocuments = defineMcpTool({
         for (const id of new Set(searched.flatMap((result) => result.matches.map((match) => match.version_id))))
             if (await isVersionHeld(call.db, id)) held.add(id);
         const results = searched.map((result) => ({ ...result, visible: result.matches.filter((match) => !held.has(match.version_id)) }));
-        // Excerpts are about to leave: record each document's share of all of them first, or do not return them.
+        const token = randomBytes(9).toString("base64url");
+        const groups = results.map(({ query, matches, visible, coverage, next_offset }) => ({
+            query,
+            matches: visible.map((match) => ({
+                document_id: match.document_id,
+                version_id: match.version_id,
+                version_number: match.version_number,
+                filename: match.filename,
+                file_type: match.file_type,
+                // Zero-based Unicode code-point offsets into the document's text.
+                start_char: match.start_char,
+                end_char: match.end_char,
+                excerpt_start_char: match.excerpt_start_char,
+                excerpt: untrusted(match.excerpt, token),
+            })),
+            withheld_until_approved: matches.length - visible.length,
+            coverage,
+            next_cursor: next_offset == null ? null : encodeCursor(next_offset),
+        }));
+        // One reply carries a bounded text. The phrases whose results do not fit, from the last one back, are named
+        // instead of sent; the first phrase is always answered.
+        const reply = (kept: number) =>
+            mcpText({ results: groups.slice(0, kept), phrases_not_returned: groups.slice(kept).map((group) => group.query), notice: UNTRUSTED_NOTICE });
+        let kept = groups.length;
+        while (kept > 1 && reply(kept).content[0]!.text.length > MCP_MAX_RESULT_CHARS) kept -= 1;
+        // Excerpts are about to leave: record each document's share of all that leave first, or do not return them.
         const sent = new Map<string, { documentId: string; versionId: string; characters: number }>();
-        for (const match of results.flatMap((result) => result.visible)) {
+        for (const match of results.slice(0, kept).flatMap((result) => result.visible)) {
             const entry = sent.get(match.version_id) ?? { documentId: match.document_id, versionId: match.version_id, characters: 0 };
             entry.characters += match.excerpt.length;
             sent.set(match.version_id, entry);
         }
         for (const entry of sent.values()) await recordEgressOrFail(call, entry.documentId, entry.versionId, entry.characters);
-        const token = randomBytes(9).toString("base64url");
-        return mcpText({
-            results: results.map(({ query, matches, visible, coverage, next_offset }) => ({
-                query,
-                matches: visible.map((match) => ({
-                    document_id: match.document_id,
-                    version_id: match.version_id,
-                    version_number: match.version_number,
-                    filename: match.filename,
-                    file_type: match.file_type,
-                    // Zero-based Unicode code-point offsets into the document's text.
-                    start_char: match.start_char,
-                    end_char: match.end_char,
-                    excerpt_start_char: match.excerpt_start_char,
-                    excerpt: untrusted(match.excerpt, token),
-                })),
-                withheld_until_approved: matches.length - visible.length,
-                coverage,
-                next_cursor: next_offset == null ? null : encodeCursor(next_offset),
-                notice: UNTRUSTED_NOTICE,
-            })),
-        });
+        return reply(kept);
     },
 });
 

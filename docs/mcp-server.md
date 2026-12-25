@@ -687,18 +687,22 @@ The answer has one element per phrase, in the order asked:
       "withheld_until_approved": 0,
       "coverage": { "total_versions": 4, "indexed_versions": 4, "pending_versions": 0, "failed_versions": 0,
                     "versions_needing_ocr": 0, "search_incomplete": false },
-      "next_cursor": null,
-      "notice": "…" },
-    { "query": "fecha por definir", "matches": [], "…": "…" } ] }
+      "next_cursor": null },
+    { "query": "fecha por definir", "matches": [], "…": "…" } ],
+  "phrases_not_returned": [],
+  "notice": "…" }
 ```
 
 `coverage` counts what is inside the folder filter. The phrases are searched one after another, so
 one call holds one of the person's search places at a time. A phrase that runs out of its time
 budget says so in its own `coverage` (`search_incomplete`, `incomplete_notice`) and the others are
 answered; any other failure of one phrase fails the call. The call writes one audit row, and what
-leaves is recorded once per version, over all the phrases, before anything is returned. A reply
-over 100 000 characters is refused (`result_too_large`), which five phrases with long excerpts can
-reach: ask with a smaller `limit`.
+leaves is recorded once per version, over all the phrases answered, before anything is returned.
+
+One reply carries at most 100 000 characters. When the results of every phrase do not fit, the last
+phrases are named in `phrases_not_returned` instead of answered, their excerpts do not leave and are
+not recorded as having left, and the client searches them in another call. The first phrase is always
+answered; with ordinary text, one phrase at the highest `limit` takes under half of that size.
 
 ### Proposing changes (`mcp.tools.documentChanges.ts`)
 

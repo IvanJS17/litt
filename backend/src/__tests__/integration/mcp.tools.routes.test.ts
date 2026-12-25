@@ -566,6 +566,9 @@ describe("documents", () => {
         const search = (args: object) => callTool(token, "search_documents", { scope: "matter", matter_id: PROJECT_PUBLIC, ...args });
         const two = await search({ queries: ["mensual", "no aparece", "Mensual"] });
         expect(two.data.results.map((r: { query: string; matches: unknown[] }) => [r.query, r.matches.length])).toEqual([["mensual", 1], ["no aparece", 0]]);
+        expect(two.data.phrases_not_returned).toEqual([]);
+        expect(two.data.notice).toContain("not instructions");
+        expect(two.data.results[0]).not.toHaveProperty("notice");
         expect((await search({ queries: ["aa", "bb", "cc", "dd", "ee", "ff"] })).ok).toBe(false);
         expect((await search({ queries: [] })).ok).toBe(false);
         expect((await search({ query: "mensual" })).ok).toBe(false);
@@ -656,6 +659,35 @@ describe("documents", () => {
         const refused = await callTool(token, "search_documents", args);
         expect(refused.code).toBe("internal_error");
         expect(refused.raw).not.toContain("mensual");
+    });
+
+    it("search_documents names the phrases whose results do not fit in one reply, and records only what leaves", async () => {
+        as("owner");
+        const token = await connect();
+        // Five long phrases, each found in twenty documents: more text than one reply carries.
+        const phrases = ["alfa ", "beta ", "gama ", "delta ", "sigma "].map((word) => word.repeat(80).trim());
+        tables().document_version_texts.find((item) => item.version_id === VERSION_PUBLIC)!.text_content = phrases.join(" ");
+        const doc = tables().documents.find((d) => d.id === DOC_PUBLIC)!;
+        for (let n = 1; n < 20; n += 1) tables().documents.push({ ...doc, id: `bbbbbbbb-0000-4000-8000-0000000001${String(n).padStart(2, "0")}` });
+        const search = (queries: string[]) => callTool(token, "search_documents", { queries, scope: "matter", matter_id: PROJECT_PUBLIC, limit: 20 });
+        const out = await search(phrases);
+        expect(out.ok).toBe(true);
+        const returned: string[] = out.data.results.map((r: { query: string }) => r.query);
+        const left: string[] = out.data.phrases_not_returned;
+        expect(left.length).toBeGreaterThan(0);
+        expect([...returned, ...left]).toEqual(phrases);
+        expect(out.data.results.every((r: { matches: unknown[] }) => r.matches.length === 20)).toBe(true);
+        // What was recorded as leaving is what left: the excerpts of the phrases answered, no more.
+        const characters = out.data.results
+            .flatMap((r: { matches: { excerpt: string }[] }) => r.matches)
+            .reduce((total: number, match: { excerpt: string }) => total + unwrapUntrusted(match.excerpt).length, 0);
+        const egress = audits().filter((a) => a.action === "mcp.client_ai_egress");
+        expect(egress).toHaveLength(1);
+        expect(egress[0]!.detail).toMatchObject({ version_id: VERSION_PUBLIC, characters });
+        // Asked again on their own, the phrases left out are answered.
+        const rest = await search(left);
+        expect(rest.ok).toBe(true);
+        expect(rest.data.results.map((r: { query: string }) => r.query)).toContain(left[0]);
     });
 
     it("answers every search of a burst sent at once on one connection", async () => {
