@@ -29,8 +29,8 @@ describe("MCP catalog", () => {
         }
     });
 
-    it("declares the four Donna tools as read-only reads, with both languages in the description", () => {
-        for (const name of ["list_retainer_requests", "get_client_profile", "get_deadline_radar", "get_retainer_report"]) {
+    it("declares the five Donna tools as read-only reads, with both languages in the description", () => {
+        for (const name of ["list_retainer_requests", "get_retainer_request", "get_client_profile", "get_deadline_radar", "get_retainer_report"]) {
             const tool = MCP_TOOLS.find((t) => t.name === name);
             expect(tool, name).toBeDefined();
             expect(tool).toMatchObject({ scope: "litt.read", lane: "read", readOnly: true });
@@ -39,6 +39,8 @@ describe("MCP catalog", () => {
         }
         // The profile hands cited passages to the client's AI: its audit is strict.
         expect(MCP_TOOLS.find((t) => t.name === "get_client_profile")).toMatchObject({ audit: "strict" });
+        // So do Donna's drafts on a request's card.
+        expect(MCP_TOOLS.find((t) => t.name === "get_retainer_request")).toMatchObject({ audit: "strict" });
     });
     it("classifies the layer 2a tools: reads on litt.read, runs on litt.run, compare and convert on litt.write, none destructive, none in mode B", () => {
         const expected: Record<string, { scope: string; lane: string; readOnly: boolean; audit: string }> = {
@@ -306,6 +308,8 @@ describe("MCP catalog", () => {
         "resolveDepartureArchive", "resolveDepartureArchives",
         // a retainer's requests, Donna's triage and adding a person to a matter from one
         "createMatterRequest", "updateMatterRequest", "decideTriageItem", "runTriageNow", "addMatterMember",
+        // a request's rounds, and how much each person can carry
+        "linkRound", "unlinkRound", "setPersonCapacity",
         // permanent destruction of document bytes: a tool moves to the Papelera and never deletes for good
         "deleteDocument", "deleteVersion", "purgeMatterDocument", "deleteProject", "deleteProjectFolder", "deleteLibraryFolder", "bulkDeleteLibraryDocuments", "deleteSkill", "deleteSkillAsset",
         "deleteCollectionDocuments", "deleteDocumentAndVersionFiles", "deleteProjectsByIds",

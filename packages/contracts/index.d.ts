@@ -2868,6 +2868,8 @@ export type TriageRun = {
   docs_total: number;
   docs_read: number;
   docs_partial: number;
+  /** The versions this run read: what its drafts are computed from. */
+  read_version_ids: string[];
   unread: { version_id: string; filename: string | null }[];
   quotes_rejected: number;
 };
@@ -2882,6 +2884,8 @@ export type TriageCard = {
   usage: { used: number; limit: number };
   run: TriageRun | null;
   items: TriageItem[];
+  /** The reader can no longer open one of the documents the run read: every draft's text and purpose are null. */
+  drafts_withheld: boolean;
   /** Playbooks linked to the suggested type (or the request's type when none was suggested). */
   playbooks: { id: string; name: string }[];
   /** Who could take the request, with reasons. Only for somebody who decides on

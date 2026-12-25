@@ -221,7 +221,8 @@ LiTT and in Word has no rows.
   version is written if one of a new row's texts would land in a continuation cell.
 - **Deciding.** A row is a container like a paragraph: the same `resolveContainer`, with the marks of its
   `w:trPr`. See «Deciding a paragraph that holds other changes»; everything there holds for a row. A table that a
-  decision leaves without any row is removed. A pending row inside the decided one (a table inside a cell) keeps
+  decision leaves without any row is removed; where it was all the body or a cell held, an empty paragraph takes its
+  place, because Word needs one there. A pending row inside the decided one (a table inside a cell) keeps
   what it marks as its own: every insertion or deletion in it of its row mark's kind and author.
 
 **Known limits.**

@@ -101,8 +101,6 @@ const requestSchema = z.discriminatedUnion("purpose", [
           // person's edit (`user_edit`, Word only); from a connected
           // application, an ordinary upload (see isEditorSave).
           base_version_id: z.string().uuid().optional(),
-          // Read by nothing: an editor open since before the release that stopped sending it must still be able to save.
-          generate_pdf: z.boolean().optional(),
         })
         .strict(),
       files: z.tuple([clientFileSchema]),

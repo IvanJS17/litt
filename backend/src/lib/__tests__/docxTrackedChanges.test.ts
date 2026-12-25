@@ -649,6 +649,41 @@ describe("pure-insertion anchoring work", () => {
     });
 });
 
+describe("read-and-editable matching work", () => {
+    it("normalizes a paragraph with a link once, and walks the places as read once, however many match", async () => {
+        const times = 500;
+        const text = "abc ".repeat(times);
+        const bytes = await makeDocx(`<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r><w:hyperlink w:anchor="uno"><w:r><w:t>enlace</w:t></w:r></w:hyperlink></w:p>`);
+        const replace = String.prototype.replace;
+        const some = Array.prototype.some;
+        let wholeReplaces = 0;
+        let compared = 0;
+        String.prototype.replace = function (this: string, ...args: unknown[]) {
+            if (this.length === text.length) wholeReplaces++;
+            return Reflect.apply(replace, this, args);
+        } as typeof replace;
+        // Only the places found in the text as read: those are the {start, end} ranges.
+        Array.prototype.some = function (this: unknown[], test: Parameters<typeof some>[0], self?: unknown) {
+            return some.call(this, (...item) => {
+                const [place] = item;
+                if (typeof place === "object" && place !== null && "start" in place) compared++;
+                return test.apply(self, item);
+            });
+        };
+        let result;
+        try {
+            result = await applyTrackedEdits(bytes, [{ find: "", replace: "X", context_before: "abc", context_after: "", occurrence: "all" }]);
+        } finally {
+            String.prototype.replace = replace;
+            Array.prototype.some = some;
+        }
+        expect(result.errors).toEqual([]);
+        expect(result.changes).toHaveLength(times);
+        expect(wholeReplaces).toBeLessThan(50);
+        expect(compared).toBeLessThan(20 * times);
+    });
+});
+
 describe("paragraph flattening work", () => {
     it("reads body text without building per-character run maps", async () => {
         // extractDocxBodyText (every DOCX read, index and playbook source)

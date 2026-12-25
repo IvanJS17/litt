@@ -20,11 +20,13 @@ import { listAssignees } from "./requests.assignees";
 import { recordRequestEvent } from "./requests.events";
 import { updateMatterRequest } from "./requests.items";
 import { isComplexity, isRecord, NOT_A_RETAINER_CODE, uuidOrNull } from "./requests.shared";
-import { getTriageCard, isTraineeIn, latestRun } from "./requests.triage.read";
+import { draftsReadable, getTriageCard, isTraineeIn, latestRun } from "./requests.triage.read";
 import { executeTriage, type TriageDeps } from "./requests.triage.run";
 import {
+  DRAFT_KINDS,
   DRAFT_TEXT_MAX,
   INVALID_TRIAGE_DECISION_CODE,
+  TRIAGE_DRAFTS_WITHHELD_CODE,
   TRIAGE_ITEM_DECIDED_CODE,
   TRIAGE_ITEM_OBSOLETE_CODE,
   TRIAGE_TRAINEE_CODE,
@@ -45,12 +47,20 @@ async function writer(db: Db, actor: Actor) {
   return access;
 }
 
+/** `saved`: the run or the decision is stored and only reading the card back failed. */
+type Saved<T> = ServiceResult<T> & { saved?: true };
+
+async function savedCard(db: Db, actor: Actor): Promise<Saved<TriageCard>> {
+  const card = await getTriageCard(db, actor);
+  return card.ok ? card : { ...card, saved: true };
+}
+
 /** `POST …/requests/:requestId/triage`: a new run, at the lawyer's click. It counts against the month's cap. */
 export async function runTriageNow(
   db: Db,
   actor: Actor,
   deps: TriageDeps = {},
-): Promise<ServiceResult<TriageCard>> {
+): Promise<Saved<TriageCard>> {
   try {
     const access = await writer(db, actor);
     if (!access.ok) return access;
@@ -69,7 +79,7 @@ export async function runTriageNow(
       deps,
     );
     if (!result.ok) return result;
-    return getTriageCard(db, actor);
+    return savedCard(db, actor);
   } catch (error) {
     return internalFailure(error);
   }
@@ -100,7 +110,7 @@ function invalid(detail: string) {
 export async function decideTriageItem(
   db: Db,
   actor: Actor & { itemId: unknown; body: unknown },
-): Promise<ServiceResult<TriageCard>> {
+): Promise<Saved<TriageCard>> {
   try {
     const access = await writer(db, actor);
     if (!access.ok) return access;
@@ -129,6 +139,12 @@ export async function decideTriageItem(
     if (!latest.ok) return latest;
     if (latest.data?.id !== item.run_id)
       return failure("conflict", "That proposal belongs to an earlier run.", TRIAGE_ITEM_OBSOLETE_CODE);
+    if (DRAFT_KINDS.includes(item.kind)) {
+      const readable = await draftsReadable(db, { userId: actor.userId, userEmail: actor.userEmail }, latest.data);
+      if (!readable.ok) return readable;
+      if (!readable.data)
+        return failure("forbidden", "You can no longer open one of the documents Donna read, so her drafts cannot be decided.", TRIAGE_DRAFTS_WITHHELD_CODE);
+    }
     const { data: earlier, error: earlierError } = await db
       .from("matter_request_triage_decisions")
       .select("id")
@@ -210,7 +226,7 @@ export async function decideTriageItem(
       action: input.action === "accepted" ? "triage_accepted" : input.action === "edited" ? "triage_edited" : "triage_discarded",
       detail: { item_id: item.id, kind: item.kind, run_id: item.run_id },
     });
-    return getTriageCard(db, actor);
+    return savedCard(db, actor);
   } catch (error) {
     return internalFailure(error);
   }

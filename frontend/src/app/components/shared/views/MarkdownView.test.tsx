@@ -106,6 +106,17 @@ describe("MarkdownView reading", () => {
         vi.unstubAllGlobals();
     });
 
+    it("marks a quote with a link whose address has parentheses", async () => {
+        serve("# Contrato\n\nVer [el anexo](https://example.com/x_(y)_z) firmado.\n");
+        const painted: string[] = [];
+        vi.stubGlobal("Highlight", class { constructor(...ranges: Range[]) { painted.push(ranges.map(String).join("")); } });
+        vi.stubGlobal("CSS", { highlights: { set: vi.fn(), delete: vi.fn() } });
+        vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+        await open({ canEdit: false, quotes: [{ quote: "Ver [el anexo](https://example.com/x_(y)_z) firmado." }], quoteFocusKey: 1 });
+        expect(painted).toEqual(["Ver el anexo firmado"]);
+        vi.unstubAllGlobals();
+    });
+
     it("offers no Edit to someone who cannot upload versions", async () => {
         await open({ canEdit: false });
         expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();

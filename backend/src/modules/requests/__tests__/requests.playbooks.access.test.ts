@@ -90,7 +90,7 @@ describe("playbooks shown on the triage card and used by the triage run", () => 
     t.matter_request_triage_items = [OPEN, WALLED].map((playbook_id, position) => ({ id: `item-${position}`, run_id: "run-1", kind: "strategy", position, value_type_id: null, value_enum: null, value_user_id: null, confidence: null, low_confidence: false, forced_by_alarm: false, draft_text: "t", draft_purpose: "p", playbook_id, version_id: null }));
     t.matter_request_triage_decisions = [];
     const card = await buildCard(seededDb, {
-      userId: "reader",
+      userId: "reader", userEmail: null,
       orgId: ORG,
       projectId: "project-1",
       matterId: "matter-1",

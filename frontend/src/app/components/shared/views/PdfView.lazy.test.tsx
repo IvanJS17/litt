@@ -45,6 +45,10 @@ describe("PDF page rendering", () => {
         expect(mocks.render).toHaveBeenCalledWith(50);
         expect(mocks.stream).toHaveBeenCalledTimes(1);
     });
+    it("marks a quote cut by the end of its page when the next page goes on with it", async () => {
+        const view = render(<PdfView doc={{document_id:"doc"}} quotes={[{page:50,quote:"Page 50 content Page 51"}]} />);
+        await waitFor(() => expect(view.container.querySelector('[data-page="50"] .pdf-text-highlight')).not.toBeNull());
+    });
     it("searches a batch of missing quotes through text without painting the document", async () => {
         render(<PdfView doc={{document_id:"doc"}} quotes={[{quote:"absent one"},{quote:"absent two"}]} />);
         await waitFor(() => expect(mocks.stream).toHaveBeenCalledTimes(100));

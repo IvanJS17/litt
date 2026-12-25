@@ -5,6 +5,7 @@
  */
 
 import type { MatterRequestComplexity, SuggestedOwner, TriageCard, TriageDecision, TriageItem, TriageRun, TriageUrgency } from "@mike/contracts";
+import { keepReadableDerived, type DerivedReader } from "../../lib/access";
 import { isTrainingMember } from "../../lib/training";
 import { loadCreatorProfiles } from "../../lib/userLookup";
 import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
@@ -19,7 +20,7 @@ import { donnaEnabled, isTriagePending, playbooksForType, type TriageDeps } from
 import { trashedAmong } from "../../lib/trashedDocuments";
 import { suggestOwner } from "./requests.triage.suggest";
 import { countMonthRuns } from "./requests.triage.usage";
-import { DONNA_MONTHLY_RUN_CAP } from "./requests.triage.shared";
+import { DONNA_MONTHLY_RUN_CAP, DRAFT_KINDS } from "./requests.triage.shared";
 
 type Actor = { userId: string; userEmail?: string | null; projectId: unknown; matterId: unknown; requestId: unknown };
 
@@ -45,6 +46,7 @@ type RunRow = {
   docs_total: number;
   docs_read: number;
   docs_partial: number;
+  read_version_ids: string[] | null;
   unread_version_ids: string[] | null;
   quotes_rejected: number;
 };
@@ -66,7 +68,7 @@ type ItemRow = {
 type DecisionRow = TriageDecision & { item_id: string };
 
 const RUN_COLUMNS =
-  "id, trigger, created_at, classify_status, generative_status, docs_total, docs_read, docs_partial, unread_version_ids, quotes_rejected";
+  "id, trigger, created_at, classify_status, generative_status, docs_total, docs_read, docs_partial, read_version_ids, unread_version_ids, quotes_rejected";
 const ITEM_COLUMNS =
   "id, kind, position, value_type_id, value_enum, value_user_id, confidence, low_confidence, forced_by_alarm, draft_text, draft_purpose, playbook_id, version_id";
 const DECISION_COLUMNS =
@@ -86,11 +88,26 @@ export async function latestRun(db: Db, requestId: string): Promise<ServiceResul
   return ok(((data ?? []) as unknown as RunRow[])[0] ?? null);
 }
 
+/**
+ * Donna's drafts are computed from the versions her run read (AGENTS.md, rule 2): they are served only to
+ * who can open every one of those documents now. A version that is gone counts as one that cannot be opened.
+ */
+export async function draftsReadable(db: Db, reader: DerivedReader, run: Pick<RunRow, "read_version_ids">): Promise<ServiceResult<boolean>> {
+  const ids = [...new Set(run.read_version_ids ?? [])];
+  if (ids.length === 0) return ok(true);
+  const { data, error } = await db.from("document_versions").select("id, document_id").in("id", ids).is("deleted_at", null);
+  if (error) return internalFailure(error);
+  const found = (data ?? []) as unknown as { document_id: string }[];
+  const sources = found.length === ids.length ? found.map((version) => version.document_id) : null;
+  return ok((await keepReadableDerived(db, reader, [sources], (one) => one)).length === 1);
+}
+
 /** Builds the card for a request the caller can already read. */
 export async function buildCard(
   db: Db,
   input: {
     userId: string;
+    userEmail: string | null | undefined;
     orgId: string;
     projectId: string;
     matterId: string;
@@ -134,8 +151,12 @@ export async function buildCard(
   if (!run) {
     const playbooks = await playbooksForType(db, input.orgId, input.request.type_id, input.userId);
     if (!playbooks.ok) return playbooks;
-    return ok({ enabled: enabled.data, can_decide: canDecide, pending, usage, run: null, items: [], playbooks: playbooks.data, suggested_owner: null, not_run_reason: notRunReason });
+    return ok({ enabled: enabled.data, can_decide: canDecide, pending, usage, run: null, items: [], drafts_withheld: false, playbooks: playbooks.data, suggested_owner: null, not_run_reason: notRunReason });
   }
+
+  const readable = await draftsReadable(db, { userId: input.userId, userEmail: input.userEmail }, run);
+  if (!readable.ok) return readable;
+  const withheld = !readable.data;
 
   const [itemsRead, unread] = await Promise.all([
     db.from("matter_request_triage_items").select(ITEM_COLUMNS).eq("run_id", run.id).limit(200),
@@ -180,6 +201,8 @@ export async function buildCard(
 
   const items: TriageItem[] = rows.map((row) => {
     const profile = row.value_user_id ? profiles.get(row.value_user_id) : undefined;
+    const hide = withheld && DRAFT_KINDS.includes(row.kind);
+    const decision = decisions.get(row.id) ?? null;
     return {
       id: row.id,
       kind: row.kind,
@@ -188,14 +211,14 @@ export async function buildCard(
       enum_value: row.value_enum,
       user_id: row.value_user_id,
       user_label: profile?.display_name ?? profile?.email ?? null,
-      text: row.draft_text,
-      purpose: row.draft_purpose,
+      text: hide ? null : row.draft_text,
+      purpose: hide ? null : row.draft_purpose,
       playbook: row.playbook_id && named.has(row.playbook_id) ? { id: row.playbook_id, name: named.get(row.playbook_id) as string } : null,
       confidence: row.confidence === null ? null : Number(row.confidence),
       low_confidence: row.low_confidence,
       forced_by_alarm: row.forced_by_alarm,
       cited: row.version_id !== null,
-      decision: decisions.get(row.id) ?? null,
+      decision: hide && decision ? { ...decision, edited_text: null, edited_purpose: null } : decision,
     };
   });
 
@@ -247,10 +270,12 @@ export async function buildCard(
       docs_total: run.docs_total,
       docs_read: run.docs_read,
       docs_partial: run.docs_partial,
+      read_version_ids: run.read_version_ids ?? [],
       unread: (run.unread_version_ids ?? []).filter((id) => !hidden.has(id)).map((id) => ({ version_id: id, filename: names.get(id) ?? null })),
       quotes_rejected: run.quotes_rejected,
     },
     items,
+    drafts_withheld: withheld,
     playbooks: playbooks.data,
     suggested_owner: suggestedOwner,
     not_run_reason: null,
@@ -272,8 +297,9 @@ export async function getTriageCard(db: Db, actor: Actor): Promise<ServiceResult
       .maybeSingle();
     if (error) return internalFailure(error);
     if (!data) return failure("not_found", NOT_FOUND);
-    return buildCard(db, {
+    return await buildCard(db, {
       userId: actor.userId,
+      userEmail: actor.userEmail,
       orgId: access.data.organizationId,
       projectId: access.data.projectId,
       matterId: access.data.matterId,

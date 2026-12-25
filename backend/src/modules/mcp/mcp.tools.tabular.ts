@@ -15,6 +15,7 @@
 
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { withoutUnpagedMarks } from "../../lib/documentTypes";
 import { getActiveStreamRun } from "../../lib/streamRuns";
 import { mayWatchRun } from "../../lib/tabularReadAccess";
 import { heldSince } from "../../lib/trainingRelease";
@@ -86,7 +87,7 @@ type Review = Record<string, unknown> & {
     is_running?: boolean;
     updated_at?: string;
 };
-type Detail = { review: Review; cells: Cell[]; rows: Row[]; documents: { id: string; current_version_id?: string | null }[] };
+type Detail = { review: Review; cells: Cell[]; rows: Row[]; documents: { id: string; current_version_id?: string | null; filename?: string | null; file_type?: string | null }[] };
 
 /** A tabular service refusal, in the words the module authored, as a tool error. */
 export function refuse(failure: TabularFailure): never {
@@ -482,11 +483,16 @@ export const readTabularCells = defineMcpTool({
         const token = randomBytes(9).toString("base64url");
         const page: { cell: Cell; text: string }[] = [];
         let chars = 0;
+        const files = new Map(detail.documents.map((doc) => [doc.id, doc]));
         for (const cell of wanted.slice(offset, offset + limit)) {
+            // Markers stored with a page for a file that has none do not say it.
+            const sources = rowDocs(rowsById.get(cell.row_id)!);
+            const own = cell.document_id ?? (sources.length === 1 ? sources[0] : null);
+            const shown = (words: string | null | undefined) => (words == null ? null : withoutUnpagedMarks(words, files, own));
             const text = JSON.stringify({
-                answer: cell.content?.summary ?? null,
+                answer: shown(cell.content?.summary),
                 flag: cell.content?.flag ?? null,
-                reasoning: cell.content?.reasoning ?? null,
+                reasoning: shown(cell.content?.reasoning),
                 citations: cell.citations ?? null,
                 citation_checks: cell.review_refs ?? null,
             });

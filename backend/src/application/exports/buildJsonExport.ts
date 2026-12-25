@@ -11,6 +11,8 @@ import {
 import { readableChatMessages } from "../../lib/chatReadAccess";
 import { withoutConnectionId } from "../../lib/connectionId";
 import { mapWithConcurrency } from "../../lib/concurrency";
+import { withoutUnpagedMarks } from "../../lib/documentTypes";
+import { attachActiveVersionPaths } from "../../lib/documentVersions";
 import { selectAllByKey, selectInBatches, sortRows, uniqueIds } from "../../lib/batchedQuery";
 import { type Db } from "../../lib/supabase";
 import { TURN_NOTE_CHAT_COLUMN, type TurnNoteSurface } from "../../lib/trainingNotes";
@@ -185,7 +187,17 @@ async function loadReadableReviewCells(
             typeof cell.row_id === "string" && visibleRowIds.has(cell.row_id),
     );
     holdBack(tally, "table_review_cells", cells.length - kept.length);
-    return kept;
+    // Markers stored with a page for a file that has none do not say it.
+    const sourcesOf = new Map(rows.map((row) => [row.id, row.source_document_ids ?? []]));
+    const documents = await selectByIds(db, "documents", "id", uniqueIds([...sourcesOf.values()].flat()));
+    await attachActiveVersionPaths(db, documents as { id: string; current_version_id?: string | null }[]);
+    const files = new Map(documents.map((doc) => [doc.id as string, doc as { filename?: string | null; file_type?: string | null }]));
+    return kept.map((cell) => {
+        if (typeof cell.content !== "string") return cell;
+        const sources = sourcesOf.get(cell.row_id as string) ?? [];
+        const own = (cell.document_id as string | null) ?? (sources.length === 1 ? sources[0] : null);
+        return { ...cell, content: withoutUnpagedMarks(cell.content, files, own) };
+    });
 }
 
 /**

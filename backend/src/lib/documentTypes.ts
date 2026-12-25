@@ -1,3 +1,5 @@
+import { BoundedTextError, replaceInlineCitations } from "./modelJsonFence";
+
 export const ALLOWED_DOCUMENT_TYPES = new Set([
   "pdf",
   "docx",
@@ -128,6 +130,32 @@ export function requiresLibreOfficeTextExtraction(
  */
 export function hasPageMarks(fileType: string | null | undefined) {
   return (fileType ?? "").toLowerCase() === "pdf" || requiresLibreOfficeTextExtraction(fileType);
+}
+
+/**
+ * A table cell's text as it leaves LiTT: its citation markers were stored with `page:N` also for a file that has no
+ * pages (`hasPageMarks`), and there they lose it. `files` are the cell's documents by id; `ownId`, the one a marker
+ * that names none belongs to.
+ */
+export function withoutUnpagedMarks(
+  text: string,
+  files: ReadonlyMap<string, { filename?: string | null; file_type?: string | null }>,
+  ownId: string | null | undefined,
+): string {
+  try {
+    return replaceInlineCitations(text, (marker, metadata) => {
+      const found = /^(?:document:([^|]+)\|\|)?page:\d+\|\|/i.exec(metadata);
+      if (!found) return marker;
+      const file = files.get(found[1]?.trim() || ownId || "");
+      if (hasPageMarks(file?.file_type || documentSuffix(file?.filename ?? ""))) return marker;
+      const source = found[1] === undefined ? "" : `document:${found[1]}||`;
+      return `[[${source}${metadata.slice(found[0].length)}]]`;
+    });
+  } catch (error) {
+    // Over the bound on a model's reply: it is not scanned, and stays as stored.
+    if (error instanceof BoundedTextError) return text;
+    throw error;
+  }
 }
 
 export function contentTypeForDocumentType(fileType: string | null | undefined) {

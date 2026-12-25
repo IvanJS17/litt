@@ -322,6 +322,7 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     triage_in_progress: "conflict",
     triage_item_decided: "conflict",
     triage_item_obsolete: "conflict",
+    triage_drafts_withheld: "forbidden",
     invalid_triage_decision: "validation",
     // Requests, client profile and radar exist only on retainer matters (409).
     matter_not_retainer: "conflict",

@@ -53,6 +53,10 @@ describe("findDocxQuote", () => {
         expect(findDocxQuote(editorOf(["una tasa de 15% anual"]), "1.5%")).toBeNull();
     });
 
+    it("marks a quote cut in the middle of a word, as far as the quote goes", () => {
+        expect(findDocxQuote(editorOf(["La renta será de treinta mil pesos."]), "renta será de trein")).toEqual([{ blockId: "p0", start: 3, length: 19 }]);
+    });
+
     it("prefers the whole quote to an earlier text that starts like it, and marks nothing for a part of it", () => {
         expect(findDocxQuote(editorOf([row[0], "Other terms", ...row]), row.join("\n"))?.[0].blockId).toBe("p2");
         expect(findDocxQuote(editorOf([row[0], row[1], row[2], "8 hours"]), row.join("\n"))).toBeNull();

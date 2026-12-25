@@ -4,8 +4,9 @@ import { findQuote } from "./quoteText";
 const CITATION_HIGHLIGHT = "document-quote";
 
 /** What the reader sees of a piece of Markdown: no link targets and no list numbers, which are drawn but are not text. */
+// A link's address may hold one level of parentheses of its own (`x_(y)_z`).
 const asShown = (markdown: string) =>
-    markdown.replace(/\]\([^)]*\)/g, "]").replace(/^\s*\d+[.)]\s+/gm, "");
+    markdown.replace(/\]\((?:[^()]|\([^()]*\))*\)/g, "]").replace(/^\s*\d+[.)]\s+/gm, "");
 
 /**
  * Mark the first of `quotes` that the formatted text under `root` shows and bring
