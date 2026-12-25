@@ -886,8 +886,9 @@ withdrawal over every document of a batch (see «Taking a whole batch back»).
   deletes a document, a version or a folder (catalog test). `remove_document` moves a document to the matter's Papelera and deletes nothing (see [matter-papelera.md](matter-papelera.md)).
 * **Two steps, inside the chat.** (The one exception is a connection taking back its own proposals: see
   «Withdrawing its own proposals».) `resolve_document_changes` called without `confirm` changes nothing: it
-  returns the changes it would decide (text clipped to 200 characters, as an untrusted block, up to 20: more are
-  refused as `too_many_changes` so that the person is shown every one) and a `confirm_token`. `edit_ids` may
+  returns the changes it would decide (text clipped to 200 characters, as an untrusted block, up to 20 asked for:
+  more are refused as `too_many_changes` so that the person is shown every one; what the decision would close
+  besides them is listed apart, see below) and a `confirm_token`. `edit_ids` may
   name any pending change of the document, on whichever page `list_document_changes` showed it, and `all: true`
   counts every pending change, not a page of them. The tool's
   description and `next_step` tell the client's AI to show the changes and ask the person; the second call

@@ -11,37 +11,34 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261225g`, tag `prod-20261225g`, commit `df694b503` (full SHA
-  `df694b50353b1ca0448b99488c887d7b697e8502`, the merge of #699), deployed on 2026-12-25, with no migration. It
-  carries #699: a connected application takes the files of up to 25 chosen documents out with one confirmation
-  that lists them, as loose files, never an archive nor a whole matter (`export_documents`, which replaces
-  `export_document`); the caller may name each file, each file that leaves has its own record, and one reply
-  carries at most 5 MB, the rest being asked for with the same confirmation
-  ([`mcp-server.md`](mcp-server.md), «Exporting chosen documents»; [`document-export.md`](document-export.md)).
-  It closes layer 2 of MCP v2 (#691, #694, #696, #697, #698 and #699).
+- **Deploy:** `20261225h`, tag `prod-20261225h`, commit `3fe4fb1ca` (full SHA
+  `3fe4fb1ca0a7c7402698376008209ec3fb039cb3`, the merge of #701), deployed on 2026-12-25, with no migration. It
+  carries #701: rejecting a tracked insertion also rejects, whole and in the same new version, the pending changes
+  made on its words, and says which. The web card's answer names the changes it closed and their cards read as
+  rejected; `resolve_document_changes` lists them before the person confirms (`also_closed`) and binds the
+  confirmation to them; a connected application's withdrawal, which nobody confirms, is refused in every such case
+  ([`document-editing.md`](document-editing.md), «Rejecting an insertion that has changes made on it»). It also
+  carries #700, which touched documents only.
   Like every build since `20261225b`, the frontend image was built with the start page's pictures from the private
   repository (`--build-context portada-arte`), checked against `frontend/landing/arte.sha256`
-  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261225f` (`9c44680af`, #698), whose
-  images stay on the server for a rollback; a database backup was taken just before (20:29 UTC). Checked after the
+  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261225g` (`df694b503`, #699), whose
+  images stay on the server for a rollback; a database backup was taken just before (22:57 UTC). Checked after the
   deploy: the public health address (`/api/health`), the server's release file and the backend's start line give
   that commit, and the services of the stack that have a health check were healthy (`litt-whatsapp` and `litt-rest`
   have none, so no health was read for them). No error line is in the backend's log since its start; 392
-  migrations are applied, none of them new; the catalog of connected-apps tools has 93; `export_document` is no
-  longer in it and `export_documents` is the only tool with «export» or «download» in its name; its schema takes
-  1 and 25 documents and an asked-for file name, and refuses 26, none, a matter, a folder and an unknown key in a
-  document of the list; the export records already stored read 10 and the pending changes 78; the
-  connected-applications endpoint answers `401` without a token; the other domains of the shared proxy and the
-  Word manifest answer as before; `/`, `/login`, `/privacidad`, `/terminos` and `/help` answer 200, and so do
-  `og.png` and one picture of the start page. Not checked: any signed-in flow, and `export_documents` from a real
-  connected application (how Claude or ChatGPT present several files attached to one reply).
-- **Merged and not deployed:** #701: rejecting a tracked insertion also rejects, whole and in the same new
-  version, the pending changes made on its words, and says which. Until now the later change stayed pending with
-  part of its marks or none, and accepting it afterwards left wrong text. The web card's answer names the changes
-  it closed and their cards read as rejected; `resolve_document_changes` lists them before the person confirms
-  (`also_closed`) and binds the confirmation to them; a connected application's withdrawal, which nobody confirms,
-  is now refused in every such case instead of in some
-  ([`document-editing.md`](document-editing.md), «Rejecting an insertion that has changes made on it»). It carries
-  no migration. #700 touched documents only.
+  migrations are applied, none of them new; the catalog of connected-apps tools has 93, and
+  `resolve_document_changes` takes a confirmation of 8,000 characters and names `also_closed` in its description.
+  On a Word file made for the check, with invented text, the deployed engine gave the original text back with no
+  mark left after rejecting an insertion that had a change made on it, and reported that change as rejected with
+  it; the same check on the previous deploy, half an hour before, had left the later change's text in the document.
+  Accepting closed nothing else. Of the 78 pending changes already stored, in 12 documents, 76 have all their
+  marks in the current file of their document, 1 has one of its two and 1 has none (counted only; this change does
+  not repair them). The connected-applications endpoint answers `401` without a token; the other domains of the
+  shared proxy answer as before; `/`, `/login`, `/privacidad`, `/terminos`, `/help` and the Word manifest answer
+  200, and so do `og.png` and one picture of the start page. Not checked: any signed-in flow, and a rejection
+  from the web card or from a real connected application.
+- **Merged and not deployed:** nothing that runs in production; the change that updates this file touches
+  documents only.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -150,6 +147,9 @@
   - `20261225g` (`df694b503`, 2026-12-25): #699, a connected application takes the files of up to 25 chosen
     documents out with one confirmation that lists them, as loose files (`export_documents`, in place of
     `export_document`) ([`mcp-server.md`](mcp-server.md), «Exporting chosen documents»).
+  - `20261225h` (`3fe4fb1ca`, 2026-12-25): #701, rejecting a tracked insertion also rejects the pending changes made
+    on its words, and every path says which ([`document-editing.md`](document-editing.md), «Rejecting an insertion
+    that has changes made on it»); and #700, documents only.
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
