@@ -31,11 +31,13 @@ import {
     bodyOf,
     isElement,
     bodyParagraphs,
+    createBuilder,
     createParser,
     DOCUMENT_TOO_LARGE_TO_EDIT,
     elAttrs,
     elChildren,
     elName,
+    ensureXmlDeclaration,
     getZipEntry,
     MAX_EDITABLE_DOCUMENT_XML_BYTES,
     paragraphMark,
@@ -45,6 +47,7 @@ import {
     readZipTextBounded,
     resolveTrackedChange,
     rowMarks,
+    setZipEntry,
     verticalMerge,
     type ParagraphPiece,
     type WalkedParagraph,
@@ -475,10 +478,41 @@ async function excludedComments(bytes: Uint8Array, session: Session, audience: C
     return excluded;
 }
 
+/**
+ * One change can be marked in several pieces with the same w:id (a later change typed inside it), and the engine
+ * takes no comment on any of them. In the copy being exported, each piece after the first of the marks that are to
+ * carry a reason gets an id of its own; `splitFrom` says which id it was split from.
+ */
+async function separatePieces(bytes: Uint8Array, changes: ExportChange[]): Promise<{ bytes: Uint8Array; splitFrom: Map<string, string> }> {
+    const commented = new Set(changes.filter((c) => c.reason).map((c) => c.insId ?? c.delId));
+    const splitFrom = new Map<string, string>();
+    const { zip, xml } = await readBody(bytes);
+    const tree = createParser().parse(xml!) as XNode[];
+    const marks: XNode[] = [];
+    const visit = (node: XNode) => {
+        if (elName(node) === "w:ins" || elName(node) === "w:del") marks.push(node);
+        elChildren(node).forEach(visit);
+    };
+    tree.forEach(visit);
+    let last = marks.reduce((max, node) => Math.max(max, Number(elAttrs(node)["@_w:id"]) || 0), 0);
+    const seen = new Set<string>();
+    for (const node of marks) {
+        const attrs = elAttrs(node);
+        const id = attrs["@_w:id"];
+        // A paragraph's or a row's mark holds nothing: it is not a piece of the text.
+        if (!commented.has(id) || !elChildren(node).some(elName)) continue;
+        if (!seen.has(id)) seen.add(id);
+        else splitFrom.set((attrs["@_w:id"] = String(++last)), id);
+    }
+    if (!splitFrom.size) return { bytes, splitFrom };
+    setZipEntry(zip, "word/document.xml", ensureXmlDeclaration(createBuilder().build(tree)));
+    return { bytes: await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }), splitFrom };
+}
+
 /** Writes the reasons of the pending changes next to them. Counts what the file marks and what could not be added. */
-function addReasons(session: Session, changes: ExportChange[], audience: CommentAudience, add: boolean, counts: ExportCounts): CommentJob[] {
+function addReasons(session: Session, changes: ExportChange[], splitFrom: Map<string, string>, audience: CommentAudience, add: boolean, counts: ExportCounts): CommentJob[] {
     const revisions = changes.length ? session.listRevisions() : [];
-    const carrying = (id: string | null) => (id ? revisions.filter((r) => r.constituentIds.includes(id)) : []);
+    const carrying = (id: string | null) => (id ? revisions.filter((r) => r.constituentIds.some((own) => (splitFrom.get(own) ?? own) === id)) : []);
     const date = new Date().toISOString();
     const jobs: CommentJob[] = [];
     changes.forEach((change, index) => {
@@ -489,9 +523,10 @@ function addReasons(session: Session, changes: ExportChange[], audience: Comment
         if (!mayRead(audience, commentMarkOf(reason))) return counts.reasonsWithheld++;
         // On the insertion when there is one, else on the deletion; and only on the text that was recorded.
         const [id, type, text] = change.insId ? [change.insId, "insert", change.insertedText] : [change.delId, "delete", change.deletedText];
-        // A paragraph's revision ends with its mark, shown as «¶».
-        const found = carrying(id).filter((r) => r.type === type && r.text.replace(/¶$/, "") === text);
-        if (found.length !== 1) return counts.reasonsNotAdded++;
+        // The pieces of a split mark are read together and the comment goes on the first. A paragraph's
+        // revision ends with its mark, shown as «¶».
+        const found = carrying(id).filter((r) => r.type === type);
+        if (!found.length || found.map((r) => r.text.replace(/¶$/, "")).join("") !== text) return counts.reasonsNotAdded++;
         const token = `LITTWHY${index}X${Math.random().toString(36).slice(2, 10)}`;
         const done = session.addCommentToRevision(found[0].id, assistantCommentAuthor(found[0].author ?? ""), token, { initials: ASSISTANT_COMMENT_INITIALS, date });
         if (!done.success) return counts.reasonsNotAdded++;
@@ -506,7 +541,8 @@ async function exportFile(input: Uint8Array, args: Extract<DocxEditArgs, { kind:
     if (!(await bodyIsEditable(input))) return { summary: { ...summary, tooLarge: true }, bytes: new Uint8Array(0) };
     const counts: ExportCounts = { commentsKept: 0, commentsRemoved: 0, changesMarked: 0, changesWithoutReason: 0, reasonsAdded: 0, reasonsWithheld: 0, reasonsNotAdded: 0 };
     const { openDocxSession } = await loadEngine();
-    const session = openDocxSession(input);
+    const source = args.addReasons ? await separatePieces(input, args.changes) : { bytes: input, splitFrom: new Map<string, string>() };
+    const session = openDocxSession(source.bytes);
     let jobs: CommentJob[];
     let bytes: Uint8Array;
     try {
@@ -519,7 +555,7 @@ async function exportFile(input: Uint8Array, args: Extract<DocxEditArgs, { kind:
             throw new Error("export_comment_unremovable: a marked comment could not be removed");
         counts.commentsKept = left.length;
         counts.commentsRemoved = excluded.size;
-        jobs = addReasons(session, args.changes, args.audience, args.addReasons, counts);
+        jobs = addReasons(session, args.changes, source.splitFrom, args.audience, args.addReasons, counts);
         bytes = session.save();
     } finally {
         session.close();

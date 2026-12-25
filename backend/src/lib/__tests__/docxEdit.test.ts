@@ -13,7 +13,7 @@ import JSZip from "jszip";
 import { crc32, deflateRawSync } from "node:zlib";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AlignmentType, Document, Packer, Paragraph, TextRun } from "docx";
-import { applyTrackedEdits, cleanCopyBytes, resolveTrackedChange } from "../docxEditClient";
+import { applyTrackedEdits, cleanCopyBytes, exportBytes, resolveTrackedChange } from "../docxEditClient";
 import { validateFormatEdit, MAX_FORMAT_EDITS, type FormatEditInput } from "../docxEditInput";
 import { extractDocxBodyText } from "../docxTrackedChanges";
 import { loadEngine } from "../docxCompare";
@@ -196,6 +196,24 @@ describe("docxEdit: what is refused before the engine sees it", () => {
     const checked = validateFormatEdit({ paragraph: "Segunda", font_family: "Arial", font_size_pts: 11.5, italic: false });
     expect(checked).toEqual({ ok: true, edit: { paragraph: "Segunda", font_family: "Arial", font_size_pts: 11.5, italic: false } });
     expect(MAX_FORMAT_EDITS).toBeGreaterThan(0);
+  });
+});
+
+describe("docxEdit: export with reasons", () => {
+  it("adds once the reason of a change whose insertion a later change split in two", async () => {
+    const first = await applyTrackedEdits(await contract(), [sub("buen estado", "condiciones de uso inmediato")]);
+    const change = first.changes[0]!;
+    const second = await applyTrackedEdits(first.bytes, [sub("uso", "goce")]);
+    expect(count(await part(second.bytes), new RegExp(`<w:ins w:id="${change.insId}"`, "g"))).toBe(2);
+
+    const out = await exportBytes(second.bytes, {
+      audience: "internal",
+      addReasons: true,
+      changes: [{ insId: change.insId!, delId: change.delId!, insertedText: change.insertedText, deletedText: change.deletedText, reason: "Motivo de prueba" }],
+    });
+
+    expect(out.counts).toMatchObject({ reasonsAdded: 1, reasonsNotAdded: 0 });
+    expect(count(await part(out.bytes, "word/comments.xml"), /Motivo de prueba/g)).toBe(1);
   });
 });
 
