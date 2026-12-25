@@ -1,8 +1,8 @@
 # Términos y Condiciones de LiTT (Beta)
 
-**Última actualización:** 15 de diciembre de 2026
+**Última actualización:** 25 de diciembre de 2026
 
-**Entrada en vigor:** 15 de diciembre de 2026
+**Entrada en vigor:** 25 de diciembre de 2026
 
 ## 1. Quiénes somos y qué regulan estos Términos
 
@@ -281,18 +281,78 @@ con el consentimiento o la base legal para tratar los datos personales que inclu
     con su propia cuenta, sus términos y su aviso de privacidad. Es un conector opcional. Si lo
     conectas en LiTT con tu cuenta de ContextLex MX:
     1. cada persona lo conecta con su propia cuenta y, al hacerlo, elige una de sus
-       organizaciones en ContextLex MX. Las consultas cuentan en los límites de esa organización,
-       conforme a los términos de ContextLex MX. LiTT no cobra ni paga esas consultas;
+       organizaciones en ContextLex MX. Las consultas, las revisiones de fundamentos y las
+       consultas diarias de «Cambios de ley» (cláusula 6.17) cuentan en los límites de esa
+       organización, conforme a los términos de ContextLex MX. LiTT no las cobra ni las paga;
     2. cuando el asistente consulta una ley, LiTT envía a ContextLex MX solo los datos de la
        búsqueda que el asistente formula a partir de tu conversación: la ley, el artículo, el
-       texto de la búsqueda, la jurisdicción y la fecha. No le envía tus documentos ni el
-       historial del chat. ContextLex MX puede enviar el texto de la búsqueda a los proveedores
-       que nombra su aviso de privacidad. La aplicación muestra en cada cita lo que se buscó;
-    3. el texto que regresa ContextLex MX es una fuente para revisar, no una garantía de que la
+       texto de la búsqueda, la jurisdicción y la fecha. En esas consultas no le envía tus
+       documentos ni el historial del chat. ContextLex MX puede enviar el texto de la búsqueda a
+       los proveedores que nombra su aviso de privacidad. La aplicación muestra en cada cita lo
+       que se buscó;
+    3. cuando aprietas «Revisar fundamentos» en el visor de un documento o en el complemento de
+       Word, LiTT envía a ContextLex MX, con tu conexión, el texto completo de ese documento para
+       que revise sus citas legales. El asistente nunca usa esta función por su cuenta. Antes de
+       enviar, LiTT te avisa y no envía nada hasta que confirmas. Se envían hasta 250,000
+       caracteres; un documento más largo no se envía ni se recorta. No se envían el historial
+       del chat ni datos de tu cuenta de LiTT. Ese texto puede incluir datos personales e
+       información confidencial de tus clientes. Según su aviso de privacidad, ContextLex MX lo
+       trata como encargado de la organización que elegiste, solo para responder, y no lo guarda;
+       su proveedor TypeSafe AI, Inc., en Estados Unidos, recibe por cada cita la cláusula que la
+       contiene, la cita y el artículo, nunca el documento completo. LiTT te muestra la respuesta
+       y no la guarda; en el registro de auditoría queda que enviaste un documento a
+       ContextLex MX, con su tamaño en caracteres y sin su contenido. Antes de revisar un
+       escrito, quita o sustituye los datos personales que no hagan falta y valora si necesitas
+       la autorización de tu cliente (cláusulas 8.4 y 9.2). Confirmar el envío es tu instrucción
+       para que LiTT lo haga;
+    4. el texto que regresa ContextLex MX es una fuente para revisar, no una garantía de que la
        norma esté vigente (cláusula 7.2). Si ContextLex MX falla, la respuesta lo indica; y
-    4. lo que dicen las cláusulas 6.4, 15.6 y 16.2.3 sobre que LiTT no controla a los conectores
+    5. lo que dicen las cláusulas 6.4, 15.6 y 16.2.3 sobre que LiTT no controla a los conectores
        no se aplica a ContextLex MX; la responsabilidad por ContextLex MX se rige por sus propios
        términos.
+
+17. **Cambios de ley.** En un asunto marcado como iguala, «Cambios de ley» avisa al abogado de los
+    avisos del Diario Oficial de la Federación que podrían tocar al cliente. Viene apagada y se
+    enciende por iguala. Puede encenderla o apagarla el Responsable de la iguala, o un dueño o
+    administrador del despacho que esté en su equipo, nunca una persona en formación. Para
+    encenderla, esa persona debe tener conectado ContextLex MX (cláusula 6.16), el despacho debe
+    tener encendidas las fuentes legales y el giro y las materias del cliente deben estar
+    capturados en su ficha. Mientras esté encendida:
+    1. cada mañana, desde las 8:00 (hora de la Ciudad de México), LiTT consulta a ContextLex MX los
+       avisos publicados desde el día en que se encendió, sin que nadie lo pida de nuevo y **solo
+       con la conexión de la persona que la encendió**; nunca usa la de otra persona del despacho.
+       Si otra persona la enciende de nuevo, desde entonces se usa la conexión de ésta. A
+       ContextLex MX solo le envía la fecha desde la que busca y, para saber la materia de cada
+       aviso, el nombre de su ley; nada del cliente. Si esa persona sale del despacho o queda en
+       formación, la iguala se pausa hasta que otra persona con permiso la encienda con su cuenta;
+    2. encenderla es la instrucción de esa persona y del despacho (cláusulas 5.6 y 9.3.1) para que
+       LiTT haga esas consultas con su conexión y los envíos del inciso 3;
+    3. para estimar si cada aviso puede tocar al cliente, LiTT envía a TypeSafe AI, Inc., su
+       encargado en Estados Unidos (cláusula 9.3.4), por cada aviso y cada iguala: el título y la
+       fecha de publicación del aviso, el nombre de la ley y su materia, y del cliente solo el giro
+       (una frase de hasta 120 caracteres) y las materias marcadas. No le envía el nombre del
+       cliente, sus documentos, los hechos ni el asunto. En la aplicación, este clasificador
+       aparece como «Jev». Es un servicio de LiTT: no usa tu llave ni te cuesta. A lo que TypeSafe
+       recibe se aplica lo dicho en la cláusula 6.14.2. Al capturar el giro, no escribas el nombre
+       del cliente ni información confidencial;
+    4. la marca de Jev («probablemente», «tal vez» o «no») es un Resultado (cláusula 7) y puede
+       equivocarse en los dos sentidos. Los avisos que Jev marca con «no», o que quedan fuera de
+       las materias del cliente, se guardan en una lista aparte para que puedas revisarlos; si Jev
+       no da una respuesta válida, el aviso queda «sin clasificar», a la vista. Un aviso no es el
+       texto reformado ni prueba que una norma esté vigente (cláusula 7.2). Si la consulta a
+       ContextLex MX falla, la iguala lo indica con «Sin revisar desde» y la fecha; nunca dice que
+       no hubo cambios;
+    5. LiTT no envía nada al cliente ni a nadie: ni correos, ni WhatsApp, ni nada al portal del
+       cliente, y aceptar un aviso no crea una solicitud. Decidir qué significa un aviso para el
+       cliente le toca al abogado (cláusula 7.3);
+    6. LiTT guarda los avisos (título, fechas, la ley que nombran y su enlace oficial, sin el texto
+       de la ley), la marca de Jev, la decisión de revisar o descartar cada aviso, con su motivo,
+       quién decidió y cuándo, y el registro de cada consulta. No los borra al apagar la función,
+       al quitar la marca de iguala, al borrar una cuenta ni cuando el despacho borra su
+       Contenido; se conservan conforme a la cláusula 14.4. No escribas datos personales en el
+       motivo de un descarte; y
+    7. si se apaga, LiTT deja de consultar ContextLex MX y de enviar a TypeSafe los avisos de esa
+       iguala. Lo que TypeSafe ya recibió sigue lo dicho en la cláusula 6.14.2.
 
 ## 7. La IA no sustituye el criterio profesional
 
@@ -359,15 +419,16 @@ con el consentimiento o la base legal para tratar los datos personales que inclu
    3. mantener medidas de seguridad administrativas, técnicas y físicas razonables;
    4. usar solo los proveedores que se listan en la sección 5 del Aviso de Privacidad: los de
       infraestructura y TypeSafe, para la verificación de citas (cláusula 6.14) y la clasificación
-      de solicitudes (cláusula 6.15.1). Esa lista incluye también a Sentry, para el monitoreo de
-      errores, que no recibe Contenido. El despacho autoriza su uso al aceptar estos Términos. LiTT
+      de solicitudes (cláusula 6.15.1) y de avisos de «Cambios de ley» (cláusula 6.17.3). Esa
+      lista incluye también a Sentry, para el monitoreo de errores, que no recibe Contenido. El despacho autoriza su uso al aceptar estos Términos. LiTT
       avisará con anticipación cualquier cambio en esa lista;
    5. avisar al despacho sin demora de cualquier vulneración de seguridad que afecte su
       Contenido;
    6. remitir al despacho las solicitudes de titulares que reciba sobre su Contenido y ayudarle a
       atenderlas; y
    7. suprimir el Contenido cuando el despacho lo borre o termine el Servicio, en los términos de la
-      cláusula 14.
+      cláusula 14, salvo los registros de «Cambios de ley», que se conservan conforme a la
+      cláusula 14.4.
 4. El Proveedor de IA que elige el Usuario o el despacho no es encargado de LiTT. Su relación es directa con quien lo contrata (cláusula 6). Tampoco es encargado de LiTT el proveedor de la app de IA (por ejemplo, Claude o ChatGPT) que un Usuario conecta a su cuenta de LiTT: lo que esa app lee en LiTT lo procesa su proveedor bajo las condiciones de la cuenta del Usuario con él, que LiTT no controla, y su relación es directa con el Usuario o su despacho.
 
 ## 10. Propiedad del Contenido y de los Resultados
@@ -454,8 +515,8 @@ Si encuentras una vulnerabilidad, sigue la cláusula 8.8.
 3. **Borrado de un despacho.** Cuando un dueño borra el despacho, deja de estar disponible de
    inmediato y sus dueños pueden restaurarlo por un periodo limitado; la aplicación muestra la
    fecha límite. Después se borra en definitiva, salvo los respaldos, que vencen a los 30 días.
-4. **Registros de auditoría y evidencia de IA.** Se conservan solo durante el tiempo necesario y
-   proporcional para la seguridad y la integridad del Servicio y del despacho, la atención de
+4. **Registros de auditoría, evidencia de IA y registros de «Cambios de ley».** Se conservan
+   solo durante el tiempo necesario y proporcional para la seguridad y la integridad del Servicio y del despacho, la atención de
    reclamaciones y el cumplimiento de obligaciones legales, conforme al Aviso de Privacidad.
 5. **Por LiTT.** Durante la Beta, LiTT puede suspender, limitar o revocar **de inmediato** y sin
    aviso previo el acceso de un Usuario o de un despacho, o retirar una invitación, en cualquier

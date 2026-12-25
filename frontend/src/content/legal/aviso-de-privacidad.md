@@ -1,8 +1,8 @@
 # Aviso de Privacidad de LiTT
 
-**Última actualización:** 15 de diciembre de 2026
+**Última actualización:** 25 de diciembre de 2026
 
-**Entrada en vigor:** 15 de diciembre de 2026
+**Entrada en vigor:** 25 de diciembre de 2026
 
 ## 1. Quién es el responsable
 
@@ -77,7 +77,7 @@ solicitas y, por eso, no requieren tu consentimiento:
 1. Crear, verificar y administrar tu cuenta, y permitirte iniciar sesión de forma segura.
 2. Operar los despachos, espacios de trabajo y asuntos: membresías, funciones, invitaciones y
    permisos.
-3. Prestar las funciones de LiTT: chat sobre documentos, revisión tabular, skills, playbooks, solicitudes de clientes, complemento de Word, conexión con las apps de IA que conectes a tu cuenta (sección 6) y formación de pasantes y juniors. En los proyectos (así se llaman los asuntos en la aplicación) con Donna activada, esto incluye proponer a qué abogado del proyecto conviene asignar cada solicitud nueva, con un identificador interno y su función en el proyecto.
+3. Prestar las funciones de LiTT: chat sobre documentos, revisión tabular, skills, playbooks, solicitudes de clientes, complemento de Word, avisos de «Cambios de ley» en las igualas (sección 6), conexión con las apps de IA que conectes a tu cuenta (sección 6) y formación de pasantes y juniors. En los proyectos (así se llaman los asuntos en la aplicación) con Donna activada, esto incluye proponer a qué abogado del proyecto conviene asignar cada solicitud nueva, con un identificador interno y su función en el proyecto.
 4. Enviar tus solicitudes y documentos a los servicios que tú elijas y uses con tu llave: tu
    proveedor de IA y, si los activas o los usas, la búsqueda web, la lectura de escaneados y la
    separación de expedientes (ver la sección 6).
@@ -118,6 +118,7 @@ cuenta y para prestarnos su servicio:
 | Neubox | Envío de los correos del sistema desde no-reply@asteroitt.com | Estados Unidos (Dallas) |
 | TypeSafe AI, Inc. | Verificación de citas: estima si el texto que citan las respuestas del asistente, las celdas de las revisiones tabulares y los borradores de playbook respalda lo que en ellos se afirma. Recibe, por cada cita, la oración o la regla que lleva la cita, el texto citado y un fragmento breve del texto que lo rodea; no recibe datos de tu cuenta | Estados Unidos; algunos de sus subencargados operan también en otros países |
 | TypeSafe AI, Inc. | Clasificación de solicitudes (Donna), solo en los proyectos que la tienen activada: propone el tipo, la complejidad, la urgencia y a qué abogado del proyecto conviene asignar cada solicitud nueva. Recibe el título y el texto de la solicitud y de todos sus documentos, hasta el tope de tamaño que indica la aplicación, la lista de tipos de solicitud del despacho y, de cada abogado que puede llevarla, un identificador interno y su función en el proyecto; no recibe su nombre ni su correo | Estados Unidos; algunos de sus subencargados operan también en otros países |
+| TypeSafe AI, Inc. | Clasificación de avisos de «Cambios de ley», solo en las igualas que tienen encendida esa función (en la aplicación aparece como «Jev»): estima si cada aviso del Diario Oficial puede tocar al cliente. Recibe, por cada aviso y cada iguala, el título y la fecha de publicación del aviso, el nombre de la ley y su materia, y del cliente solo el giro (una frase de hasta 120 caracteres) y las materias que marcó el abogado; no recibe el nombre del cliente, sus documentos, los hechos ni el asunto, ni datos de tu cuenta | Estados Unidos; algunos de sus subencargados operan también en otros países |
 | Functional Software, Inc. (Sentry) | Monitoreo de errores: recibe un reporte técnico cuando algo falla en el servidor de LiTT, en la aplicación web o en el complemento de Word, y los tiempos de 1 de cada 10 solicitudes para medir la lentitud. No recibe nombres, correos, documentos, chats, instrucciones ni respuestas de los modelos | Estados Unidos |
 
 El servidor, el correo saliente, TypeSafe y Sentry están fuera de México, y Cloudflare y algunos
@@ -137,6 +138,12 @@ en todos los proyectos. A lo que TypeSafe
 recibe se aplica lo dicho en el párrafo anterior sobre entrenamiento, retención y datos técnicos
 de uso. Apagar la verificación de citas no la desactiva (sección 7).
 
+**Clasificación de avisos con TypeSafe.** Corre sola cada mañana en las igualas que tienen
+encendida la función «Cambios de ley», que viene apagada (sección 6). A lo que TypeSafe recibe se
+aplica lo dicho sobre entrenamiento, retención y datos técnicos de uso en el párrafo de la
+verificación de citas. LiTT guarda la respuesta junto al aviso. Apagar la verificación de citas no
+la desactiva (sección 7).
+
 **Transferencias.** No transferimos tus datos a terceros para que los usen por su cuenta. Solo
 los comunicaríamos sin tu consentimiento en los casos que permite el artículo 36 de la Ley, por
 ejemplo, cuando lo exija una ley o una autoridad competente, o cuando sea necesario para
@@ -153,7 +160,7 @@ El monitoreo de errores no es analítica de uso ni publicidad. LiTT no envía da
 ## 6. Servicios que tú eliges: proveedores de IA, búsqueda web, lectura de escaneados, Google, otros conectores y apps de IA conectadas
 
 LiTT no tiene un proveedor de inteligencia artificial propio para el asistente, ni servicios
-propios de búsqueda web, de lectura de escaneados o de separación de expedientes. La verificación de citas y la clasificación de solicitudes sí son servicios de LiTT (sección 5). Cada persona o despacho conecta la
+propios de búsqueda web, de lectura de escaneados o de separación de expedientes. La verificación de citas y la clasificación de solicitudes y de avisos de «Cambios de ley» sí son servicios de LiTT (sección 5). Cada persona o despacho conecta la
 llave de su propio proveedor y decide qué activa o usa.
 
 Cuando usas el asistente, LiTT envía al proveedor y al modelo que **tú elegiste** lo necesario para
@@ -194,11 +201,47 @@ el mismo responsable de LiTT, como un servicio distinto, con su propia cuenta, s
 aviso de privacidad (https://contextlexmx.asteroitt.com/privacidad). Si lo conectas con tu cuenta
 de ContextLex MX, cuando el asistente consulta una ley, LiTT le envía solo los datos de la
 búsqueda (ley, artículo, texto de la búsqueda, jurisdicción y fecha), que el asistente formula a
-partir de tu conversación y que pueden incluir información de ella; nunca tus documentos ni el
-historial del chat. ContextLex MX trata esos datos y los de tu cuenta de ContextLex MX conforme a
-su aviso de privacidad, y puede enviar el texto de la búsqueda a sus proveedores en Estados
-Unidos. LiTT no usa lo que consultas en ContextLex MX, ni ContextLex MX lo que haces en LiTT, para
-fines distintos de prestar cada servicio.
+partir de tu conversación y que pueden incluir información de ella. En esas consultas no le envía
+tus documentos ni el historial del chat. ContextLex MX trata esos datos y los de tu cuenta de
+ContextLex MX conforme a su aviso de privacidad, y puede enviar el texto de la búsqueda a sus
+proveedores en Estados Unidos. LiTT no usa lo que consultas en ContextLex MX, ni ContextLex MX lo
+que haces en LiTT, para fines distintos de prestar cada servicio.
+
+**Revisar fundamentos con ContextLex MX.** Solo cuando tú aprietas «Revisar fundamentos» en un
+documento o en el complemento de Word, y confirmas el aviso que LiTT te muestra antes, LiTT envía
+a ContextLex MX, con tu conexión, el **texto completo de ese documento** para que revise sus citas
+legales. El asistente nunca usa esta función por su cuenta. Se envían hasta 250,000 caracteres; un
+documento más largo no se envía ni se recorta. LiTT no envía el historial del chat ni datos de tu
+cuenta de LiTT, y la revisión cuenta en los límites de tu organización en ContextLex MX. Según su
+aviso de privacidad, ContextLex MX trata ese texto como encargado de esa organización, solo para
+responder, y no lo guarda; su proveedor TypeSafe AI, Inc., en Estados Unidos, recibe por cada cita
+la cláusula que la contiene, la cita y el artículo, nunca el documento completo. LiTT te muestra
+la respuesta y no la guarda; en el registro de auditoría queda que enviaste un documento a
+ContextLex MX, con su tamaño en caracteres y sin su contenido. Antes de revisar un escrito, quita
+o sustituye los datos personales que no hagan falta.
+
+**Cambios de ley con ContextLex MX.** «Cambios de ley» avisa al abogado cuando el Diario Oficial de
+la Federación publica algo que podría tocar a un cliente de iguala. Viene apagada y se enciende por
+iguala. La enciende el Responsable de la iguala, o un dueño o administrador del despacho que esté
+en su equipo, nunca una persona en formación, y solo si tiene conectado ContextLex MX, el despacho
+tiene encendidas las fuentes legales y el giro y las materias del cliente están capturados.
+Mientras esté encendida, cada mañana, desde las 8:00 (hora de la Ciudad de México), LiTT consulta a
+ContextLex MX los avisos publicados desde el día en que se encendió, sin que nadie lo pida de
+nuevo y **solo con la conexión de la persona que la encendió**, nunca con la de otra; si otra
+persona la vuelve a encender, desde entonces se usa la suya. A ContextLex MX le envía solo la fecha
+desde la que busca y, para saber la materia de cada aviso, el nombre de su ley; nada del cliente,
+ni documentos, ni el historial del chat. Esas consultas cuentan en los límites de la organización
+de ContextLex MX de esa persona. Después, TypeSafe clasifica cada aviso (sección 5). LiTT no envía
+nada al cliente ni a nadie más.
+
+LiTT guarda los avisos del despacho (título, fechas, la ley que nombran y su enlace oficial, sin el
+texto de la ley); por cada iguala, la respuesta de TypeSafe y la decisión del abogado de revisar o
+descartar el aviso, con el motivo del descarte, el identificador interno de quien decidió y la
+fecha; el registro de cada consulta, con el identificador interno de la persona cuya conexión se
+usó, y en la auditoría, quién encendió o apagó la función. LiTT **no borra estos registros** al
+apagar la función, al quitar la marca de iguala, al borrar una cuenta ni cuando el despacho borra
+su contenido; se conservan como los registros de auditoría (sección 9). No escribas datos
+personales en el giro del cliente ni en el motivo de un descarte.
 
 **Apps de IA que conectas a LiTT.** Puedes conectar tu propia app de IA (hoy, Claude o ChatGPT) a tu cuenta de LiTT. La conexión la haces tú, desde esa app. LiTT te muestra una pantalla de consentimiento en la que eliges a qué espacios le das acceso (tu espacio personal, cada despacho o ambos) y qué permisos le das: leer, ejecutar trabajos con tu llave de IA, escribir y chatear. Con la conexión, esa app puede leer lo que tú puedes ver en esos espacios, incluido el texto completo de los documentos (por partes de hasta 60,000 caracteres), las conversaciones, las revisiones y las skills del despacho, y pedir a LiTT acciones, como crear un asunto o correr una revisión, con los mismos permisos que tienes en LiTT.
 
@@ -213,7 +256,7 @@ Estos son los destinatarios, solo si tú los activas o los usas:
 | El proveedor de IA que elijas (por ejemplo, Anthropic, OpenAI, Google, Mistral, Amazon Bedrock, Azure o xAI) | Cuando usas el asistente y, en los proyectos con Donna activada, cada vez que se crea una solicitud | Tu mensaje, los documentos o fragmentos que seleccionas y el contexto de la conversación, incluido tu perfil. Con Donna: el título y el texto de la solicitud y de sus documentos, y las listas de tipos de solicitud y de playbooks | Donde opere ese proveedor, según su contrato y la región que elijas |
 | El servicio de búsqueda que elijas (por ejemplo, Brave Search, Tavily o DeepSeek) | Si activas la búsqueda web | Las consultas y las direcciones de las páginas que debe leer | Donde opere ese proveedor, según sus términos |
 | LandingAI, Inc. | Si activas la lectura de escaneados, y cada vez que pides «Separar expediente» | Lectura de escaneados: el PDF escaneado completo. Separar expediente: el texto del documento y la lista de tipos de documento | Estados Unidos |
-| ContextLex MX (lo opera Iván Juárez Soria, el mismo responsable de LiTT, como servicio distinto) | Si lo conectas con tu cuenta de ContextLex MX y el asistente consulta una ley | Los datos de la búsqueda: ley, artículo, texto de la búsqueda, jurisdicción y fecha. No recibe tus documentos ni el historial del chat | Según el aviso de privacidad de ContextLex MX; sus proveedores de búsqueda están en Estados Unidos |
+| ContextLex MX (lo opera Iván Juárez Soria, el mismo responsable de LiTT, como servicio distinto) | Si lo conectas con tu cuenta de ContextLex MX, cuando el asistente consulta una ley, cada vez que pides «Revisar fundamentos» y lo confirmas, y cada mañana en las igualas en las que encendiste «Cambios de ley» | Consulta del asistente: los datos de la búsqueda (ley, artículo, texto de la búsqueda, jurisdicción y fecha), sin tus documentos ni el historial del chat. Revisar fundamentos: el texto completo del documento, sin el historial del chat. Cambios de ley: la fecha desde la que busca avisos y el nombre de sus leyes, sin datos del cliente | Según el aviso de privacidad de ContextLex MX; sus proveedores de búsqueda y de revisión están en Estados Unidos |
 | Tu app de IA conectada (hoy, Claude o ChatGPT) y su proveedor (por ejemplo, Anthropic u OpenAI) | Si la conectas a tu cuenta de LiTT | Lo que la app lee en los espacios y con los permisos que elegiste, incluido el texto completo de los documentos, las conversaciones, las revisiones y las skills del despacho | Según las condiciones de tu cuenta con ese proveedor |
 | Google u otro conector | Si lo conectas | Lo necesario para la función que usas | Según sus términos |
 
@@ -241,6 +284,8 @@ Antes de activar o usar un proveedor o un conector, o de conectar una app de IA,
 - En la configuración de un proyecto, desmarca «Activar Donna en este proyecto» para que LiTT
   deje de enviar sus solicitudes nuevas a TypeSafe y al proveedor de IA. Apagar la verificación de
   citas no la desactiva.
+- Apaga «Cambios de ley» en la iguala para que LiTT deje de consultar ContextLex MX con tu conexión
+  y de enviar sus avisos a TypeSafe. Lo ya guardado se conserva (sección 6).
 - Escríbenos a soporte@asteroitt.com para pedir que limitemos un uso concreto de tus datos.
   Te responderemos en los plazos de la sección 8.
 
@@ -301,10 +346,13 @@ finalidades de la sección 4. Si borras tu cuenta:
    técnicos y en sus exportaciones.
 5. Lo que creaste dentro de un asunto de un despacho se queda con el despacho, y tu autoría
    aparece como «usuario eliminado».
+6. Los registros de «Cambios de ley» (sección 6) se conservan con tu identificador interno, sin tu
+   nombre ni tu correo.
 
-Conservamos los registros de auditoría y la evidencia de las ejecuciones de IA solo durante el
-tiempo necesario y proporcional para la seguridad y la integridad del servicio y del despacho, la
-atención de reclamaciones y el cumplimiento de obligaciones legales. Cuando dejan de ser
+Conservamos los registros de auditoría, la evidencia de las ejecuciones de IA y los registros de
+«Cambios de ley» solo durante el tiempo necesario y proporcional para la seguridad y la
+integridad del servicio y del despacho, la atención de reclamaciones y el cumplimiento de
+obligaciones legales. Cuando dejan de ser
 necesarios, se bloquean durante el tiempo que exija la ley y después se suprimen.
 
 ## 10. Cookies y tecnologías similares
@@ -354,11 +402,12 @@ personas) que un despacho o una persona usuaria sube o escribe en LiTT.
   termine el servicio. Nuestro personal no lo consulta, salvo para atender una solicitud de
   soporte del propio despacho, para proteger la seguridad del servicio o para cumplir un mandato
   de autoridad competente.
-- **Proveedores.** El contenido se almacena con los encargados de la sección 5. Las citas de las respuestas, las celdas de revisiones tabulares y los borradores de playbook que genera el asistente se envían a TypeSafe, también encargado de LiTT, salvo que la persona que los pide apague la verificación de citas (sección 5). Cuando una persona usa el asistente, el contenido que ella selecciona se envía al proveedor de IA que ella o su despacho eligió, con su llave y bajo los términos de ese proveedor. Si ella o su despacho activan la búsqueda web o la lectura de escaneados, o si ella pide separar un expediente, el contenido necesario se envía también a esos servicios, en las mismas condiciones (sección 6). En los proyectos con la casilla «Activar Donna en este proyecto» marcada, cada solicitud nueva y sus documentos se envían a TypeSafe, para clasificarla, y al proveedor de IA de la ruta del chat de ese espacio, con su llave, para proponer cómo atenderla (secciones 5 y 6). Si una persona conecta su propia app de IA a su cuenta, esa app puede leer el contenido que la persona puede ver en los espacios que eligió, incluido el texto completo de los documentos, y el proveedor de esa app lo procesa bajo las condiciones de la cuenta de la persona con él, que LiTT no controla. Ese proveedor no es encargado de LiTT (sección 6).
+- **Proveedores.** El contenido se almacena con los encargados de la sección 5. Las citas de las respuestas, las celdas de revisiones tabulares y los borradores de playbook que genera el asistente se envían a TypeSafe, también encargado de LiTT, salvo que la persona que los pide apague la verificación de citas (sección 5). Cuando una persona usa el asistente, el contenido que ella selecciona se envía al proveedor de IA que ella o su despacho eligió, con su llave y bajo los términos de ese proveedor. Si ella o su despacho activan la búsqueda web o la lectura de escaneados, o si ella pide separar un expediente, el contenido necesario se envía también a esos servicios, en las mismas condiciones (sección 6). Si una persona pide «Revisar fundamentos» de un documento y confirma el envío, el texto completo de ese documento se envía a ContextLex MX, con su conexión y bajo los términos y el aviso de privacidad de ContextLex MX (sección 6). En las igualas con «Cambios de ley» encendido, el giro y las materias del cliente se envían a TypeSafe, con cada aviso, para clasificarlo; no se envían el nombre del cliente, sus documentos ni los hechos, y a ContextLex MX no se le envía nada del cliente (secciones 5 y 6). En los proyectos con la casilla «Activar Donna en este proyecto» marcada, cada solicitud nueva y sus documentos se envían a TypeSafe, para clasificarla, y al proveedor de IA de la ruta del chat de ese espacio, con su llave, para proponer cómo atenderla (secciones 5 y 6). Si una persona conecta su propia app de IA a su cuenta, esa app puede leer el contenido que la persona puede ver en los espacios que eligió, incluido el texto completo de los documentos, y el proveedor de esa app lo procesa bajo las condiciones de la cuenta de la persona con él, que LiTT no controla. Ese proveedor no es encargado de LiTT (sección 6).
 - **Derechos de los titulares.** Si recibimos una solicitud de un cliente o de un tercero sobre
   datos que un despacho subió, la remitiremos al despacho y le ayudaremos a atenderla.
 - **Fin del servicio.** Cuando el despacho borra contenido o su organización, LiTT lo suprime
-  conforme a los Términos y Condiciones, salvo las copias de respaldo, que vencen a los 30 días.
+  conforme a los Términos y Condiciones, salvo las copias de respaldo, que vencen a los 30 días,
+  y los registros de «Cambios de ley», que se conservan conforme a la sección 9.
 
 ## 14. Cuestionario de acceso y listas de espera
 
