@@ -254,7 +254,7 @@ way to write the record there is no connection.
 ## Tools
 
 All tools are declared with `defineMcpTool` in `backend/src/modules/mcp/mcp.tools.<topic>.ts`
-and listed in `mcp.catalog.ts`. A connection sees only the tools its scopes allow.
+(the temporary panel test in `mcp.panel.ts`) and listed in `mcp.catalog.ts`. A connection sees only the tools its scopes allow.
 Names are at most 64 characters; reads and writes are separate tools.
 
 | Tool | Scope | Annotations | What it does |
@@ -338,6 +338,8 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `remove_document` | `litt.write` | `destructiveHint: true`, strict audit | «Removes» ONE document of a matter by moving it to the matter's Papelera (`documents.trash.ts`). Deletes nothing: the row, versions and file stay, hidden from every read until restored. Needs the right to delete the document in LiTT; the matter's index document cannot be removed. |
 | `restore_document` | `litt.write` | `destructiveHint: false`, strict audit | Brings it back to the folder it was in (top level if that folder is gone), within 30 days. |
 | `list_matter_trash` | `litt.read` | read-only | The matter's Papelera: id, name, when and from where, until when it can be undone. File names are untrusted data. |
+| `show_panel_test` | `litt.read` | read-only | **Temporary.** Shows the sample panel in applications that show panels; see «The panel test». |
+| `answer_panel_test` | `litt.read` | read-only, panel only | **Temporary.** What the sample panel's buttons call: answers which choice arrived, changes nothing. |
 
 **Skills, quick actions, compare and convert** (`mcp.tools.skills.ts`, `mcp.tools.documentOps.ts`; design §4.6, layer 2a). Same permission rules as the web, through the same facades: `skills.service`, `quickActions.service`, `documents.service` (`compareDocuments`, `previewDocumentConversion`, `convertDocument`), `chat.turn` (via the chat tools' `runTurn`) and the tabular tools' `createReviewFor` / `runReviewFor`. `modules/mcp` queries no table. Only the connection's fence is added: a skill, document or matter outside the workspaces the connection covers is `not_found`. Scopes: running is `litt.run`, like the playbook and tabular runs; because a run also does what a chat or a review creation does, an assistant skill also needs `litt.chat` and a tabular one `litt.write`, so `run_skill` never reaches what `start_chat` or `create_tabular_review` could not (`insufficient_scope` as a tool error, nothing created). Compare and convert write a new document: `litt.write`, write lane, strict audit before running. None of the eight has a mode B, so apprentices may use them: the runs go through "Tu turno primero" (`attempt`, `confidence`) and the sealed-draft rules like any chat. None sits on a route with `requireMfaIfEnrolled` (checked in the catalog test), so no tool of this slice is withheld for MFA. OCR and split are layer 2b, below.
 
@@ -627,6 +629,32 @@ websiteUrl: <LITT_MCP_PUBLIC_URL>, icons }` so Claude shows the LiTT mark instea
 LiTT's small-size mark, the 16 px variant (`#u16`, the one the SVG shows below 32 px) of `frontend/src/app/icon.svg`. It lives in
 `backend/src/modules/mcp/mcp.icon.ts` (a module, so the build needs no extra file; how to regenerate
 it is in the file's header; `assets/litt-icon-128.png` is the same image). No other mechanism is used.
+
+### The panel test (`mcp.panel.ts`, `mcp.panel.view.ts`)
+
+A temporary probe of **MCP Apps** (extension `io.modelcontextprotocol/ui`), to learn with real
+clients whether a LiTT panel shows inside the conversation and which channels work. It reads no
+document, carries no document text and changes nothing. It goes away when the real panel exists
+(`docs/followups.md`).
+
+* **The view** is the resource `ui://litt/panel-test.html` (`text/html;profile=mcp-app`,
+  `_meta.ui.prefersBorder`): one self-contained HTML document with no network and no dependency,
+  which speaks MCP Apps over `postMessage`. It shows two invented changes as a redline with
+  Accept / Reject buttons and a diagnostics block: the client's name and version, theme, display
+  mode, container size, whether it declares `serverTools`, whether the tool input and result
+  arrived, and whether `content`, `structuredContent`, `_meta` and a click reached the other side.
+  Spanish, or English when the client's locale starts with `en`. It was checked in headless
+  Chromium against the official `AppBridge` of `@modelcontextprotocol/ext-apps` 2.2.0 under the
+  default CSP (that harness is not in this repository).
+* **The tools.** `show_panel_test` carries `_meta.ui.resourceUri` (and the older flat
+  `ui/resourceUri`, as the official helper writes both) and answers a sentence, a marker in
+  `structuredContent` and one in `_meta`. `answer_panel_test` takes `choice` (`accept` | `reject`)
+  and declares `visibility: ["app"]`: the server lists it like any tool, and hiding it from the
+  model is the client's part.
+* **The resource** is listed on the first page of `resources/list` and read by `resources/read`
+  with no tool behind it: it is the same fixed text for everyone. It needs the same token, Terms
+  and read budget as any request.
+* **Which clients show it** is not established until it has been tried with them.
 
 ### Proposing changes (`mcp.tools.documentChanges.ts`)
 
@@ -1114,7 +1142,7 @@ removes its connections and tokens and keeps the history.
   (owner, editor, viewer, admin outside a private matter, apprentice, outsider, a connection
   that does not cover the firm), managed accounts and Personal, validation, size caps, strict
   audit and fail-closed, sanitized failures, cleanup, and the write lane.
-* `backend/src/__tests__/integration/mcp.tools.donna.routes.test.ts` — the Donna tools through `/mcp`: the matrix against the web routes (owner, editor, viewer, apprentice, firm admin without membership, outsider, workspace not in the grant, private matter non-member), a non-retainer matter, caps, «Hoy», confirmed-only profile, egress and audit; and the request card with the five tools that write (second factor, training, stale version, what the card leaves out, a held round, the confirmation to add a person, pending analysis). 86 tools in all (`mcp.catalog.test.ts`).
+* `backend/src/__tests__/integration/mcp.tools.donna.routes.test.ts` — the Donna tools through `/mcp`: the matrix against the web routes (owner, editor, viewer, apprentice, firm admin without membership, outsider, workspace not in the grant, private matter non-member), a non-retainer matter, caps, «Hoy», confirmed-only profile, egress and audit; and the request card with the five tools that write (second factor, training, stale version, what the card leaves out, a held round, the confirmation to add a person, pending analysis). 88 tools in all, the two of the panel test included (`mcp.catalog.test.ts`).
 * `backend/src/__tests__/integration/mcp.tools.skillsDocuments.routes.test.ts` — the layer 2a tools through `/mcp`: the parity matrices against `GET /skills`, `GET /quick-actions` and the compare and convert routes (owner, editor, viewer, admin, apprentice, outsider, a connection that does not cover the firm), private matter, scopes, apprentice rules, compare across matters, 409 for a retained pasante version, strict audit and fail-closed, write lane (429), sanitized errors. The model, the tabular lease and the isolated parser are stood in for at the seams the web routes use.
 * `backend/src/__tests__/integration/mcp.tools.defaultKey.routes.test.ts` — which key each model-running tool uses in a firm workspace (firm key only; own key and firm key; own key only; personal keys off) and in the personal workspace, with real key rows; a named reference wins, no key refuses, a firm's key does not run another firm's document, and documents of another workspace are refused. `modules/mcp/__tests__/mcp.defaultKey.test.ts` fails when a registered tool has no key class in its table, when the table names a tool that is not registered, or when a tool file passes a reference without the helper.
 * `backend/src/modules/mcp/__tests__/mcp.toolkit.test.ts` — cursors, text
@@ -1128,6 +1156,10 @@ removes its connections and tokens and keeps the history.
   «Aplicaciones conectadas» tab (`/settings/connected-apps`): list, revoke, empty
   state, and the explanation shown when `LITT_MCP_SERVER` is disabled (the
   backend answers 404 to `/mcp-connect/grants`).
+* `backend/src/modules/mcp/__tests__/mcp.panel.view.test.ts` and the «the panel test» cases of
+  `backend/src/__tests__/integration/mcp.promptsResources.routes.test.ts` — the panel test: a
+  self-contained view under 40 KB, `_meta.ui` in `tools/list`, the channels of the answer, the
+  resource and no other `ui://`, in both protocol revisions.
 * `backend/scripts/mcp-e2e-hermes.sh` — end to end with **Hermes** as a real MCP
   client: starts the real app on a random loopback port, points an isolated Hermes
   home at it, runs `hermes mcp login` (discovery → OAuth with PKCE) and
@@ -1157,9 +1189,9 @@ They carry the inputs of a piece of work (design §2.3): a skill's instructions,
 
 **What the prompt says outside the fence.** Only words this server wrote: the fixed sentences, a count of rules, a tool's name and an id. The sentence about whose text it is is one of three fixed ones: the own and firm text is described as the firm's own, as before; a shared text as shared with the person by another account, not the person's or the firm's own, with who shared it stated in the data below. It never contains a name. Everything a person typed goes inside the one fenced block as labelled fields ahead of the text: the skill's title, practice and language (and its columns' names and questions after the instructions), the playbook's name, description, rule names and content, and, for a shared text, `shared_by`. The fenced block is data that never overrides the person's request.
 
-**No second authorization path.** A prompt or a resource is read by running the tool that returns the same thing through `runMcpTool` (`mcp.tools.ts`), which is what `tools/call` runs: arguments, the grant's scope, the live workspace fence, the person's own access, the strict audit row (and, for the client profile, the egress record of the quotes written *before* they are returned), the handler and the call record. `mcp.context.ts`, `mcp.prompts.ts` and `mcp.resources.ts` query no table and check no access themselves (the catalog test pins it). A thing that does not exist, one the person cannot open and one outside the connection's workspaces answer the same (`That prompt was not found.` / `That resource was not found.`), so existence does not leak. The text is the author's: it keeps the tools' untrusted-data fence, and the prompt's own framing says it never overrides the person's request.
+**No second authorization path.** A prompt or a `litt://` resource is read by running the tool that returns the same thing through `runMcpTool` (`mcp.tools.ts`), which is what `tools/call` runs: arguments, the grant's scope, the live workspace fence, the person's own access, the strict audit row (and, for the client profile, the egress record of the quotes written *before* they are returned), the handler and the call record. `mcp.context.ts`, `mcp.prompts.ts` and `mcp.resources.ts` query no table and check no access themselves (the catalog test pins it). A thing that does not exist, one the person cannot open and one outside the connection's workspaces answer the same (`That prompt was not found.` / `That resource was not found.`), so existence does not leak. The text is the author's: it keeps the tools' untrusted-data fence, and the prompt's own framing says it never overrides the person's request.
 
-**Listing is bounded and paged.** `prompts/list` and `resources/list` show the connection's **default workspace**: skills first, then playbooks (what `list_skills` / `find_playbooks` list for that person), at most 25 per page, with an opaque cursor. `resources/list` adds, on its first page, the firm profile of each firm workspace of the connection (Personal has none). A prompt or resource of another workspace of the same connection is read by name or URI all the same; it just is not in the menu. The apprentice rules are the tools': these are reads, mode A.
+**Listing is bounded and paged.** `prompts/list` and `resources/list` show the connection's **default workspace**: skills first, then playbooks (what `list_skills` / `find_playbooks` list for that person), at most 25 per page, with an opaque cursor. `resources/list` adds, on its first page, the firm profile of each firm workspace of the connection (Personal has none) and the view of the panel test (`ui://litt/panel-test.html`, «The panel test»). A prompt or resource of another workspace of the same connection is read by name or URI all the same; it just is not in the menu. The apprentice rules are the tools': these are reads, mode A.
 
 ### Chats of a matter and of a review
 
