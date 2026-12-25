@@ -244,6 +244,10 @@ never read its requests. What they get is **numbers**: `GET
 - `src/application/exports/__tests__/buildJsonExport.matterRequests.test.ts`.
 - `frontend/src/app/components/requests/*.test.tsx`.
 
+## From a connected application
+
+With LiTT connected to Claude or another MCP client, the same requests can be read and worked on: the list and one request with Donna's card (`litt.read`), and creating and changing a request, deciding on a proposal, asking for a new analysis and adding a person to the matter (`litt.write`; the second factor is asked of the connection, as the web asks it of the session). The tools call the services above, so who may do what, the `version` rule and the audit are the same. Adding a person is by their email, in two steps with a confirmation; rounds are linked in LiTT only. Details: [mcp-server.md](mcp-server.md), «A retainer's requests».
+
 ## What the client sees of the requests (C7-5b)
 
 A client with an account (docs/client-accounts.md) sees, in their portal, the **kind, the day received and the state** of the retainer's requests that came in

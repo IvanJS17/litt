@@ -3,13 +3,14 @@ import request from "supertest";
 import { createHash, randomBytes } from "node:crypto";
 
 // The Donna tools of /mcp (list_retainer_requests, get_client_profile,
-// get_deadline_radar, get_retainer_report) end to end: OAuth → tools/call over
+// get_deadline_radar, get_retainer_report, and at the end of the file the
+// request and card read with the five that write) end to end: OAuth → tools/call over
 // JSON-RPC, against the in-memory firm of helpers/mcpToolsWorld.ts plus three
 // retainer matters. The web routes run on the same data, so the matrix compares
 // what each person gets from a tool with what the web answers.
 const h = vi.hoisted(() => ({
     caller: { id: "", email: "" },
-    state: null as null | { db: unknown; tables: Record<string, Record<string, unknown>[]>; failNext: (t: string, o: string, e: unknown) => void },
+    state: null as null | { db: unknown; tables: Record<string, Record<string, unknown>[]>; failNext: (t: string, o: string, e: unknown) => void; withSecondFactor: Set<string> },
     texts: {} as Record<string, string | null>,
 }));
 
@@ -252,7 +253,10 @@ function seed() {
 
 const ALL_SCOPES = ["litt.read", "litt.run", "litt.write", "litt.chat"];
 
-async function connect(opts: { workspaces?: string[]; scopes?: string[] } = {}) {
+async function connect(opts: { workspaces?: string[]; scopes?: string[]; secondFactor?: boolean } = {}) {
+    // The consent route asks the second factor of whoever has one; what the session's level says is the test's.
+    const level = opts.secondFactor ? "aal2" : "aal1";
+    (h.state!.db as { auth: { mfa: { getAuthenticatorAssuranceLevel: () => Promise<unknown> } } }).auth.mfa.getAuthenticatorAssuranceLevel = async () => ({ data: { currentLevel: level, nextLevel: level }, error: null });
     const reg = await request(app)
         .post("/oauth/register")
         .send({ client_name: "Claude", redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" });
@@ -877,5 +881,209 @@ describe("the client profile as a resource", () => {
             const viaResource = await readResource(t, profileUri(PROJECT_PRIVATE));
             expect(Boolean(viaResource.result), name).toBe(viaTool.ok);
         }
+    });
+});
+
+// ---------------------------------------------------------------------------
+// One request with Donna's card, and the five tools that write. One case each.
+// ---------------------------------------------------------------------------
+
+/** A request of M1 with an analysis of Donna's on it: the items as her run would have stored them. */
+function seedCard(items: Record<string, unknown>[], fields: Record<string, unknown> = {}) {
+    seedRequest(MATTER, fields);
+    const requestId = id("f7777777", requestCounter);
+    addRun(requestId, items);
+    return requestId;
+}
+const itemId = (n: number) => id("fc000000", n);
+function addRun(requestId: string, items: Record<string, unknown>[]) {
+    const runId = id("fd000000", 1);
+    (tables().matter_request_triage_runs ??= []).push({ id: runId, request_id: requestId, trigger: "manual", created_at: stamp(), classify_status: "ok", generative_status: "ok", docs_total: 1, docs_read: 1, docs_partial: 0, unread_version_ids: [], quotes_rejected: 0 });
+    (tables().matter_request_triage_items ??= []).push(
+        ...items.map((item, index) => ({ id: itemId(index + 1), run_id: runId, request_id: requestId, matter_id: MATTER, position: 0, value_type_id: null, value_enum: null, value_user_id: null, confidence: null, low_confidence: false, forced_by_alarm: false, draft_text: null, draft_purpose: null, playbook_id: null, version_id: null, ...item })),
+    );
+}
+const writer = async (name: PersonName, secondFactor = false) => {
+    as(name);
+    return connect({ scopes: ["litt.read", "litt.write"], secondFactor });
+};
+/** Everything the five tools could write. */
+const written = () =>
+    JSON.stringify(["matter_requests", "matter_request_events", "matter_request_triage_runs", "matter_request_triage_decisions", "matter_memberships"].map((table) => tables()[table] ?? []));
+/** Stands in for a database function the fake does not have. */
+function stubRpc(name: string, answer: (args: Record<string, unknown>) => unknown) {
+    const db = h.state!.db as { rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
+    const real = db.rpc;
+    db.rpc = async (fn, args) => (fn === name ? { data: answer(args), error: null } : real(fn, args));
+}
+/** The five writing tools on one request, with arguments the services would accept. */
+const writes = (requestId: string) =>
+    [
+        ["create_retainer_request", { title: "Poder de Parte A", type_id: TYPE_A, complexity: "routine" }],
+        ["update_retainer_request", { request_id: requestId, version: 1, title: "Poder de Parte B" }],
+        ["decide_triage_item", { request_id: requestId, item_id: itemId(1), action: "discarded" }],
+        ["run_request_triage", { request_id: requestId }],
+        ["add_matter_member", { request_id: requestId, email: PEOPLE.admin.email }],
+    ] as const;
+
+describe("a retainer's requests from a connected application", () => {
+    it("creates a request, reads Donna's card, accepts the type and assigns with the version the decision returned", async () => {
+        const token = await writer("owner");
+        const made = await callTool(token, "create_retainer_request", { matter_id: PROJECT_PRIVATE, title: "Contrato Alfa", type_id: TYPE_A, complexity: "standard" });
+        expect(made.data.request).toMatchObject({ version: 1, status: "received" });
+        const requestId = made.data.request_id as string;
+        addRun(requestId, [{ kind: "type", value_type_id: TYPE_B }]);
+
+        const card = await callTool(token, "get_retainer_request", { matter_id: PROJECT_PRIVATE, request_id: requestId });
+        expect(card.data.triage.items[0]).toMatchObject({ kind: "type", type_id: TYPE_B });
+        expect(card.data.request.title).toMatch(/^<<<LITT_UNTRUSTED_DOCUMENT_TEXT \S+>>>\nContrato Alfa\n/);
+        const decided = await callTool(token, "decide_triage_item", { matter_id: PROJECT_PRIVATE, request_id: requestId, item_id: itemId(1), action: "accepted", version: card.data.request.version });
+        expect(decided.data.request).toMatchObject({ type_id: TYPE_B, version: 2 });
+
+        const listed = await callTool(token, "list_retainer_requests", { matter_id: PROJECT_PRIVATE });
+        expect(listed.data).toMatchObject({ can_write: true, can_assign: true, can_add_member: true, types: [{ id: TYPE_A, name: "contracts_clients" }, { id: TYPE_B, name: "Poderes" }] });
+        expect(listed.data.assignees.map((person: { user_id: string }) => person.user_id)).toContain(PEOPLE.editor.id);
+        const assigned = await callTool(token, "update_retainer_request", { matter_id: PROJECT_PRIVATE, request_id: requestId, version: decided.data.request.version, assignee_user_id: PEOPLE.editor.id, assignee_level: "senior" });
+        expect(assigned.data.request).toMatchObject({ assignee_user_id: PEOPLE.editor.id, version: 3 });
+        expect(tables().matter_requests.find((row) => row.id === requestId)).toMatchObject({ type_id: TYPE_B, assignee_user_id: PEOPLE.editor.id });
+    });
+
+    it("refuses all five on a connection made without the second factor the person has, and writes nothing", async () => {
+        const requestId = seedCard([{ kind: "urgency", value_enum: "normal" }]);
+        h.state!.withSecondFactor.add(PEOPLE.owner.id);
+        const token = await writer("owner");
+        const before = written();
+        for (const [name, args] of writes(requestId)) expect((await callTool(token, name, { matter_id: PROJECT_PRIVATE, ...args })).code, name).toBe("mfa_connection_required");
+        expect(written()).toBe(before);
+    });
+
+    it("does not let a person in training assign or decide", async () => {
+        const requestId = seedCard([{ kind: "urgency", value_enum: "normal" }]);
+        tables().training_stages.push({ org_id: ORG, trainee_user_id: PEOPLE.apprentice.id, stage: "pasante", practice: null });
+        tables().project_org_access_overrides.find((row) => row.project_id === PROJECT_PRIVATE && row.user_id === PEOPLE.apprentice.id)!.role = "editor";
+        const token = await writer("apprentice");
+        const before = written();
+        const assign = await callTool(token, "update_retainer_request", { matter_id: PROJECT_PRIVATE, request_id: requestId, version: 1, assignee_user_id: PEOPLE.apprentice.id, assignee_level: "apprentice" });
+        expect(assign.code).toBe("assign_trainee");
+        expect(assign.data.suggested_action).toBeTruthy();
+        const decide = await callTool(token, "decide_triage_item", { matter_id: PROJECT_PRIVATE, request_id: requestId, item_id: itemId(1), action: "discarded" });
+        expect(decide.code).toBe("triage_trainee");
+        expect(written()).toBe(before);
+    });
+
+    it("writes nothing with a stale version", async () => {
+        const requestId = seedCard([], { version: 2 });
+        const token = await writer("owner");
+        const before = written();
+        const out = await callTool(token, "update_retainer_request", { matter_id: PROJECT_PRIVATE, request_id: requestId, version: 1, title: "Contrato Alfa" });
+        expect(out.code).toBe("request_version_conflict");
+        expect(written()).toBe(before);
+    });
+
+    it("gives no figure of load, capacity, history or confidence, and not the training suggestion", async () => {
+        tables().matter_request_types.find((type) => type.id === TYPE_A)!.formative = true;
+        tables().training_stages.push({ org_id: ORG, trainee_user_id: PEOPLE.apprentice.id, stage: "pasante", practice: null });
+        tables().training_pupils = [{ org_id: ORG, trainee_user_id: PEOPLE.apprentice.id, mentor_user_id: PEOPLE.editor.id }];
+        stubRpc("person_open_load", (args) => (args.p_user_ids as string[]).map((user_id) => ({ user_id, open_count: null, count_hidden: true, open_cap: null, status: "near" })));
+        // The editor has closed a request of this type in the matter: the card's `history` reason, with its count.
+        seedRequest(MATTER, { status: "closed", closed_on: plusDays(-1), assignee_user_id: PEOPLE.editor.id, assignee_level: "senior" });
+        const requestId = seedCard([
+            { kind: "complexity", value_enum: "routine", confidence: 0.8137, low_confidence: true },
+            { kind: "urgency", value_enum: "normal", confidence: 0.6271 },
+        ]);
+        const token = await writer("owner");
+        const inLitt = await request(app).get(`${web(PROJECT_PRIVATE, MATTER)}/requests/${requestId}/triage`);
+        expect(inLitt.body.suggested_owner.training).toHaveLength(1);
+        expect(JSON.stringify(inLitt.body.suggested_owner.options)).toContain('"code":"history","count":1');
+
+        const out = await callTool(token, "get_retainer_request", { matter_id: PROJECT_PRIVATE, request_id: requestId });
+        const editor = out.data.triage.suggested_owner.options.find((option: { user_id: string }) => option.user_id === PEOPLE.editor.id);
+        expect(editor.reasons).toEqual(expect.arrayContaining(["has closed requests of this type in this matter", "near their capacity"]));
+        expect(out.data.triage.items[0].low_confidence).toBe(true);
+        expect(out.data.triage.training_suggestion_in_litt).toBe(true);
+        const answer = JSON.stringify(out.data);
+        for (const figure of ['"confidence"', "0.8137", "0.6271", '"count"', "open_count", "open_cap", '"usage"', '"training":', "mentor_"]) expect(answer, figure).not.toContain(figure);
+        expect(answer).not.toContain('"events"');
+    });
+
+    it("keeps Donna's drafts in LiTT when a round is a trainee's unapproved version", async () => {
+        const requestId = seedCard([
+            { kind: "type", value_type_id: TYPE_B },
+            { kind: "strategy", draft_text: "BORRADOR-ESTRATEGIA" },
+            { kind: "question", draft_text: "BORRADOR-PREGUNTA" },
+            { kind: "document", draft_text: "BORRADOR-DOCUMENTO", draft_purpose: "BORRADOR-PROPOSITO" },
+        ]);
+        tables().matter_request_rounds.push({ id: id("fe000000", 1), request_id: requestId, matter_id: MATTER, round_number: 1, round_date: plusDays(-1), document_id: DOC_RHELD, version_id: VERSION_RHELD });
+        const token = await writer("owner");
+        const read = await callTool(token, "get_retainer_request", { matter_id: PROJECT_PRIVATE, request_id: requestId });
+        const decided = await callTool(token, "decide_triage_item", { matter_id: PROJECT_PRIVATE, request_id: requestId, item_id: itemId(1), action: "discarded" });
+        for (const out of [read, decided]) {
+            expect(out.data.triage.items.map((item: { text_withheld?: boolean }) => item.text_withheld ?? false)).toEqual([false, true, true, true]);
+            expect(out.data.triage.items[0].type_id).toBe(TYPE_B);
+            expect(out.raw).not.toContain("BORRADOR-");
+        }
+    });
+
+    it("adds a person as editor only with the token given for that person", async () => {
+        const requestId = seedCard([]);
+        // Two people of the firm who are not on the matter.
+        tables().matter_memberships = tables().matter_memberships.filter((row) => !(row.matter_id === MATTER && row.user_id === PEOPLE.viewer.id));
+        vi.stubEnv("DOWNLOAD_SIGNING_SECRET", "test-signing-secret");
+        const token = await writer("owner");
+        const add = (extra: Record<string, unknown>) => callTool(token, "add_matter_member", { matter_id: PROJECT_PRIVATE, request_id: requestId, ...extra });
+        const before = written();
+        const proposed = await add({ email: PEOPLE.admin.email });
+        expect(proposed.data).toMatchObject({ confirmation_required: true, would_add: { email: PEOPLE.admin.email, role: "editor" } });
+        expect(proposed.data.consequence).toContain("EVERYTHING");
+        expect((await add({ email: PEOPLE.viewer.email, confirm: proposed.data.confirm_token })).code).toBe("confirmation_invalid");
+        // Somebody of another firm and nobody at all: the same answer.
+        const stranger = await add({ email: PEOPLE.outsider.email });
+        expect(stranger.code).toBe("not_found");
+        expect(stranger.data).toEqual((await add({ email: "nadie@firm.example" })).data);
+        expect(written()).toBe(before);
+
+        const done = await add({ email: PEOPLE.admin.email, confirm: proposed.data.confirm_token });
+        expect(done.data).toMatchObject({ action: "add", email: PEOPLE.admin.email, role: "editor" });
+        expect(tables().matter_memberships.filter((row) => row.matter_id === MATTER && row.user_id === PEOPLE.admin.id)).toEqual([expect.objectContaining({ role: "editor", status: "active" })]);
+        expect(tables().audit_events.find((row) => row.action === "mcp.matter_access_granted")).toMatchObject({ detail: expect.objectContaining({ grantee_user_id: PEOPLE.admin.id, role: "editor" }) });
+    });
+
+    it("answers a reader of the matter and somebody outside it as the web does", async () => {
+        const requestId = seedCard([]);
+        const path = `${web(PROJECT_PRIVATE, MATTER)}/requests`;
+        const before = written();
+
+        const viewer = await writer("viewer");
+        expect((await request(app).get(`${path}/${requestId}`)).status).toBe(200);
+        expect((await callTool(viewer, "get_retainer_request", { matter_id: PROJECT_PRIVATE, request_id: requestId })).ok).toBe(true);
+        expect((await request(app).post(`${path}/${requestId}/members`).send({ user_id: PEOPLE.admin.id, confirm: true })).status).toBe(403);
+        for (const [name, args] of writes(requestId)) expect((await callTool(viewer, name, { matter_id: PROJECT_PRIVATE, ...args })).code, name).toBe("matter_write_required");
+        // Refused before the address is looked up: whether it exists is not said.
+        const unknown = await callTool(viewer, "add_matter_member", { matter_id: PROJECT_PRIVATE, request_id: requestId, email: "nadie@firm.example" });
+        expect(unknown.code).toBe("matter_write_required");
+
+        as("outsider");
+        const outsider = await connect({ workspaces: [ORG2], scopes: ["litt.read", "litt.write"] });
+        expect((await request(app).get(`${path}/${requestId}`)).status).toBe(404);
+        expect((await callTool(outsider, "get_retainer_request", { matter_id: PROJECT_PRIVATE, request_id: requestId })).code).toBe("not_found");
+        for (const [name, args] of writes(requestId)) expect((await callTool(outsider, name, { matter_id: PROJECT_PRIVATE, ...args })).code, name).toBe("not_found");
+        expect(written()).toBe(before);
+    });
+
+    it("answers pending when the analysis takes longer than the call, and the card has it afterwards", async () => {
+        const requestId = seedCard([]);
+        tables().matter_request_triage_runs = [];
+        stubRpc("reserve_donna_run", () => "ok");
+        vi.stubEnv("TYPESAFE_API_KEY", "");
+        const token = await writer("owner");
+        const args = { matter_id: PROJECT_PRIVATE, request_id: requestId };
+        const off = await callTool(token, "run_request_triage", args);
+        expect(off.code).toBe("donna_disabled");
+        expect(off.data.suggested_action).toBeTruthy();
+
+        tables().projects.find((project) => project.id === PROJECT_PRIVATE)!.donna_enabled = true;
+        vi.stubEnv("LITT_MCP_RUN_WAIT_MS", "0");
+        expect((await callTool(token, "run_request_triage", args)).data).toMatchObject({ pending: true, request_id: requestId });
+        await vi.waitFor(async () => expect((await callTool(token, "get_retainer_request", args)).data.triage.run).toMatchObject({ trigger: "manual" }));
     });
 });

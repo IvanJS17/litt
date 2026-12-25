@@ -257,6 +257,10 @@ firm's catalog, the pupils' stages and mentors and the matter's team, and **writ
 learning history, no evidence for a promotion, no note about the pupil, and it does not change
 the request.
 
+## From a connected application
+
+`get_retainer_request` reads the card, `decide_triage_item` decides on it and `run_request_triage` is «Analizar ahora» ([mcp-server.md](mcp-server.md), «A retainer's requests»). The services, the caps, the training rule and the key are the web's. What leaves for the application is narrower than the screen: no confidence or usage figure, no count of past requests, of the training route only that there is one, and no drafted text when a document of the rounds is a trainee's unapproved version or one the person cannot open.
+
 ## Never
 
 No message to the client; no assignment without a click; nobody added to a matter alone or in a batch; no training route for a type the firm did not mark; no request written without a click; no time,

@@ -1,6 +1,6 @@
 // The tools /mcp offers. Each one is declared with defineMcpTool in a
 // mcp.tools.<topic>.ts file (context, matters, documents, uploads, playbooks,
-// tabular, chat, projectChats, tabularChats, firmProfile, donna, skills,
+// tabular, chat, projectChats, tabularChats, firmProfile, donna, requests, skills,
 // documentOps, scans, documentChanges, documentComments, versionLabel, organize, sharing, exportDocument, playbookWrites, trash) and listed here. They get scope enforcement, the
 // per-grant budget, the live workspace check and the audit from mcp.tools.ts.
 
@@ -53,8 +53,16 @@ import {
     getClientProfileTool,
     getDeadlineRadar,
     getRetainerReportTool,
+    getRetainerRequest,
     listRetainerRequests,
 } from "./mcp.tools.donna";
+import {
+    addMatterMemberTool,
+    createRetainerRequest,
+    decideTriageItemTool,
+    runRequestTriage,
+    updateRetainerRequest,
+} from "./mcp.tools.requests";
 import {
     compareDocumentsTool,
     convertDocumentTool,
@@ -164,6 +172,12 @@ export const MCP_TOOLS: readonly AnyMcpTool[] = [
     stopTabularChatTurn,
     getFirmProfileTool,
     listRetainerRequests,
+    getRetainerRequest,
+    createRetainerRequest,
+    updateRetainerRequest,
+    decideTriageItemTool,
+    runRequestTriage,
+    addMatterMemberTool,
     getClientProfileTool,
     getDeadlineRadar,
     getRetainerReportTool,
