@@ -19,6 +19,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { validateParagraphEdit, validateRowEdit, MAX_PARAGRAPH_EDITS, MAX_ROW_EDITS, type ParagraphEditInput, type RowEditInput } from "../../lib/docxEditInput";
+import { countCharacters } from "../../lib/documentTextSlices";
 import { reportError } from "../../lib/observability/report";
 import {
     applyDocumentEditBatch,
@@ -92,6 +93,15 @@ const canonical = (value: unknown): string => {
 const basesHash = (bases: readonly (readonly [string, string | null, string | null])[]): string => sha256(JSON.stringify(bases));
 
 const askedOf = (item: BatchItem): number => (item.edits?.length ?? 0) + (item.paragraph_edits?.length ?? 0) + (item.row_edits?.length ?? 0);
+
+/**
+ * Where a document is in a list of ids, or -1. A caller may write an id in
+ * capitals and the database writes it in lower case: both name the same one.
+ */
+const indexOfDocument = (ids: readonly string[], documentId: string | undefined): number => {
+    const wanted = documentId?.toLowerCase();
+    return ids.findIndex((id) => id.toLowerCase() === wanted);
+};
 
 /** A refusal about one document of the call, naming it, with the code a single edit would give. */
 async function named<T>(index: number, documentId: string, work: () => Promise<T>): Promise<T> {
@@ -208,7 +218,7 @@ export const prepareDocumentBatchTool = defineMcpTool({
                 const lines = preview.changes.map((change, number) => {
                     const deleted = clip(change.deleted_text);
                     const inserted = clip(change.inserted_text);
-                    characters += deleted.length + inserted.length;
+                    characters += countCharacters(deleted) + countCharacters(inserted);
                     const parts = [...(deleted ? [`delete «${deleted}»`] : []), ...(inserted ? [`insert «${inserted}»`] : [])];
                     return `${number + 1}. ${change.list}[${inCall(change.list, change.index)}]: ${parts.join(", ") || "(no text)"}`;
                 });
@@ -377,7 +387,7 @@ export const applyDocumentBatchTool = defineMcpTool({
                     applied.error,
                     "Check each document with list_document_changes before preparing anything again.",
                 );
-            const index = args.documents.findIndex((d) => d.document_id === applied.documentId);
+            const index = indexOfDocument(args.documents.map((d) => d.document_id), applied.documentId);
             const refuse = async (): Promise<never> => {
                 if (applied.code === VERSION_CHANGED_CODE || applied.code === "batch_stale")
                     throw new McpToolError("batch_stale", "This document changed after the changes were prepared. Nothing was written.", AGAIN);
@@ -463,7 +473,7 @@ export const withdrawDocumentBatchTool = defineMcpTool({
     handler: async (args, call) => {
         const batchId = args.batch_id.toLowerCase();
         const documents = await ownBatch(call, batchId);
-        const indexOf = (documentId: string | undefined) => documents.findIndex((d) => d.documentId === documentId);
+        const indexOf = (documentId: string | undefined) => indexOfDocument(documents.map((d) => d.documentId), documentId);
         const pending = documents.filter((d) => d.pendingEditIds.length > 0);
         const nothingPending = documents.filter((d) => d.pendingEditIds.length === 0).map((d) => d.documentId);
 

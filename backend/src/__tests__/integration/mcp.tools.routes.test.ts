@@ -3037,6 +3037,39 @@ describe("a batch of edits over several documents (prepare_document_batch, apply
         expect(audits().filter((a) => a.action === "mcp.client_ai_egress").map((a) => a.document_id)).toEqual([DOCS[0].id, DOCS[1].id]);
     });
 
+    it("names the refused document as the call wrote it when the id is in capitals", async () => {
+        await three();
+        // PostgreSQL matches an id in either case and writes it in lower case; this fixture matches exactly.
+        const written = DOCS[2].id.toUpperCase();
+        rowOf(DOCS[2].id).id = written;
+        versionRow(DOCS[2].version).document_id = written;
+        const documents = [entry(0), entry(1), { ...entry(2), document_id: written }];
+        const mine = await prepared(documents);
+        const db = h.state!.db as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
+        const rpcOf = db.rpc.bind(db);
+        db.rpc = async (fn, args) =>
+            fn === "commit_document_edit_batch"
+                ? { data: null, error: { code: "P0001", message: "document_version_conflict", details: written.toLowerCase() } }
+                : rpcOf(fn, args);
+
+        const out = await apply(mine.token, documents, mine.confirm);
+
+        expect(out.code, out.raw).toBe("batch_stale");
+        expect(out.data.detail).toContain(`documents[2] (${written})`);
+        nothingWritten();
+    });
+
+    it("counts the text that leaves in characters, as its sibling tools do", async () => {
+        await three();
+        const mine = await connectAs("owner");
+        const text = "Anexo 𝔸𝔹 🙂.";
+
+        await prepare(mine.token, [entry(0, { paragraph_edits: [{ op: "insert_after", anchor: "Firmas.", text }] })]);
+
+        const egress = audits().filter((a) => a.action === "mcp.client_ai_egress");
+        expect(egress).toMatchObject([{ detail: expect.objectContaining({ characters: Array.from(text).length }) }]);
+    });
+
     it("shows the paragraphs of a dry run of edit_document too", async () => {
         await three();
         const mine = await connectAs("owner");

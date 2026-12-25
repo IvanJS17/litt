@@ -322,7 +322,7 @@ export const editDocumentTool = defineMcpTool({
         paragraph_edits: z.array(paragraphEditSchema).max(MAX_PARAGRAPH_EDITS).optional().describe("Whole paragraphs inserted or deleted, each a tracked change."),
         row_edits: z.array(rowEditSchema).max(MAX_ROW_EDITS).optional().describe("Table rows inserted or deleted, each a tracked change."),
         comment_edits: z.array(commentEditSchema).max(MAX_COMMENT_EDITS).optional().describe("Word comments to add, replies and threads to resolve."),
-        dry_run: z.boolean().optional().describe("true: write nothing; answer for each item whether it can be applied and, for substitutions, the text it would strike and insert."),
+        dry_run: z.boolean().optional().describe("true: write nothing; answer for each item whether it can be applied and the text that substitutions, paragraphs and rows would strike and insert."),
     }),
     scope: "litt.write",
     lane: "write",
