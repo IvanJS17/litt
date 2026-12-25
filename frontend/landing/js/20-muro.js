@@ -46,7 +46,7 @@ function remate() {
     });
     oyentes.add(despierta); addEventListener("scroll", despierta, { passive: true }); addEventListener("resize", () => { puesto = null; despierta(); });
     pinta();
-  });
+  }, () => {}); /* sin la imagen no hay mano que girar */
 }
 
 /* ───────── la contraparte pregunta lo que estás viendo en la lista ───────── */
