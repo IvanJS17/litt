@@ -77,7 +77,7 @@ begin
   perform pg_temp.assert_true(not exists(select 1 from document_version_texts where version_id=v1),'soft deletion removes stored text');
   perform pg_temp.assert_true(not public.publish_document_text(v1,old_revision,'deleted bytes','hash',0),'deleted version cannot be repopulated');
   perform pg_temp.assert_true(not has_table_privilege('authenticated','public.document_version_texts','select'),'text table is server-only');
-  perform pg_temp.assert_true(not has_function_privilege('authenticated','public.find_document_text(text,text,text,text,text,uuid,uuid,uuid,integer,integer)','execute'),'caller cannot spoof server actor');
+  perform pg_temp.assert_true(not has_function_privilege('authenticated','public.find_document_text(text,text,text,text,text,uuid,uuid,uuid,integer,integer,uuid[],uuid[])','execute'),'caller cannot spoof server actor');
 end;
 $$;
 rollback;
@@ -249,6 +249,62 @@ begin
       and (r#>>'{matches,0,excerpt_start_char}')::int=greatest(expected-161,0)
       and r#>>'{matches,0,excerpt}'=substring(txt from greatest(expected-160,1) for 12+320),format('offsets and excerpt after %s', left(txt,3)));
   end loop;
+end;
+$$;
+rollback;
+
+-- A search of a matter can be narrowed to folders. The function takes exact ids (the service adds the folders
+-- below each one it was given); coverage counts only what is left inside them.
+begin;
+create function pg_temp.assert_true(value boolean, message text) returns void language plpgsql as $$
+begin if value is distinct from true then raise exception '%',message; end if; end; $$;
+do $$
+declare
+  owner_id uuid:=gen_random_uuid(); org uuid:=gen_random_uuid(); project uuid:=gen_random_uuid();
+  alfa uuid:=gen_random_uuid(); child uuid:=gen_random_uuid(); old_folder uuid:=gen_random_uuid();
+  root_doc uuid:=gen_random_uuid(); alfa_doc uuid:=gen_random_uuid(); child_doc uuid:=gen_random_uuid(); old_doc uuid:=gen_random_uuid();
+  doc uuid; v uuid; revision uuid; r jsonb;
+  -- Which of the four documents an answer found.
+  found_docs uuid[];
+  signature constant text:='public.find_document_text(text,text,text,text,text,uuid,uuid,uuid,integer,integer,uuid[],uuid[])';
+begin
+  insert into auth.users(id,email) values(owner_id,owner_id||'@example.test');
+  insert into public.organizations(id,name,created_by,kind) values(org,'Folder search test',owner_id,'team');
+  insert into public.org_members(org_id,user_id,role) values(org,owner_id,'owner');
+  insert into public.projects(id,org_id,user_id,name) values(project,org,owner_id,'Folder matter');
+  insert into public.project_subfolders(id,project_id,user_id,name) values(alfa,project,owner_id,'Alfa'),(old_folder,project,owner_id,'Carpeta vieja');
+  insert into public.project_subfolders(id,project_id,user_id,name,parent_folder_id) values(child,project,owner_id,'Anexos',alfa);
+  insert into public.documents(id,org_id,project_id,user_id,status,folder_id) values
+    (root_doc,org,project,owner_id,'ready',null),(alfa_doc,org,project,owner_id,'ready',alfa),
+    (child_doc,org,project,owner_id,'ready',child),(old_doc,org,project,owner_id,'ready',old_folder);
+  foreach doc in array array[root_doc,alfa_doc,child_doc,old_doc] loop
+    v:=(public.create_document_version(doc,'{"filename":"a.docx","storage_path":"a.docx","file_type":"docx"}',true)->>'id')::uuid;
+    select text_revision into revision from document_versions where id=v;
+    perform public.publish_document_text(v,revision,'Parte A marker','hash',0);
+  end loop;
+
+  r:=public.find_document_text(owner_id::text,'',org::text,'project','marker',project,p_folder_ids=>array[alfa,child]);
+  select array_agg((m->>'document_id')::uuid) into found_docs from jsonb_array_elements(r->'matches') m;
+  perform pg_temp.assert_true(found_docs @> array[alfa_doc,child_doc] and cardinality(found_docs)=2
+    and (r#>>'{coverage,total_versions}')::int=2 and (r#>>'{coverage,indexed_versions}')::int=2,'only the named folders are searched and counted');
+  r:=public.find_document_text(owner_id::text,'',org::text,'project','marker',project,p_folder_ids=>array[alfa]);
+  perform pg_temp.assert_true(jsonb_array_length(r->'matches')=1 and r#>>'{matches,0,document_id}'=alfa_doc::text,'the ids are exact: the caller adds the folders below');
+  r:=public.find_document_text(owner_id::text,'',org::text,'project','marker',project,p_exclude_folder_ids=>array[old_folder]);
+  select array_agg((m->>'document_id')::uuid) into found_docs from jsonb_array_elements(r->'matches') m;
+  perform pg_temp.assert_true(found_docs @> array[root_doc,alfa_doc,child_doc] and cardinality(found_docs)=3
+    and (r#>>'{coverage,total_versions}')::int=3,'a folder left out is not searched; the top level still is');
+  r:=public.find_document_text(owner_id::text,'',org::text,'project','marker',project,p_folder_ids=>array[alfa,child],p_exclude_folder_ids=>array[child]);
+  perform pg_temp.assert_true(jsonb_array_length(r->'matches')=1 and r#>>'{matches,0,document_id}'=alfa_doc::text,'a folder left out wins inside the named ones');
+
+  -- The ten former arguments, by name, as the server called it before the folder filter.
+  r:=public.find_document_text(p_user_id=>owner_id::text,p_user_email=>'',p_workspace=>org::text,p_scope=>'project',p_query=>'marker',
+    p_project_id=>project,p_document_id=>null,p_version_id=>null,p_limit=>10,p_offset=>0);
+  perform pg_temp.assert_true(jsonb_array_length(r->'matches')=4 and (r#>>'{coverage,total_versions}')::int=4,'a call without the folder arguments searches the whole matter');
+
+  perform pg_temp.assert_true((select count(*)=1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public' and p.proname='find_document_text'),'one signature only');
+  perform pg_temp.assert_true(not has_function_privilege('anon',signature,'execute') and not has_function_privilege('authenticated',signature,'execute')
+    and has_function_privilege('service_role',signature,'execute'),'text search is server-only');
 end;
 $$;
 rollback;

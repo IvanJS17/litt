@@ -34,6 +34,8 @@ describe.skipIf(!container)("document text lifecycle in PostgreSQL", () => {
     // The later migration redefines the same functions (bounded slices, piecewise search): replaying the
     // first one puts the old definitions back, so the later one is replayed after it, twice.
     const bounded = shippedMigration("20261126_70_litt_document_text_bounded_reads.sql");
-    sql(assertions); sql(migration); sql(migration); sql(bounded); sql(bounded); sql(assertions);
+    // The folder filter changes the signature of find_document_text: it goes last, so only its function is left.
+    const folders = shippedMigration("20261224_04_litt_search_folder_filter.sql");
+    sql(assertions); sql(migration); sql(migration); sql(bounded); sql(bounded); sql(folders); sql(folders); sql(assertions);
   }, 60_000);
 });

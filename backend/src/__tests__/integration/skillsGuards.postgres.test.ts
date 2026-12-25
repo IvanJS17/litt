@@ -73,6 +73,7 @@ describe.skipIf(!container)("LiTT guards after upstream's skills rename (Postgre
         const failure = sqlError(`${functions}
             begin;
             select pg_temp.skills_fixture();
+            drop function public.find_document_text(text,text,text,text,text,uuid,uuid,uuid,integer,integer,uuid[],uuid[]);
             ${upstream}
             do $$ begin raise exception 'LOST: %', array_to_string(pg_temp.skills_guards_broken(), ' | '); end $$;
             rollback;`);

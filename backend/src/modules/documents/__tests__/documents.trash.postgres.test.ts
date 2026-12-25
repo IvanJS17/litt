@@ -28,8 +28,10 @@ describe.skipIf(!container)("the matter's Papelera in PostgreSQL", () => {
     const assertions = readFileSync(resolve(process.cwd(), "src/modules/documents/__tests__/documents.trash.sql"), "utf8");
     const migration = shippedMigration("20261206_10_litt_matter_papelera.sql");
     sql(assertions);
-    // The migration is safe to run again and the assertions still hold.
+    // The migration is safe to run again and the assertions still hold. It brings back the former signature of
+    // find_document_text, so the folder filter migration, which comes after it, is run again too.
     sql(migration);
+    sql(shippedMigration("20261224_04_litt_search_folder_filter.sql"));
     sql(assertions);
   }, 120_000);
 });
