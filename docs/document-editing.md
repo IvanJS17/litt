@@ -88,7 +88,9 @@ with the same marks and elements (`reconstructParagraph`, `lib/docxTrackedChange
 
 **Known limits.**
 
-- Each part of a split insertion counts in the number of insertions an outline reports.
+- Each part of a split insertion counts in the number of insertions an outline reports, and the web editor shows
+  each part as a change of its own, decided on its own there. The same goes for a deletion with something of
+  another person in its middle. Nothing is lost: what is not decided stays marked.
 - Rejecting a pending insertion also removes a later deletion made inside it. A change that was only that
   deletion keeps its `pending` row although the file no longer has its mark.
 
