@@ -34,8 +34,14 @@
   Word manifest answer as before; `/`, `/login`, `/privacidad`, `/terminos` and `/help` answer 200, and so do
   `og.png` and one picture of the start page. Not checked: any signed-in flow, and `export_documents` from a real
   connected application (how Claude or ChatGPT present several files attached to one reply).
-- **Merged and not deployed:** nothing that runs in production; the change that updates this file (#700) touches
-  documents only.
+- **Merged and not deployed:** #701: rejecting a tracked insertion also rejects, whole and in the same new
+  version, the pending changes made on its words, and says which. Until now the later change stayed pending with
+  part of its marks or none, and accepting it afterwards left wrong text. The web card's answer names the changes
+  it closed and their cards read as rejected; `resolve_document_changes` lists them before the person confirms
+  (`also_closed`) and binds the confirmation to them; a connected application's withdrawal, which nobody confirms,
+  is now refused in every such case instead of in some
+  ([`document-editing.md`](document-editing.md), «Rejecting an insertion that has changes made on it»). It carries
+  no migration. #700 touched documents only.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
