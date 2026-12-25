@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { AppError } from "../../lib/appError";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
-import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
+import { failure, internalFailure, ok, type ServiceFailure, type ServiceResult } from "../../lib/serviceResult";
 import { contentSha256 } from "../../lib/documentVersions";
 import {
     contentTypeForDocumentType,
@@ -50,8 +50,8 @@ export function isVersionConflict(error: unknown): boolean {
 }
 
 /**
- * Save a person's edit of a Markdown document as a NEW version
- * (source 'user_edit'). `baseVersionId` is the version the edit was made on:
+ * Save an edit of a Markdown document as a NEW version (source 'user_edit' for
+ * a person's edit). `baseVersionId` is the version the edit was made on:
  * if the document has moved on, nothing is written and the caller gets a 409,
  * so a concurrent save is never lost in silence. The check is repeated under
  * the document lock inside create_document_version.
@@ -64,8 +64,15 @@ export async function saveMarkdownEdit(
         userEmail: string | undefined;
         text: unknown;
         baseVersionId: unknown;
-        /** `generated` for a text LiTT wrote itself (the matter's index); a person's edit by default. */
-        source?: "user_edit" | "generated";
+        /**
+         * `generated` for a text LiTT wrote itself (the matter's index), `mcp_client` for one a connected
+         * application wrote; a person's edit by default.
+         */
+        source?: "user_edit" | "generated" | "mcp_client";
+        /** The connected application the text arrived through. */
+        viaClientId?: string;
+        /** A rule of the caller's own, asked once the person is known to have edit rights here. */
+        admit?: (doc: { project_id: string | null }) => Promise<ServiceFailure | null>;
     },
 ): Promise<ServiceResult<SavedMarkdownVersion>> {
     const { documentId, userId, userEmail, text, baseVersionId } = args;
@@ -83,6 +90,8 @@ export async function saveMarkdownEdit(
     // The same rule as uploading a version: content.edit where the document lives.
     if (!can(access.projectRole, "content.edit"))
         return failure("forbidden", DOCUMENT_EDIT_FORBIDDEN);
+    const refused = await args.admit?.(access.doc);
+    if (refused) return refused;
 
     const currentVersionId = access.doc.current_version_id ?? null;
     if (!currentVersionId) return failure("not_found", "Document not found");
@@ -153,6 +162,7 @@ export async function saveMarkdownEdit(
         textless_page_count: null,
         content_sha256: contentSha256(bytes),
         base_version_id: baseVersionId,
+        ...(args.viaClientId ? { via_client_id: args.viaClientId } : {}),
     });
     if (error || !version) {
         await deleteFile(key).catch((err) => logError("markdown-version", safeError(err)));
