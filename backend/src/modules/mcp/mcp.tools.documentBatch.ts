@@ -15,11 +15,11 @@
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { loadActiveVersion } from "../../lib/documentVersions";
 import { validateParagraphEdit, validateRowEdit, MAX_PARAGRAPH_EDITS, MAX_ROW_EDITS, type ParagraphEditInput, type RowEditInput } from "../../lib/docxEditInput";
 import { reportError } from "../../lib/observability/report";
 import {
     applyDocumentEditBatch,
+    currentStoredObject,
     previewDocumentEdits,
     VERSION_CHANGED_CODE,
     type BatchDocumentEdits,
@@ -330,9 +330,9 @@ export const applyDocumentBatchTool = defineMcpTool({
             await named(index, item.document_id, async () => {
                 const at = await destination(call, item.document_id, index, first);
                 first ??= { projectId: at.projectId };
-                const active = await loadActiveVersion(item.document_id, call.db);
-                bases.push([item.document_id, at.currentVersionId, active?.storage_path ?? null]);
-                paths.push(active?.storage_path ?? "");
+                const stored = await currentStoredObject(call.db, item.document_id);
+                bases.push([item.document_id, at.currentVersionId, stored]);
+                paths.push(stored ?? "");
                 if (at.currentVersionId !== item.base_version_id) movedOn.push(`documents[${index}] (${item.document_id})`);
             });
         }

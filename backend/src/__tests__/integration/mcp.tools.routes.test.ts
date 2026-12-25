@@ -2970,7 +2970,7 @@ describe("a batch of edits over several documents (prepare_document_batch, apply
         nothingWritten();
     });
 
-    it("refuses a held version, two matters, two workspaces and a repeated document, naming the document", async () => {
+    it("refuses a held version, a file that is not Word, two matters, two workspaces and a repeated document, naming the document", async () => {
         await three();
         const mine = await connectAs("owner");
         h.bytes.set("p/3", await word(LINES));
@@ -2978,6 +2978,11 @@ describe("a batch of edits over several documents (prepare_document_batch, apply
         const held = await prepare(mine.token, [entry(0), { document_id: DOC_HELD, base_version_id: VERSION_HELD, edits: [SWAP] }]);
         expect(held.code).toBe("training_approval_required");
         expect(held.data.detail).toContain(`documents[1] (${DOC_HELD})`);
+
+        versionRow(DOCS[1].version).file_type = "pdf";
+        const notWord = await prepare(mine.token, [entry(0), entry(1)]);
+        expect(notWord.code).toBe("not_a_word_document");
+        expect(notWord.data.detail).toContain(`documents[1] (${DOCS[1].id})`);
 
         const matters = await prepare(mine.token, [entry(0), { document_id: DOC_PRIVATE, base_version_id: VERSION_PRIVATE, edits: [SWAP] }]);
         expect(matters.code).toBe("mixed_matter");

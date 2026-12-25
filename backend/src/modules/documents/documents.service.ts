@@ -101,6 +101,7 @@ export {
 export {
     previewDocumentEdits,
     applyDocumentEditBatch,
+    currentStoredObject,
     type BatchDocumentEdits,
     type DocumentEditPreview,
 } from "./documents.editBatch";

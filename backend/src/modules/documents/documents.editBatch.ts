@@ -89,6 +89,11 @@ const refusedOf = (built: TrackedEditsBuild): RefusedEdit[] => {
   return [{ list: "edits", index: 0, reason: NOTHING_APPLIES }];
 };
 
+/** The stored object of a document's current version: what a confirmation is bound to. The caller has checked access. */
+export async function currentStoredObject(db: Db, documentId: string): Promise<string | null> {
+  return (await loadActiveVersion(documentId, db))?.storage_path ?? null;
+}
+
 /** What one document of a batch would become. Writes nothing. */
 export async function previewDocumentEdits(
   db: Db,
