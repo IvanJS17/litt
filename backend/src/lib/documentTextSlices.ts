@@ -14,7 +14,8 @@ export const TEXT_MAX_OFFSET = 2_000_000_000;
 
 type Slice = { revision?: string; text: string | null; text_length: number | null };
 
-const countCharacters = (text: string): number => {
+/** The characters of a text as the database counts them: Unicode code points. */
+export const countCharacters = (text: string): number => {
   let n = 0;
   for (const _ of text) n += 1;
   return n;

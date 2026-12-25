@@ -1,15 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadActiveVersion } from "../../lib/documentVersions";
 import type { Db } from "../../lib/supabase";
-import { commitDocumentEditBatch } from "../../modules/documents/documents.lifecycle";
+import { resolvedVersion } from "../../modules/documents/documents.edits";
+import { commitDocumentBatchWithdrawal, commitDocumentEditBatch } from "../../modules/documents/documents.lifecycle";
 import { changeColumns, editedVersion } from "../../modules/documents/documents.trackedEdits";
 
-// Stack-level test for a batch of tracked changes over several documents: the
-// rows the backend builds, sent through the real REST layer to
-// commit_document_edit_batch. The stand-in database of the route tests cannot
-// say whether the real one takes that payload, nor how its refusal arrives
-// (the code, the message and the document it names).
+// Stack-level test for a batch of tracked changes over several documents and
+// for taking it back: the rows the backend builds, sent through the real REST
+// layer to commit_document_edit_batch and withdraw_document_edit_batch. The
+// stand-in database of the route tests cannot say whether the real one takes
+// those payloads, nor how its refusal arrives (the code, the message and the
+// document it names).
 // Gated like dbJobs.supabase.test.ts: run a local stack, then export
 //   SUPABASE_TEST_URL, SUPABASE_TEST_SERVICE_ROLE_KEY
 const url = process.env.SUPABASE_TEST_URL;
@@ -64,6 +67,21 @@ maybeDescribe("a batch of edits over several documents, through the REST layer",
             ),
         }],
     });
+
+    /** One document of a withdrawal as the service writes it: the version row of a decision on the current version. */
+    const taken = async (documentId: string, editIds: string[]) => {
+        const active = await loadActiveVersion(documentId, db as Db);
+        if (!active) throw new Error("no current version");
+        const storagePath = `test/batch/${documentId}/${randomUUID()}`;
+        const bytes = new TextEncoder().encode("Parte A").buffer as ArrayBuffer;
+        return {
+            baseVersionId: active.id,
+            baseStoragePath: active.storage_path,
+            version: { ...resolvedVersion({ documentId, userId, active, storagePath, bytes }), id: randomUUID() },
+            editIds,
+            closedEditIds: [],
+        };
+    };
 
     const versionCount = async (documentId: string) =>
         (await db.from("document_versions").select("id", { count: "exact", head: true }).eq("document_id", documentId)).count;
@@ -139,5 +157,56 @@ maybeDescribe("a batch of edits over several documents, through the REST layer",
         expect((await db.from("document_edits").select("id", { count: "exact", head: true }).eq("batch_id", batchId)).count).toBe(0);
         const { data: stillBase } = await db.from("documents").select("current_version_id").eq("id", first.id).single();
         expect(stillBase?.current_version_id).toBe(first.base);
+    });
+
+    it("takes a batch back: every document's new version, its changes closed as the connection's withdrawal, and the activation", async () => {
+        const docs = [await newDocument(), await newDocument()];
+        const items = docs.map(item);
+        const batchId = randomUUID();
+        expect((await commitDocumentEditBatch(db as Db, batchId, items)).error).toBeNull();
+        const back = await Promise.all(docs.map((doc, i) => taken(doc.id, [items[i].edits[0].id])));
+
+        const { data, error } = await commitDocumentBatchWithdrawal(db as Db, { batchId, originGrantId: grantId, userId }, back);
+
+        expect(error).toBeNull();
+        expect(data).toEqual(docs.map((doc, i) => ({ document_id: doc.id, version_id: back[i].version.id, version_number: 3 })));
+        const { data: current } = await db.from("documents").select("id, current_version_id").in("id", docs.map((d) => d.id));
+        expect(Object.fromEntries((current ?? []).map((row) => [row.id, row.current_version_id])))
+            .toEqual(Object.fromEntries(docs.map((doc, i) => [doc.id, back[i].version.id])));
+        const { data: rows } = await db
+            .from("document_edits")
+            .select("id, status, resolved_via, resolved_by, resolved_version_id")
+            .eq("batch_id", batchId);
+        expect([...(rows ?? [])].sort((a, b) => items.findIndex((it) => it.edits[0].id === a.id) - items.findIndex((it) => it.edits[0].id === b.id)))
+            .toEqual(docs.map((_, i) => ({
+                id: items[i].edits[0].id, status: "rejected", resolved_via: "mcp_withdrawal", resolved_by: userId, resolved_version_id: back[i].version.id,
+            })));
+    });
+
+    it("refuses to take a batch back once a person decided one of its changes, names that document and writes nothing", async () => {
+        const [first, second] = [await newDocument(), await newDocument()];
+        const items = [item(first), item(second)];
+        const batchId = randomUUID();
+        expect((await commitDocumentEditBatch(db as Db, batchId, items)).error).toBeNull();
+        // A person accepted the change of the second document.
+        const decided = await db
+            .from("document_edits")
+            .update({ status: "accepted", resolved_at: new Date().toISOString(), resolved_by: userId, resolved_via: "web" })
+            .eq("id", items[1].edits[0].id);
+        expect(decided.error).toBeNull();
+
+        const { data, error } = await commitDocumentBatchWithdrawal(
+            db as Db,
+            { batchId, originGrantId: grantId, userId },
+            [await taken(first.id, [items[0].edits[0].id])],
+        );
+
+        expect(data).toBeNull();
+        expect(error).toMatchObject({ code: "P0001", message: "batch_partly_decided", details: second.id });
+        expect(await versionCount(first.id)).toBe(2);
+        const { data: left } = await db.from("document_edits").select("status").eq("id", items[0].edits[0].id).single();
+        expect(left?.status).toBe("pending");
+        const { data: stillBatch } = await db.from("documents").select("current_version_id").eq("id", first.id).single();
+        expect(stillBatch?.current_version_id).toBe(items[0].version.id);
     });
 });

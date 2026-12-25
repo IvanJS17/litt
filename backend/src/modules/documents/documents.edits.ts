@@ -19,7 +19,7 @@ import { contentSha256, loadActiveVersion } from "../../lib/documentVersions";
 import { ensureDocAccess } from "../../lib/access";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import { downloadFilenameForVersion, type Db } from "./documents.shared";
-import { createDocumentVersion } from "./documents.lifecycle";
+import { createDocumentVersion, type NewDocumentVersion } from "./documents.lifecycle";
 import { isVersionConflict } from "./documents.markdown";
 // devLog comes from lib/chat/types (a leaf file — importing the whole chat
 // barrel here just for a logger would be a heavy dependency edge).
@@ -30,7 +30,7 @@ import { reportError } from "../../lib/observability/report";
 // The other pending changes of a document, for a decision
 // ---------------------------------------------------------------------------
 
-type ChangeMarks = {
+export type ChangeMarks = {
     id: string;
     del_w_id: string | null;
     ins_w_id: string | null;
@@ -54,6 +54,17 @@ export async function otherPendingChanges(db: Db, documentId: string, decidedEdi
 }
 
 /**
+ * The ids of the other pending changes a decision closes: those whose marks all left the file with a
+ * paragraph or a table row it removed. A change with a mark still in the file is not one of them.
+ */
+export function changesClosedBy(others: readonly ChangeMarks[], removedIds: readonly string[]): string[] {
+    const gone = new Set(removedIds);
+    return others
+        .filter((row) => wIdsOf(row).length > 0 && wIdsOf(row).every((id) => gone.has(id)))
+        .map((row) => row.id);
+}
+
+/**
  * Closes as rejected the other pending changes whose marks all left the file with a paragraph or a table
  * row the decision removed (their text no longer exists), with that decision's person, channel and version.
  * A change with a mark still in the file stays pending. Answers the ids it closed.
@@ -65,10 +76,7 @@ export async function closeRemovedChanges(
     db: Db,
     params: { documentId: string; others: ChangeMarks[]; removedIds: readonly string[]; userId: string; via: ResolveVia; versionId: string },
 ): Promise<string[]> {
-    const gone = new Set(params.removedIds);
-    const closedIds = params.others
-        .filter((row) => wIdsOf(row).length > 0 && wIdsOf(row).every((id) => gone.has(id)))
-        .map((row) => row.id);
+    const closedIds = changesClosedBy(params.others, params.removedIds);
     if (closedIds.length === 0) return closedIds;
     const { error } = await db
         .from("document_edits")
@@ -361,7 +369,41 @@ async function resolveEditOnce(
     return { ok: true, body: payload };
 }
 
-type ActiveForWrite = NonNullable<Awaited<ReturnType<typeof loadActiveVersion>>>;
+export type ActiveForWrite = NonNullable<Awaited<ReturnType<typeof loadActiveVersion>>>;
+
+/** Where the version a decision makes is stored. */
+export const resolvedVersionPath = (userId: string, documentId: string, active: ActiveForWrite): string =>
+    versionStorageKey(userId, documentId, randomUUID(), active.filename || "document.docx");
+
+/**
+ * The version row of a decision: the result of `active` with the decided
+ * changes, stored at `storagePath`. Every writer of a decision uses it.
+ */
+export function resolvedVersion(params: {
+    documentId: string;
+    userId: string;
+    active: ActiveForWrite;
+    storagePath: string;
+    bytes: ArrayBuffer;
+}): NewDocumentVersion {
+    const { documentId, userId, active, storagePath, bytes } = params;
+    return {
+        // A sealed version's result keeps its seal and author, whoever decides;
+        // otherwise the result is the deciding person's own work on the
+        // version they read (a held base keeps its hold either way).
+        authorship: active.training_stage
+            ? { kind: "copy", sourceVersionId: active.id }
+            : { kind: "author", userId },
+        document_id: documentId,
+        storage_path: storagePath,
+        source: "user_edit",
+        filename: active.filename || "document.docx",
+        file_type: active.file_type,
+        size_bytes: bytes.byteLength,
+        content_sha256: contentSha256(bytes),
+        base_version_id: active.id,
+    };
+}
 
 /**
  * Stores `bytes` as the next version of the document, made from `active`, and
@@ -400,24 +442,9 @@ export async function writeResolvedVersion(
             };
         return { ok: false, result: { ok: false, detail: "Failed to resolve edit", error } };
     }
-    const nextPath = versionStorageKey(userId, documentId, randomUUID(), active.filename || "document.docx");
+    const nextPath = resolvedVersionPath(userId, documentId, active);
     await uploadFile(nextPath, bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    const created = await createDocumentVersion(db, {
-        // A sealed version's result keeps its seal and author, whoever decides;
-        // otherwise the result is the deciding person's own work on the
-        // version they read (a held base keeps its hold either way).
-        authorship: active.training_stage
-            ? { kind: "copy", sourceVersionId: active.id }
-            : { kind: "author", userId },
-        document_id: documentId,
-        storage_path: nextPath,
-        source: "user_edit",
-        filename: active.filename || "document.docx",
-        file_type: active.file_type,
-        size_bytes: bytes.byteLength,
-        content_sha256: contentSha256(bytes),
-        base_version_id: active.id,
-    });
+    const created = await createDocumentVersion(db, resolvedVersion({ documentId, userId, active, storagePath: nextPath, bytes }));
     // The document moved on: nothing was written, so retry on the new state.
     if (isVersionConflict(created.error)) {
         await deleteFileBestEffort(nextPath, "edit-resolution-conflict");

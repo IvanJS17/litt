@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
     versionOnList: "v1",
     apply: vi.fn(),
     resolve: vi.fn(),
+    withdrawBatch: vi.fn(),
 }));
 vi.mock("../../../lib/supabase", () => ({
     createServerSupabase: () => ({
@@ -31,6 +32,8 @@ vi.mock("../../documents/documents.service", async (importOriginal) => ({
     getDocument: vi.fn(async () => (h.doc.ok ? { ok: true, doc: h.doc.data } : { ok: false, kind: h.doc.kind })),
     applyTrackedEditsToDocument: (...a: unknown[]) => h.apply(...a),
     resolveChanges: (...a: unknown[]) => h.resolve(...a),
+    readDocumentBatch: vi.fn(async () => [{ documentId: DOC_ID, pendingEditIds: [E1], decidedByPerson: false }]),
+    withdrawDocumentBatch: (...a: unknown[]) => h.withdrawBatch(...a),
     listPendingChanges: vi.fn(async () => ({
         ok: true,
         data: {
@@ -108,6 +111,7 @@ beforeEach(() => {
     h.versionOnList = V1;
     h.apply.mockReset();
     h.resolve.mockReset();
+    h.withdrawBatch.mockReset();
 });
 
 describe("edit_document", () => {
@@ -339,12 +343,14 @@ describe("who may", () => {
         ["withdraw_document_changes", { document_id: DOC_ID, base_version_id: V1, all: true }],
         ["prepare_document_batch", { documents: [{ document_id: DOC_ID, base_version_id: V1, edits: [{ find: "a", replace: "b", context_before: "", context_after: "" }] }] }],
         ["apply_document_batch", { documents: [{ document_id: DOC_ID, base_version_id: V1, edits: [{ find: "a", replace: "b", context_before: "", context_after: "" }] }], confirm: "x" }],
+        ["withdraw_document_batch", { batch_id: DOC_ID }],
     ])("%s is refused to a person in training (pasante), before anything is recorded or read", async (name, args) => {
         const { error, body } = await call(name, args, principal({}, "A"));
         expect(error).toBe(true);
         expect(body.code).toBe("training_stage_refused");
         expect(h.apply).not.toHaveBeenCalled();
         expect(h.resolve).not.toHaveBeenCalled();
+        expect(h.withdrawBatch).not.toHaveBeenCalled();
         expect(strictRows()).toEqual([]);
     });
 
@@ -354,6 +360,7 @@ describe("who may", () => {
         ["withdraw_document_changes", { document_id: DOC_ID, base_version_id: V1, all: true }],
         ["prepare_document_batch", { documents: [{ document_id: DOC_ID, base_version_id: V1, edits: [{ find: "a", replace: "b", context_before: "", context_after: "" }] }] }],
         ["apply_document_batch", { documents: [{ document_id: DOC_ID, base_version_id: V1, edits: [{ find: "a", replace: "b", context_before: "", context_after: "" }] }], confirm: "x" }],
+        ["withdraw_document_batch", { batch_id: DOC_ID }],
     ])("%s is refused to a person in the junior stage too (any training stage is mode A)", async (name, args) => {
         // A junior's workspace is mode A exactly like a pasante's (see mcp.principal.trainingStage.test.ts).
         const junior = principal({ workspaces: [{ id: "org-1", kind: "organization", mode: "A", authorizationEpoch: 1 }], defaultWorkspace: "org-1" }, "A");
@@ -363,6 +370,7 @@ describe("who may", () => {
         expect(body.code).toBe("training_stage_refused");
         expect(h.apply).not.toHaveBeenCalled();
         expect(h.resolve).not.toHaveBeenCalled();
+        expect(h.withdrawBatch).not.toHaveBeenCalled();
         expect(strictRows()).toEqual([]);
     });
 

@@ -7,24 +7,34 @@
 //   confirmation token for exactly these arguments on exactly these versions.
 // - apply_document_batch: writes what was prepared, to every document or none.
 //   The changes are proposals like edit_document's: nobody has accepted them,
-//   and this connection can still withdraw them document by document.
+//   and this connection can still withdraw them.
+// - withdraw_document_batch: the connection takes back everything a batch of its
+//   own proposed, in every document or none, while nobody has decided any of it.
+//   No confirmation, like withdraw_document_changes.
 //
 // The documents share one workspace and one matter (or have none). Word
 // comments are not taken: a comment has no row and could not be withdrawn.
-// Where the person is in any training stage both tools are refused.
+// Where the person is in any training stage the three tools are refused.
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { validateParagraphEdit, validateRowEdit, MAX_PARAGRAPH_EDITS, MAX_ROW_EDITS, type ParagraphEditInput, type RowEditInput } from "../../lib/docxEditInput";
+import { countCharacters } from "../../lib/documentTextSlices";
 import { reportError } from "../../lib/observability/report";
 import {
     applyDocumentEditBatch,
     currentStoredObject,
     previewDocumentEdits,
+    readDocumentBatch,
+    withdrawDocumentBatch,
+    BATCH_PARTLY_DECIDED_CODE,
     VERSION_CHANGED_CODE,
+    WITHDRAW_TOGETHER_CODE,
+    WOULD_CLOSE_OTHER_CHANGES_CODE,
+    type BatchDocumentChanges,
     type BatchDocumentEdits,
 } from "../documents/documents.service";
-import { recordMcpDocumentBatch } from "./mcp.calls";
+import { recordMcpDocumentBatch, recordMcpDocumentBatchWithdrawal } from "./mcp.calls";
 import { signTicket, verifyTicket } from "./mcp.tickets";
 import { defineMcpTool, mcpText, McpToolError, MCP_MAX_RESULT_CHARS, type McpCall } from "./mcp.tools";
 import {
@@ -34,6 +44,7 @@ import {
     MAX_EDITS_PER_CALL,
     MAX_REFUSAL_REASON_CHARS,
     paragraphEditSchema,
+    refuseChanges,
     refuseEdit,
     requireReleasable,
     rowEditSchema,
@@ -42,7 +53,7 @@ import {
 } from "./mcp.tools.documentChanges";
 import { emailOf } from "./mcp.tools.documentOps";
 import { recordEgressOrFail } from "./mcp.tools.documents";
-import { idSchema, loadDocument, untrusted, UNTRUSTED_NOTICE } from "./mcp.toolkit";
+import { idSchema, loadDocument, notFound, untrusted, UNTRUSTED_NOTICE } from "./mcp.toolkit";
 
 export const MAX_BATCH_DOCUMENTS = 20;
 /** The changes one confirmation covers, counted after the simulation: one edit with occurrence "all" makes several. */
@@ -83,13 +94,27 @@ const basesHash = (bases: readonly (readonly [string, string | null, string | nu
 
 const askedOf = (item: BatchItem): number => (item.edits?.length ?? 0) + (item.paragraph_edits?.length ?? 0) + (item.row_edits?.length ?? 0);
 
-/** A refusal about one document of the call, naming it, with the code a single edit would give. */
-async function named<T>(index: number, documentId: string, work: () => Promise<T>): Promise<T> {
+/**
+ * Where a document is in a list of ids, or -1. A caller may write an id in
+ * capitals and the database writes it in lower case: both name the same one.
+ */
+const indexOfDocument = (ids: readonly string[], documentId: string | undefined): number => {
+    const wanted = documentId?.toLowerCase();
+    return ids.findIndex((id) => id.toLowerCase() === wanted);
+};
+
+/**
+ * A refusal about one document, naming it, with the code a single edit would give. `index` is its place in the
+ * call's `documents`. A call that carries no list (a batch taken back by its id) gives null: the id alone says
+ * which document, and a place in a list the caller never wrote would point at another one.
+ */
+async function named<T>(index: number | null, documentId: string, work: () => Promise<T>): Promise<T> {
     try {
         return await work();
     } catch (error) {
         if (!(error instanceof McpToolError)) throw error;
-        throw new McpToolError(error.code, `documents[${index}] (${documentId}): ${error.message}`, error.suggestedAction, error.retry);
+        const where = index === null ? `Document ${documentId}` : `documents[${index}] (${documentId})`;
+        throw new McpToolError(error.code, `${where}: ${error.message}`, error.suggestedAction, error.retry);
     }
 }
 
@@ -198,7 +223,7 @@ export const prepareDocumentBatchTool = defineMcpTool({
                 const lines = preview.changes.map((change, number) => {
                     const deleted = clip(change.deleted_text);
                     const inserted = clip(change.inserted_text);
-                    characters += deleted.length + inserted.length;
+                    characters += countCharacters(deleted) + countCharacters(inserted);
                     const parts = [...(deleted ? [`delete «${deleted}»`] : []), ...(inserted ? [`insert «${inserted}»`] : [])];
                     return `${number + 1}. ${change.list}[${inCall(change.list, change.index)}]: ${parts.join(", ") || "(no text)"}`;
                 });
@@ -289,7 +314,7 @@ export const applyDocumentBatchTool = defineMcpTool({
     name: "apply_document_batch",
     title: "Apply prepared edits to several documents",
     description:
-        "Step 2: applies the batch prepare_document_batch simulated, to EVERY document or to none. Call it only after the person has seen the whole list and said yes, with the same documents and the confirm token of step 1. Each document gets a NEW version with its changes as pending tracked changes (not final until accepted); withdraw_document_changes takes them back document by document while nobody has decided them. If anything moved or the arguments differ, nothing is written. A second call with a used token writes nothing: the documents have moved on.",
+        "Step 2: applies the batch prepare_document_batch simulated, to EVERY document or to none. Call it only after the person has seen the whole list and said yes, with the same documents and the confirm token of step 1. Each document gets a NEW version with its changes as pending tracked changes (not final until accepted); while nobody has decided any of them, withdraw_document_batch takes the whole batch back, and withdraw_document_changes takes them back document by document. If anything moved or the arguments differ, nothing is written. A second call with a used token writes nothing: the documents have moved on.",
     inputSchema: z.object({
         documents: documentsSchema,
         confirm: z.string().max(2000).describe("The confirm_token of prepare_document_batch. Pass it only after the person has seen the list and said yes."),
@@ -367,7 +392,7 @@ export const applyDocumentBatchTool = defineMcpTool({
                     applied.error,
                     "Check each document with list_document_changes before preparing anything again.",
                 );
-            const index = args.documents.findIndex((d) => d.document_id === applied.documentId);
+            const index = indexOfDocument(args.documents.map((d) => d.document_id), applied.documentId);
             const refuse = async (): Promise<never> => {
                 if (applied.code === VERSION_CHANGED_CODE || applied.code === "batch_stale")
                     throw new McpToolError("batch_stale", "This document changed after the changes were prepared. Nothing was written.", AGAIN);
@@ -407,7 +432,148 @@ export const applyDocumentBatchTool = defineMcpTool({
             })),
             summary: `${changeCount} tracked change(s) proposed in ${applied.documents.length} document(s). The text is not final until they are accepted.`,
             next_step:
-                "Tell the person what was proposed. To accept or reject, call list_document_changes and resolve_document_changes per document; withdraw_document_changes takes these proposals back, one document at a time.",
+                "Tell the person what was proposed. To accept or reject, call list_document_changes and resolve_document_changes per document. While nobody has decided any of them, withdraw_document_batch with this batch_id takes the whole batch back; withdraw_document_changes takes them back one document at a time.",
+        });
+    },
+});
+
+// ---------------------------------------------------------------------------
+// withdraw_document_batch
+// ---------------------------------------------------------------------------
+
+/**
+ * The batch's documents as this connection sees them. A batch that does not
+ * exist and another connection's are answered alike.
+ */
+async function ownBatch(call: McpCall, batchId: string): Promise<BatchDocumentChanges[]> {
+    const documents = await readDocumentBatch(call.db, { batchId: batchId.toLowerCase(), originGrantId: call.principal.grantId });
+    if (documents.length === 0) throw notFound("The batch");
+    return documents;
+}
+
+const BY_DOCUMENT = "Withdraw what is left document by document with withdraw_document_changes.";
+
+export const withdrawDocumentBatchTool = defineMcpTool({
+    name: "withdraw_document_batch",
+    title: "Withdraw your own batch of changes",
+    description:
+        "Takes back EVERYTHING a batch of apply_document_batch proposed that nobody has decided, in all its documents or in none. No confirmation is needed. Each document with pending changes of the batch gets a NEW version with the original text in their place; the versions with the tracked changes stay. Give batch_id, as apply_document_batch returned it and list_document_changes shows it. If a person already accepted or rejected any change of the batch, nothing is written (batch_partly_decided): use withdraw_document_changes document by document for what is left. Documents with nothing pending are skipped and listed in nothing_pending. A refusal about one document (as withdraw_document_changes would give it) refuses the whole call and names it. It cannot withdraw what another connection proposed. Only editors of every document it writes.",
+    inputSchema: z.object({ batch_id: idSchema("batch_id") }),
+    scope: "litt.write",
+    lane: "write",
+    readOnly: false,
+    // The owner's decision: no confirmation. It only undoes this connection's own proposals.
+    destructive: false,
+    // A second call finds nothing pending.
+    idempotent: true,
+    heavy: "sync",
+    audit: "strict",
+    // The call is about several documents: none is named as its own.
+    auditRefs: () => ({}),
+    // The batch's first document, in id order, places the call.
+    resolveWorkspace: async (args, call) => {
+        const [first] = await ownBatch(call, args.batch_id);
+        return named(null, first.documentId, () => editorWorkspace(call, first.documentId));
+    },
+    handler: async (args, call) => {
+        const batchId = args.batch_id.toLowerCase();
+        const documents = await ownBatch(call, batchId);
+        const indexOf = (documentId: string | undefined) => indexOfDocument(documents.map((d) => d.documentId), documentId);
+        const pending = documents.filter((d) => d.pendingEditIds.length > 0);
+        const nothingPending = documents.filter((d) => d.pendingEditIds.length === 0).map((d) => d.documentId);
+
+        // Every document to be written is one the person may reach, in the call's workspace.
+        for (const d of pending) {
+            await named(null, d.documentId, async () => {
+                if ((await editorWorkspace(call, d.documentId)) !== call.workspace)
+                    throw new McpToolError("mixed_workspace", "This document is in another workspace than the first one of the batch. Nothing was written.", BY_DOCUMENT);
+            });
+        }
+        const decided = documents.filter((d) => d.decidedByPerson).map((d) => d.documentId);
+        if (decided.length)
+            throw new McpToolError(
+                BATCH_PARTLY_DECIDED_CODE,
+                `A person already accepted or rejected changes of this batch in ${decided.join(", ")}. Nothing was written.`,
+                BY_DOCUMENT,
+            );
+
+        const items: { documentId: string; baseVersionId: string; editIds: string[] }[] = [];
+        let projectId: string | null = null;
+        for (const d of pending) {
+            await named(null, d.documentId, async () => {
+                const { doc } = await loadDocument(call, d.documentId);
+                const versionId = doc.current_version_id;
+                if (!versionId) throw new McpToolError("no_version", "This document has no version yet.");
+                // As its sibling tools: nothing is done on a version held for a mentor's approval.
+                await requireReleasable(call, d.documentId, versionId);
+                projectId ??= typeof doc.project_id === "string" ? doc.project_id : null;
+                items.push({ documentId: d.documentId, baseVersionId: versionId, editIds: d.pendingEditIds });
+            });
+        }
+
+        const done = await withdrawDocumentBatch(call.db, {
+            batchId,
+            originGrantId: call.principal.grantId,
+            userId: call.principal.userId,
+            userEmail: await emailOf(call),
+            documents: items,
+        });
+        if (!done.ok) {
+            const { failure, documentId } = done;
+            const refuse = async (): Promise<never> => {
+                if (failure.kind === "conflict") {
+                    if (failure.code === VERSION_CHANGED_CODE)
+                        throw new McpToolError(failure.code, "This document changed while the batch was being withdrawn. Nothing was written.", "Call withdraw_document_batch again.");
+                    if (failure.code === WOULD_CLOSE_OTHER_CHANGES_CODE)
+                        throw new McpToolError(failure.code, `${failure.detail} Nothing was written.`, "To reject them, call resolve_document_changes, which the person confirms.");
+                    if (failure.code === WITHDRAW_TOGETHER_CODE)
+                        throw new McpToolError(
+                            failure.code,
+                            `${failure.detail} Nothing was written.`,
+                            "Withdraw those on this document with withdraw_document_changes (or all of this connection's there, with all: true), then call withdraw_document_batch again.",
+                        );
+                    if (failure.code === BATCH_PARTLY_DECIDED_CODE) throw new McpToolError(failure.code, failure.detail, BY_DOCUMENT);
+                }
+                if (failure.kind === "unavailable" && failure.code === "batch_unconfirmed")
+                    throw new McpToolError(failure.code, failure.detail, "Check each document with list_document_changes before calling this again.");
+                refuseChanges(failure, "withdraw document batch");
+            };
+            // Named as the batch holds it, and only when it is one of the batch's.
+            const at = indexOf(documentId);
+            return at >= 0 ? named(null, documents[at].documentId, refuse) : refuse();
+        }
+
+        if (done.documents.length) {
+            try {
+                await recordMcpDocumentBatchWithdrawal(call.db, {
+                    principal: call.principal,
+                    workspace: call.workspace,
+                    projectId,
+                    batchId,
+                    documents: done.documents,
+                });
+            } catch (error) {
+                // The withdrawal is made and recorded on its rows; the strict row of this call already names the person.
+                reportError(error, { tags: { component: "mcp", operation: "mcp.document_batch_event" } });
+            }
+        }
+        const withdrawn = done.documents.reduce((sum, d) => sum + d.withdrawnEditIds.length, 0);
+        return mcpText({
+            batch_id: batchId,
+            withdrawn,
+            documents: done.documents.map((d) => ({
+                document_id: d.documentId,
+                previous_version_id: d.fromVersionId,
+                version_id: d.versionId,
+                version_number: d.versionNumber,
+                withdrawn_edit_ids: d.withdrawnEditIds,
+                closed_edit_ids: d.closedEditIds,
+                remaining_pending: d.remainingPending,
+            })),
+            nothing_pending: nothingPending,
+            summary: withdrawn
+                ? `${withdrawn} change(s) withdrawn in ${done.documents.length} document(s), each as a new version. The versions with the tracked changes were kept.`
+                : "This batch has no pending change left. Nothing was written.",
         });
     },
 });

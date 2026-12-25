@@ -21,7 +21,15 @@ import { failure, type ServiceResult } from "../../lib/serviceResult";
 import { isVersionHeld } from "../../lib/trainingRelease";
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
-import { closeRemovedChanges, otherPendingChanges, wIdsOf, writeResolvedVersion, type ResolveVia } from "./documents.edits";
+import {
+    closeRemovedChanges,
+    otherPendingChanges,
+    wIdsOf,
+    writeResolvedVersion,
+    type ActiveForWrite,
+    type ChangeMarks,
+    type ResolveVia,
+} from "./documents.edits";
 
 /** The most changes one decision covers: each one is looked up in the file. */
 export const MAX_CHANGES_PER_DECISION = 100;
@@ -242,32 +250,39 @@ export type ResolvedChanges = {
     training_held: boolean;
 };
 
+export type ResolutionRequest = {
+    mode: "accept" | "reject";
+    documentId: string;
+    editIds: string[];
+    expectedVersionId: string;
+    userId: string;
+    userEmail?: string | null;
+    withdrawingGrantId?: string;
+    /** Refuse a current version that is not a Word file (`not_a_word_document`). */
+    wordOnly?: boolean;
+    /** The changes are a batch's: a later change outside it cannot be added to the call. */
+    wholeBatch?: boolean;
+};
+
+/** A decision worked out and not yet written. */
+export type ResolutionPlan = {
+    /** The version the changes are decided on. */
+    active: ActiveForWrite;
+    editIds: string[];
+    /** The file with the decision applied. */
+    bytes: ArrayBuffer;
+    /** The document's other pending changes, and the marks the result no longer has. */
+    others: ChangeMarks[];
+    removedIds: string[];
+};
+
 /**
- * Accepts or rejects exactly `editIds` on the document's current version,
- * which must still be `expectedVersionId`, as one new version. Nothing is
- * written when the document changed, an id is no longer pending, or a change
- * is no longer in the file.
- *
- * With `withdrawingGrantId` a connected application takes back its own
- * proposals: only a rejection, every id proposed by that connection, and
- * nothing written when it would also take another connection's or person's
- * pending change, or part of one, out of the file, or only part of another
- * change of its own.
+ * The part of a decision that writes nothing: access, the current version, the
+ * rows, the engine and, on a withdrawal, the rules about what it may take.
+ * resolveChanges writes its result; a batch withdrawal writes several at once.
  */
-export async function resolveChanges(
-    db: Db,
-    params: {
-        mode: "accept" | "reject";
-        documentId: string;
-        editIds: string[];
-        expectedVersionId: string;
-        userId: string;
-        userEmail?: string | null;
-        via: ResolveVia;
-        withdrawingGrantId?: string;
-    },
-): Promise<ServiceResult<ResolvedChanges>> {
-    const { documentId, userId, mode, via, withdrawingGrantId } = params;
+export async function planResolution(db: Db, params: ResolutionRequest): Promise<ServiceResult<ResolutionPlan>> {
+    const { documentId, userId, mode, withdrawingGrantId } = params;
     const editIds = [...new Set(params.editIds)];
     if (withdrawingGrantId !== undefined && mode !== "reject") return failure("validation", "A withdrawal only rejects");
     if (editIds.length === 0) return failure("validation", "No changes to decide");
@@ -281,6 +296,8 @@ export async function resolveChanges(
 
     const active = await loadActiveVersion(documentId, db);
     if (!active) return failure("not_found", "No file to edit");
+    if (params.wordOnly && !DOCX_TYPES.has((active.file_type ?? "").toLowerCase()))
+        return failure("unprocessable", "Only the changes of a Word document can be withdrawn here.", "not_a_word_document");
     if (active.id !== params.expectedVersionId)
         return failure("conflict", "This document changed. List its changes again.", VERSION_CHANGED_CODE);
 
@@ -339,14 +356,46 @@ export async function resolveChanges(
         if (halved.length)
             return failure(
                 "conflict",
-                `This connection made ${halved.length} later change(s) on the text these proposed. Withdraw them in the same call: ${halved.slice(0, MAX_NAMED_CHANGES).map((row) => row.id).join(", ")}${halved.length > MAX_NAMED_CHANGES ? ", and more" : ""}.`,
+                `This connection made ${halved.length} later change(s) on the text these proposed. ${params.wholeBatch ? "They are not part of this batch" : "Withdraw them in the same call"}: ${halved.slice(0, MAX_NAMED_CHANGES).map((row) => row.id).join(", ")}${halved.length > MAX_NAMED_CHANGES ? ", and more" : ""}.`,
                 WITHDRAW_TOGETHER_CODE,
             );
     }
     const bytes: Buffer = Buffer.from(step.bytes);
     const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    return { ok: true, data: { active, editIds, bytes: ab, others, removedIds } };
+}
 
-    const written = await writeResolvedVersion(db, { documentId, userId, active, bytes: ab });
+/**
+ * Accepts or rejects exactly `editIds` on the document's current version,
+ * which must still be `expectedVersionId`, as one new version. Nothing is
+ * written when the document changed, an id is no longer pending, or a change
+ * is no longer in the file.
+ *
+ * With `withdrawingGrantId` a connected application takes back its own
+ * proposals: only a rejection, every id proposed by that connection, and
+ * nothing written when it would also take another connection's or person's
+ * pending change, or part of one, out of the file, or only part of another
+ * change of its own.
+ */
+export async function resolveChanges(
+    db: Db,
+    params: {
+        mode: "accept" | "reject";
+        documentId: string;
+        editIds: string[];
+        expectedVersionId: string;
+        userId: string;
+        userEmail?: string | null;
+        via: ResolveVia;
+        withdrawingGrantId?: string;
+    },
+): Promise<ServiceResult<ResolvedChanges>> {
+    const { documentId, userId, mode, via, withdrawingGrantId } = params;
+    const planned = await planResolution(db, params);
+    if (!planned.ok) return planned;
+    const { active, editIds, bytes, others, removedIds } = planned.data;
+
+    const written = await writeResolvedVersion(db, { documentId, userId, active, bytes });
     if (written === "retry")
         return failure("conflict", "This document changed. List its changes again.", VERSION_CHANGED_CODE);
     if (!written.ok) {

@@ -325,6 +325,54 @@ export function buildWorld() {
                 return { document_id: item.document_id, version_id: row.id, version_number: row.version_number };
             });
         },
+        // Like the SQL function: nobody decided any of the batch, the call takes every pending change of it,
+        // each document is still on the version and object named; then all of it is written, or nothing.
+        withdraw_document_edit_batch: (args) => {
+            const items = args.p_items as { document_id: string; base_version_id: string; base_storage_path: string; version: Row; edit_ids: string[]; closed_edit_ids: string[] }[];
+            const refuse = (code: string, message: string, details?: string) => {
+                throw { code, message, details };
+            };
+            if (!args.p_batch_id || !args.p_grant_id || !args.p_user_id || !Array.isArray(items) || items.length < 1 || items.length > 20)
+                refuse("22023", "invalid_edit_batch");
+            const keys = ["document_id", "base_version_id", "base_storage_path", "version", "edit_ids", "closed_edit_ids"];
+            if (items.some((item) => Object.keys(item).length !== keys.length || keys.some((key) => !(key in item)) || item.edit_ids.length === 0))
+                refuse("22023", "invalid_edit_batch");
+            if (new Set(items.map((item) => item.document_id)).size !== items.length) refuse("22023", "duplicate_document");
+            const rows = () => tables.document_edits ?? [];
+            const own = (row: Row) => row.batch_id === args.p_batch_id && row.origin_grant_id === args.p_grant_id;
+            const decided = rows().find((r) => own(r) && (r.status === "accepted" || (r.status === "rejected" && r.resolved_via !== "mcp_withdrawal")));
+            if (decided) refuse("P0001", "batch_partly_decided", String(decided.document_id));
+            const listed = new Set(items.flatMap((item) => item.edit_ids));
+            const left = rows().find((r) => own(r) && r.status === "pending" && !listed.has(String(r.id)));
+            if (left) refuse("P0001", "batch_changed", String(left.document_id));
+            const pendingOf = (documentId: string, id: string) =>
+                rows().find((r) => r.id === id && r.document_id === documentId && r.origin_grant_id === args.p_grant_id && r.status === "pending");
+            for (const item of items) {
+                const doc = tables.documents.find((d) => d.id === item.document_id);
+                const base = tables.document_versions.find((v) => v.id === item.base_version_id && v.document_id === item.document_id && !v.deleted_at);
+                if (!doc || doc.trashed_at || doc.current_version_id !== item.base_version_id || base?.storage_path !== item.base_storage_path)
+                    refuse("P0001", "document_version_conflict", item.document_id);
+                const named = [...item.edit_ids, ...item.closed_edit_ids];
+                if (
+                    new Set(named).size !== named.length ||
+                    item.edit_ids.some((id) => pendingOf(item.document_id, id)?.batch_id !== args.p_batch_id) ||
+                    item.closed_edit_ids.some((id) => !pendingOf(item.document_id, id))
+                )
+                    refuse("P0001", "changes_changed", item.document_id);
+            }
+            return items.map((item) => {
+                const row = rpcs.create_document_version({ p_document_id: item.document_id, p_version: item.version, p_activate: true }) as Row;
+                for (const id of [...item.edit_ids, ...item.closed_edit_ids])
+                    Object.assign(pendingOf(item.document_id, id)!, {
+                        status: "rejected",
+                        resolved_at: new Date().toISOString(),
+                        resolved_by: args.p_user_id,
+                        resolved_via: "mcp_withdrawal",
+                        resolved_version_id: row.id,
+                    });
+                return { document_id: item.document_id, version_id: row.id, version_number: row.version_number };
+            });
+        },
         // A new version, active at once (what documents.lifecycle asks of the database).
         create_document_version: (args) => {
             const meta = args.p_version as Row;

@@ -13,7 +13,11 @@ Sections below that say a PR is pending or a test is flaky were written before t
 
 **Open:**
 
-- withdrawing a whole batch at once, all or none; today it is withdrawn document by document;
+- `withdraw_document_batch` is refused whole when the batch's first document by id is in the Papelera or out of the
+  person's reach, even with nothing pending there: the others are withdrawn one at a time;
+- its reply does not say whether a new version is held for a mentor's approval (`training_held`), as the
+  withdrawal of one document does;
+- the `mcp.document_batch_withdrawn` event is written after the transaction, best effort, like the applied one;
 - a process that dies between storing the files and the transaction leaves objects no row references, as the
   single-document edit does; nothing sweeps them;
 - no cap on the bytes of a batch: 20 large documents are built and stored in one call (one `sync` heavy slot);

@@ -18,6 +18,8 @@
 //   documents.paragraphs.ts — a Word version read by paragraph number
 //   documents.trackedEdits.ts — apply tracked-change edits as a new version
 //   documents.editBatch.ts — the same edits over several documents, all or none
+//   documents.batchWithdrawal.ts — a connection takes a whole batch back, all or none
+//   documents.batchCommit.ts — storage and the one database call of those two
 //   documents.trainingApproval.ts — approve a pasante's sealed version
 //   documents.authorship.ts — estimated authorship of a version (training)
 //   documents.convert.ts   — convert between Markdown, Word and PDF as a new document
@@ -105,6 +107,13 @@ export {
     type BatchDocumentEdits,
     type DocumentEditPreview,
 } from "./documents.editBatch";
+export {
+    readDocumentBatch,
+    withdrawDocumentBatch,
+    BATCH_PARTLY_DECIDED_CODE,
+    type BatchDocumentChanges,
+    type WithdrawnBatchDocument,
+} from "./documents.batchWithdrawal";
 
 export {
     saveMarkdownEdit,
