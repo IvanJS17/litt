@@ -808,6 +808,8 @@ export const withdrawDocumentChangesTool = defineMcpTool({
             );
         const { doc } = await loadDocument(call, args.document_id);
         if (doc.current_version_id !== args.base_version_id) throw moved();
+        // As its sibling tools: nothing is done on a version held for a mentor's approval.
+        await requireReleasable(call, args.document_id, args.base_version_id);
 
         const grantId = call.principal.grantId;
         const reader = { documentId: args.document_id, userId: call.principal.userId, userEmail: await emailOf(call) };

@@ -2561,6 +2561,17 @@ describe("a connection withdrawing what it proposed (withdraw_document_changes)"
     }
     const twoInsertions = { paragraph_edits: [{ op: "insert_after", anchor: 1, text: ADDED }, { op: "insert_before", anchor: 2, text: SECOND }] };
 
+    it("refuses a version held for approval, as editing and deciding do", async () => {
+        const mine = await connectAs("owner");
+        const edits = [substitute("primera", "segunda", "cláusula ", ".")];
+
+        const refused = await tool(mine.token, "withdraw_document_changes", { document_id: DOC_HELD, base_version_id: VERSION_HELD, all: true });
+        const edited = await tool(mine.token, "edit_document", { document_id: DOC_HELD, base_version_id: VERSION_HELD, edits });
+
+        expect([refused.code, edited.code]).toEqual(["training_approval_required", "training_approval_required"]);
+        expect(h.written).toEqual([]);
+    });
+
     it("takes back its own proposals with no confirmation, as a new version, and records it apart from a confirmed rejection", async () => {
         await contract(FIRST, LAST);
         const mine = await connectAs("owner");
