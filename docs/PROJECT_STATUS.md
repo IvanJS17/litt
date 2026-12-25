@@ -11,27 +11,30 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261225b`, tag `prod-20261225b`, commit `1db142779` (full SHA
-  `1db1427798e4918031c1553e933e63c02e78d8de`, the merge of #692), deployed on 2026-12-25, with no migration. It
-  publishes the new start page (`/`) and the Terms and the Notice of privacy of 2026-12-25 (`LEGAL_VERSION`
-  `2026-12-25`: every account accepts them again). The page's pictures are licensed artwork that cannot be
-  published as files: they are not in this repository but in a private one, and the production build adds them
-  (`--build-context portada-arte`); `deploy/prod/litt-deploy.sh` now refuses a frontend image without them
-  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261225a` (`65b1c67ec`, #691), whose
-  images stay on the server for a rollback; a database backup was taken just before (09:28 UTC). Checked after the
-  deploy: the public health address (`/api/health`), `LITT_SOURCE_COMMIT` and the running images give that
-  commit; the services of the stack that have a health check were healthy (`litt-whatsapp` and `litt-rest` have
-  none, so no health was read for them) and no error is in the logs of the backend and the web container
-  in the ten minutes after the start; the other domains of the shared proxy and the Word manifest answer as
-  before; `/` answers 200 with the page, its pictures and `og.png`, the «Código fuente» link points to that commit, and
-  `/privacidad` and `/terminos` carry «25 de diciembre de 2026»; the designer's checks (`visitante.mjs` at 1440
-  and 390 px, `discos.mjs`, `revisa.mjs`) were run against production. Not checked: any signed-in flow.
-- **Merged and not deployed:** #694: a new version of a document is numbered after every version it has, whatever
-  their source (before, two versions in a row from a source other than an upload or an edit got the same number
-  and the second was refused, so the matter's index could be rewritten only once); and `update_note_document`,
-  with which a connected application rewrites a note it created, as a new version, instead of creating another
-  note: 89 tools on `main` ([`mcp-server.md`](mcp-server.md), «A living note»). It carries one migration
-  (`20261225_01_litt_version_number_all_sources.sql`).
+- **Deploy:** `20261225c`, tag `prod-20261225c`, commit `5cd3f13a9` (full SHA
+  `5cd3f13a9f767bb0e419ec1b86a71ba4dc31410c`, the merge of #694), deployed on 2026-12-25, with one migration
+  (`20261225_01_litt_version_number_all_sources.sql`). It carries #694 (a new version of a document is numbered
+  after every version it has, and `update_note_document`) and #695 (the start page runs without its pictures).
+  Like every build since `20261225b`, the frontend image was built with the start page's pictures from the private
+  repository (`--build-context portada-arte`), checked against `frontend/landing/arte.sha256`
+  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261225b` (`1db142779`, #692), whose
+  images stay on the server for a rollback; a database backup was taken just before (11:37 UTC). Checked after the
+  deploy: the public health address (`/api/health`), the server's release file and the backend's start line give
+  that commit, and the services of the stack that have a health check were healthy (`litt-whatsapp` and `litt-rest`
+  have none, so no health was read for them). No error line is in the backend's log since its start; 389
+  migrations are applied, the new one among them; the function that numbers versions has no source filter and
+  keeps its grants; the catalog of connected-apps tools has 89, `update_note_document` among them, and the service
+  behind it refuses a document that does not exist; the connected-applications endpoint answers `401` without a
+  token; the other domains of the shared proxy and the Word manifest answer as before; `/`, `/login`,
+  `/privacidad`, `/terminos` and `/help` answer 200, and so do `og.png` and one picture of the start page. The
+  deploy rewrites no document: a matter's index that had stopped being rewritten is written again by the next
+  change that asks for the index. Not checked: any signed-in flow, `update_note_document` from a real connected
+  application, and the designer's checks of the start page, which were not run again.
+- **Merged and not deployed:** #696: a connected application takes back, with no confirmation, the tracked changes
+  it proposed itself and nobody has accepted or rejected (`withdraw_document_changes`, 90 tools on `main`;
+  [`mcp-server.md`](mcp-server.md), «Withdrawing its own proposals»); each tracked change keeps the connection that
+  proposed it; and the confirmation of `resolve_document_changes` is only good in the workspace it was given in.
+  It carries one migration (`20261225_02_litt_document_edits_proposer.sql`).
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -122,6 +125,11 @@
     some out, sub-folders included ([`mcp-server.md`](mcp-server.md), «Searching document text»).
   - `20261225b` (`1db142779`, 2026-12-25): #692, the new start page and the Terms and the Notice of privacy of
     2026-12-25 (with «Cambios de ley», «Revisar fundamentos» and the pictures kept out of this repository).
+  - `20261225c` (`5cd3f13a9`, 2026-12-25, with a migration): #693, this file; #695, the start page runs without its
+    pictures and the artwork check also guards the folder root; #694, a new version of a document is numbered
+    after every version it has, whatever their source (the matter's index could be rewritten only once), and
+    `update_note_document`, with which a connected application rewrites a note it created, as a new version
+    ([`mcp-server.md`](mcp-server.md), «A living note»).
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
@@ -351,7 +359,7 @@
   open items). After `20261130a`: the health endpoint reported that commit, there were no backend errors, and the
   other domains of the shared proxy were unchanged. The conversion of a synthetic `.docx` inside the container was
   last run after `20261127a`.
-- **Migrations:** 389 files in `backend/migrations` on `main` (the last is `20261225_01_litt_version_number_all_sources.sql`; how many are applied in production: see the server, the ledger table; this file no longer carries it). At `20261201d`: 307 files, 307 applied. `20261201d` carried none. `20261201c` applied
+- **Migrations:** 390 files in `backend/migrations` on `main` (the last is `20261225_02_litt_document_edits_proposer.sql`; how many are applied in production: see the server, the ledger table; this file no longer carries it). At `20261201d`: 307 files, 307 applied. `20261201d` carried none. `20261201c` applied
   `20261201_01_litt_firm_key_member_limit.sql` (306 before, 307 after). `20261201b` carried none (306 before and
   after). `20261201a` applied `20261130_01_litt_activation_checks_base.sql` and
   `20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql` (304 before). `20261128f` applied
@@ -379,7 +387,7 @@
 | Current Terms required by the server | on | Since `20261128a` (#370): a signed-in request or a connected-application tool call, prompt or resource read from a person who has not accepted the current version is refused (its handshake and tool list still answer), except the routes listed in `backend/src/lib/termsGate.ts`. [`backend-architecture.md`](backend-architecture.md) |
 | Firm profile, settings map, managed accounts, text size, Light/Dark/Auto theme | on | [`firm-profile.md`](firm-profile.md), [`settings-map.md`](settings-map.md), [`managed-accounts.md`](managed-accounts.md), [`design-system.md`](design-system.md) |
 | Notion and Airtable connectors (per person and per workspace) | on | Suggested one-click MCP presets. No firm-shared connector. [`connectors.md`](connectors.md) |
-| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). MCP v2 layer 0 since `20261224c` (#673), layer 1a since `20261224d` (#676), layer 1b since `20261224e` (#678), layer 1c since `20261224f` (#680), layer 1d since `20261224h` (#682) and a retainer's requests since `20261224i` (#684), 86 tools; the two temporary tools of the panel test since `20261224l` (#689): 88 tools in production. Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
+| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). MCP v2 layer 0 since `20261224c` (#673), layer 1a since `20261224d` (#676), layer 1b since `20261224e` (#678), layer 1c since `20261224f` (#680), layer 1d since `20261224h` (#682) and a retainer's requests since `20261224i` (#684), 86 tools; the two temporary tools of the panel test since `20261224l` (#689), 88 tools; `update_note_document` since `20261225c` (#694): 89 tools in production. Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
 | Chat subagents, web search | on (compose default `enabled`) | [`subagents.md`](subagents.md), [`web-search.md`](web-search.md) |
 | Account links (sign-up confirmation, e-mail change, password recovery) | on | Work in any browser since `20261118a` (#247) and `20261118c` (#249). |
 | Connected apps (Settings) | on | Redesigned in `20261118d` (#252); review notes in `20261118e` (#254). |
