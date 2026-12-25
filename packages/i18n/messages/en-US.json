@@ -3283,13 +3283,14 @@
           }
         },
         "s6": {
-          "heading": "Exporting one document's file",
+          "heading": "Exporting documents' files",
           "items": {
-            "i1": "Ask it to export a document: only that one document's file goes into the conversation, never a whole matter and never a zip.",
-            "i2": "It takes two steps. First LiTT tells your app which file would leave (name, version, size), without sending anything, and your app asks you. The file goes into the conversation when you confirm. The confirmation expires after 10 minutes.",
-            "i3": "It follows the same rule as downloading in LiTT: you must be able to open the document, and a pasante’s draft that a mentor has not approved cannot leave.",
-            "i4": "Files up to 5 MB. A larger one is downloaded in LiTT.",
-            "i5": "Every export is recorded: who, which document and version, and the size. Never the content."
+            "i1": "Ask it for up to 25 chosen documents at once. They go into the conversation as separate files: never a zip and never the whole matter. All of them must belong to the same firm, or all to your personal space.",
+            "i2": "It takes two steps. First your app shows you the whole list, with the name each file will have, and asks you once, without sending anything. The files go when you confirm. The confirmation expires after 10 minutes.",
+            "i3": "You can ask it to name them by your firm’s naming convention: tell it what that is and check the names in the list before you confirm.",
+            "i4": "Each file follows the same rule as downloading in LiTT: you must be able to open the document, and a pasante’s draft that a mentor has not approved cannot leave. If one document of the list cannot leave, none is sent and your app tells you which.",
+            "i5": "A file over 5 MB is downloaded in LiTT. If together they are over 5 MB, they arrive in several rounds.",
+            "i6": "Every file that leaves is recorded: who, which document and version, and the size. Never its name or content."
           }
         },
         "s7": {
@@ -7009,8 +7010,8 @@
       "chartLabel": "Use of AI keys by day",
       "none": "No use in this period yet.",
       "activity": "{requests, plural, one {# request} other {# requests}}, {amounts}",
-        "credits": "{credits} LandingAI credits",
-        "creditsNotice": "LandingAI bills in credits, estimated at USD 0.01 each. They are counted from when LiTT started recording them: earlier readings do not appear.",
+      "credits": "{credits} LandingAI credits",
+      "creditsNotice": "LandingAI bills in credits, estimated at USD 0.01 each. They are counted from when LiTT started recording them: earlier readings do not appear.",
       "total": "{activity} in total.",
       "totalWithCost": "{activity} in total, {cost}.",
       "cost": "{amount} at list price",
@@ -7050,8 +7051,8 @@
         "training": "Training",
         "radar": "Deadline radar",
         "client_work": "Client work",
-          "scan_reading": "Scan reading (LandingAI)",
-          "deed_extract": "Key data with LandingAI Extract"
+        "scan_reading": "Scan reading (LandingAI)",
+        "deed_extract": "Key data with LandingAI Extract"
       }
     },
     "appearance": {
@@ -8314,7 +8315,7 @@
         "remove_document": "Remove a document (to the Papelera)",
         "restore_document": "Restore a document from the Papelera",
         "list_matter_trash": "List a matter's Papelera",
-        "export_document": "Export one document's file",
+        "export_documents": "Export documents' files",
         "share_matter": "Share a matter with a person of the firm",
         "share_chat": "Share a conversation with a person of the firm",
         "create_playbook": "Create a playbook",
