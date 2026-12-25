@@ -248,11 +248,13 @@ export async function applyDocumentEditBatch(
   if (!committed.error && committed.data)
     return answer(new Map(committed.data.map((row) => [row.version_id, row.version_number])));
 
-  reportError(committed.error, { tags: { component: "documents", operation: "documents.edit_batch" } });
-  if (provesNothingWritten(committed.error)) {
+  const { details, message } = (committed.error ?? {}) as { details?: unknown; message?: unknown };
+  const nothingWritten = provesNothingWritten(committed.error);
+  // A document that moved on while the batch was written is an answer for the caller, not a failure to report.
+  const stale = nothingWritten && message === "document_version_conflict";
+  if (!stale) reportError(committed.error, { tags: { component: "documents", operation: "documents.edit_batch" } });
+  if (nothingWritten) {
     await discardUploads(uploaded);
-    const { details, message } = committed.error as { details?: unknown; message?: unknown };
-    const stale = message === "document_version_conflict";
     return {
       ok: false,
       code: stale ? "batch_stale" : "batch_not_written",

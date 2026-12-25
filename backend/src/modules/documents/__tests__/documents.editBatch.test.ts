@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
     uploaded: [] as { path: string; size: number; content: Buffer }[],
     deleted: [] as string[],
     room: vi.fn(async (..._args: unknown[]) => undefined),
+    report: vi.fn(),
 }));
 vi.mock("../../../lib/storage", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../lib/storage")>()),
@@ -22,6 +23,10 @@ vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
     requireStorageRoom: h.room,
 }));
 vi.mock("../documents.indexing", () => ({ processDocumentTextInline: vi.fn(async () => undefined) }));
+vi.mock("../../../lib/observability/report", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../lib/observability/report")>()),
+    reportError: h.report,
+}));
 
 import { buildWorld, DOC_PUBLIC, PEOPLE, VERSION_PUBLIC } from "../../../__tests__/helpers/mcpToolsWorld";
 import { applyDocumentEditBatch, previewDocumentEdits, type BatchDocumentEdits } from "../documents.editBatch";
@@ -79,6 +84,7 @@ beforeEach(async () => {
     h.uploaded = [];
     h.deleted = [];
     h.room.mockClear();
+    h.report.mockClear();
     h.bytes.set("p/1", await word(["La Parte A paga la renta.", "Firmas."]));
     h.bytes.set("p/9", await word(["La Parte A paga la renta.", "Firmas."]));
 });
@@ -189,6 +195,8 @@ describe("a batch is written whole or not at all", () => {
         const out = await apply(db);
 
         expect(out).toMatchObject({ ok: false, code: "batch_stale", documentId: OTHER_DOC });
+        // An answer for the caller, who prepares again: not a failure to report.
+        expect(h.report).not.toHaveBeenCalled();
         expect(h.deleted).toEqual(h.uploaded.map((u) => u.path));
         expect(h.deleted).toHaveLength(2);
         expect(tables.document_edits).toEqual([]);
@@ -220,6 +228,7 @@ describe("a batch is written whole or not at all", () => {
         const out = await apply(db);
 
         expect(out).toMatchObject({ ok: false, code: "batch_unconfirmed" });
+        expect(h.report).toHaveBeenCalledTimes(1);
         expect(h.uploaded).toHaveLength(2);
         expect(h.deleted).toEqual([]);
         expect(tables.document_edits).toEqual([]);
