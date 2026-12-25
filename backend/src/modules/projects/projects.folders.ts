@@ -4,9 +4,10 @@
 import { parseFolderPath, validateFolderMove } from "../../lib/folderTree";
 import { readFolderSubtree } from "../../lib/folderSubtree";
 import { chunkArray } from "../../lib/arrays";
-import { ID_FILTER_BATCH_SIZE, queryFailureCause } from "../../lib/batchedQuery";
+import { ID_FILTER_BATCH_SIZE, queryFailureCause, selectAllByKey } from "../../lib/batchedQuery";
 import { checkProjectAccess, creatorScopedAllowed } from "../../lib/access";
 import { can, DOCS_ORGANIZE_FORBIDDEN } from "../../lib/permissions";
+import { failure, internalFailure, ok, type ServiceResult } from "../../lib/serviceResult";
 import {
   type Db,
   type RoleForbidden,
@@ -332,4 +333,42 @@ export async function resolveProjectFolderPath(
     return { ok: false, kind: "rpc_error" };
   }
   return { ok: true, data };
+}
+
+/** The folder ids a search of a matter is limited to; null where the caller named none. */
+export type ProjectFolderFilter = { folderIds: string[] | null; excludeFolderIds: string[] | null };
+
+/**
+ * Each folder named, with every folder below it, for anyone who can open the
+ * matter. An id that is not a folder of this matter is refused by name, so a
+ * wrong id never reads as "nothing found".
+ */
+export async function expandProjectFolders(
+  db: Db,
+  args: { projectId: string; userId: string; userEmail?: string; folderIds?: string[]; excludeFolderIds?: string[] },
+): Promise<ServiceResult<ProjectFolderFilter>> {
+  const access = await checkProjectAccess(args.projectId, args.userId, args.userEmail, db);
+  if (!access.ok) return failure("not_found", "Project not found");
+  let folders: { id: string; parent_folder_id: string | null }[];
+  try {
+    folders = await selectAllByKey<{ id: string; parent_folder_id: string | null }>("project folder filter", () =>
+      db.from("project_subfolders").select("id, parent_folder_id").eq("project_id", args.projectId),
+    );
+  } catch (error) {
+    return internalFailure(queryFailureCause(error));
+  }
+  const known = new Set(folders.map((folder) => folder.id));
+  const children = new Map<string, string[]>();
+  for (const { id, parent_folder_id: parent } of folders)
+    if (parent) children.set(parent, [...(children.get(parent) ?? []), id]);
+  const unknown = [...(args.folderIds ?? []), ...(args.excludeFolderIds ?? [])].find((id) => !known.has(id.toLowerCase()));
+  if (unknown) return failure("not_found", `Folder ${unknown} was not found in this matter.`);
+  const withBelow = (ids: string[] | undefined) => {
+    if (!ids) return null;
+    // A set visits what is added while it is walked, and each folder once.
+    const all = new Set(ids.map((id) => id.toLowerCase()));
+    for (const id of all) for (const child of children.get(id) ?? []) all.add(child);
+    return [...all];
+  };
+  return ok({ folderIds: withBelow(args.folderIds), excludeFolderIds: withBelow(args.excludeFolderIds) });
 }
