@@ -158,6 +158,8 @@ describe("a batch is written whole or not at all", () => {
         const out = await apply(db);
 
         expect(out).toMatchObject({ ok: false, code: "batch_stale", documentId: OTHER_DOC });
+        // Refused before that document's file is stored; the first one's is removed.
+        expect(h.uploaded).toHaveLength(1);
         expect(h.deleted).toEqual(h.uploaded.map((u) => u.path));
         expect(tables.document_edits).toEqual([]);
     });
