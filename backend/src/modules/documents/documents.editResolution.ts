@@ -22,6 +22,7 @@ import { isVersionHeld } from "../../lib/trainingRelease";
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
 import {
+    changesClosedBy,
     closeRemovedChanges,
     otherPendingChanges,
     wIdsOf,
@@ -242,7 +243,7 @@ export type ResolvedChanges = {
     version_id: string;
     version_number: number;
     resolved_edit_ids: string[];
-    /** Other changes closed as rejected: they were inside a paragraph or a table row the decision removed. */
+    /** Other changes closed as rejected: they left with a removed paragraph or row, or were made on a rejected insertion. */
     closed_edit_ids: string[];
     remaining_pending: number;
     /** Of those, the ones the withdrawing connection proposed; only on a withdrawal. */
@@ -274,6 +275,8 @@ export type ResolutionPlan = {
     /** The document's other pending changes, and the marks the result no longer has. */
     others: ChangeMarks[];
     removedIds: string[];
+    /** The other pending changes writing this closes too. */
+    closedEditIds: string[];
 };
 
 /**
@@ -323,7 +326,7 @@ export async function planResolution(db: Db, params: ResolutionRequest): Promise
     const step = await withLargeFileTurn(active.size_bytes, async () => {
         const raw = await downloadFile(active.storage_path);
         if (!raw) return raw;
-        const decided = await resolveTrackedChange(Buffer.from(raw), [...new Set(found.flatMap(wIdsOf))], mode, otherIds);
+        const decided = await resolveTrackedChange(Buffer.from(raw), [...new Set(found.flatMap(wIdsOf))], mode, others.map(wIdsOf));
         // `removedIds` names what left with a paragraph or a row. A change made inside the text being taken back
         // leaves without it, and so does one that shares a `w:id` with it: compare the file before and after.
         if (withdrawingGrantId !== undefined && otherIds.length && !decided.tooLarge) {
@@ -343,26 +346,27 @@ export async function planResolution(db: Db, params: ResolutionRequest): Promise
     const seen = new Set(step.foundIds);
     if (!step.found || found.some((row) => !wIdsOf(row).some((id) => seen.has(id))))
         return failure("conflict", "Some of these changes are no longer in the document.", CHANGES_CHANGED_CODE);
-    const removedIds = [...new Set([...(step.removedIds ?? []), ...lost])];
+    const rejectedWith = new Set(step.rejectedWithIds);
+    const removedIds = [...new Set([...(step.removedIds ?? []), ...rejectedWith, ...lost])];
     if (withdrawingGrantId !== undefined) {
         const gone = new Set(removedIds);
         const touched = others.filter((row) => wIdsOf(row).some((id) => gone.has(id)));
         // Nobody confirms a withdrawal: it never takes another's change with it, whole or in part.
         if (touched.some((row) => row.origin_grant_id !== withdrawingGrantId))
             return failure("conflict", "Withdrawing these would also remove a pending change this connection did not propose.", WOULD_CLOSE_OTHER_CHANGES_CODE);
-        // Its own change made on the words being taken back would stay pending with half its marks, over a
-        // text it no longer changes: it is withdrawn in the same call or not at all. One that leaves whole is closed below.
-        const halved = touched.filter((row) => !wIdsOf(row).every((id) => gone.has(id)));
-        if (halved.length)
+        // Its own change made on the words being taken back is withdrawn in the same call or not at all: it is
+        // never closed unasked. One that leaves whole with a paragraph or a row is closed below.
+        const together = touched.filter((row) => !wIdsOf(row).every((id) => gone.has(id) && !rejectedWith.has(id)));
+        if (together.length)
             return failure(
                 "conflict",
-                `This connection made ${halved.length} later change(s) on the text these proposed. ${params.wholeBatch ? "They are not part of this batch" : "Withdraw them in the same call"}: ${halved.slice(0, MAX_NAMED_CHANGES).map((row) => row.id).join(", ")}${halved.length > MAX_NAMED_CHANGES ? ", and more" : ""}.`,
+                `This connection made ${together.length} later change(s) on the text these proposed. ${params.wholeBatch ? "They are not part of this batch" : "Withdraw them in the same call"}: ${together.slice(0, MAX_NAMED_CHANGES).map((row) => row.id).join(", ")}${together.length > MAX_NAMED_CHANGES ? ", and more" : ""}.`,
                 WITHDRAW_TOGETHER_CODE,
             );
     }
     const bytes: Buffer = Buffer.from(step.bytes);
     const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-    return { ok: true, data: { active, editIds, bytes: ab, others, removedIds } };
+    return { ok: true, data: { active, editIds, bytes: ab, others, removedIds, closedEditIds: changesClosedBy(others, removedIds) } };
 }
 
 /**
@@ -374,8 +378,12 @@ export async function planResolution(db: Db, params: ResolutionRequest): Promise
  * With `withdrawingGrantId` a connected application takes back its own
  * proposals: only a rejection, every id proposed by that connection, and
  * nothing written when it would also take another connection's or person's
- * pending change, or part of one, out of the file, or only part of another
- * change of its own.
+ * pending change, or part of one, out of the file, or part of another change
+ * of its own, or would reject one of those because it was made on the text
+ * being taken back.
+ *
+ * With `expectedClosedEditIds`, what the person was shown would be closed
+ * too, nothing is written unless the decision closes exactly those.
  */
 export async function resolveChanges(
     db: Db,
@@ -388,12 +396,18 @@ export async function resolveChanges(
         userEmail?: string | null;
         via: ResolveVia;
         withdrawingGrantId?: string;
+        expectedClosedEditIds?: readonly string[];
     },
 ): Promise<ServiceResult<ResolvedChanges>> {
     const { documentId, userId, mode, via, withdrawingGrantId } = params;
     const planned = await planResolution(db, params);
     if (!planned.ok) return planned;
-    const { active, editIds, bytes, others, removedIds } = planned.data;
+    const { active, editIds, bytes, others, removedIds, closedEditIds } = planned.data;
+    if (params.expectedClosedEditIds) {
+        const expected = new Set(params.expectedClosedEditIds);
+        if (closedEditIds.length !== expected.size || closedEditIds.some((id) => !expected.has(id)))
+            return failure("conflict", "What this decision would also close has changed. List the changes again.", CHANGES_CHANGED_CODE);
+    }
 
     const written = await writeResolvedVersion(db, { documentId, userId, active, bytes });
     if (written === "retry")

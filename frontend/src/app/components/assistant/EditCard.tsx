@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { EditCardUI } from "@mike/ui";
-import { resolveEdit } from "./editResolution";
+import { resolveEdit, useClosureNote } from "./editResolution";
 import type { EditAnnotation } from "../shared/types";
 import { RESPONSE_GLASS_SURFACE } from "./message/messageStyles";
 import { docxEditElements } from "../shared/views/docxRevisionElements";
@@ -211,9 +211,12 @@ export function EditCard({
     const [localStatus, setLocalStatus] = useState<
         "pending" | "accepted" | "rejected"
     >(annotation.status);
+    // Another card's decision may have closed this change, or this one's may have closed others.
+    const closure = useClosureNote(annotation.edit_id);
+    const closedWithAnother = closure !== undefined && "closedWithAnother" in closure;
     // External override (from a bulk resolve) takes precedence over the
     // card's own click-driven state.
-    const status = withdrawn ? "withdrawn" : (resolvedStatus ?? localStatus);
+    const status = withdrawn ? "withdrawn" : (resolvedStatus ?? (closedWithAnother ? "rejected" : localStatus));
     // A decision that met a change already decided says why it did not apply, never just flips.
     const [already, setAlready] = useState<"accepted" | "rejected" | null>(null);
 
@@ -244,7 +247,7 @@ export function EditCard({
             let alreadyResolved = false;
             const nextStatus = await resolveEdit(annotation, verb, {
                 onResolved: (args) => {
-                    alreadyResolved = args.alreadyResolved === true;
+                    if (args.editId === annotation.edit_id) alreadyResolved = args.alreadyResolved === true;
                     onResolved?.(args);
                 },
             });
@@ -280,7 +283,11 @@ export function EditCard({
             ? t("assistant.editCard.withdrawnNote")
             : already
               ? t(already === "rejected" ? "assistant.editCard.alreadyRejected" : "assistant.editCard.alreadyAccepted")
-              : undefined;
+              : closure === undefined
+                ? undefined
+                : "closedWithAnother" in closure
+                  ? t("assistant.editCard.closedWithAnother")
+                  : t("assistant.editCard.alsoClosed", { count: closure.alsoClosed });
 
     return (
         <EditCardUI

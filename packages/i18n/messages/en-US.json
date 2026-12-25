@@ -323,6 +323,8 @@
       "decisionForbidden": "You don't have permission to decide on changes in this matter.",
       "alreadyAccepted": "This change had already been accepted; your decision was not applied.",
       "alreadyRejected": "This change had already been rejected or withdrawn (for example, by going back to the previous version); your decision was not applied.",
+      "alsoClosed": "{count, plural, one {# change made on that text was closed too.} other {# changes made on that text were closed too.}}",
+      "closedWithAnother": "Closed with another change: the text it was made on is no longer in the document.",
       "replacedWith": "replaced with",
       "withdrawnNote": "This change was withdrawn when going back to the previous version."
     },

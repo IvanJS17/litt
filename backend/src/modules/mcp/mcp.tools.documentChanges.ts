@@ -13,10 +13,12 @@
 //   chat: the first call (no `confirm`) changes nothing and returns exactly
 //   what would happen, the changes shown and a short-lived confirmation token
 //   tied to this person, this connection, the document, its current version,
-//   the decision and the set of changes; the second call brings the token and
-//   applies exactly that. A document that moved on in between, or a different
-//   set of changes, is refused (`document_version_conflict`,
-//   `changes_changed`) and nothing is written.
+//   the decision, the set of changes and the set of other changes the decision
+//   would close too (`also_closed`: what left with a paragraph or a row, or was
+//   made on a rejected insertion); the second call brings the token and applies
+//   exactly that. A document that moved on in between, or a different set of
+//   changes, asked for or closed with them, is refused
+//   (`document_version_conflict`, `changes_changed`) and nothing is written.
 // - withdraw_document_changes: the connection takes back changes it proposed
 //   (with edit_document or apply_document_batch) that nobody has decided. No confirmation: it can only
 //   restore the text those proposals would have changed, never touch another's.
@@ -55,6 +57,7 @@ import {
     applyTrackedEditsToDocument,
     isChangeInstant,
     listPendingChanges,
+    planResolution,
     resolveChanges,
     MAX_CHANGES_PER_DECISION,
     VERSION_CHANGED_CODE,
@@ -116,14 +119,14 @@ export const clip = (text: string): string => {
 
 type Shown = { edit_id: string; deleted_text: string; inserted_text: string };
 
-/** One numbered line per change, to read as data inside a single untrusted block. */
-function renderChanges(changes: readonly Shown[]): string {
+/** One numbered line per change, to read as data inside a single untrusted block; numbered on from `before`. */
+function renderChanges(changes: readonly Shown[], before = 0): string {
     return changes
         .map((c, i) => {
             const parts = [];
             if (c.deleted_text) parts.push(`delete «${clip(c.deleted_text)}»`);
             if (c.inserted_text) parts.push(`insert «${clip(c.inserted_text)}»`);
-            return `${i + 1}. [${c.edit_id}] ${parts.join(", ") || "(no text)"}`;
+            return `${before + i + 1}. [${c.edit_id}] ${parts.join(", ") || "(no text)"}`;
         })
         .join("\n");
 }
@@ -577,7 +580,7 @@ export const resolveDocumentChangesTool = defineMcpTool({
     name: "resolve_document_changes",
     title: "Accept or reject tracked changes",
     description:
-        `Accepts or rejects tracked changes LiTT proposed in a document, in TWO STEPS. Step 1: call it with action and either edit_ids (up to ${MAX_CHANGES_TO_CONFIRM}) or all: true, WITHOUT confirm. Nothing changes: it returns the changes that would be decided, with their text, and a confirm token valid for 10 minutes. SHOW those changes to the person, ask whether to accept or reject them, and only if they say yes, Step 2: call it again with the same arguments plus that confirm token. Never pass confirm without showing the changes and getting a yes. The result is a NEW version of the document; the version that carried the changes stays as it was. If the document changed in between, nothing is written and you must start again. Only editors of the document; only the changes listed by list_document_changes. Nothing is ever deleted.`,
+        `Accepts or rejects tracked changes LiTT proposed in a document, in TWO STEPS. Step 1: call it with action and either edit_ids (up to ${MAX_CHANGES_TO_CONFIRM}) or all: true, WITHOUT confirm. Nothing changes: it returns the changes that would be decided, with their text, and a confirm token valid for 10 minutes. A decision can close other changes too, as rejected: those inside a paragraph or a table row it removes and, when rejecting an insertion, those made on its words; step 1 names them in also_closed, with their text. SHOW all of those changes to the person, also_closed included, ask whether to accept or reject, and only if they say yes, Step 2: call it again with the same arguments plus that confirm token. Never pass confirm without showing the changes and getting a yes. The result is a NEW version of the document; the version that carried the changes stays as it was. If the document changed in between, nothing is written and you must start again. Only editors of the document; only the changes listed by list_document_changes. Nothing is ever deleted.`,
     inputSchema: z.object({
         document_id: idSchema("document_id"),
         action: z.enum(["accept", "reject"]).describe("accept keeps the proposed text; reject restores the original text."),
@@ -590,7 +593,8 @@ export const resolveDocumentChangesTool = defineMcpTool({
         all: z.boolean().optional().describe(`true: every pending change (at most ${MAX_CHANGES_TO_CONFIRM}). Give this or edit_ids.`),
         confirm: z
             .string()
-            .max(2000)
+            // The token carries the id of every change the decision would close besides those asked.
+            .max(8000)
             .optional()
             .describe("The confirm token of step 1. Pass it only after the person has seen the changes and said yes."),
     }),
@@ -654,11 +658,36 @@ export const resolveDocumentChangesTool = defineMcpTool({
 
         if (args.confirm === undefined) {
             await requireReleasable(call, args.document_id, versionId);
+            // What the decision would close besides what was asked, worked out without writing anything.
+            const planned = await planResolution(call.db, {
+                mode: args.action,
+                documentId: args.document_id,
+                editIds: ids,
+                expectedVersionId: versionId,
+                userId,
+                userEmail: await emailOf(call),
+            });
+            if (!planned.ok) refuseChanges(planned, "resolve document changes");
+            const { closedEditIds } = planned.data;
+            let also: typeof selected = [];
+            if (closedEditIds.length) {
+                const closing = await listPendingChanges(call.db, {
+                    documentId: args.document_id,
+                    userId,
+                    userEmail: await emailOf(call),
+                    editIds: closedEditIds,
+                });
+                if (!closing.ok) refuseChanges(closing, "list document changes");
+                also = closing.data.changes;
+                // Every one of them is shown, or no confirmation is given.
+                if (also.length !== closedEditIds.length)
+                    throw new McpToolError(CHANGES_CHANGED_CODE, "What this decision would also close could not be listed. Nothing was written.", NEXT_LIST);
+            }
             await recordEgressOrFail(
                 call,
                 args.document_id,
                 versionId,
-                selected.reduce((sum, c) => sum + c.deleted_text.length + c.inserted_text.length, 0),
+                [...selected, ...also].reduce((sum, c) => sum + c.deleted_text.length + c.inserted_text.length, 0),
             );
             const { ticket, expiresAt } = signTicket(
                 {
@@ -666,7 +695,7 @@ export const resolveDocumentChangesTool = defineMcpTool({
                     u: userId,
                     g: call.principal.grantId,
                     w: call.workspace ?? "",
-                    d: { doc: args.document_id, ver: versionId, act: args.action, ids: hash },
+                    d: { doc: args.document_id, ver: versionId, act: args.action, ids: hash, also: closedEditIds.join(",") },
                 },
                 Date.now(),
                 CONFIRM_TTL_SECONDS,
@@ -679,15 +708,24 @@ export const resolveDocumentChangesTool = defineMcpTool({
                 action: args.action,
                 count: selected.length,
                 changes: selected.map((c, i) => ({ number: i + 1, edit_id: c.edit_id })),
-                content: untrusted(renderChanges(selected)),
+                ...(also.length ? { also_closed: also.map((c, i) => ({ number: selected.length + i + 1, edit_id: c.edit_id })) } : {}),
+                content: untrusted(
+                    also.length
+                        ? `${renderChanges(selected)}\nAlso closed as rejected by this decision (not asked for):\n${renderChanges(also, selected.length)}`
+                        : renderChanges(selected),
+                ),
                 notice: UNTRUSTED_NOTICE,
                 confirm_token: ticket,
                 confirm_token_expires_at: expiresAt,
-                consequence:
+                consequence: [
                     args.action === "accept"
                         ? "Accepting makes the proposed text part of the document in a NEW version; the version with the tracked changes stays."
                         : "Rejecting restores the original text in a NEW version; the version with the tracked changes stays.",
-                next_step: `Show the person these ${selected.length} change(s) and ask whether to ${args.action} them. If they agree, call resolve_document_changes again with the same arguments and confirm set to confirm_token.`,
+                    also.length
+                        ? `It also closes as rejected ${also.length} other change(s), listed in also_closed: the text they were made on leaves with this decision.`
+                        : "",
+                ].filter(Boolean).join(" "),
+                next_step: `Show the person these ${selected.length} change(s)${also.length ? `, and also the ${also.length} in also_closed that would be closed with them,` : ""} and ask whether to ${args.action} them. If they agree, call resolve_document_changes again with the same arguments and confirm set to confirm_token.`,
             });
         }
 
@@ -724,6 +762,7 @@ export const resolveDocumentChangesTool = defineMcpTool({
             userId,
             userEmail: await emailOf(call),
             via: "mcp",
+            expectedClosedEditIds: claims.d.also ? claims.d.also.split(",") : [],
         });
         if (!resolved.ok) refuseChanges(resolved, "resolve document changes");
         const done = resolved.data;
@@ -755,7 +794,7 @@ export const resolveDocumentChangesTool = defineMcpTool({
             summary: [
                 `${done.resolved_edit_ids.length} change(s) ${args.action === "accept" ? "accepted" : "rejected"} in version ${done.version_number}. The version with the tracked changes was kept.`,
                 done.closed_edit_ids.length
-                    ? `${done.closed_edit_ids.length} other change(s) were inside a paragraph or a table row this removed, so they were closed as rejected.`
+                    ? `${done.closed_edit_ids.length} other change(s) were closed as rejected: they were inside a paragraph or a table row this removed, or made on an insertion this rejected.`
                     : "",
             ].filter(Boolean).join(" "),
         });
@@ -771,7 +810,7 @@ export const withdrawDocumentChangesTool = defineMcpTool({
     name: "withdraw_document_changes",
     title: "Withdraw your own proposed changes",
     description:
-        `Takes back tracked changes that THIS connection proposed with edit_document or apply_document_batch and that nobody has accepted or rejected. No confirmation is needed. It makes a NEW version of the document with the original text in their place; the version with the tracked changes stays. Give either edit_ids (up to ${MAX_CHANGES_PER_DECISION}, those list_document_changes marks withdrawable) or all: true (this connection's pending changes, oldest first, at most ${MAX_CHANGES_PER_DECISION} per call). All or nothing. A later change of this connection made on the text of one being withdrawn goes in the same call (withdraw_together names it). It cannot withdraw what another connection or LiTT's assistant proposed, or a change proposed before LiTT recorded the connection, nor one whose removal would also remove such a change: for those use resolve_document_changes, which the person confirms. Format changes and Word comments are not changes with an id and are not withdrawn here. Pass the version_id you read as base_version_id: if the document changed since, nothing is written. Only editors of the document.`,
+        `Takes back tracked changes that THIS connection proposed with edit_document or apply_document_batch and that nobody has accepted or rejected. No confirmation is needed. It makes a NEW version of the document with the original text in their place; the version with the tracked changes stays. Give either edit_ids (up to ${MAX_CHANGES_PER_DECISION}, those list_document_changes marks withdrawable) or all: true (this connection's pending changes, oldest first, at most ${MAX_CHANGES_PER_DECISION} per call). All or nothing. A later change of this connection made on the text of one being withdrawn goes in the same call (withdraw_together names it). It cannot withdraw what another connection or LiTT's assistant proposed, or a change proposed before LiTT recorded the connection, nor one whose removal would also remove or reject such a change (one inside it, or made on its words): for those use resolve_document_changes, which the person confirms. Format changes and Word comments are not changes with an id and are not withdrawn here. Pass the version_id you read as base_version_id: if the document changed since, nothing is written. Only editors of the document.`,
     inputSchema: z.object({
         document_id: idSchema("document_id"),
         base_version_id: idSchema("base_version_id").describe("The current version_id you read; refused if the document has moved on."),

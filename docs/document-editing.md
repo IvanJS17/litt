@@ -110,10 +110,6 @@ with the same marks and elements (`reconstructParagraph`, `lib/docxTrackedChange
 - An export with reasons puts the reason of a change marked in several pieces with one `w:id` once, on the first
   piece. The engine takes no comment on a shared id, so in the exported copy, and only there, the other pieces get
   ids of their own.
-- Rejecting a pending insertion also removes a later deletion made inside it. A change that was only that
-  deletion keeps its `pending` row although the file no longer has its mark. A connected application withdrawing its
-  own insertion is refused instead when that deletion is another's
-  («Withdrawing its own proposals» in [mcp-server.md](mcp-server.md)).
 
 ## Several documents at once
 
@@ -195,9 +191,9 @@ decision routes (the web card, `documents.edits.ts`, and the batch of the connec
   stays as it was, except what the same call asked for by id, which is decided like any change.
 - **The paragraph leaves** (an insertion rejected, a deletion accepted): it is removed whole, and the asked
   ids inside count as decided. Another pending change whose marks were all inside is closed as `rejected` with
-  that decision's `resolved_by`, `resolved_via` and `resolved_version_id` (`closeRemovedChanges`), and the
-  connected tool names it in `closed_edit_ids`. A change with a mark still in the file stays pending. The web
-  route's answer has no new field; deciding a closed change there later answers `already_resolved` with
+  that decision's `resolved_by`, `resolved_via` and `resolved_version_id` (`closeRemovedChanges`), and both the
+  connected tool and the web route name it in `closed_edit_ids`. A change with a mark still in the file stays
+  pending, unless the next section rejects it; deciding a closed change later answers `already_resolved` with
   `rejected`.
 - A paragraph inserted by one person and then deleted by another carries two marks. Each change is recorded
   with the id of its own mark and decided by it.
@@ -216,6 +212,38 @@ decisions the server writes.
 
 Tests: `__tests__/integration/mcp.tools.routes.test.ts` (the connected tools and the web card),
 `lib/__tests__/docxEditParagraphs.test.ts` (the resolver on files the op made).
+
+## Rejecting an insertion that has changes made on it
+
+Rejecting an insertion also closes what was done on its words. When a tracked insertion is rejected, every other
+pending change **made on it** is rejected **whole** (all its marks), in the same engine pass, the same new version
+and with the same record; the answer names them. A change is made on a rejected insertion when
+
+- one of its marks is **inside** that `w:ins` (a deletion of some of its words, or a substitution that starts or
+  ends there, also one that reaches text outside it), or
+- one of its own insertions sits **between two parts** of that `w:ins` (same `w:id`, with only other tracked
+  changes and markers that show nothing between them): text typed in its middle.
+
+It repeats until nothing more is found, so a change made on such a change goes too. Only `w:ins` and `w:del` are
+compared, by their `w:id` (`insertionsUnder` / `marksMadeOn`, `lib/docxTrackedChanges.ts`); the engine takes the
+document's other pending changes one list of ids per change and reports what it rejected this way in
+`rejectedWithIds`, apart from `removedIds` (what left with a paragraph or a row).
+
+**Not closed:** a change that only touches the edge of the insertion; a deletion of the whole paragraph that holds
+it, which stays valid; and nothing is closed this way when accepting. Tracked format changes have no row: one inside
+rejected text leaves with it.
+
+**What each path answers:**
+
+- the web card: the route's `closed_edit_ids`. The decided card says how many other changes were closed, each closed
+  card reads as rejected and says why, and «Rechazar todo» does not ask about them again;
+- `resolve_document_changes`: the first step works the decision out without writing and lists them in
+  `also_closed`, with their text; the confirmation is bound to that set, and the second step writes nothing when
+  the decision would close a different one (`changes_changed`). Its answer names them in `closed_edit_ids`;
+- the withdrawals, which nobody confirms, close none of them unasked: `would_close_other_changes` when one is
+  another connection's or person's, `withdraw_together` when it is the connection's own.
+
+The limits are in [followups.md](followups.md).
 
 ## Table rows
 

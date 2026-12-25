@@ -815,10 +815,11 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
     let bytes: Uint8Array = new Uint8Array(input);
     if (args.kind === "resolve") {
         const summary = emptySummary("resolve");
-        const out = await resolveTrackedChange(Buffer.from(bytes), args.changeIds, args.mode, args.otherPendingIds ?? []);
+        const out = await resolveTrackedChange(Buffer.from(bytes), args.changeIds, args.mode, args.otherPending ?? []);
         summary.found = out.found;
         summary.foundIds = out.foundIds;
         summary.removedIds = out.removedIds;
+        summary.rejectedWithIds = out.rejectedWithIds;
         if (out.tooLarge) summary.tooLarge = true;
         return packEditResult(summary, out.bytes);
     }

@@ -88,6 +88,7 @@ export { readDocumentParagraphs } from "./documents.paragraphs";
 export {
     isChangeInstant,
     listPendingChanges,
+    planResolution,
     resolveChanges,
     MAX_CHANGES_PER_DECISION,
     VERSION_CHANGED_CODE,

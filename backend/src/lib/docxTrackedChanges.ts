@@ -1368,6 +1368,84 @@ export async function applyTrackedEdits(
 // Resolve a single tracked change (Accept or Reject)
 // ---------------------------------------------------------------------------
 
+const revisionId = (node: XNode): string => String(elAttrs(node)["@_w:id"] ?? "");
+
+/** A run that shows nothing: the reference of a comment, a remembered page break. */
+const isMarkerRun = (node: XNode): boolean =>
+    elName(node) === "w:r" && elChildren(node).every((c) => !elName(c) || elName(c) === "w:rPr" || ZERO_WIDTH.has(elName(c)!));
+
+/**
+ * For each w:ins / w:del id, the ids of the insertions that change was made on: a mark inside an
+ * insertion, or an insertion typed between two parts of another one (same w:id, nothing but other
+ * tracked changes and markers between them). Only these two elements are compared: comments and
+ * bookmarks number their own. A paragraph or a row whose insertion is being rejected is not looked
+ * into: it leaves with all it holds, which `removedIds` reports.
+ */
+function insertionsUnder(doc: XNode[], rejected: ReadonlySet<string>): Map<string, Set<string>> {
+    const under = new Map<string, Set<string>>();
+    const note = (id: string, insertion: string) => {
+        const found = under.get(id);
+        if (found) found.add(insertion);
+        else under.set(id, new Set([insertion]));
+    };
+    const visit = (node: XNode, around: string[]) => {
+        const name = elName(node);
+        if (!name) return;
+        if (name === "w:p" || name === "w:tr") {
+            const marks = name === "w:p" ? paragraphMarks(node) : rowMarks(node);
+            if (marks.some((mark) => mark.kind === "w:ins" && rejected.has(mark.id))) return;
+        }
+        let within = around;
+        if (name === "w:ins" || name === "w:del") {
+            const id = revisionId(node);
+            for (const insertion of around) note(id, insertion);
+            if (name === "w:ins") within = [...around, id];
+        }
+        // The insertions that follow one another here, to see which one has another in its middle.
+        let stretch: string[] = [];
+        const close = () => {
+            const last = new Map(stretch.map((id, at) => [id, at]));
+            const seen = new Set<string>();
+            stretch.forEach((host, at) => {
+                if (seen.has(host)) return;
+                seen.add(host);
+                for (let between = at + 1; between < last.get(host)!; between++)
+                    if (stretch[between] !== host) note(stretch[between], host);
+            });
+            stretch = [];
+        };
+        for (const child of elChildren(node)) {
+            const childName = elName(child);
+            if (childName === "w:ins") stretch.push(revisionId(child));
+            else if (childName && childName !== "w:del" && !ZERO_WIDTH.has(childName) && !isMarkerRun(child)) close();
+            visit(child, within);
+        }
+        close();
+    };
+    for (const top of doc) visit(top, []);
+    return under;
+}
+
+/**
+ * The marks of the other pending changes made on an insertion being rejected. Rejecting it takes the
+ * words they were made on, so each of them is rejected whole, and so is what was made on those.
+ */
+function marksMadeOn(doc: XNode[], asked: ReadonlySet<string>, others: string[][]): string[] {
+    const under = insertionsUnder(doc, asked);
+    const rejected = new Set(asked);
+    const added: string[] = [];
+    let left = others;
+    for (;;) {
+        const made = left.filter((change) => change.some((id) => [...(under.get(id) ?? [])].some((insertion) => rejected.has(insertion))));
+        if (!made.length) return added;
+        for (const id of made.flat()) {
+            rejected.add(id);
+            added.push(id);
+        }
+        left = left.filter((change) => !made.includes(change));
+    }
+}
+
 /**
  * Walk the XML tree and transform matching w:ins/w:del wrappers for the
  * given change id. Returns { found, updatedTree }.
@@ -1376,13 +1454,17 @@ function resolveInTree(
     doc: XNode[],
     changeIds: string[],
     mode: "accept" | "reject",
-    otherPendingIds: string[],
-): { found: boolean; foundIds: string[]; removedIds: string[] } {
-    const ids = new Set(changeIds.map((s) => String(s)));
+    otherPending: string[][],
+): { found: boolean; foundIds: string[]; removedIds: string[]; rejectedWithIds: string[] } {
+    const askedIds = new Set(changeIds.map((s) => String(s)));
+    const others = otherPending.map((change) => change.map((s) => String(s)));
+    const rejectedWithIds = mode === "reject" && others.length ? marksMadeOn(doc, askedIds, others) : [];
+    const ids = new Set([...askedIds, ...rejectedWithIds]);
+    const taken = new Set(rejectedWithIds);
     let touched = false;
     // Which of the asked ids the file carried: a caller deciding several changes in one pass checks each.
     const matched = new Set<string>();
-    const asked: AskedDecision = { mode, ids, others: new Set(otherPendingIds.map((s) => String(s))), matched, removed: new Set() };
+    const asked: AskedDecision = { mode, ids, others: new Set(others.flat().filter((id) => !taken.has(id))), matched, removed: new Set() };
     let tablesDropped = 0;
 
     const rewrite = (parentKids: XNode[]): XNode[] => {
@@ -1464,7 +1546,7 @@ function resolveInTree(
         setChildren(top, rewrite(docKids));
     }
 
-    return { found: touched, foundIds: [...matched], removedIds: [...asked.removed] };
+    return { found: touched, foundIds: [...matched].filter((id) => askedIds.has(id)), removedIds: [...asked.removed], rejectedWithIds };
 }
 
 /** A tracked insertion or deletion that marks a whole element, and the list that holds its marker. */
@@ -1621,16 +1703,17 @@ function unwrapDelText(n: XNode): XNode {
 }
 
 /**
- * Accepts or rejects the changes with these ids. `otherPendingIds` are the ids of the document's other
- * pending changes: deciding a paragraph does not take them as its own, and `removedIds` says which of
- * them left the file with a paragraph that was removed.
+ * Accepts or rejects the changes with these ids. `otherPending` holds the ids of each of the document's
+ * other pending changes, one list per change: deciding a paragraph does not take them as its own,
+ * `removedIds` says which of them left the file with a paragraph or a row that was removed, and
+ * `rejectedWithIds` which were rejected too because they had been made on a rejected insertion.
  */
 export async function resolveTrackedChange(
     bytes: Buffer,
     changeIds: string[],
     mode: "accept" | "reject",
-    otherPendingIds: string[] = [],
-): Promise<{ bytes: Buffer; found: boolean; foundIds: string[]; removedIds?: string[]; tooLarge?: true }> {
+    otherPending: string[][] = [],
+): Promise<{ bytes: Buffer; found: boolean; foundIds: string[]; removedIds?: string[]; rejectedWithIds?: string[]; tooLarge?: true }> {
     const zip = await JSZip.loadAsync(bytes);
     const docXmlFile = getZipEntry(zip, "word/document.xml");
     if (!docXmlFile) throw new Error("document.xml missing from docx");
@@ -1640,7 +1723,7 @@ export async function resolveTrackedChange(
     const parser = createParser();
     const tree = parser.parse(docXmlRaw) as XNode[];
 
-    const { found, foundIds, removedIds } = resolveInTree(tree, changeIds, mode, otherPendingIds);
+    const { found, foundIds, removedIds, rejectedWithIds } = resolveInTree(tree, changeIds, mode, otherPending);
 
     const builder = createBuilder();
     const rebuilt = ensureXmlDeclaration(builder.build(tree));
@@ -1649,7 +1732,7 @@ export async function resolveTrackedChange(
         type: "nodebuffer",
         compression: "DEFLATE",
     });
-    return { bytes: out, found, foundIds, removedIds };
+    return { bytes: out, found, foundIds, removedIds, rejectedWithIds };
 }
 
 // ---------------------------------------------------------------------------

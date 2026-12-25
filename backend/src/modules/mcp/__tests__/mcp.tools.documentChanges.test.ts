@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
     versionOnList: "v1",
     apply: vi.fn(),
     resolve: vi.fn(),
+    plan: vi.fn(),
     withdrawBatch: vi.fn(),
 }));
 vi.mock("../../../lib/supabase", () => ({
@@ -32,9 +33,10 @@ vi.mock("../../documents/documents.service", async (importOriginal) => ({
     getDocument: vi.fn(async () => (h.doc.ok ? { ok: true, doc: h.doc.data } : { ok: false, kind: h.doc.kind })),
     applyTrackedEditsToDocument: (...a: unknown[]) => h.apply(...a),
     resolveChanges: (...a: unknown[]) => h.resolve(...a),
+    planResolution: (...a: unknown[]) => h.plan(...a),
     readDocumentBatch: vi.fn(async () => [{ documentId: DOC_ID, pendingEditIds: [E1], decidedByPerson: false }]),
     withdrawDocumentBatch: (...a: unknown[]) => h.withdrawBatch(...a),
-    listPendingChanges: vi.fn(async () => ({
+    listPendingChanges: vi.fn(async (_db: unknown, params: { editIds?: string[] }) => ({
         ok: true,
         data: {
             version_id: h.versionOnList,
@@ -44,7 +46,7 @@ vi.mock("../../documents/documents.service", async (importOriginal) => ({
             file_type: "docx",
             can_edit: h.canEdit,
             can_resolve: h.canEdit && h.isDocx,
-            changes: h.pending,
+            changes: params.editIds ? h.pending.filter((c) => params.editIds!.includes(c.edit_id)) : h.pending,
         },
     })),
 }));
@@ -111,6 +113,8 @@ beforeEach(() => {
     h.versionOnList = V1;
     h.apply.mockReset();
     h.resolve.mockReset();
+    h.plan.mockReset();
+    h.plan.mockResolvedValue({ ok: true, data: { closedEditIds: [] } });
     h.withdrawBatch.mockReset();
 });
 
@@ -333,6 +337,76 @@ describe("resolve_document_changes: nothing is decided without the confirmation"
     it("does not exist for a document the person cannot open", async () => {
         h.doc = { ok: false, kind: "not_found", data: {} };
         expect((await prepare()).body.code).toBe("not_found");
+    });
+});
+
+describe("resolve_document_changes: what the decision would close too", () => {
+    const reject = (args: object = {}) => call("resolve_document_changes", { document_id: DOC_ID, action: "reject", edit_ids: [E1], ...args });
+    const closing = (...ids: string[]) => h.plan.mockResolvedValue({ ok: true, data: { closedEditIds: ids } });
+    const egressed = () => h.inserts.filter((i) => i.row.action === "mcp.client_ai_egress").map((i) => (i.row.detail as { characters: number }).characters);
+
+    it("is named with its text in the first step, apart from what was asked, and recorded as text that left", async () => {
+        closing(E3);
+
+        const { error, body } = await reject();
+
+        expect(error).toBe(false);
+        expect(h.resolve).not.toHaveBeenCalled();
+        expect(h.plan.mock.calls[0][1]).toMatchObject({ mode: "reject", documentId: DOC_ID, editIds: [E1], expectedVersionId: V1, userId: "user-ana" });
+        expect(body).toMatchObject({ count: 1, changes: [{ number: 1, edit_id: E1 }], also_closed: [{ number: 2, edit_id: E3 }] });
+        expect(body.content).toMatch(/^<<<LITT_UNTRUSTED_DOCUMENT_TEXT/);
+        expect(body.content).toContain(`Also closed as rejected by this decision (not asked for):\n2. [${E3}] delete «borrar esto»`);
+        expect(body.consequence).toContain("1 other change(s), listed in also_closed");
+        expect(body.next_step).toContain("also the 1 in also_closed");
+        expect(egressed()).toEqual(["treinta días".length + "sesenta días".length + "borrar esto".length]);
+    });
+
+    it("the second step holds the decision to the set that was shown", async () => {
+        closing(E3);
+        h.resolve.mockResolvedValue({ ok: true, data: { ...RESOLVED, resolved_edit_ids: [E1], closed_edit_ids: [E3] } });
+        const { body: first } = await reject();
+        // What it would close by now is for the service to compare with what was shown.
+        closing(E2, E3);
+
+        const { body } = await reject({ confirm: first.confirm_token });
+
+        expect(h.resolve.mock.calls[0][1]).toMatchObject({ editIds: [E1], expectedClosedEditIds: [E3] });
+        expect(body).toMatchObject({ decided: 1, closed_edit_ids: [E3] });
+        expect(body.summary).toContain("made on an insertion this rejected");
+    });
+
+    it("a confirmation given when nothing else closed holds the decision to nothing else", async () => {
+        h.resolve.mockResolvedValue({ ok: true, data: RESOLVED });
+        const { body: first } = await reject();
+        expect(first).not.toHaveProperty("also_closed");
+
+        await reject({ confirm: first.confirm_token });
+
+        expect(h.resolve.mock.calls[0][1]).toMatchObject({ expectedClosedEditIds: [] });
+    });
+
+    it.each([
+        ["the document is busy", { ok: false, kind: "unavailable", detail: "Editing is busy." }, "unavailable"],
+        ["it is too large", { ok: false, kind: "unprocessable", detail: "Too large.", code: "document_too_large" }, "document_too_large"],
+        ["the changes are gone", { ok: false, kind: "conflict", detail: "Gone.", code: "changes_changed" }, "changes_changed"],
+    ])("gives no confirmation when it cannot be worked out: %s", async (_why, failure, code) => {
+        h.plan.mockResolvedValue(failure);
+
+        const { error, body, text } = await reject();
+
+        expect(error).toBe(true);
+        expect(body.code).toBe(code);
+        expect(text).not.toContain("confirm_token");
+        expect(egressed()).toEqual([]);
+    });
+
+    it("gives no confirmation when one of those it would close can no longer be listed", async () => {
+        closing(E3, OTHER_DOC);
+
+        const { body, text } = await reject();
+
+        expect(body.code).toBe("changes_changed");
+        expect(text).not.toContain("confirm_token");
     });
 });
 

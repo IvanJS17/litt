@@ -189,6 +189,39 @@ describe("resolving a tracked edit", () => {
     fake.done();
   });
 
+  it("closes the change made on a rejected insertion with it, and names it in the answer", async () => {
+    arrange();
+    docx.resolveTrackedChange.mockResolvedValue({ bytes: new Uint8Array([9]), found: true, rejectedWithIds: ["w-del-2", "w-ins-2"] });
+    const fake = scriptedDb([
+      ...read.slice(0, 2),
+      // The other pending changes, read by key until an empty page: one made on the insertion, one not.
+      { table: "document_edits", data: [{ id: "edit-2", del_w_id: "w-del-2", ins_w_id: "w-ins-2" }, { id: "edit-3", del_w_id: null, ins_w_id: "w-ins-3" }] },
+      { table: "document_edits", data: [] },
+      ...newVersion(),
+      { table: "document_edits", op: "update" },
+      { table: "document_edits", op: "update" },
+      ...recorded.slice(1),
+    ]);
+
+    const result = await resolveEdit("reject", "doc-1", "edit-1", "user-1", undefined, fake.db);
+
+    expect(result).toMatchObject({ ok: true, body: { version_id: "v2", closed_edit_ids: ["edit-2"] } });
+    // The engine is given the other changes one list per change.
+    expect(docx.resolveTrackedChange.mock.calls[0].slice(1)).toEqual([["w-del", "w-ins"], "reject", [["w-del-2", "w-ins-2"], ["w-ins-3"]]]);
+    const [, closing] = fake.calls.filter(call => call.table === "document_edits" && call.op === "update");
+    expect(closing.payload).toEqual({ status: "rejected", resolved_at: expect.any(String), resolved_by: "user-1", resolved_via: "web", resolved_version_id: "v2" });
+    expect(closing.filters).toEqual(expect.arrayContaining([["eq", "status", "pending"], ["in", "id", ["edit-2"]]]));
+    fake.done();
+  });
+
+  it("names nothing closed when the decision closed only what was asked", async () => {
+    arrange();
+    const fake = scriptedDb([...read, ...newVersion(), ...recorded]);
+    const result = await run(fake.db);
+    expect(result.ok && result.body).not.toHaveProperty("closed_edit_ids");
+    fake.done();
+  });
+
   it("records a rejection the same way", async () => {
     arrange();
     const fake = scriptedDb([...read, ...newVersion(), ...recorded]);

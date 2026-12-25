@@ -17,7 +17,7 @@ import {
 import { failure, type ServiceFailure } from "../../lib/serviceResult";
 import type { Db } from "../../lib/supabase";
 import { batchSpaceTotals, discardUploads, settleBatchCommit } from "./documents.batchCommit";
-import { changesClosedBy, resolvedVersion, resolvedVersionPath } from "./documents.edits";
+import { resolvedVersion, resolvedVersionPath } from "./documents.edits";
 import { CHANGES_CHANGED_CODE, planResolution, VERSION_CHANGED_CODE } from "./documents.editResolution";
 import { commitDocumentBatchWithdrawal, type DocumentBatchWithdrawalItem } from "./documents.lifecycle";
 
@@ -137,7 +137,7 @@ export async function withdrawDocumentBatch(
         refusal = { ok: false, documentId, failure: planned };
         break;
       }
-      const { active, bytes, others, removedIds } = planned.data;
+      const { active, bytes, closedEditIds } = planned.data;
       const { destination, total } = await spaceTotals(documentId, bytes.byteLength);
       try {
         await requireStorageRoom(db, destination, total);
@@ -156,7 +156,7 @@ export async function withdrawDocumentBatch(
         baseStoragePath: active.storage_path,
         version: { ...resolvedVersion({ documentId, userId, active, storagePath, bytes }), id: crypto.randomUUID() },
         editIds: planned.data.editIds,
-        closedEditIds: changesClosedBy(others, removedIds),
+        closedEditIds,
       });
     }
     if (refusal) {

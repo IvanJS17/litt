@@ -1,6 +1,6 @@
 # LiTT MCP server — authorization server and `/mcp`
 
-**Status:** On in production since 2026-11-17 (release `20261117c`, `LITT_MCP_SERVER=enabled`, `LITT_MCP_PUBLIC_URL=https://mcp.litt.asteroitt.com`). Live checks pass (metadata, `401` with `resource_metadata`, registration `201`, authorize `302` to consent). Registration first failed with `42501` (the MCP tables had no `service_role` grant), fixed by PR #229. Real Claude/ChatGPT login and tool call: pending (owner account).
+**Status:** On in production since 2026-11-17 (release `20261117c`, `LITT_MCP_SERVER=enabled`, `LITT_MCP_PUBLIC_URL=https://mcp.litt.asteroitt.com`). Live checks pass (metadata, `401` with `resource_metadata`, registration `201`, authorize `302` to consent). Registration first failed with `42501` (the MCP tables had no `service_role` grant), fixed by PR #229. In real use from Claude since 2026-11-18 ([`PROJECT_STATUS.md`](PROJECT_STATUS.md)); no ChatGPT account has connected, so that login and tool call are still pending.
 
 LiTT can be connected to an AI app that speaks the Model Context Protocol
 (Claude, ChatGPT, Codex, Hermes). This page describes what the backend serves
@@ -321,7 +321,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `list_document_changes` | `litt.read` | read-only, strict audit | The pending changes LiTT recorded for the document (`document_edits`; never the revisions another author left in the Word file): `edit_id`, and the whole deleted and inserted text with the reason of each as one untrusted block, oldest first, at most 50 changes and 40,000 characters of change text (deleted, inserted and reason) per reply, with `can_resolve`. A change larger than that comes alone, cut, with `clipped: true` and `total_chars`. `pending_count` is every pending change of the document, with or without cursor. The cursor names the last change shown (its time and id) and how many were shown, not a position: the next page is the pending changes that follow it, so deciding changes between two pages skips none, and `number` continues across pages. Each change says `withdrawable`: this connection proposed it and the person may still take it back with `withdraw_document_changes`. A change proposed in a batch carries its `batch_id`. `next_cursor` is given only when a pending change is left after the last one shown. A cursor with nothing left after it answers `shown: 0`, `next_cursor: null` and, while changes are still pending, a `next_step` that says how many and to list again without cursor. A cursor of any other shape is `invalid_cursor`. The text that leaves is recorded as egress; a pasante's unapproved version is not listed. |
 | `list_document_comments` | `litt.read` | read-only, strict audit | The Word comments of a version (the current one by default) in document order: id, author, date, commented text, text, `audience` (`internal`, `client` or null), resolved, and replies; see «Word comments». |
 | `get_document_outline` | `litt.read` | read-only, strict audit | The index of a Word version: `paragraph_count`, tables, comments and tracked changes of the file, one line per paragraph with text (number, list number, heading level, in a table, with changes, first 80 characters) and, in the first reply, the text of its headers and footers; see «Reading by paragraph». |
-| `resolve_document_changes` | `litt.write` | `destructiveHint: true`, `idempotentHint: true`, strict audit | Accepts or rejects up to 20 pending changes (`edit_ids` or `all: true`) in two steps inside the chat. Deciding a paragraph decides only what is its own; the changes closed because their paragraph was removed come in `closed_edit_ids`. See «Accepting and rejecting changes». |
+| `resolve_document_changes` | `litt.write` | `destructiveHint: true`, `idempotentHint: true`, strict audit | Accepts or rejects up to 20 pending changes (`edit_ids` or `all: true`) in two steps inside the chat. Deciding a paragraph decides only what is its own. A decision can close other changes too, as rejected (those inside a removed paragraph or row and, when rejecting an insertion, those made on its words): the first step lists them in `also_closed` and the answer in `closed_edit_ids`. See «Accepting and rejecting changes». |
 | `withdraw_document_changes` | `litt.write` | `destructiveHint: false`, `idempotentHint: true`, strict audit | Takes back pending changes this connection proposed with `edit_document` or `apply_document_batch` (`edit_ids`, up to 100, or `all: true`), with no confirmation, as a new version. All or nothing; `base_version_id` is required. See «Withdrawing its own proposals». |
 | `prepare_document_batch` | `litt.read` | read-only, strict audit | Simulates the edits of 1 to 20 Word documents of one matter (`edits`, `paragraph_edits`, `row_edits`; no `comment_edits`) and writes nothing: every change per document, as untrusted data, and a `confirm_token` when the whole batch can be confirmed. See «A batch of edits over several documents». |
 | `apply_document_batch` | `litt.write` | `destructiveHint: true`, `idempotentHint: true`, strict audit, `sync` | Applies what was prepared to every document or to none, with the same `documents` and the token. See «A batch of edits over several documents». |
@@ -783,12 +783,11 @@ the client does not ask on its own account either.
   (`document_version_conflict` otherwise). A change already decided or no longer in the file is `changes_changed`.
 * **All or nothing.** One id that cannot be withdrawn and nothing is written.
 * **It never takes another's change with it.** When removing what was asked would also remove a pending change this
-  connection did not propose, or part of one (inside a paragraph or table row it takes back, or made inside the words
+  connection did not propose, or part of one (inside a paragraph or table row it takes back, or made on the words
   it inserted), nothing is written and the answer is `would_close_other_changes`, with the same way out. Its own
   changes inside a paragraph or row it takes back are closed with the same record and named in `closed_edit_ids`.
-  A later change of its own made on the words it takes back would be left with half its marks, over a text it no
-  longer changes: the two are withdrawn in one call or nothing is written (`withdraw_together`, which names the
-  ids to add; `all: true` takes them together).
+  A later change of its own made on the words it takes back is never closed unasked: the two are withdrawn in one
+  call or nothing is written (`withdraw_together`, which names the ids to add; `all: true` takes them together).
   LiTT knows a change in the file by its `w:id` alone: a revision LiTT did not record that carries the same number as
   the change being withdrawn cannot be told apart, here or in `resolve_document_changes`.
 * **What it writes.** A NEW version with the original text back; the version with the tracked changes stays in the
@@ -926,8 +925,15 @@ withdrawal over every document of a batch (see «Taking a whole batch back»).
   pending changes in it as they were. When it is removed, the pending changes wholly inside it are closed as
   `rejected` with the same decision (if closing them fails in the database, the decision still answers, names
   none and reports the failure); the answer of the second step names them in `closed_edit_ids` and says why in `summary`,
-  and `remaining_pending` is counted after them. The first step and the confirmation do not change. See «Deciding
-  a paragraph that holds other changes» in [document-editing.md](document-editing.md).
+  and `remaining_pending` is counted after them. See «Deciding a paragraph that holds other changes» in
+  [document-editing.md](document-editing.md).
+* **What else a decision closes.** Rejecting an insertion also rejects the pending changes made on its words
+  («Rejecting an insertion that has changes made on it», same document). The first step works the decision out
+  without writing and, when it would close changes that were not asked for, lists them in `also_closed` (`number`,
+  `edit_id`), with their text in the same untrusted block under a line of its own, and says so in `consequence` and
+  `next_step`; that text is recorded as egress too. The confirmation is bound to that set as well: the second step
+  writes nothing when the decision would close a different one (`changes_changed`). A first step that cannot work
+  the decision out (busy, too large, a change no longer in the file) answers that error and gives no confirmation.
 * **Tests.** `mcp.tools.documentChanges.test.ts` (the tools: confirmation, binding, expiry, stale version, roles,
   apprentice, annotations, audit), `documents.editResolution.test.ts` (the batch: one version, stale version,
   changes no longer pending or in the file, viewer, stranger), `documents.edits.test.ts` (the web accept: new
@@ -1000,7 +1006,7 @@ current version; the caller names none.
 * **Per document, the rules of «Withdrawing its own proposals»**, by the same code: not in the Papelera
   (`not_found`), releasable current version (`training_approval_required`), Word (`not_a_word_document`), every
   change still in the file (`changes_changed`), no pending change of another's taken with it
-  (`would_close_other_changes`), and no later change of its own, outside the batch, on the same words
+  (`would_close_other_changes`), and no later change of its own, outside the batch, made on the same words
   (`withdraw_together`, which names them: withdraw those first). Its own changes that leave whole with a paragraph or
   row are closed and named in `closed_edit_ids`. A refusal about one document refuses the whole call and names it by
   its id (`Document <id>: …`): the call carries no list of documents to give a place in.
@@ -1074,8 +1080,8 @@ client's AI; what is new is the file, so it has its own confirmation and its own
   `document_version_conflict` (reasons asked for an older version), `invalid_filename`.
 * **File names** (`lib/exportFilename.ts`). Without `filename`, the name the web's download gives the file (a variant
   has its own). With it, the name the person wants for that file: trimmed, 1 to 200 characters; refused, never
-  corrected (`invalid_filename`), when it carries `/ \ : * ? " < > |`, a control character, an invisible one (a
-  text-direction mark, a zero-width space) or half a surrogate pair,
+  corrected (`invalid_filename`), when it carries `/ \ : * ? " < > |`, a control character, an invisible one (such as
+  a text-direction mark or a zero-width space) or half a surrogate pair,
   is `.` or `..`, ends in a dot, or its part before the first dot is a reserved Windows name (`CON`, `PRN`, `AUX`,
   `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`). The server adds the extension of the file that leaves unless the name already
   ends in it; no variant suffix is added to an asked-for name. Names that repeat within the list get ` (2)`, ` (3)`…
@@ -1411,7 +1417,7 @@ removes its connections and tokens and keeps the history.
 
 ## Layer 2c: prompts, resources and the chats of a matter and of a review
 
-The server now declares `tools`, `prompts` and `resources`: what Claude supports. It declares **no resource subscriptions and no `listChanged`** (Claude does not support them, and a request is its own server, so nothing is ever announced). Tasks and progress are not in this slice: they need a real Claude test and stay documented as pending (design §8, layer 2 summary).
+The server now declares `tools`, `prompts` and `resources`: what Claude supports. It declares **no resource subscriptions and no `listChanged`** (Claude does not support them, and a request is its own server, so nothing is ever announced). Tasks were not in this slice: they came later («Long work as MCP tasks», above). Progress notifications are not implemented.
 
 ### Prompts and resources (`mcp.context.ts`, `mcp.prompts.ts`, `mcp.resources.ts`)
 

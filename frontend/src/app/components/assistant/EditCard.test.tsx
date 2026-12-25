@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EditCard, applyOptimisticResolution } from "./EditCard";
 
@@ -120,4 +121,75 @@ describe("EditCard", () => {
             );
         },
     );
+});
+
+describe("EditCard: a decision that closes other changes", () => {
+    beforeEach(() => resolveDocumentEdit.mockReset());
+
+    const change = (edit_id: string, inserted_text: string) => ({ ...annotation, edit_id, inserted_text });
+    const decided = (closed_edit_ids: string[]) =>
+        resolveDocumentEdit.mockResolvedValue({ ok: true, version_id: "version-2", download_url: "/download/2", closed_edit_ids });
+
+    /** Cards that keep their statuses where their screens do: one state, fed by every `onResolved`. */
+    function Cards({ ids, onResolved }: { ids: string[]; onResolved?: (args: { editId: string; status: "accepted" | "rejected" }) => void }) {
+        const [statuses, setStatuses] = useState<Record<string, "accepted" | "rejected">>({});
+        return ids.map((id) => (
+            <EditCard
+                key={id}
+                annotation={change(id, id)}
+                resolvedStatus={statuses[id]}
+                onResolved={(args) => {
+                    setStatuses((current) => ({ ...current, [args.editId]: args.status }));
+                    onResolved?.(args);
+                }}
+            />
+        ));
+    }
+
+    it.each([
+        ["one", ["later-1"], "1 change made on that text was closed too."],
+        ["several", ["later-2", "later-3"], "2 changes made on that text were closed too."],
+    ])("says on the decided card how many went with it, and marks each as rejected: %s", async (name, later, said) => {
+        decided(later);
+        const onResolved = vi.fn();
+        render(<Cards ids={[`first-${name}`, ...later]} onResolved={onResolved} />);
+
+        fireEvent.click(screen.getAllByRole("button", { name: "Reject" })[0]);
+
+        expect(await screen.findByText(said)).toHaveAttribute("role", "status");
+        expect(screen.getAllByText("Closed with another change: the text it was made on is no longer in the document.")).toHaveLength(later.length);
+        const rejected = screen.getAllByRole("button", { name: "Rejected" });
+        expect(rejected).toHaveLength(later.length + 1);
+        for (const button of rejected) expect(button).toBeDisabled();
+        expect(resolveDocumentEdit).toHaveBeenCalledOnce();
+        expect(onResolved.mock.calls.map(([args]) => [args.editId, args.status, args.versionId, args.closedWithAnother])).toEqual([
+            [`first-${name}`, "rejected", "version-2", undefined],
+            ...later.map((id) => [id, "rejected", "version-2", true]),
+        ]);
+    });
+
+    it("says nothing more when the decision closed nothing else", async () => {
+        resolveDocumentEdit.mockResolvedValue({ ok: true, version_id: "version-2", download_url: "/download/2" });
+        render(<Cards ids={["alone"]} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+
+        expect(await screen.findByRole("button", { name: "Rejected" })).toBeDisabled();
+        expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("keeps a closed card rejected, and saying why, where nobody else holds its status", async () => {
+        decided(["closed-alone"]);
+        render(
+            <>
+                <Cards ids={["decided"]} />
+                <EditCard annotation={change("closed-alone", "closed-alone")} />
+            </>,
+        );
+
+        fireEvent.click(screen.getAllByRole("button", { name: "Reject" })[0]);
+
+        expect(await screen.findByText("Closed with another change: the text it was made on is no longer in the document.")).toBeVisible();
+        await waitFor(() => expect(screen.getAllByRole("button", { name: "Rejected" })).toHaveLength(2));
+    });
 });

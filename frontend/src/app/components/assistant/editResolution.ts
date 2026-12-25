@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { resolveDocumentEdit } from "@/app/lib/mikeApi";
 import type { EditAnnotation } from "../shared/types";
 
@@ -12,14 +13,34 @@ export interface EditResolutionHandlers {
         trainingHeld?: boolean;
         /** The server found the change already decided: `status` is what it already was. */
         alreadyResolved?: boolean;
+        /** This change was not the one decided: it was closed along with the one that was. */
+        closedWithAnother?: boolean;
     }) => void;
+}
+
+/** What a decision closed besides the change it was about, for both cards to say. */
+export type ClosureNote = { closedWithAnother: true } | { alsoClosed: number };
+
+/** By edit id, for as long as the page lives: a card can be drawn in more than one place. */
+const notes = new Map<string, ClosureNote>();
+const listeners = new Set<() => void>();
+
+const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+};
+
+export function useClosureNote(editId: string): ClosureNote | undefined {
+    const read = () => notes.get(editId);
+    return useSyncExternalStore(subscribe, read, read);
 }
 
 /**
  * Asks the server, through the route every card click uses, to record a
- * decision on one tracked change, and tells the handlers. Throws when the
- * request fails: each caller decides how that is told (a click reverts and
- * warns; a decision already made in the document stays quiet).
+ * decision on one tracked change, and tells the handlers: of that change, and
+ * of every other one the decision closed. Throws when the request fails: each
+ * caller decides how that is told (a click reverts and warns; a decision
+ * already made in the document stays quiet).
  *
  * When the decision was taken in the document the file has already lost the
  * change, so the server only records who decided and how (the same row, the
@@ -32,14 +53,24 @@ export async function resolveEdit(
 ): Promise<"accepted" | "rejected"> {
     const data = await resolveDocumentEdit(annotation.document_id, annotation.edit_id, verb);
     const status = data.status ?? (verb === "accept" ? "accepted" : "rejected");
-    handlers.onResolved?.({
-        editId: annotation.edit_id,
+    const closed = data.closed_edit_ids ?? [];
+    if (closed.length) {
+        notes.set(annotation.edit_id, { alsoClosed: closed.length });
+        for (const editId of closed) notes.set(editId, { closedWithAnother: true });
+        for (const listener of listeners) listener();
+    }
+    const made = {
         documentId: annotation.document_id,
-        status,
         versionId: data.version_id,
         downloadUrl: data.download_url,
         trainingHeld: data.training_held === true,
+    };
+    handlers.onResolved?.({
+        ...made,
+        editId: annotation.edit_id,
+        status,
         ...(data.already_resolved === true ? { alreadyResolved: true } : {}),
     });
+    for (const editId of closed) handlers.onResolved?.({ ...made, editId, status: "rejected", closedWithAnother: true });
     return status;
 }

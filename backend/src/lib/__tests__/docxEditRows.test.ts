@@ -74,7 +74,7 @@ describe("table row edits: deciding a row decides only what is its own", () => {
         const removed = await rows(added.bytes, [{ op: "delete", paragraph: 2 }, { op: "delete", paragraph: 4 }]);
         expect(removed.rowErrors).toEqual([]);
 
-        const accepted = await resolveTrackedChange(removed.bytes, removed.ids, "accept", added.ids);
+        const accepted = await resolveTrackedChange(removed.bytes, removed.ids, "accept", [added.ids]);
         const out = await resolveTrackedChange(accepted.bytes, added.ids, "reject");
 
         expect(await countOf(out.bytes, "w:tbl")).toBe(0);
@@ -127,7 +127,7 @@ describe("table row edits: deciding a row decides only what is its own", () => {
         const second = await rows(first.bytes, [{ op: "delete", paragraph: 3 }]);
         expect([first.rowErrors, second.rowErrors]).toEqual([[], []]);
 
-        const out = await resolveTrackedChange(second.bytes, second.ids, "reject", first.ids);
+        const out = await resolveTrackedChange(second.bytes, second.ids, "reject", [first.ids]);
 
         expect(await views(out.bytes)).toEqual(await views(first.bytes));
     });
