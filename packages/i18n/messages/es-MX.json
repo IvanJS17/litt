@@ -3267,7 +3267,8 @@
             "i4": "Aceptar o rechazar crea una versión nueva y conserva la que tenía los cambios, así que puedes comparar las dos. LiTT anota quién decidió y desde dónde: la web, Word o la app conectada.",
             "i5": "Si le pides a tu app que no vuelva a preguntar, LiTT igual aplica solo los cambios que te mostró, conserva la versión anterior y anota quién decidió.",
             "i6": "Solo decide sobre los cambios que hizo LiTT. Los de otro autor dentro del archivo, como los de la contraparte, no aparecen aquí.",
-            "i7": "Necesitas permiso de edición en el documento, y la conexión necesita el permiso «Guardar, subir y editar». Si eres pasante o junior en ese espacio, puedes ver los cambios pendientes, pero no editar ni decidir."
+            "i7": "Necesitas permiso de edición en el documento, y la conexión necesita el permiso «Guardar, subir y editar». Si eres pasante o junior en ese espacio, puedes ver los cambios pendientes, pero no editar ni decidir.",
+            "i8": "Tu app puede retirar, sin preguntarte, los cambios que ella misma propuso y que nadie ha aceptado ni rechazado: queda una versión nueva y registrado. Los demás cambios pasan siempre por tu confirmación."
           }
         },
         "s5": {
@@ -8298,6 +8299,7 @@
         "get_document_outline": "Ver el índice de un documento",
         "set_document_version_label": "Etiquetar una versión de un documento",
         "resolve_document_changes": "Aceptar o rechazar cambios marcados",
+        "withdraw_document_changes": "Retirar sus propios cambios propuestos",
         "list_matter_tree": "Ver las carpetas y documentos de un asunto",
         "create_folder": "Crear una carpeta en un asunto",
         "move_documents": "Mover documentos a una carpeta",

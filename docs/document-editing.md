@@ -111,7 +111,9 @@ with the same marks and elements (`reconstructParagraph`, `lib/docxTrackedChange
   piece. The engine takes no comment on a shared id, so in the exported copy, and only there, the other pieces get
   ids of their own.
 - Rejecting a pending insertion also removes a later deletion made inside it. A change that was only that
-  deletion keeps its `pending` row although the file no longer has its mark.
+  deletion keeps its `pending` row although the file no longer has its mark. A connected application withdrawing its
+  own insertion is refused instead when that deletion is another's
+  («Withdrawing its own proposals» in [mcp-server.md](mcp-server.md)).
 
 ## Paragraph numbers
 

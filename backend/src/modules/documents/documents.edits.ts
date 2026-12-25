@@ -30,7 +30,13 @@ import { reportError } from "../../lib/observability/report";
 // The other pending changes of a document, for a decision
 // ---------------------------------------------------------------------------
 
-type ChangeMarks = { id: string; del_w_id: string | null; ins_w_id: string | null };
+type ChangeMarks = {
+    id: string;
+    del_w_id: string | null;
+    ins_w_id: string | null;
+    /** The connected application's grant that proposed it; null for every other writer. */
+    origin_grant_id?: string | null;
+};
 
 /** The `w:id`s that mark a recorded change in the file. */
 export const wIdsOf = (row: Omit<ChangeMarks, "id">): string[] =>
@@ -42,7 +48,7 @@ export const wIdsOf = (row: Omit<ChangeMarks, "id">): string[] =>
  */
 export async function otherPendingChanges(db: Db, documentId: string, decidedEditIds: readonly string[]): Promise<ChangeMarks[]> {
     const rows = await selectAllByKey<ChangeMarks>("other pending changes", () =>
-        db.from("document_edits").select("id, del_w_id, ins_w_id").eq("document_id", documentId).eq("status", "pending"),
+        db.from("document_edits").select("id, del_w_id, ins_w_id, origin_grant_id").eq("document_id", documentId).eq("status", "pending"),
     );
     return rows.filter((row) => !decidedEditIds.includes(row.id));
 }
@@ -86,7 +92,7 @@ export async function closeRemovedChanges(
 // ---------------------------------------------------------------------------
 
 /** Where a decision was made: recorded with it (document_edits.resolved_via). */
-export type ResolveVia = "web" | "word" | "mcp";
+export type ResolveVia = "web" | "word" | "mcp" | "mcp_withdrawal";
 
 type ResolveEditResult =
     | { ok: true; body: Record<string, unknown> }

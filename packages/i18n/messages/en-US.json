@@ -3267,7 +3267,8 @@
             "i4": "Accepting or rejecting creates a new version and keeps the one that carried the changes, so you can compare the two. LiTT records who decided and from where: the web, Word or the connected app.",
             "i5": "If you tell your app not to ask again, LiTT still applies only the changes it showed you, keeps the previous version and records who decided.",
             "i6": "It only decides on the changes LiTT made. Changes by another author inside the file, such as the counterparty’s, do not appear here.",
-            "i7": "You need edit rights on the document, and the connection needs the “Save, upload and edit” permission. If you are a pasante or junior in that workspace, you can see the pending changes but not edit or decide."
+            "i7": "You need edit rights on the document, and the connection needs the “Save, upload and edit” permission. If you are a pasante or junior in that workspace, you can see the pending changes but not edit or decide.",
+            "i8": "Your app can withdraw, without asking you, the changes it proposed itself that nobody has accepted or rejected: it makes a new version and it is recorded. Every other change always goes through your confirmation."
           }
         },
         "s5": {
@@ -8298,6 +8299,7 @@
         "get_document_outline": "See a document's outline",
         "set_document_version_label": "Label a version of a document",
         "resolve_document_changes": "Accept or reject tracked changes",
+        "withdraw_document_changes": "Withdraw its own proposed changes",
         "list_matter_tree": "List a matter's folders and documents",
         "create_folder": "Create a folder in a matter",
         "move_documents": "Move documents to a folder",

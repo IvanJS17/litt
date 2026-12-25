@@ -103,7 +103,8 @@ export async function recordMcpResolution(
         principal: McpPrincipal;
         workspace: string | null;
         documentId: string;
-        action: "accept" | "reject";
+        /** `withdraw`: the connection took back its own proposals, with no confirmation from the person. */
+        action: "accept" | "reject" | "withdraw";
         fromVersionId: string;
         versionId: string;
         editIds: readonly string[];
@@ -121,7 +122,7 @@ export async function recordMcpResolution(
             grant_id: args.principal.grantId,
             client_id: args.principal.clientId,
             workspace: args.workspace,
-            resolved_via: "mcp",
+            resolved_via: args.action === "withdraw" ? "mcp_withdrawal" : "mcp",
             decision: args.action,
             from_version_id: args.fromVersionId,
             version_id: args.versionId,

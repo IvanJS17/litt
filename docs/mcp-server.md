@@ -209,7 +209,7 @@ new write tool that is neither heavy nor listed as a light write):
 | --- | --- |
 | `background` (the work outlives the call; the slot stays until it ends) | `run_playbook_review`, `run_tabular_review`, `start_chat`, `send_chat_message`, `start_project_chat`, `send_project_chat_message`, `send_tabular_chat_message`, `run_skill`, `run_quick_action`, `read_scanned_document`, `create_playbook_draft`, `import_playbook` |
 | `sync` (the work is the call; the slot is released when the handler settles, whether it succeeds, fails or aborts) | `compare_documents`, `convert_document`, `propose_case_file_split`, `create_split_documents` |
-| light (no slot) | every read, and `create_matter`, `create_note_document`, `update_note_document`, `edit_document`, `resolve_document_changes`, `set_document_version_label`, `create_folder`, `move_documents`, `rename_document`, `apply_organization`, `undo_last_organization`, `export_document` (one stored file, at most 5 MB, read and handed back), `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
+| light (no slot) | every read, and `create_matter`, `create_note_document`, `update_note_document`, `edit_document`, `resolve_document_changes`, `withdraw_document_changes`, `set_document_version_label`, `create_folder`, `move_documents`, `rename_document`, `apply_organization`, `undo_last_organization`, `export_document` (one stored file, at most 5 MB, read and handed back), `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
 
 A background tool tells the wrapper its job is running with
 `call.heavy.hold(probe)`; the probe reads state that already exists: the chat,
@@ -318,10 +318,11 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `propose_case_file_split` | `litt.write` | additive, strict audit | `proposeSplit` (`POST …/split`): **sends the document's text to LandingAI** with the person's key and returns the proposed groups `{pages, type, identifier}` (identifier as untrusted data). Stores and creates nothing. **Needs `acknowledge_cost: true`.** `split_needs_scan_reading` while scanned pages are unread; LandingAI's refusals as `ocr_key_invalid` / `ocr_no_credits` / `ocr_unavailable`. One synchronous call (≈9 s for 34 pages, 120 s timeout). |
 | `create_split_documents` | `litt.write` | additive, strict audit | `createSplitDocuments` (`POST …/split/create`, 201): one NEW PDF per confirmed group `{pages, name, type}` in the original's folder (`source = 'split'`, version 1); the original does not change; any reading already paid for is copied at no cost. `version_id` must be the one proposed on: otherwise `document_version_conflict`. `split_invalid_groups` for bad pages, names or types. Nothing is sent. The matter's index is rewritten after it ([organize-matter.md](organize-matter.md)). |
 | `edit_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | `applyTrackedEditsToDocument` (the engine of the chat's `edit_document`), one NEW version of a Word document; the previous version stays. A call brings at least one item of four lists: `edits` (substitutions `{find, replace, context_before, context_after, reason?, occurrence?, paragraph?}`, ≤ 50, tracked over whole words and figures), `paragraph_edits` (≤ 50: `insert_after` / `insert_before` with `anchor`, `text`, `like?`, or `delete` with `paragraph`; `anchor`, `like` and `paragraph` are text or a paragraph number; tracked, each a pending change with its `reason`; a paragraph holding a pending insertion of the same author is not deleted), `row_edits` (≤ 50: `delete` with `paragraph`, or `insert_after` / `insert_before` with `paragraph` and `cells`; `paragraph` is the number of a paragraph in the row; tracked, each a pending change with its `reason`) and `comment_edits` (≤ 30: `add` with `anchor`, `text`, `audience`, `paragraph?`; `reply` with `comment_id`, `text`, `audience`; `resolve` with `comment_id`). `occurrence` (a number from 1, or `"all"`) picks among several appearances; `paragraph` names one paragraph by number (see «Reading by paragraph»). **All or nothing**: one item that cannot be applied stops the call (`edit_not_applied`, naming every one that failed with its list and position, as `comment_edits[1]`) and nothing is written. `dry_run: true` writes nothing and answers for each item. **Needs `base_version_id`** (the version read): another current version is `document_version_conflict`. A pasante's unapproved version is `training_approval_required`, for a write as for `dry_run`. Edit rights (`forbidden`), a stranger or another firm `not_found`, a person in any training stage (pasante or junior) `training_stage_refused`. No document text in the answer (except the substitutions of `dry_run`, as untrusted data). See «Proposing changes» and «Word comments». |
-| `list_document_changes` | `litt.read` | read-only, strict audit | The pending changes LiTT recorded for the document (`document_edits`; never the revisions another author left in the Word file): `edit_id`, and the whole deleted and inserted text with the reason of each as one untrusted block, oldest first, at most 50 changes and 40,000 characters of change text (deleted, inserted and reason) per reply, with `can_resolve`. A change larger than that comes alone, cut, with `clipped: true` and `total_chars`. `pending_count` is every pending change of the document, with or without cursor. The cursor names the last change shown (its time and id) and how many were shown, not a position: the next page is the pending changes that follow it, so deciding changes between two pages skips none, and `number` continues across pages. `next_cursor` is given only when a pending change is left after the last one shown. A cursor with nothing left after it answers `shown: 0`, `next_cursor: null` and, while changes are still pending, a `next_step` that says how many and to list again without cursor. A cursor of any other shape is `invalid_cursor`. The text that leaves is recorded as egress; a pasante's unapproved version is not listed. |
+| `list_document_changes` | `litt.read` | read-only, strict audit | The pending changes LiTT recorded for the document (`document_edits`; never the revisions another author left in the Word file): `edit_id`, and the whole deleted and inserted text with the reason of each as one untrusted block, oldest first, at most 50 changes and 40,000 characters of change text (deleted, inserted and reason) per reply, with `can_resolve`. A change larger than that comes alone, cut, with `clipped: true` and `total_chars`. `pending_count` is every pending change of the document, with or without cursor. The cursor names the last change shown (its time and id) and how many were shown, not a position: the next page is the pending changes that follow it, so deciding changes between two pages skips none, and `number` continues across pages. Each change says `withdrawable`: this connection proposed it and the person may still take it back with `withdraw_document_changes`. `next_cursor` is given only when a pending change is left after the last one shown. A cursor with nothing left after it answers `shown: 0`, `next_cursor: null` and, while changes are still pending, a `next_step` that says how many and to list again without cursor. A cursor of any other shape is `invalid_cursor`. The text that leaves is recorded as egress; a pasante's unapproved version is not listed. |
 | `list_document_comments` | `litt.read` | read-only, strict audit | The Word comments of a version (the current one by default) in document order: id, author, date, commented text, text, `audience` (`internal`, `client` or null), resolved, and replies; see «Word comments». |
 | `get_document_outline` | `litt.read` | read-only, strict audit | The index of a Word version: `paragraph_count`, tables, comments and tracked changes of the file, one line per paragraph with text (number, list number, heading level, in a table, with changes, first 80 characters) and, in the first reply, the text of its headers and footers; see «Reading by paragraph». |
 | `resolve_document_changes` | `litt.write` | `destructiveHint: true`, `idempotentHint: true`, strict audit | Accepts or rejects up to 20 pending changes (`edit_ids` or `all: true`) in two steps inside the chat. Deciding a paragraph decides only what is its own; the changes closed because their paragraph was removed come in `closed_edit_ids`. See «Accepting and rejecting changes». |
+| `withdraw_document_changes` | `litt.write` | `destructiveHint: false`, `idempotentHint: true`, strict audit | Takes back pending changes this connection proposed with `edit_document` (`edit_ids`, up to 100, or `all: true`), with no confirmation, as a new version. All or nothing; `base_version_id` is required. See «Withdrawing its own proposals». |
 | `list_matter_tree` | `litt.read` | read-only | The matter's folders (id, name, parent, `por_clasificar`) and its documents, 100 per page, with `index` (`document_id`, `up_to_date`); see «Organizing a matter's files». |
 | `create_folder` | `litt.write` | additive, strict audit | `createProjectFolder`, the web's rule (`docs.organize`); updates the matter's index. |
 | `move_documents` | `litt.write` | `destructiveHint: false`, strict audit | Up to 20 documents to a folder through the web's move; recorded in the ledger. |
@@ -757,6 +758,45 @@ answered; with ordinary text, one phrase at the highest `limit` takes under half
   `20261224_01_litt_document_edit_reason.sql`), for every caller of `applyTrackedEditsToDocument`. A
   playbook review publishes through its own database function and does not store it there.
 
+### Withdrawing its own proposals (`mcp.tools.documentChanges.ts`, `withdraw_document_changes`)
+
+An application that proposed a change with `edit_document` can take it back while nobody has accepted or rejected
+it. This is the one decision on a change that asks nobody: an exception, by decision of the owner, to the rule that
+rejecting a change needs the person's confirmation. The tool takes no `confirm` and is `destructiveHint: false`, so
+the client does not ask on its own account either.
+
+* **Only its own.** Each change keeps the connection that proposed it (`document_edits.origin_grant_id`, migration
+  `20261225_02_litt_document_edits_proposer.sql`). The connection is the authorization (`mcp_grants.id`), not the
+  application: after the person disconnects and connects again, the new connection cannot withdraw what the old one
+  proposed. Another connection of the same person or of somebody else, LiTT's assistant (also when a connected
+  application asked it to), playbook reviews and Word record none. Changes proposed before this feature have no
+  connection. Deleting an old grant row (30 days after it expires or is revoked, or with the account) empties the
+  column and leaves the change. For any of these the answer is `not_your_change`, and the way is
+  `resolve_document_changes`, which the person confirms.
+* **Only pending ones, on the version it read.** `base_version_id` must be the current version
+  (`document_version_conflict` otherwise). A change already decided or no longer in the file is `changes_changed`.
+* **All or nothing.** One id that cannot be withdrawn and nothing is written.
+* **It never takes another's change with it.** When removing what was asked would also remove a pending change this
+  connection did not propose, or part of one (inside a paragraph or table row it takes back, or made inside the words
+  it inserted), nothing is written and the answer is `would_close_other_changes`, with the same way out. Its own
+  changes inside a paragraph or row it takes back are closed with the same record and named in `closed_edit_ids`.
+  A later change of its own made on the words it takes back would be left with half its marks, over a text it no
+  longer changes: the two are withdrawn in one call or nothing is written (`withdraw_together`, which names the
+  ids to add; `all: true` takes them together).
+  LiTT knows a change in the file by its `w:id` alone: a revision LiTT did not record that carries the same number as
+  the change being withdrawn cannot be told apart, here or in `resolve_document_changes`.
+* **What it writes.** A NEW version with the original text back; the version with the tracked changes stays in the
+  history. Each row is `rejected` with `resolved_via = 'mcp_withdrawal'`, `resolved_by` (the person of the
+  connection) and `resolved_version_id`, which tells a withdrawal from a rejection the person confirmed. The strict
+  audit row of the call is written first, and the `mcp.document_changes_resolved` event carries
+  `decision: "withdraw"`.
+* **Who.** The person needs the permission to edit the document, as to propose and to decide; the connection needs
+  `litt.write`; a person in a training stage is refused (`training_stage_refused`).
+* **`all: true`** takes this connection's pending changes, oldest first, at most 100 per call; the answer says how
+  many of its own are still pending. With none, it answers `withdrawn: 0` and writes no version. The answer carries
+  ids, counts and versions, never document text.
+* **Not changes.** Format changes and Word comments have no id and are not withdrawn here.
+
 ### Word comments (`mcp.tools.documentComments.ts`, `edit_document.comment_edits`)
 
 * **Who a comment is for.** `audience` is required on every comment and reply a connection writes: `internal` (the
@@ -826,9 +866,9 @@ answered; with ordinary text, one phrase at the highest `limit` takes under half
 
 ### Accepting and rejecting changes (`mcp.tools.documentChanges.ts`)
 
-`edit_document`, `list_document_changes` and `resolve_document_changes` let the person work on a Word
+`edit_document`, `list_document_changes`, `resolve_document_changes` and `withdraw_document_changes` let the person work on a Word
 document from the connected application as they do in LiTT: propose changes as tracked changes, see them,
-accept or reject them. All three work on the changes LiTT recorded in `document_edits` and nothing else: the
+accept or reject them. All four work on the changes LiTT recorded in `document_edits` and nothing else: the
 revisions another author left inside the file (a counterparty's redline) are never listed or decided here, and
 "all" means all the pending changes of LiTT in the current version.
 
@@ -836,15 +876,16 @@ revisions another author left inside the file (a counterparty's redline) are nev
   `user_edit`, `base_version_id` = the version they were made on). The version that carried the tracked changes
   keeps its bytes and its changes, so the two can be compared and a decision undone. No tool of the catalog
   deletes a document, a version or a folder (catalog test). `remove_document` moves a document to the matter's Papelera and deletes nothing (see [matter-papelera.md](matter-papelera.md)).
-* **Two steps, inside the chat.** `resolve_document_changes` called without `confirm` changes nothing: it
+* **Two steps, inside the chat.** (The one exception is a connection taking back its own proposals: see
+  «Withdrawing its own proposals».) `resolve_document_changes` called without `confirm` changes nothing: it
   returns the changes it would decide (text clipped to 200 characters, as an untrusted block, up to 20: more are
   refused as `too_many_changes` so that the person is shown every one) and a `confirm_token`. `edit_ids` may
   name any pending change of the document, on whichever page `list_document_changes` showed it, and `all: true`
   counts every pending change, not a page of them. The tool's
   description and `next_step` tell the client's AI to show the changes and ask the person; the second call
   carries the token. The token is signed (`mcp.tickets.ts`, kind `edit_resolution`), valid 10 minutes, and bound to
-  the person, the connection (grant), the document, the version it was current on, the decision (accept or
-  reject) and the exact set of change ids. A different person, connection, document or decision is
+  the person, the connection (grant), the workspace, the document, the version it was current on, the decision
+  (accept or reject) and the exact set of change ids. A different person, connection, workspace, document or decision is
   `confirmation_invalid`; an old one `confirmation_expired`; another set of changes `changes_changed`; a document
   that has a new current version `document_version_conflict` (the HTTP-409 case). In each, nothing is written and
   the client is told to list the changes again. Once applied, the same token is stale (the document moved on), so
@@ -852,23 +893,23 @@ revisions another author left inside the file (a counterparty's redline) are nev
 * **Limit, stated plainly.** `confirm` can be written by the model, not only by a person, and a person may
   be able to tell the client not to ask again. The server's own guarantees are what hold in that case: the exact set
   is fixed by the token, the version that carried the changes is kept, and every decision is attributed.
-  `destructiveHint: true` on the deciding tool makes the client ask for its own confirmation as well.
+  `destructiveHint: true` on `resolve_document_changes` makes the client ask for its own confirmation as well.
 * **Who.** Editors of the document only (the facade checks `content.edit`: a viewer is `forbidden`, a person who
   cannot open the document or whose connection does not cover its workspace gets `not_found`, which includes a
-  private matter they are not a member of). In a workspace where the person is a pasante (mode A) both writing
+  private matter they are not a member of). In a workspace where the person is a pasante (mode A) the three writing
   tools are refused as `training_stage_refused` before the audit row; listing is allowed. A version sealed for
   training keeps its seal in the result, whoever decides, and its text is not listed until approved
   (`training_approval_required`).
 * **Who decided, and from where.** Each decided `document_edits` row records `resolved_by`, `resolved_via`
-  (`web`, `word` or `mcp`), `resolved_at` and `resolved_version_id` (migration
+  (`web`, `word`, `mcp`, or `mcp_withdrawal` for a connection taking back its own proposal), `resolved_at` and `resolved_version_id` (migration
   `20261204_08_litt_edit_resolution_record.sql`; `word_document_edits` records `resolved_by` and `resolved_via`).
   The web card's accept and reject now do the same and also write a new version, as the connected tools do (they
   used to rewrite the version in place). A decision through `/mcp` also inserts an `audit_events` row
-  (`mcp.document_changes_resolved`, `surface = 'mcp'`): grant, client, decision, the version it was made on and
+  (`mcp.document_changes_resolved`, `surface = 'mcp'`): grant, client, decision (`accept`, `reject` or `withdraw`), the version it was made on and
   the one it made, the change ids and their count, and the ids of the changes it closed (`closed_edit_ids`);
   never text. The strict row of the call itself is written
   before, as for every writing tool.
-* **MFA.** None of the three is on a route that asks for the second factor, and none calls a service behind
+* **MFA.** None of the four is on a route that asks for the second factor, and none calls a service behind
   one (catalog test); accepting a change is not a change of who can reach something (AGENTS rule 1). `keepReadableDerived`
   does not apply: these tools read the document's own tracked changes at the moment of the call, not content
   computed from documents.
@@ -882,7 +923,8 @@ revisions another author left inside the file (a counterparty's redline) are nev
   apprentice, annotations, audit), `documents.editResolution.test.ts` (the batch: one version, stale version,
   changes no longer pending or in the file, viewer, stranger), `documents.edits.test.ts` (the web accept: new
   version, old one untouched, `resolved_by` / `resolved_via`), `wordChat.routes.test.ts` (Word records who and
-  where), `mcp.catalog.test.ts` (classification, the tool count, no delete or download tool).
+  where), `mcp.catalog.test.ts` (classification, the tool count, no delete or download tool, only two tools decide
+  changes), `mcp.tools.routes.test.ts` (withdrawal over `/mcp` with the real Word engine).
 
 ### Uploading a new version and labelling versions
 
@@ -1151,7 +1193,9 @@ Audited without content (`mcp_tool_calls`, an `audit_events` row `client_mcp.sen
 and `via_client_id` come with `20261224_02_litt_version_label_and_origin.sql`; `via_client_id` has no foreign key, like
 `mcp_tool_calls.client_id`. C7-6 (`20261214_02_litt_client_mcp.sql`) lets `mcp_grants` be held by a client account and adds `client_account_id` to the two insert-only tables. `chats` gets `origin`, `origin_grant_id` and
 `origin_label` (migration `20261117_10_litt_chat_origin.sql`; the grant link is
-`on delete set null`, so conversations outlive the connection). Row-level security is on with no policy and
+`on delete set null`, so conversations outlive the connection). `document_edits.origin_grant_id` (the connection that proposed a tracked change, `on delete set null`; never in a
+download) comes with `20261225_02_litt_document_edits_proposer.sql`, which also lets `resolved_via` be
+`mcp_withdrawal`. Row-level security is on with no policy and
 anon/authenticated have no privileges: only the backend's service role reaches
 them. The audit table has no foreign key to `auth.users`, so deleting an account
 removes its connections and tokens and keeps the history.

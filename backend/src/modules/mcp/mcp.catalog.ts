@@ -81,6 +81,7 @@ import {
     editDocumentTool,
     listDocumentChangesTool,
     resolveDocumentChangesTool,
+    withdrawDocumentChangesTool,
 } from "./mcp.tools.documentChanges";
 import { listDocumentCommentsTool } from "./mcp.tools.documentComments";
 import { getDocumentOutlineTool } from "./mcp.tools.documentOutline";
@@ -201,6 +202,7 @@ export const MCP_TOOLS: readonly AnyMcpTool[] = [
     editDocumentTool,
     listDocumentChangesTool,
     resolveDocumentChangesTool,
+    withdrawDocumentChangesTool,
     listDocumentCommentsTool,
     getDocumentOutlineTool,
     setDocumentVersionLabelTool,

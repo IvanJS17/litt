@@ -28,6 +28,14 @@ export const MAX_CHANGES_PER_DECISION = 100;
 
 export const VERSION_CHANGED_CODE = "document_version_conflict";
 export const CHANGES_CHANGED_CODE = "changes_changed";
+/** A withdrawal named a change this connection did not propose. */
+export const NOT_YOUR_CHANGE_CODE = "not_your_change";
+/** A withdrawal would also take another pending change out of the file. */
+export const WOULD_CLOSE_OTHER_CHANGES_CODE = "would_close_other_changes";
+/** A withdrawal would leave only part of another change of the same connection in the file: they go in one call. */
+export const WITHDRAW_TOGETHER_CODE = "withdraw_together";
+/** The most ids a refusal names. */
+const MAX_NAMED_CHANGES = 20;
 
 const DOCX_TYPES = new Set(["docx"]);
 
@@ -40,6 +48,8 @@ export type PendingChange = {
     context_after: string;
     /** Why it was proposed; "" when none was given. */
     reason: string;
+    /** Whether the connection `grantId` proposed it; only answered when one is given. */
+    own?: boolean;
     /** With `edit_id`, the place of the change in the list: a page continues after it. */
     created_at: string;
 };
@@ -120,6 +130,8 @@ export async function readPendingChangeMarks(db: Db, documentId: string): Promis
  * whatever was decided before it; `total` still counts all.
  * With `editIds`, the list and `total` are only those of them that are pending,
  * wherever they fall in the whole list.
+ * With `grantId`, each change says whether that connection proposed it (`own`),
+ * and with `onlyOfGrant` the list and `total` are only those it proposed.
  * `after` goes into a filter as written: only a timestamp the database accepts and a uuid get there.
  */
 export async function listPendingChanges(
@@ -130,6 +142,8 @@ export async function listPendingChanges(
         userEmail?: string | null;
         after?: { createdAt: string; id: string };
         editIds?: readonly string[];
+        grantId?: string;
+        onlyOfGrant?: boolean;
     },
 ): Promise<
     ServiceResult<{
@@ -151,15 +165,18 @@ export async function listPendingChanges(
     const { after } = params;
     if (after && !(isChangeInstant(after.createdAt) && isUuid(after.id)))
         return failure("validation", "That page position is not valid.", "invalid_cursor");
+    const { grantId } = params;
+    const onlyOf = params.onlyOfGrant ? grantId : undefined;
     const pending = db
         .from("document_edits")
         .select(
-            "id, change_id, deleted_text, inserted_text, context_before, context_after, reason, created_at",
+            "id, change_id, deleted_text, inserted_text, context_before, context_after, reason, created_at, origin_grant_id",
             after ? undefined : { count: "exact" },
         )
         .eq("document_id", params.documentId)
         .eq("status", "pending");
-    const selected = ids ? pending.in("id", ids) : pending;
+    const named = ids ? pending.in("id", ids) : pending;
+    const selected = onlyOf ? named.eq("origin_grant_id", onlyOf) : named;
     // The timestamp is quoted: its `:`, `.` and `+` are reserved inside an `or`.
     const following = after
         ? selected.or(`created_at.gt."${after.createdAt}",and(created_at.eq."${after.createdAt}",id.gt.${after.id})`)
@@ -177,7 +194,8 @@ export async function listPendingChanges(
             .select("id", { count: "exact", head: true })
             .eq("document_id", params.documentId)
             .eq("status", "pending");
-        const whole = await (ids ? counted.in("id", ids) : counted);
+        const countedNamed = ids ? counted.in("id", ids) : counted;
+        const whole = await (onlyOf ? countedNamed.eq("origin_grant_id", onlyOf) : countedNamed);
         if (whole.error) return { ok: false, kind: "error", error: whole.error };
         total = whole.count;
     }
@@ -190,6 +208,7 @@ export async function listPendingChanges(
         context_after: r.context_after ?? "",
         reason: r.reason ?? "",
         created_at: r.created_at as string,
+        ...(grantId ? { own: r.origin_grant_id === grantId } : {}),
     }));
     return {
         ok: true,
@@ -215,6 +234,8 @@ export type ResolvedChanges = {
     /** Other changes closed as rejected: they were inside a paragraph or a table row the decision removed. */
     closed_edit_ids: string[];
     remaining_pending: number;
+    /** Of those, the ones the withdrawing connection proposed; only on a withdrawal. */
+    remaining_own_pending?: number;
     training_held: boolean;
 };
 
@@ -223,6 +244,12 @@ export type ResolvedChanges = {
  * which must still be `expectedVersionId`, as one new version. Nothing is
  * written when the document changed, an id is no longer pending, or a change
  * is no longer in the file.
+ *
+ * With `withdrawingGrantId` a connected application takes back its own
+ * proposals: only a rejection, every id proposed by that connection, and
+ * nothing written when it would also take another connection's or person's
+ * pending change, or part of one, out of the file, or only part of another
+ * change of its own.
  */
 export async function resolveChanges(
     db: Db,
@@ -234,10 +261,12 @@ export async function resolveChanges(
         userId: string;
         userEmail?: string | null;
         via: ResolveVia;
+        withdrawingGrantId?: string;
     },
 ): Promise<ServiceResult<ResolvedChanges>> {
-    const { documentId, userId, mode, via } = params;
+    const { documentId, userId, mode, via, withdrawingGrantId } = params;
     const editIds = [...new Set(params.editIds)];
+    if (withdrawingGrantId !== undefined && mode !== "reject") return failure("validation", "A withdrawal only rejects");
     if (editIds.length === 0) return failure("validation", "No changes to decide");
     if (editIds.length > MAX_CHANGES_PER_DECISION)
         return failure("validation", `At most ${MAX_CHANGES_PER_DECISION} changes can be decided at once`);
@@ -254,21 +283,36 @@ export async function resolveChanges(
 
     const { data: rows, error: rowsError } = await db
         .from("document_edits")
-        .select("id, del_w_id, ins_w_id, status")
+        .select("id, del_w_id, ins_w_id, status, origin_grant_id")
         .eq("document_id", documentId)
         .in("id", editIds);
     if (rowsError) return { ok: false, kind: "error", error: rowsError };
-    const found = (rows ?? []) as { id: string; del_w_id: string | null; ins_w_id: string | null; status: string }[];
+    const found = (rows ?? []) as { id: string; del_w_id: string | null; ins_w_id: string | null; status: string; origin_grant_id?: string | null }[];
     if (found.length !== editIds.length || found.some((r) => r.status !== "pending"))
         return failure("conflict", "Some of these changes were already decided or no longer exist.", CHANGES_CHANGED_CODE);
+    if (withdrawingGrantId !== undefined && found.some((r) => r.origin_grant_id !== withdrawingGrantId))
+        return failure("conflict", "Some of these changes were not proposed by this connection.", NOT_YOUR_CHANGE_CODE);
 
     // ONE pass over the file with every id of every change (a paragraph insert carries its mark and its
     // words, a substitution its deletion and insertion). The op says which ids it found: each change must
     // have at least one of its own, or it is not decided the way it was shown.
     const others = await otherPendingChanges(db, documentId, editIds);
+    const otherIds = others.flatMap(wIdsOf);
+    // On a withdrawal: the marks of the other pending changes that the result no longer has.
+    const lost = new Set<string>();
     const step = await withLargeFileTurn(active.size_bytes, async () => {
         const raw = await downloadFile(active.storage_path);
-        return raw && resolveTrackedChange(Buffer.from(raw), [...new Set(found.flatMap(wIdsOf))], mode, others.flatMap(wIdsOf));
+        if (!raw) return raw;
+        const decided = await resolveTrackedChange(Buffer.from(raw), [...new Set(found.flatMap(wIdsOf))], mode, otherIds);
+        // `removedIds` names what left with a paragraph or a row. A change made inside the text being taken back
+        // leaves without it, and so does one that shares a `w:id` with it: compare the file before and after.
+        if (withdrawingGrantId !== undefined && otherIds.length && !decided.tooLarge) {
+            const before = await resolveTrackedChange(Buffer.from(raw), otherIds, mode);
+            const after = await resolveTrackedChange(Buffer.from(decided.bytes), otherIds, mode);
+            const kept = new Set(after.foundIds);
+            for (const id of before.foundIds) if (!kept.has(id)) lost.add(id);
+        }
+        return decided;
     }).catch((error: unknown) => {
         if (error instanceof ExtractionBusyError) return "busy" as const;
         throw error;
@@ -279,6 +323,23 @@ export async function resolveChanges(
     const seen = new Set(step.foundIds);
     if (!step.found || found.some((row) => !wIdsOf(row).some((id) => seen.has(id))))
         return failure("conflict", "Some of these changes are no longer in the document.", CHANGES_CHANGED_CODE);
+    const removedIds = [...new Set([...(step.removedIds ?? []), ...lost])];
+    if (withdrawingGrantId !== undefined) {
+        const gone = new Set(removedIds);
+        const touched = others.filter((row) => wIdsOf(row).some((id) => gone.has(id)));
+        // Nobody confirms a withdrawal: it never takes another's change with it, whole or in part.
+        if (touched.some((row) => row.origin_grant_id !== withdrawingGrantId))
+            return failure("conflict", "Withdrawing these would also remove a pending change this connection did not propose.", WOULD_CLOSE_OTHER_CHANGES_CODE);
+        // Its own change made on the words being taken back would stay pending with half its marks, over a
+        // text it no longer changes: it is withdrawn in the same call or not at all. One that leaves whole is closed below.
+        const halved = touched.filter((row) => !wIdsOf(row).every((id) => gone.has(id)));
+        if (halved.length)
+            return failure(
+                "conflict",
+                `This connection made ${halved.length} later change(s) on the text these proposed. Withdraw them in the same call: ${halved.slice(0, MAX_NAMED_CHANGES).map((row) => row.id).join(", ")}${halved.length > MAX_NAMED_CHANGES ? ", and more" : ""}.`,
+                WITHDRAW_TOGETHER_CODE,
+            );
+    }
     const bytes: Buffer = Buffer.from(step.bytes);
     const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 
@@ -305,12 +366,11 @@ export async function resolveChanges(
         .eq("status", "pending")
         .in("id", editIds);
     if (statusError) return { ok: false, kind: "error", error: statusError };
-    const closed = await closeRemovedChanges(db, { documentId, others, removedIds: step.removedIds, userId, via, versionId: written.version.id });
-    const { count } = await db
-        .from("document_edits")
-        .select("id", { count: "exact", head: true })
-        .eq("document_id", documentId)
-        .eq("status", "pending");
+    const closed = await closeRemovedChanges(db, { documentId, others, removedIds, userId, via, versionId: written.version.id });
+    const stillPending = () =>
+        db.from("document_edits").select("id", { count: "exact", head: true }).eq("document_id", documentId).eq("status", "pending");
+    const { count } = await stillPending();
+    const own = withdrawingGrantId === undefined ? null : await stillPending().eq("origin_grant_id", withdrawingGrantId);
     return {
         ok: true,
         data: {
@@ -320,6 +380,7 @@ export async function resolveChanges(
             resolved_edit_ids: editIds,
             closed_edit_ids: closed,
             remaining_pending: count ?? 0,
+            ...(own ? { remaining_own_pending: own.count ?? 0 } : {}),
             training_held: await isVersionHeld(db, written.version.id),
         },
     };
