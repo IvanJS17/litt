@@ -21,8 +21,10 @@
   publishes the panel mark (`_meta.ui`) on
   the two tools of the panel test only, and serves the panel's resource and no other `ui://` address. Not checked:
   the panel inside a real client (Claude, ChatGPT), which is what the test is for, nor any signed-in flow.
-- **Merged and not deployed:** nothing that runs in production; the change that updates this file touches
-  documents only.
+- **Merged and not deployed:** #691: `search_documents`, the connected-apps search of stored text, takes up to five
+  phrases in one call and, inside a matter, searches only some folders or leaves some out, sub-folders included
+  ([`mcp-server.md`](mcp-server.md), «Searching document text»). It carries one migration
+  (`20261224_04_litt_search_folder_filter.sql`), which goes before the new backend.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -337,7 +339,7 @@
   open items). After `20261130a`: the health endpoint reported that commit, there were no backend errors, and the
   other domains of the shared proxy were unchanged. The conversion of a synthetic `.docx` inside the container was
   last run after `20261127a`.
-- **Migrations:** 387 files in `backend/migrations` on `main` (the last is `20261224_03_litt_docx_text_in_links.sql`; how many are applied in production: see the server, the ledger table; this file no longer carries it). At `20261201d`: 307 files, 307 applied. `20261201d` carried none. `20261201c` applied
+- **Migrations:** 388 files in `backend/migrations` on `main` (the last is `20261224_04_litt_search_folder_filter.sql`; how many are applied in production: see the server, the ledger table; this file no longer carries it). At `20261201d`: 307 files, 307 applied. `20261201d` carried none. `20261201c` applied
   `20261201_01_litt_firm_key_member_limit.sql` (306 before, 307 after). `20261201b` carried none (306 before and
   after). `20261201a` applied `20261130_01_litt_activation_checks_base.sql` and
   `20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql` (304 before). `20261128f` applied
