@@ -3186,7 +3186,7 @@ describe("a batch of edits over several documents (prepare_document_batch, apply
         const out = await takeBack(mine.token, mine.batchId);
 
         expect(out.code, out.raw).toBe("document_version_conflict");
-        expect(out.data.detail).toContain(`documents[2] (${DOCS[2].id})`);
+        expect(out.data.detail).toContain(`Document ${DOCS[2].id}: `);
         expect(h.written).toHaveLength(files + 3);
         expect(vi.mocked(deleteFileBestEffort).mock.calls.map((call) => call[0])).toEqual(h.written.slice(files));
         expect(JSON.stringify([tables().document_versions, tables().document_edits])).toBe(rows);
@@ -3223,7 +3223,7 @@ describe("a batch of edits over several documents (prepare_document_batch, apply
         heldBy(viewer.grant);
         const forbidden = await takeBack(viewer.token, mine.batchId);
         expect(forbidden.code, forbidden.raw).toBe("forbidden");
-        expect(forbidden.data.detail).toContain(`documents[0] (${DOC_PUBLIC})`);
+        expect(forbidden.data.detail).toContain(`Document ${DOC_PUBLIC}: `);
         const outsider = await connectAs("outsider", { workspaces: [ORG2] });
         heldBy(outsider.grant);
         expect((await takeBack(outsider.token, mine.batchId)).code).toBe("not_found");
@@ -3251,7 +3251,7 @@ describe("a batch of edits over several documents (prepare_document_batch, apply
         const refused = await takeBack(mine.token, mine.batchId);
 
         expect(refused.code, refused.raw).toBe(code);
-        expect(refused.data.detail).toContain(`documents[1] (${DOCS[1].id})`);
+        expect(refused.data.detail).toContain(`Document ${DOCS[1].id}: `);
         expect(state()).toBe(before);
         // Whatever was stored before the refusal is removed.
         expect(vi.mocked(deleteFileBestEffort).mock.calls.map((call) => call[0])).toEqual(h.written.slice(files));
@@ -3269,7 +3269,7 @@ describe("a batch of edits over several documents (prepare_document_batch, apply
         const refused = await takeBack(mine.token, mine.batchId);
 
         expect(refused.code, refused.raw).toBe("would_close_other_changes");
-        expect(refused.data.detail).toContain(`documents[2] (${DOCS[2].id})`);
+        expect(refused.data.detail).toContain(`Document ${DOCS[2].id}: `);
         expect(refused.data.suggested_action).toContain("resolve_document_changes");
         expect(state()).toBe(before);
         // The first two files were stored before the third was refused, and are removed.
@@ -3287,7 +3287,7 @@ describe("a batch of edits over several documents (prepare_document_batch, apply
         const refused = await takeBack(mine.token, mine.batchId);
 
         expect(refused.code, refused.raw).toBe("withdraw_together");
-        expect(refused.data.detail).toContain(`documents[0] (${DOCS[0].id})`);
+        expect(refused.data.detail).toContain(`Document ${DOCS[0].id}: `);
         expect(refused.data.detail).toContain(laterId);
         expect(state()).toBe(before);
         // Following the suggestion gets the batch back.

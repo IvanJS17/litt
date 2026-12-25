@@ -103,13 +103,18 @@ const indexOfDocument = (ids: readonly string[], documentId: string | undefined)
     return ids.findIndex((id) => id.toLowerCase() === wanted);
 };
 
-/** A refusal about one document of the call, naming it, with the code a single edit would give. */
-async function named<T>(index: number, documentId: string, work: () => Promise<T>): Promise<T> {
+/**
+ * A refusal about one document, naming it, with the code a single edit would give. `index` is its place in the
+ * call's `documents`. A call that carries no list (a batch taken back by its id) gives null: the id alone says
+ * which document, and a place in a list the caller never wrote would point at another one.
+ */
+async function named<T>(index: number | null, documentId: string, work: () => Promise<T>): Promise<T> {
     try {
         return await work();
     } catch (error) {
         if (!(error instanceof McpToolError)) throw error;
-        throw new McpToolError(error.code, `documents[${index}] (${documentId}): ${error.message}`, error.suggestedAction, error.retry);
+        const where = index === null ? `Document ${documentId}` : `documents[${index}] (${documentId})`;
+        throw new McpToolError(error.code, `${where}: ${error.message}`, error.suggestedAction, error.retry);
     }
 }
 
@@ -468,7 +473,7 @@ export const withdrawDocumentBatchTool = defineMcpTool({
     // The batch's first document, in id order, places the call.
     resolveWorkspace: async (args, call) => {
         const [first] = await ownBatch(call, args.batch_id);
-        return named(0, first.documentId, () => editorWorkspace(call, first.documentId));
+        return named(null, first.documentId, () => editorWorkspace(call, first.documentId));
     },
     handler: async (args, call) => {
         const batchId = args.batch_id.toLowerCase();
@@ -479,7 +484,7 @@ export const withdrawDocumentBatchTool = defineMcpTool({
 
         // Every document to be written is one the person may reach, in the call's workspace.
         for (const d of pending) {
-            await named(indexOf(d.documentId), d.documentId, async () => {
+            await named(null, d.documentId, async () => {
                 if ((await editorWorkspace(call, d.documentId)) !== call.workspace)
                     throw new McpToolError("mixed_workspace", "This document is in another workspace than the first one of the batch. Nothing was written.", BY_DOCUMENT);
             });
@@ -495,7 +500,7 @@ export const withdrawDocumentBatchTool = defineMcpTool({
         const items: { documentId: string; baseVersionId: string; editIds: string[] }[] = [];
         let projectId: string | null = null;
         for (const d of pending) {
-            await named(indexOf(d.documentId), d.documentId, async () => {
+            await named(null, d.documentId, async () => {
                 const { doc } = await loadDocument(call, d.documentId);
                 const versionId = doc.current_version_id;
                 if (!versionId) throw new McpToolError("no_version", "This document has no version yet.");
@@ -533,7 +538,9 @@ export const withdrawDocumentBatchTool = defineMcpTool({
                     throw new McpToolError(failure.code, failure.detail, "Check each document with list_document_changes before calling this again.");
                 refuseChanges(failure, "withdraw document batch");
             };
-            return documentId && indexOf(documentId) >= 0 ? named(indexOf(documentId), documentId, refuse) : refuse();
+            // Named as the batch holds it, and only when it is one of the batch's.
+            const at = indexOf(documentId);
+            return at >= 0 ? named(null, documents[at].documentId, refuse) : refuse();
         }
 
         if (done.documents.length) {

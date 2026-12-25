@@ -1002,8 +1002,8 @@ current version; the caller names none.
   change still in the file (`changes_changed`), no pending change of another's taken with it
   (`would_close_other_changes`), and no later change of its own, outside the batch, on the same words
   (`withdraw_together`, which names them: withdraw those first). Its own changes that leave whole with a paragraph or
-  row are closed and named in `closed_edit_ids`. A refusal about one document refuses the whole call and names it,
-  `documents[k] (id)`, where `k` counts the batch's documents in id order.
+  row are closed and named in `closed_edit_ids`. A refusal about one document refuses the whole call and names it by
+  its id (`Document (id): …`): the call carries no list of documents to give a place in.
 * **All or none.** Each document's result is built and stored first, asking the storage limit for everything the
   call adds to each space; then one transaction writes every version, closes the changes and activates them (see
   «Several documents at once» in [document-editing.md](document-editing.md)). It checks again, itself, that nothing
