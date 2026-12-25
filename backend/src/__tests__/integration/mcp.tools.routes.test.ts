@@ -274,7 +274,7 @@ describe("parity: every tool allows and denies exactly what the web route does",
                     directory: await callTool(token, "list_matter_documents", { matter_id: projectId }),
                     versions: await callTool(token, "list_document_versions", { document_id: doc }),
                     read: await callTool(token, "read_document", { document_id: doc }),
-                    search: await callTool(token, "search_documents", { query: "de", scope: "matter", matter_id: projectId }),
+                    search: await callTool(token, "search_documents", { queries: ["de"], scope: "matter", matter_id: projectId }),
                     upload: await callTool(token, "request_document_upload", { matter_id: projectId, filename: "nota.pdf", size_bytes: 100 }),
                 };
 
@@ -504,8 +504,8 @@ describe("documents", () => {
         const page = await callTool(token, "read_document", { document_id: DOC_PUBLIC, offset: 4, limit_chars: 5 });
         expect(page.data).toMatchObject({ offset: 4, end_offset: 9, total_chars: 17 });
         expect(page.data.content).toContain("renta");
-        const found = await callTool(token, "search_documents", { query: "renta", scope: "document", document_id: DOC_PUBLIC });
-        expect(found.data.matches[0].start_char).toBe(4 + 0);
+        const found = await callTool(token, "search_documents", { queries: ["renta"], scope: "document", document_id: DOC_PUBLIC });
+        expect(found.data.results[0].matches[0].start_char).toBe(4 + 0);
     });
 
     it("caps limit_chars at 60 000 and any reply at 100 000 characters", async () => {
@@ -527,9 +527,9 @@ describe("documents", () => {
         expect(held.raw).not.toContain("Borrador del pasante");
         const listed = await callTool(token, "list_matter_documents", { matter_id: PROJECT_PUBLIC });
         expect(listed.data.documents.find((d: { id: string }) => d.id === DOC_HELD).training_held).toBe(true);
-        const found = await callTool(token, "search_documents", { query: "Borrador", scope: "matter", matter_id: PROJECT_PUBLIC });
-        expect(found.data.matches).toEqual([]);
-        expect(found.data.withheld_until_approved).toBe(1);
+        const found = await callTool(token, "search_documents", { queries: ["Borrador", "pasante"], scope: "matter", matter_id: PROJECT_PUBLIC });
+        // The hold applies to each phrase on its own.
+        for (const result of found.data.results) expect(result).toMatchObject({ matches: [], withheld_until_approved: 1 });
         tables().training_version_approvals.push({ document_version_id: VERSION_HELD, content_sha256: "c".repeat(64) });
         expect((await callTool(token, "read_document", { document_id: DOC_HELD })).ok).toBe(true);
     });
@@ -550,13 +550,112 @@ describe("documents", () => {
     it("search_documents returns located, wrapped excerpts and pages", async () => {
         as("owner");
         const token = await connect();
-        const out = await callTool(token, "search_documents", { query: "renta mensual", scope: "matter", matter_id: PROJECT_PUBLIC });
-        expect(out.data.matches).toHaveLength(1);
-        expect(out.data.matches[0]).toMatchObject({ document_id: DOC_PUBLIC, version_id: VERSION_PUBLIC, start_char: SECRET_TEXT.indexOf("renta mensual") });
-        expect(out.data.matches[0].excerpt).toMatch(/^<<<LITT_UNTRUSTED_DOCUMENT_TEXT /);
-        expect(out.data.matches[0]).not.toHaveProperty("storage_path");
-        expect((await callTool(token, "search_documents", { query: "x", scope: "matter", matter_id: PROJECT_PUBLIC })).ok).toBe(false);
-        expect((await callTool(token, "search_documents", { query: "renta", scope: "matter" })).code).toBe("invalid_arguments");
+        const out = await callTool(token, "search_documents", { queries: ["renta mensual"], scope: "matter", matter_id: PROJECT_PUBLIC });
+        const [{ matches }] = out.data.results;
+        expect(matches).toHaveLength(1);
+        expect(matches[0]).toMatchObject({ document_id: DOC_PUBLIC, version_id: VERSION_PUBLIC, start_char: SECRET_TEXT.indexOf("renta mensual") });
+        expect(matches[0].excerpt).toMatch(/^<<<LITT_UNTRUSTED_DOCUMENT_TEXT /);
+        expect(matches[0]).not.toHaveProperty("storage_path");
+        expect((await callTool(token, "search_documents", { queries: ["x"], scope: "matter", matter_id: PROJECT_PUBLIC })).ok).toBe(false);
+        expect((await callTool(token, "search_documents", { queries: ["renta"], scope: "matter" })).code).toBe("invalid_arguments");
+    });
+
+    it("search_documents answers several phrases in their order, a repeated one once, and takes at most five", async () => {
+        as("owner");
+        const token = await connect();
+        const search = (args: object) => callTool(token, "search_documents", { scope: "matter", matter_id: PROJECT_PUBLIC, ...args });
+        const two = await search({ queries: ["mensual", "no aparece", "Mensual"] });
+        expect(two.data.results.map((r: { query: string; matches: unknown[] }) => [r.query, r.matches.length])).toEqual([["mensual", 1], ["no aparece", 0]]);
+        expect((await search({ queries: ["aa", "bb", "cc", "dd", "ee", "ff"] })).ok).toBe(false);
+        expect((await search({ queries: [] })).ok).toBe(false);
+        expect((await search({ query: "mensual" })).ok).toBe(false);
+    });
+
+    it("search_documents keeps the phrases it answered when one runs out of time, and says which", async () => {
+        as("owner");
+        const token = await connect();
+        const db = h.state!.db as { rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> };
+        const rpcNow = db.rpc.bind(db);
+        db.rpc = async (name, args) => {
+            const answer = await rpcNow(name, args);
+            if (name === "find_document_text" && args.p_query === "lenta") (answer.data as { coverage: Record<string, unknown> }).coverage.search_incomplete = true;
+            return answer;
+        };
+        const out = await callTool(token, "search_documents", { queries: ["lenta", "mensual"], scope: "matter", matter_id: PROJECT_PUBLIC });
+        expect(out.data.results[0].coverage).toMatchObject({ search_incomplete: true, incomplete_notice: expect.stringContaining("not conclusive") });
+        expect(out.data.results[1].coverage).not.toHaveProperty("incomplete_notice");
+        expect(out.data.results[1].matches).toHaveLength(1);
+    });
+
+    it("search_documents continues one phrase with its cursor and refuses a cursor with two", async () => {
+        as("owner");
+        const token = await connect();
+        const search = (args: object) => callTool(token, "search_documents", { scope: "matter", matter_id: PROJECT_PUBLIC, limit: 1, ...args });
+        tables().documents.push({ ...tables().documents.find((d) => d.id === DOC_PUBLIC)!, id: "bbbbbbbb-0000-4000-8000-0000000000c1" });
+        const first = await search({ queries: ["mensual", "no aparece"] });
+        const cursor = first.data.results[0].next_cursor;
+        expect(cursor).toEqual(expect.any(String));
+        expect(first.data.results[1].next_cursor).toBeNull();
+        const refused = await search({ queries: ["mensual", "no aparece"], cursor });
+        expect(refused.code).toBe("invalid_arguments");
+        expect(refused.raw).toContain("one phrase");
+        const next = await search({ queries: ["mensual"], cursor });
+        expect(next.data.results[0]).toMatchObject({ next_cursor: null, matches: [expect.objectContaining({ document_id: "bbbbbbbb-0000-4000-8000-0000000000c1" })] });
+    });
+
+    it("search_documents narrows a matter by folder, sub-folders included, and names a folder it does not have", async () => {
+        as("owner");
+        const token = await connect();
+        const [CHILD, GRANDCHILD, ELSEWHERE] = ["cccccccc-0000-4000-8000-0000000000c2", "cccccccc-0000-4000-8000-0000000000c3", "cccccccc-0000-4000-8000-0000000000c4"];
+        const folder = tables().project_subfolders.find((f) => f.id === FOLDER)!;
+        tables().project_subfolders.push(
+            { ...folder, id: CHILD, parent_folder_id: FOLDER, name: "Carpeta vieja" },
+            { ...folder, id: GRANDCHILD, parent_folder_id: CHILD, name: "Alfa" },
+            { ...folder, id: ELSEWHERE, project_id: PROJECT_PRIVATE },
+        );
+        // The matter's one readable document moves down two levels; a second one stays at the top level.
+        const doc = tables().documents.find((d) => d.id === DOC_PUBLIC)!;
+        const atTop = "bbbbbbbb-0000-4000-8000-0000000000c2";
+        tables().documents.push({ ...doc, id: atTop });
+        doc.folder_id = GRANDCHILD;
+        const found = async (args: object) => {
+            const out = await callTool(token, "search_documents", { queries: ["mensual"], scope: "matter", matter_id: PROJECT_PUBLIC, ...args });
+            return out.ok ? out.data.results[0].matches.map((m: { document_id: string }) => m.document_id) : out.code;
+        };
+        expect(await found({ folder_ids: [FOLDER] })).toEqual([DOC_PUBLIC]);
+        expect(await found({ exclude_folder_ids: [CHILD] })).toEqual([atTop]);
+        expect(await found({ folder_ids: [FOLDER], exclude_folder_ids: [GRANDCHILD] })).toEqual([]);
+        for (const args of [{ folder_ids: [ELSEWHERE] }, { exclude_folder_ids: [FOLDER, ELSEWHERE] }]) {
+            const refused = await callTool(token, "search_documents", { queries: ["mensual"], scope: "matter", matter_id: PROJECT_PUBLIC, ...args });
+            expect(refused.code).toBe("not_found");
+            expect(refused.raw).toContain(ELSEWHERE);
+        }
+        expect(await found({ folder_ids: [FOLDER], exclude_folder_ids: [FOLDER] })).toBe("invalid_arguments");
+        for (const args of [{ scope: "library" }, { scope: "document", document_id: DOC_PUBLIC }])
+            expect(await found({ ...args, folder_ids: [FOLDER] })).toBe("invalid_arguments");
+        expect(await found({ scope: "library", exclude_folder_ids: [FOLDER] })).toBe("invalid_arguments");
+    });
+
+    it("search_documents records each version that leaves once for all the phrases, and hands over nothing it cannot record", async () => {
+        as("owner");
+        const token = await connect();
+        const args = { queries: ["renta", "mensual"], scope: "matter", matter_id: PROJECT_PUBLIC };
+        const out = await callTool(token, "search_documents", args);
+        const characters = out.data.results.reduce((total: number, r: { matches: { excerpt: string }[] }) => total + unwrapUntrusted(r.matches[0].excerpt).length, 0);
+        expect(audits().map((a) => a.action)).toEqual(["mcp.search_documents", "mcp.client_ai_egress"]);
+        expect(audits()[1].detail).toMatchObject({ version_id: VERSION_PUBLIC, characters });
+        const db = h.state!.db as { from: (t: string) => { insert: (row: Record<string, unknown>) => unknown } };
+        const from = db.from.bind(db);
+        db.from = (table) => {
+            const builder = from(table);
+            if (table !== "audit_events") return builder;
+            const insert = builder.insert.bind(builder);
+            builder.insert = (row) => (row.action === "mcp.client_ai_egress" ? Promise.resolve({ data: null, error: { message: "down" } }) : insert(row));
+            return builder;
+        };
+        const refused = await callTool(token, "search_documents", args);
+        expect(refused.code).toBe("internal_error");
+        expect(refused.raw).not.toContain("mensual");
     });
 
     it("answers every search of a burst sent at once on one connection", async () => {
@@ -571,10 +670,10 @@ describe("documents", () => {
             return rpcNow(name, args);
         };
         const answers = await Promise.all(
-            ["renta", "mensual", "renta mensual", "de", "renta"].map((query) => callTool(token, "search_documents", { query, scope: "matter", matter_id: PROJECT_PUBLIC })),
+            ["renta", "mensual", "renta mensual", "de", "renta"].map((query) => callTool(token, "search_documents", { queries: [query], scope: "matter", matter_id: PROJECT_PUBLIC })),
         );
         expect(answers.map((a) => a.code)).toEqual([null, null, null, null, null]);
-        for (const answer of answers) expect(answer.data.matches.length).toBeGreaterThan(0);
+        for (const answer of answers) expect(answer.data.results[0].matches.length).toBeGreaterThan(0);
         expect(calls().map((c) => [c.tool, c.outcome, c.error_code])).toEqual(Array(5).fill(["search_documents", "ok", null]));
     });
 
@@ -597,7 +696,7 @@ describe("audit", () => {
         const token = await connect();
         await callTool(token, "find_matters", { query: "SECRETO-EN-ARGUMENTO" });
         await callTool(token, "read_document", { document_id: DOC_PUBLIC });
-        await callTool(token, "search_documents", { query: "renta", scope: "matter", matter_id: PROJECT_PUBLIC });
+        await callTool(token, "search_documents", { queries: ["renta"], scope: "matter", matter_id: PROJECT_PUBLIC });
         expect(calls().map((c) => [c.tool, c.outcome])).toEqual([
             ["find_matters", "ok"],
             ["read_document", "ok"],

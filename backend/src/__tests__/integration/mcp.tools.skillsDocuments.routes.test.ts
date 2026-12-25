@@ -1262,7 +1262,7 @@ describe("audit entries of calls that name a matter or a document", () => {
         tables().projects.push({ id: PROJECT_FOREIGN, user_id: PEOPLE.outsider.id, org_id: ORG2, name: "Asunto ajeno", cm_number: null, practice: null, visibility: "organization", archived_at: null, created_at: "2026-11-02T10:00:00Z", updated_at: "2026-11-02T10:00:00Z" });
         tables().documents.push({ id: DOC_FOREIGN, project_id: PROJECT_FOREIGN, org_id: ORG2, user_id: PEOPLE.outsider.id, status: "ready", folder_id: null, library_kind: "file", archived_at: null, current_version_id: null, created_at: "2026-11-02T10:00:00Z", updated_at: "2026-11-02T10:00:00Z" });
     };
-    const search = (token: string, args: object) => callTool(token, "search_documents", { query: "renta", scope: "library", ...args });
+    const search = (token: string, args: object) => callTool(token, "search_documents", { queries: ["renta"], scope: "library", ...args });
     const clean = (row: Record<string, unknown> | undefined) => {
         expect(row).toBeDefined();
         expect(row).toMatchObject({ surface: "mcp", user_id: PEOPLE.editor.id, status: "completed", project_id: null, document_id: null, chat_id: null });

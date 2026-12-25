@@ -13,7 +13,7 @@ it("says search is busy, and that it can be tried again, when no place frees up 
         rpc: () => new Promise((resolve) => waiting.push(() => resolve({ data: { matches: [], next_offset: null, coverage: {} }, error: null }))),
     } as unknown as Db;
     const call = { db, principal: { userId: "person-a" }, workspace: "personal", userEmail: async () => "a@firm.test" } as unknown as McpCall;
-    const search = () => searchDocuments.handler({ query: "Alfa", scope: "library" }, call);
+    const search = () => searchDocuments.handler({ queries: ["Alfa"], scope: "library" }, call);
     const running = [search(), search()];
     const late = expect(search()).rejects.toMatchObject({ name: "McpToolError", code: "unavailable", suggestedAction: "Try again in a moment." });
     await vi.advanceTimersByTimeAsync(SEARCH_WAIT_MS);
