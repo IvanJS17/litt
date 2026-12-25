@@ -23,8 +23,8 @@ has the parser's limits (200 MB in, 64 MB out, time and memory per
 | Completing an inserted paragraph or table row (literal text, neighbour's numbering and format) | `lib/docxParagraphEdits.ts`, called by the op | parser only |
 | Comments by the assistant (anchor, plain text, author) | `lib/docxCommentEdits.ts`, called by the op | parser only |
 
-The XML rewriter stayed as the engine of substitutions, so today's behaviour
-is byte for byte the same; it simply no longer runs in the API.
+The XML rewriter stayed as the engine of substitutions: moving it out of the API
+did not change what it wrote.
 `src/__tests__/docxEditsIsolated.test.ts` fails when an API module imports the
 rewriter, the engine or the op body.
 
@@ -66,6 +66,33 @@ was made from.
   tracked change accepted. The original does not change. Asked without comments, it is not made
   when one cannot be removed. The produced file is validated as a Word package; of the files LiTT writes
   through this op, only the clean copy and the exports are validated.
+
+## What a tracked substitution leaves as it was
+
+One rule: **undoing the new changes gives back the paragraph as it was** — the same text, in the same order,
+with the same marks and elements (`reconstructParagraph`, `lib/docxTrackedChanges.ts`).
+
+- **Rewritten in place.** Only the runs a change touches are cut, where they are. Links, content controls,
+  fields, moved text, bookmarks, comment ranges and pending deletions neither move nor leave. Another pending
+  deletion in the middle of a change stays pending.
+- **Inside a pending insertion** (`w:ins`, anyone's, LiTT's included) the wrapper stays, with its attributes,
+  over all it held: the runs not touched, what is left on each side of the change and the text now deleted
+  (`<w:ins B><w:del LiTT>…</w:del></w:ins>`). The new text goes in its own `w:ins` at paragraph level, so the
+  wrapper is split in two there with the same `w:id`: it is one change, and deciding it by its id reaches both.
+- **A change does not cross what it cannot rewrite.** When what changes (after widening to whole words) has in
+  its middle a link, a content control, a simple field, a smart tag, custom XML, an equation, moved text, a text
+  direction span, or a mark of a complex field, that edit is refused and nothing of it is written; the reason
+  says what is in the way and to send one edit for each side. At an edge of the change it is no obstacle, nor is
+  a `find` that runs across it while what changes stays on one side. With `occurrence: "all"`, one such place
+  refuses the edit. A change inside the result of a complex field is made like any other.
+
+**Known limits.**
+
+- Each part of a split insertion counts in the number of insertions an outline reports, and the web editor shows
+  each part as a change of its own, decided on its own there. The same goes for a deletion with something of
+  another person in its middle. Nothing is lost: what is not decided stays marked.
+- Rejecting a pending insertion also removes a later deletion made inside it. A change that was only that
+  deletion keeps its `pending` row although the file no longer has its mark.
 
 ## Paragraph numbers
 
@@ -549,7 +576,8 @@ and the same routes as before). Nothing here adds a route, a table or a permissi
   includes its currency sign and «%»):
   the `w:del` / `w:ins` marks, `document_edits.deleted_text` / `inserted_text` and the card say the same.
   An insertion or deletion of whole words stays pure; one inside a word (`proyecto` → `proyectos`) marks the
-  whole word. A tab, a break, a link or a note reference ends a word, and the rewritten runs keep them.
+  whole word. A tab, a break, a link or a note reference ends a word; tabs, breaks and note references stay where they are
+  in the rewritten runs (see «What a tracked substitution leaves as it was»).
   The annotation still carries `display_deleted` / `display_inserted` for a widened change, equal to the
   change; a stored answer from before this shows what it stored.
 - **The stored event is the live one.** `docEditedEvent(payload)` builds the `doc_edited` event for the stream

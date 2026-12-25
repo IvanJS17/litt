@@ -137,15 +137,27 @@ version, version labels and table rows (later slices of layer 1).
   edited text (reproduced with the engine of `d0299c3a5`; tabs, breaks and images go through the same code and
   were only read). Whether to compare counts in production is the owner's decision.
 
+## Tracked substitutions and text the reader does not see (2026-12-24)
+
+**Open:**
+
+- the text inside a link, an inline content control, a simple field or a smart tag, and moved text, is not in the
+  stored text of a Word document, so search, the assistant and citations do not have it
+  (`extractDocxBodyText`, `lib/docxTrackedChanges.ts`). In production, 4 of the 107 current Word documents
+  hold some, 0.4 % of the characters of all of them;
+- a `find` with one space also matches two spaces that a link stands between; the change then takes the space
+  after the link with it, marked as deleted like the rest.
+
 ## A retainer's requests from a connected application (2026-12-24)
 
 **Open:**
 
 - the web's triage card should check Donna's drafts with `keepReadableDerived` when it is read, as the connected
   application does (`AGENTS.md`, security rule 2);
-- the card does not record which versions an analysis read, so whether its drafts may leave is judged by the
-  request's rounds, the unlinked ones included; those come from its events, read oldest first up to 500, and a
-  round unlinked after that many would not count;
+- the stored run records which versions an analysis read (`read_version_ids`) but the card does not give them, so
+  whether its drafts may leave is judged by the request's rounds, the unlinked ones included; those come from its
+  events, read oldest first up to 500, and a round unlinked after that many would not count. Judging by the
+  stored versions closes both;
 - an analysis cut by a restart of the server leaves no trace: the card stays as it was.
 
 **Out of scope:** linking a document to a request as a round; the team's load in figures; a person's capacity;

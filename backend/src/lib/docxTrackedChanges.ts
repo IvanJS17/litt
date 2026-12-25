@@ -9,9 +9,13 @@
  * Only text inside `<w:p><w:r><w:t>` is considered. Headers, footers,
  * comments, footnotes are left alone. Pre-existing tracked changes in the
  * paragraph are presented to the matcher in *accepted view*: w:ins runs are
- * treated as normal text, w:del wrappers are invisible. When a new edit's
- * range lands on runs inside a pre-existing w:ins, the wrapper is dropped
- * (accepting that insertion) before the new change is emitted.
+ * treated as normal text, w:del wrappers are invisible.
+ *
+ * Undoing the new changes gives back the paragraph as it was: each run is
+ * rewritten where it is, and nothing else moves or leaves. A pending w:ins
+ * stays over all it held, the text now deleted included, and is split in two
+ * (same w:id) around new text. A change that would have a link, a field, moved
+ * text or another UNCROSSABLE element in its middle is refused.
  */
 
 import { isWordChar, widenToWords } from "./docxEditDisplay";
@@ -202,16 +206,14 @@ function cloneNode<T>(n: T): T {
 // ---------------------------------------------------------------------------
 
 interface RunSlot {
-    childIndex: number;         // index in paragraph.children
+    el: XNode;                  // the w:r
     rPr: XNode | null;          // reference (not cloned)
     /**
-     * Per-w:t info. Slots preserve the relative order of the run's textual
-     * children. Non-textual run children (w:tab, w:br, ...) are ignored for
-     * the char stream but left in place via their surrounding w:r.
+     * The run's content but its properties, in order. A w:t covers [start, end)
+     * of the paragraph text; anything else (tab, break, note reference, field
+     * mark, picture…) takes no text and sits at start.
      */
-    textNodes: { wtEl: XNode; text: string; paraStart: number; paraEnd: number }[];
-    /** The run's other content (tab, break, note reference, picture…), each at its text offset. */
-    objects: { el: XNode; at: number }[];
+    parts: { el: XNode; start: number; end: number }[];
 }
 
 interface Flattened {
@@ -219,76 +221,86 @@ interface Flattened {
     runs: RunSlot[];          // order corresponds to their paragraph position
     /** Offsets of paraText where something that is not text sits: no word goes across one. */
     breaks: number[];
-    /** Built on first use by charMaps(); only edited paragraphs need it. */
-    maps?: CharMaps;
+    /** Where an UNCROSSABLE element sits, and what a refusal calls it. */
+    uncrossable: { at: number; what: string }[];
+    /** Built on first use by charRuns(); only edited paragraphs need it. */
+    charRun?: Int32Array;
 }
 
-/** For each char index in paraText: which run slot and which of its w:t nodes. */
-interface CharMaps {
-    charRun: Int32Array;      // runIdx
-    charTextNode: Int32Array; // index into slot.textNodes
-}
+/** What a change cannot have in its middle: it could not be written there as a tracked change. */
+const UNCROSSABLE = new Map([
+    ["w:hyperlink", "a link"],
+    ["w:sdt", "a content control"],
+    ["w:fldSimple", "a field"],
+    ["w:fldChar", "a field"],
+    ["w:instrText", "a field"],
+    ["w:smartTag", "a smart tag"],
+    ["w:customXml", "custom XML"],
+    ["m:oMath", "an equation"],
+    ["m:oMathPara", "an equation"],
+    ["w:moveFrom", "moved text"],
+    ["w:moveTo", "moved text"],
+    ["w:dir", "a text direction span"],
+    ["w:bdo", "a text direction span"],
+]);
 
 /**
  * Flatten a paragraph to its accepted-view text and run slots. Each w:t
- * records its [paraStart, paraEnd) span, which is all the per-character maps
- * are derived from, so those are built lazily by charMaps() for the few
- * paragraphs an edit actually rewrites — not for every paragraph read.
+ * records its [start, end) span, which is all the per-character map is derived
+ * from, so that is built lazily by charRuns() for the few paragraphs an edit
+ * actually rewrites — not for every paragraph read.
  */
 function flattenParagraph(paraChildren: XNode[]): Flattened {
     const runs: RunSlot[] = [];
     const breaks: number[] = [];
+    const uncrossable: Flattened["uncrossable"] = [];
     let paraText = "";
 
-    const processRun = (rEl: XNode, topChildIdx: number) => {
-        const rKids = elChildren(rEl);
+    const noteUncrossable = (name: string | null) => {
+        const what = name && UNCROSSABLE.get(name);
+        if (what) uncrossable.push({ at: paraText.length, what });
+    };
+
+    const processRun = (rEl: XNode) => {
         let rPr: XNode | null = null;
-        const textNodes: RunSlot["textNodes"] = [];
-        const objects: RunSlot["objects"] = [];
-        for (const rk of rKids) {
+        const parts: RunSlot["parts"] = [];
+        for (const rk of elChildren(rEl)) {
             const name = elName(rk);
             if (name === "w:rPr") {
                 rPr = rk;
-            } else if (name === "w:t") {
-                const txt = getTextContent(rk);
-                const start = paraText.length;
-                textNodes.push({
-                    wtEl: rk,
-                    text: txt,
-                    paraStart: start,
-                    paraEnd: start + txt.length,
-                });
-                paraText += txt;
             } else if (name) {
-                if (!ZERO_WIDTH.has(name)) breaks.push(paraText.length);
-                // A field's characters and code are not carried into a rewritten run.
-                if (name !== "w:fldChar" && name !== "w:instrText") objects.push({ el: rk, at: paraText.length });
+                const start = paraText.length;
+                if (name === "w:t") paraText += getTextContent(rk);
+                else if (!ZERO_WIDTH.has(name)) breaks.push(start);
+                noteUncrossable(name);
+                parts.push({ el: rk, start, end: paraText.length });
             }
         }
-        runs.push({ childIndex: topChildIdx, rPr, textNodes, objects });
+        runs.push({ el: rEl, rPr, parts });
     };
 
-    for (let ci = 0; ci < paraChildren.length; ci++) {
-        const child = paraChildren[ci];
+    for (const child of paraChildren) {
         const name = elName(child);
         if (name === "w:r") {
-            processRun(child, ci);
+            processRun(child);
         } else if (name === "w:ins") {
-            // Accepted view: include inner runs as if bare. childIndex points
-            // at the w:ins wrapper so reconstruction can drop the wrapper
-            // whole when a new edit touches any of these runs.
+            // Accepted view: include inner runs as if bare.
             for (const inner of elChildren(child)) {
-                if (elName(inner) === "w:r") processRun(inner, ci);
-                else breaks.push(paraText.length);
+                if (elName(inner) === "w:r") processRun(inner);
+                else {
+                    breaks.push(paraText.length);
+                    noteUncrossable(elName(inner));
+                }
             }
         } else if (name && name !== "w:del" && !ZERO_WIDTH.has(name)) {
             // A link, a content control, a simple field, an equation: its text is not in paraText.
             breaks.push(paraText.length);
+            noteUncrossable(name);
         }
         // w:del: skip entirely — accepted view excludes deleted text.
     }
 
-    return { paraText, runs, breaks };
+    return { paraText, runs, breaks, uncrossable };
 }
 
 /**
@@ -396,19 +408,15 @@ const ZERO_WIDTH = new Set([
     "w:bookmarkStart", "w:bookmarkEnd", "w:commentRangeStart", "w:commentRangeEnd", "w:permStart", "w:permEnd",
 ]);
 
-/** Per-character maps for a paragraph, filled span-by-span into typed arrays. */
-function charMaps(flat: Flattened): CharMaps {
-    if (flat.maps) return flat.maps;
+/** For each char index in paraText, its run slot. */
+function charRuns(flat: Flattened): Int32Array {
+    if (flat.charRun) return flat.charRun;
     const charRun = new Int32Array(flat.paraText.length);
-    const charTextNode = new Int32Array(flat.paraText.length);
     flat.runs.forEach((slot, runIdx) => {
-        slot.textNodes.forEach((tn, tnIdx) => {
-            charRun.fill(runIdx, tn.paraStart, tn.paraEnd);
-            charTextNode.fill(tnIdx, tn.paraStart, tn.paraEnd);
-        });
+        for (const part of slot.parts) charRun.fill(runIdx, part.start, part.end);
     });
-    flat.maps = { charRun, charTextNode };
-    return flat.maps;
+    flat.charRun = charRun;
+    return charRun;
 }
 
 // ---------------------------------------------------------------------------
@@ -505,7 +513,8 @@ function changeInWords(
 /**
  * Given a paragraph's children and a sorted, non-overlapping list of
  * `PlannedChange`s that fall within it, return a new children array with
- * tracked changes inserted.
+ * tracked changes inserted. Only the runs a change touches are rewritten, each
+ * where it is (in its w:ins, if it has one); every other child stays as it was.
  */
 function reconstructParagraph(
     paraChildren: XNode[],
@@ -515,193 +524,134 @@ function reconstructParagraph(
     author: string,
 ): XNode[] {
     if (plan.length === 0) return paraChildren;
-    const { charRun, charTextNode } = charMaps(flat);
+    const { paraText } = flat;
+    const charRun = charRuns(flat);
+    const mark = (name: "w:ins" | "w:del", wId: string, children: XNode[]) =>
+        makeEl(name, children, { "w:id": wId, "w:author": author, "w:date": now });
 
-    // Determine the run-index span that edits touch.
-    let firstRunIdx = flat.runs.length;
-    let lastRunIdx = -1;
+    // The run each new text is typed in: that of the character it goes before; at the end, of the last one.
+    const typed = new Map<number, PlannedChange[]>();
     for (const p of plan) {
-        for (let pos = p.deleteStart; pos < p.deleteEnd; pos++) {
-            const r = charRun[pos];
-            if (r < firstRunIdx) firstRunIdx = r;
-            if (r > lastRunIdx) lastRunIdx = r;
-        }
-        // Also include the run to the left/right of a pure insertion so we
-        // can inherit its rPr.
-        if (p.deleteStart === p.deleteEnd && p.deleteStart < flat.paraText.length) {
-            const r = charRun[p.deleteStart];
-            if (r < firstRunIdx) firstRunIdx = r;
-            if (r > lastRunIdx) lastRunIdx = r;
-        } else if (p.deleteStart === p.deleteEnd && p.deleteStart > 0) {
-            const r = charRun[p.deleteStart - 1];
-            if (r < firstRunIdx) firstRunIdx = r;
-            if (r > lastRunIdx) lastRunIdx = r;
-        }
+        if (!p.insertedText || !paraText) continue;
+        const run = charRun[Math.min(p.deleteStart, paraText.length - 1)];
+        const list = typed.get(run);
+        if (list) list.push(p);
+        else typed.set(run, [p]);
     }
-    if (firstRunIdx > lastRunIdx) {
-        // No runs touched (edits against empty paragraph?) — nothing to do.
-        return paraChildren;
-    }
-
-    // Child-index range in paragraph.children we are going to replace.
-    const startChildIdx = flat.runs[firstRunIdx].childIndex;
-    const endChildIdx = flat.runs[lastRunIdx].childIndex;
-
-    // Paragraph-text range that this run span covers.
-    const firstRun = flat.runs[firstRunIdx];
-    const lastRun = flat.runs[lastRunIdx];
-    const spanStart =
-        firstRun.textNodes.length > 0 ? firstRun.textNodes[0].paraStart : 0;
-    const spanEnd =
-        lastRun.textNodes.length > 0
-            ? lastRun.textNodes[lastRun.textNodes.length - 1].paraEnd
-            : spanStart;
-
-    // Walk [spanStart, spanEnd) in paraText, producing a new children array.
-    const newRunGroup: XNode[] = [];
-
-    // What the rewritten runs hold besides text, put back where it was.
-    const objects = flat.runs
-        .slice(firstRunIdx, lastRunIdx + 1)
-        .flatMap((slot, i) => slot.objects.map((o) => ({ ...o, rPr: slot.rPr, runIdx: firstRunIdx + i })));
-    let nextObject = 0;
-    /** The objects that come before offset `pos` of run `runIdx` (and at it, when `including`). */
-    const putObjects = (into: XNode[], runIdx: number, pos: number, including = true) => {
-        for (; nextObject < objects.length; nextObject++) {
-            const o = objects[nextObject];
-            if (o.runIdx > runIdx) return;
-            if (o.runIdx === runIdx && (including ? o.at > pos : o.at >= pos)) return;
-            into.push(makeEl("w:r", [...(o.rPr ? [cloneNode(o.rPr)] : []), cloneNode(o.el)]));
-        }
+    const insertions = new Set<XNode>();
+    /** The w:del elements made here, with their w:id. */
+    const deletions = new Map<XNode, string>();
+    // Offsets are asked in ascending order: the first change that does not end before them.
+    let next = 0;
+    const changeFrom = (at: number): PlannedChange | undefined => {
+        while (next < plan.length && plan[next].deleteEnd <= at) next++;
+        return plan[next];
     };
 
-    // Helper: get the rPr for the run containing paragraph offset `pos`
-    // (clamped to the touched span). Used to inherit formatting for
-    // insertions that fall exactly on a boundary.
-    const rPrForPos = (pos: number): XNode | null => {
-        if (pos < 0) pos = 0;
-        if (pos >= flat.paraText.length) pos = flat.paraText.length - 1;
-        if (pos < 0) return firstRun.rPr;
-        return flat.runs[charRun[pos]].rPr;
-    };
-
-    // Emit a "normal" run fragment covering [a, b) of paraText, grouping
-    // consecutive chars that belong to the same source text node.
-    const emitNormal = (a: number, b: number) => {
-        if (a >= b) return;
-        let i = a;
-        while (i < b) {
-            const runIdx = charRun[i];
-            const tnIdx = charTextNode[i];
-            let j = i + 1;
-            while (
-                j < b &&
-                charRun[j] === runIdx &&
-                charTextNode[j] === tnIdx
-            ) {
-                j++;
+    /** Appends to `into` the run `runIdx` with its changes. */
+    const rewriteRun = (runIdx: number, into: XNode[]) => {
+        const { el, rPr, parts } = flat.runs[runIdx];
+        const inserts = typed.get(runIdx) ?? [];
+        let typedSoFar = 0;
+        // Stretches of the run: new text, or content that stays (no wId) or is deleted.
+        const pieces: ({ ins: XNode } | { wId: string | undefined; nodes: XNode[] })[] = [];
+        const put = (node: XNode, wId: string | undefined) => {
+            const last = pieces[pieces.length - 1];
+            if (last && "nodes" in last && last.wId === wId) last.nodes.push(node);
+            else pieces.push({ wId, nodes: [node] });
+        };
+        const typeWhile = (due: (p: PlannedChange) => boolean) => {
+            for (; typedSoFar < inserts.length && due(inserts[typedSoFar]); typedSoFar++) {
+                const p = inserts[typedSoFar];
+                const ins = mark("w:ins", p.insWId!, [buildRun(rPr, p.insertedText, "w:t")]);
+                insertions.add(ins);
+                pieces.push({ ins });
             }
-            const slot = flat.runs[runIdx];
-            const rPr = slot.rPr;
-            // An object inside the fragment cuts it.
-            const cut = slot.objects.find((o) => o.at > i && o.at < j);
-            if (cut) j = cut.at;
-            const slice = flat.paraText.slice(i, j);
-            putObjects(newRunGroup, runIdx, i);
-            newRunGroup.push(buildRun(rPr, slice, "w:t"));
-            i = j;
-        }
-    };
+        };
 
-    // Emit a w:del wrapping run fragments covering [a, b) of paraText.
-    const emitDel = (a: number, b: number, wId: string) => {
-        if (a >= b) return;
-        const inner: XNode[] = [];
-        let i = a;
-        while (i < b) {
-            const runIdx = charRun[i];
-            const tnIdx = charTextNode[i];
-            let j = i + 1;
-            while (
-                j < b &&
-                charRun[j] === runIdx &&
-                charTextNode[j] === tnIdx
-            ) {
-                j++;
+        for (const part of parts) {
+            if (elName(part.el) !== "w:t") {
+                const at = part.start;
+                // At an object, new text that replaces what follows it or opens a word there comes after
+                // it; anything else, and whatever ends the paragraph, continues the text before it.
+                typeWhile((p) => p.deleteStart < at || (p.deleteStart === at && !(at < paraText.length && (p.deletedText !== "" || opensWord(paraText, at, p.insertedText)))));
+                // One inside the deleted range goes with it; one at an edge of it stays outside.
+                const change = changeFrom(at);
+                put(part.el, change && change.deleteStart < at ? change.delWId : undefined);
+                continue;
             }
-            const slot = flat.runs[runIdx];
-            const cut = slot.objects.find((o) => o.at > i && o.at < j);
-            if (cut) j = cut.at;
-            const slice = flat.paraText.slice(i, j);
-            // One inside the deleted range goes with it; one right before it stays outside.
-            if (i === a) putObjects(newRunGroup, runIdx, i);
-            else putObjects(inner, runIdx, i);
-            inner.push(buildRun(slot.rPr, slice, "w:delText"));
-            i = j;
+            for (let from = part.start; from < part.end; ) {
+                typeWhile((p) => p.deleteStart <= from);
+                const change = changeFrom(from);
+                const deleted = !!change && change.deleteStart <= from;
+                const to = Math.min(part.end, deleted ? change.deleteEnd : (change?.deleteStart ?? part.end));
+                const name = deleted ? "w:delText" : "w:t";
+                put(
+                    !deleted && from === part.start && to === part.end
+                        ? part.el
+                        : makeEl(name, [makeText(paraText.slice(from, to))], { "xml:space": "preserve" }),
+                    deleted ? change.delWId : undefined,
+                );
+                from = to;
+            }
         }
-        newRunGroup.push(
-            makeEl("w:del", inner, {
-                "w:id": wId,
-                "w:author": author,
-                "w:date": now,
-            }),
-        );
+        typeWhile(() => true);
+
+        if (pieces.every((piece) => "nodes" in piece && !piece.wId)) {
+            into.push(el);
+            return;
+        }
+        for (const piece of pieces) {
+            if ("ins" in piece) {
+                into.push(piece.ins);
+                continue;
+            }
+            const run: XNode = { ...el, "w:r": [...(rPr ? [cloneNode(rPr)] : []), ...piece.nodes] };
+            if (!piece.wId) {
+                into.push(run);
+                continue;
+            }
+            // Deleted runs next to each other share one w:del.
+            const last = into[into.length - 1];
+            if (last && deletions.get(last) === piece.wId) elChildren(last).push(run);
+            else {
+                const del = mark("w:del", piece.wId, [run]);
+                deletions.set(del, piece.wId);
+                into.push(del);
+            }
+        }
     };
 
-    // Emit a w:ins at position `pos` inheriting rPr from there.
-    const emitIns = (pos: number, text: string, wId: string) => {
-        if (!text) return;
-        const rPr = rPrForPos(pos === spanEnd ? pos - 1 : pos);
-        const run = buildRun(rPr, text, "w:t");
-        newRunGroup.push(
-            makeEl("w:ins", [run], {
-                "w:id": wId,
-                "w:author": author,
-                "w:date": now,
-            }),
-        );
+    const runIndex = new Map(flat.runs.map((slot, i) => [slot.el, i]));
+    const rewrite = (node: XNode, into: XNode[]) => {
+        const runIdx = runIndex.get(node);
+        if (runIdx === undefined) into.push(node);
+        else rewriteRun(runIdx, into);
     };
 
-    let cursor = spanStart;
-    for (const p of plan) {
-        // Untouched slice before this edit
-        emitNormal(cursor, p.deleteStart);
-        // An object right here comes before new text that replaces what follows it or that opens a
-        // word there; anything else continues the text before it.
-        if (p.insertedText && p.deleteStart < flat.paraText.length)
-            putObjects(newRunGroup, charRun[p.deleteStart], p.deleteStart, p.deletedText !== "" || opensWord(flat.paraText, p.deleteStart, p.insertedText));
-        // Insertion fires at the edit boundary
-        if (p.insertedText) emitIns(p.deleteStart, p.insertedText, p.insWId!);
-        // Deletion wraps the span
-        if (p.deleteEnd > p.deleteStart)
-            emitDel(p.deleteStart, p.deleteEnd, p.delWId!);
-        cursor = p.deleteEnd;
-    }
-    emitNormal(cursor, spanEnd);
-    putObjects(newRunGroup, lastRunIdx, Number.MAX_SAFE_INTEGER);
-
-    // Replace only the w:r children that the edits touch; preserve any other
-    // interleaved elements (bookmarks, existing tracked-changes, w:sdt …) at
-    // their original positions.
-    const droppedChildIdx = new Set<number>();
-    for (let r = firstRunIdx; r <= lastRunIdx; r++) {
-        droppedChildIdx.add(flat.runs[r].childIndex);
-    }
-    // Any w:del wrappers that sit inside the span we're rewriting are also
-    // dropped, which accepts their deletions (their text is already absent
-    // from paraText in the accepted view).
-    for (let i = startChildIdx; i <= endChildIdx; i++) {
-        if (elName(paraChildren[i]) === "w:del") droppedChildIdx.add(i);
-    }
-    const firstDroppedIdx = startChildIdx;
-    void endChildIdx;
     const out: XNode[] = [];
-    for (let i = 0; i < paraChildren.length; i++) {
-        if (i === firstDroppedIdx) {
-            for (const n of newRunGroup) out.push(n);
+    for (const child of paraChildren) {
+        if (elName(child) !== "w:ins") {
+            rewrite(child, out);
+            continue;
         }
-        if (droppedChildIdx.has(i)) continue;
-        out.push(paraChildren[i]);
+        const inner: XNode[] = [];
+        for (const node of elChildren(child)) rewrite(node, inner);
+        // The wrapper stays over all it held; new text goes between two parts of it, with its attributes.
+        let held: XNode[] = [];
+        const close = () => {
+            if (held.some(elName)) out.push({ ...child, "w:ins": held });
+            else out.push(...held);
+            held = [];
+        };
+        for (const node of inner) {
+            if (!insertions.has(node)) held.push(node);
+            else {
+                close();
+                out.push(node);
+            }
+        }
+        close();
     }
     return out;
 }
@@ -1172,18 +1122,23 @@ export async function applyTrackedEdits(
 
     for (let editIdx = 0; editIdx < edits.length; editIdx++) {
         const edit = edits[editIdx];
-        for (const [nth, hit] of targets[editIdx].entries()) {
-            const { paraIdx } = hit;
+        const found = targets[editIdx].map(({ paraIdx, normStart, normEnd }) => {
             const flat = paragraphs[paraIdx].flat;
-            const { start: findStart, end: findEnd } = mapNormRangeToOriginal(
-                paraNorms[paraIdx],
-                flat.paraText.length,
-                hit.normStart,
-                hit.normEnd,
-            );
+            const { start: findStart, end: findEnd } = mapNormRangeToOriginal(paraNorms[paraIdx], flat.paraText.length, normStart, normEnd);
             // The document's own text is what gets replaced — its whitespace
             // and quote style, not the normalized needle the caller sent.
-            const change = changeInWords(flat, findStart, findEnd, edit.replace ?? "");
+            return { paraIdx, flat, change: changeInWords(flat, findStart, findEnd, edit.replace ?? "") };
+        });
+        // One place where the change would cross something refuses the whole edit.
+        const crossed = found.flatMap(({ flat, change }) => flat.uncrossable.filter(({ at }) => at > change.start && at < change.end))[0];
+        if (crossed) {
+            errors.push({
+                index: editIdx,
+                reason: `The change would run across ${crossed.what}, which cannot be rewritten as a tracked change. Send one edit for the text before it and another for the text after it.`,
+            });
+            continue;
+        }
+        for (const [nth, { paraIdx, flat, change }] of found.entries()) {
             const deleted = flat.paraText.slice(change.start, change.end);
             const inserted = change.inserted;
 

@@ -2,9 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
 import {
     applyTrackedEdits,
+    createParser,
+    elAttrs,
+    elChildren,
+    elName,
     extractDocxBodyText,
     extractTrackedChangeIds,
     resolveTrackedChange,
+    type XNode,
 } from "../docxTrackedChanges";
 
 const W_NS =
@@ -662,5 +667,118 @@ describe("paragraph flattening work", () => {
         }
         expect(extracted).toBe(`${text}\nshort`);
         expect(pushes).toBeLessThan(1_000);
+    });
+});
+
+describe("a tracked edit keeps everything it does not change", () => {
+    const by = 'w:author="Parte B" w:date="2026-01-01T00:00:00Z"';
+    const run = (text: string, rPr = "") => `<w:r>${rPr}<w:t xml:space="preserve">${text}</w:t></w:r>`;
+    const theirs = (inner: string) => `<w:ins w:id="5" ${by}>${inner}</w:ins>`;
+    const link = `<w:hyperlink w:anchor="uno">${run("cláusula octava")}</w:hyperlink>`;
+    const fieldMark = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"></w:fldChar></w:r>`;
+    const field =
+        fieldMark("begin") + '<w:r><w:instrText xml:space="preserve"> REF uno </w:instrText></w:r>' + fieldMark("separate") + run("cláusula octava") + fieldMark("end");
+    const around = (middle: string) => `<w:p>${run("El precio de la ")}${middle}${run(" se paga hoy.")}</w:p>`;
+    const paragraphsOf = async (bytes: Buffer) => (await readDocumentXml(bytes)).match(/<w:p>.*?<\/w:p>/g)!;
+    /**
+     * Each piece of text and element of the body, in order, with the tracked changes and the formatting
+     * over it: the same list however the text is cut into runs.
+     */
+    const shown = async (bytes: Buffer) => {
+        const out: string[] = [];
+        const visit = (node: XNode, over: string) => {
+            const name = elName(node);
+            if (!name || name === "w:rPr" || name === "w:pPr") return;
+            const kids = elChildren(node);
+            if (name === "w:t" || name === "w:delText") {
+                const text = kids.map((kid) => String(kid["#text"])).join("");
+                const last = out[out.length - 1];
+                const head = `${over} ${name}:`;
+                if (last?.startsWith(head)) out[out.length - 1] = last + text;
+                else out.push(head + text);
+                return;
+            }
+            if (name === "w:ins" || name === "w:del") {
+                const mark = `${name}#${elAttrs(node)["@_w:id"]}(${elAttrs(node)["@_w:author"]})`;
+                for (const kid of kids) visit(kid, `${over} ${mark}`);
+                return;
+            }
+            if (name === "w:r") {
+                const bold = kids.some((kid) => elName(kid) === "w:rPr") ? " bold" : "";
+                for (const kid of kids) visit(kid, over + bold);
+                return;
+            }
+            if (name !== "w:document" && name !== "w:body" && name !== "w:p") out.push(`${over} <${name}>`);
+            for (const kid of kids) visit(kid, over);
+        };
+        for (const node of createParser().parse(await readDocumentXml(bytes)) as XNode[]) visit(node, "");
+        return out;
+    };
+    const idsOf = (changes: { delId?: string; insId?: string }[]) =>
+        changes.flatMap((change) => [change.delId, change.insId]).filter((id): id is string => !!id);
+
+    it("changes a word of another person's insertion and leaves the rest of it pending, theirs", async () => {
+        const bytes = await makeDocx(`<w:p>${theirs(run("El precio de la renta ") + run("se paga hoy.", "<w:rPr><w:b/></w:rPr>"))}</w:p>`);
+
+        const result = await applyTrackedEdits(bytes, [{ find: "precio", replace: "costo", context_before: "El ", context_after: " de" }]);
+
+        const rejected = await resolveTrackedChange(result.bytes, idsOf(result.changes), "reject");
+        expect(await shown(rejected.bytes)).toEqual(await shown(bytes));
+        const accepted = await resolveTrackedChange(result.bytes, idsOf(result.changes), "accept");
+        await expect(extractDocxBodyText(accepted.bytes)).resolves.toBe("El costo de la renta se paga hoy.");
+    });
+
+    it("leaves a link where it is when one call changes the text on both sides of it", async () => {
+        const bytes = await makeDocx(around(link));
+
+        const result = await applyTrackedEdits(bytes, [
+            { find: "precio", replace: "costo", context_before: "El ", context_after: "" },
+            { find: "hoy", replace: "mañana", context_before: "paga ", context_after: "" },
+        ]);
+
+        expect(result.errors).toEqual([]);
+        const rejected = await resolveTrackedChange(result.bytes, idsOf(result.changes), "reject");
+        expect(await shown(rejected.bytes)).toEqual(await shown(bytes));
+    });
+
+    it("refuses a change across a link or a field, says why, and still applies the other edits", async () => {
+        const bytes = await makeDocx(around(link) + around(field) + para("La renta vence hoy."));
+
+        const result = await applyTrackedEdits(bytes, [
+            { find: "precio de la  se paga", replace: "costo de la se cobra", context_before: "El ", context_after: "" },
+            { find: "la cláusula octava se", replace: "el anexo se", context_before: "de ", context_after: "" },
+            { find: "vence", replace: "termina", context_before: "renta ", context_after: "" },
+        ]);
+
+        expect(result.errors).toEqual([
+            { index: 0, reason: expect.stringMatching(/across a link.*one edit for the text before it and another for the text after it/) },
+            { index: 1, reason: expect.stringMatching(/across a field.*one edit for the text before it and another for the text after it/) },
+        ]);
+        expect(result.changes.map((change) => change.editIndex)).toEqual([2]);
+        expect((await paragraphsOf(result.bytes)).slice(0, 2)).toEqual((await paragraphsOf(bytes)).slice(0, 2));
+    });
+
+    it("keeps another person's pending deletion that sits in the middle of a change", async () => {
+        const bytes = await makeDocx(
+            `<w:p>${run("El precio ")}<w:del w:id="7" ${by}><w:r><w:delText xml:space="preserve">viejo </w:delText></w:r></w:del>${run("se paga hoy.")}</w:p>`,
+        );
+
+        const result = await applyTrackedEdits(bytes, [{ find: "precio se paga", replace: "costo se cobra", context_before: "El ", context_after: "" }]);
+
+        const rejected = await resolveTrackedChange(result.bytes, idsOf(result.changes), "reject");
+        expect(await shown(rejected.bytes)).toEqual(await shown(bytes));
+    });
+
+    it("decides both parts of an insertion split around new text by its id", async () => {
+        const bytes = await makeDocx(`<w:p>${run("Uno. ")}${theirs(run("El precio se paga hoy."))}</w:p>`);
+        const result = await applyTrackedEdits(bytes, [{ find: "precio", replace: "costo", context_before: "El ", context_after: "" }]);
+        expect((await extractTrackedChangeIds(result.bytes)).filter((mark) => mark.w_id === "5")).toHaveLength(2);
+
+        const accepted = await resolveTrackedChange(result.bytes, ["5"], "accept");
+        const rejected = await resolveTrackedChange(result.bytes, ["5"], "reject");
+
+        expect((await extractTrackedChangeIds(accepted.bytes)).map((mark) => mark.w_id)).not.toContain("5");
+        await expect(extractDocxBodyText(accepted.bytes)).resolves.toBe("Uno. El costo se paga hoy.");
+        await expect(extractDocxBodyText(rejected.bytes)).resolves.toBe("Uno. costo");
     });
 });
