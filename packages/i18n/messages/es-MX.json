@@ -3269,7 +3269,7 @@
             "i6": "Solo decide sobre los cambios que hizo LiTT. Los de otro autor dentro del archivo, como los de la contraparte, no aparecen aquí.",
             "i7": "Necesitas permiso de edición en el documento, y la conexión necesita el permiso «Guardar, subir y editar». Si eres pasante o junior en ese espacio, puedes ver los cambios pendientes, pero no editar ni decidir.",
             "i8": "Tu app puede retirar, sin preguntarte, los cambios que ella misma propuso y que nadie ha aceptado ni rechazado: queda una versión nueva y registrado. Los demás cambios pasan siempre por tu confirmación.",
-            "i9": "Para el mismo cambio en varios documentos de un asunto, tu app prepara el lote sin escribir nada y te muestra la lista completa. Confirmas una sola vez y se aplica a todos o a ninguno, como cambios marcados. Son hasta 20 documentos y 100 cambios por lote."
+            "i9": "Para cambios en varios documentos de un asunto, tu app prepara el lote sin escribir nada y te muestra la lista completa. Confirmas una sola vez y se aplica a todos o a ninguno, como cambios marcados. Son hasta 20 documentos y 100 cambios por lote."
           }
         },
         "s5": {

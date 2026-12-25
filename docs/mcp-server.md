@@ -752,8 +752,10 @@ answered; with ordinary text, one phrase at the highest `limit` takes under half
   [document-editing.md](document-editing.md).
 * **`dry_run`.** Writes nothing. Per substitution: `located`, `matches`, the number of changes and, as untrusted
   data, the text that would be struck and inserted (at most 40,000 characters; `changes_not_shown` counts the
-  rest). That text leaves LiTT, so it is recorded as egress first. A paragraph, row or comment item answers only
-  `applicable` or the reason: no document text.
+  rest). That text leaves LiTT, so it is recorded as egress first. A paragraph or row item answers `applicable` or
+  the reason, and the paragraph or row it would add or remove is listed with the substitutions: the same untrusted
+  block, the same 40,000 characters and the same egress record. A comment item answers only `applicable` or the
+  reason: no document text.
 * **Held versions.** A pasante's unapproved version is refused (`training_approval_required`) before anything is
   tried, for a write as for `dry_run`: even how many places match says something about its text.
 * **The reason is kept** with each change (`document_edits.reason`, at most 2000 characters, migration
@@ -968,7 +970,9 @@ writes. The changes are proposals like `edit_document`'s: they stay pending unti
   the change ids; never text.
 * **Tests.** `mcp.tools.routes.test.ts` (both tools over `/mcp` with the real Word engine),
   `documents.editBatch.test.ts` (parity with `edit_document`, storage, lost replies),
-  `documentEditBatch.postgres.test.ts` (the transaction).
+  `documentEditBatch.postgres.test.ts` (the transaction), `documentEditBatch.supabase.test.ts` (the rows the
+  backend builds, through the real REST layer: what the database answers, and that its refusal arrives with the
+  code, the message and the document it names).
 
 ### Uploading a new version and labelling versions
 
