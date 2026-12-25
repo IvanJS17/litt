@@ -157,8 +157,8 @@ export interface ExportCounts {
 
 export type DocxEditArgs =
     | { kind: "edit"; author: string; edits: EditInput[]; formats: FormatEditInput[]; paragraphs?: ParagraphEditInput[]; comments?: CommentEditInput[]; commentLocale?: UiLocale; rows?: RowEditInput[] }
-    /** `otherPendingIds`: the ids of the document's pending changes that are not being decided. */
-    | { kind: "resolve"; changeIds: string[]; mode: "accept" | "reject"; otherPendingIds?: string[] }
+    /** `otherPending`: the ids of each of the document's pending changes that are not being decided, one list per change. */
+    | { kind: "resolve"; changeIds: string[]; mode: "accept" | "reject"; otherPending?: string[][] }
     | { kind: "cleanCopy"; comments: "keep" | "remove" }
     /** The comments of the file, as a list. */
     | { kind: "comments" }
@@ -220,6 +220,8 @@ export interface DocxEditSummary {
     foundIds?: string[];
     /** resolve: which of the other pending ids left the file with a paragraph that was removed. */
     removedIds?: string[];
+    /** resolve: the ids of the other pending changes rejected too, made on a rejected insertion. */
+    rejectedWithIds?: string[];
     tooLarge?: boolean;
     /** cleanCopy: how many tracked changes and comments the copy lost. */
     accepted?: number;

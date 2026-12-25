@@ -323,7 +323,7 @@ export async function planResolution(db: Db, params: ResolutionRequest): Promise
     const step = await withLargeFileTurn(active.size_bytes, async () => {
         const raw = await downloadFile(active.storage_path);
         if (!raw) return raw;
-        const decided = await resolveTrackedChange(Buffer.from(raw), [...new Set(found.flatMap(wIdsOf))], mode, otherIds);
+        const decided = await resolveTrackedChange(Buffer.from(raw), [...new Set(found.flatMap(wIdsOf))], mode, others.map(wIdsOf));
         // `removedIds` names what left with a paragraph or a row. A change made inside the text being taken back
         // leaves without it, and so does one that shares a `w:id` with it: compare the file before and after.
         if (withdrawingGrantId !== undefined && otherIds.length && !decided.tooLarge) {

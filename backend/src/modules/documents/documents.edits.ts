@@ -253,7 +253,7 @@ async function resolveEditOnce(
         devLog(`[edit-resolution] downloaded bytes`, {
             byteLength: raw?.byteLength ?? 0,
         });
-        return raw && resolveTrackedChange(Buffer.from(raw), wIds, mode, others.flatMap(wIdsOf));
+        return raw && resolveTrackedChange(Buffer.from(raw), wIds, mode, others.map(wIdsOf));
     }).catch((error: unknown) => {
         if (error instanceof ExtractionBusyError) return "busy" as const;
         throw error;
