@@ -48,6 +48,8 @@ export type PendingChange = {
     context_after: string;
     /** Why it was proposed; "" when none was given. */
     reason: string;
+    /** The batch it was proposed in (apply_document_batch); absent for every other change. */
+    batch_id?: string;
     /** Whether the connection `grantId` proposed it; only answered when one is given. */
     own?: boolean;
     /** With `edit_id`, the place of the change in the list: a page continues after it. */
@@ -170,7 +172,7 @@ export async function listPendingChanges(
     const pending = db
         .from("document_edits")
         .select(
-            "id, change_id, deleted_text, inserted_text, context_before, context_after, reason, created_at, origin_grant_id",
+            "id, change_id, deleted_text, inserted_text, context_before, context_after, reason, created_at, origin_grant_id, batch_id",
             after ? undefined : { count: "exact" },
         )
         .eq("document_id", params.documentId)
@@ -209,6 +211,7 @@ export async function listPendingChanges(
         reason: r.reason ?? "",
         created_at: r.created_at as string,
         ...(grantId ? { own: r.origin_grant_id === grantId } : {}),
+        ...(r.batch_id ? { batch_id: r.batch_id } : {}),
     }));
     return {
         ok: true,

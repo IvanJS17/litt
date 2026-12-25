@@ -88,9 +88,9 @@ const SHOWN_TEXT_CHARS = 200;
 /** The most text of changes (deleted, inserted and reason) one reply carries. */
 export const MAX_SHOWN_CHANGE_CHARS = 40_000;
 /** How many edits one call brings. */
-const MAX_EDITS_PER_CALL = 50;
+export const MAX_EDITS_PER_CALL = 50;
 /** A refused edit's reason in an error. Every refused edit is named: at most one per edit of the call. */
-const MAX_REFUSAL_REASON_CHARS = 300;
+export const MAX_REFUSAL_REASON_CHARS = 300;
 /** A confirmation token lives this long. */
 const CONFIRM_TTL_SECONDS = 10 * 60;
 const LIST_MAX = 50;
@@ -109,7 +109,7 @@ export async function editorWorkspace(call: McpCall, documentId: string): Promis
     return workspace;
 }
 
-const clip = (text: string): string => {
+export const clip = (text: string): string => {
     const points = Array.from(text.replace(/\s+/g, " ").trim());
     return points.length > SHOWN_TEXT_CHARS ? `${points.slice(0, SHOWN_TEXT_CHARS - 1).join("")}…` : points.join("");
 };
@@ -128,7 +128,7 @@ function renderChanges(changes: readonly Shown[]): string {
         .join("\n");
 }
 
-type Listed = Shown & { reason: string; own?: boolean };
+type Listed = Shown & { reason: string; own?: boolean; batch_id?: string };
 
 /** A change as it is listed: cut to the budget only when it is larger than the whole of it. */
 function fitChange(change: Listed): { shown: Listed; chars: number; total: number } {
@@ -157,7 +157,7 @@ function listedLine(number: number, change: Listed): string {
     return `${number}. [${change.edit_id}] ${parts.join(", ") || "(no text)"}`;
 }
 
-type Refused = { list: string; index: number; reason: string };
+export type Refused = { list: string; index: number; reason: string };
 
 /** Every item that could not be applied, once each, with its list, its position and its reason in bounded words. */
 function refusedEdits(failed: readonly Refused[], asked: number): string {
@@ -171,7 +171,7 @@ function refusedEdits(failed: readonly Refused[], asked: number): string {
 }
 
 /** A refusal of the edit writer, as this connection says it. */
-function refuseEdit(result: { error: string; code?: string; failed?: Refused[] }, asked: number): never {
+export function refuseEdit(result: { error: string; code?: string; failed?: Refused[] }, asked: number): never {
     switch (result.code) {
         case "not_found":
             throw notFound("The document");
@@ -236,7 +236,7 @@ export async function requireReleasable(call: McpCall, documentId: string, versi
 const REASON_DESCRIPTION =
     "A short reason, shown on the change in LiTT. An export with reasons (export_document) writes it in the margin of the Word file: start it with [Interno] to keep it inside the firm, or [Cliente] for the firm and the client.";
 
-const editSchema = z.object({
+export const editSchema = z.object({
     find: z.string().min(1).max(2000).describe("Exact text to replace. As short as possible: just the words or characters that change."),
     replace: z.string().max(5000).describe("The new text. Empty means delete."),
     context_before: z.string().max(500).describe("About 40 characters right before `find`, to locate it without doubt."),
@@ -259,7 +259,7 @@ const editSchema = z.object({
 /** A paragraph of the body: text that finds it, or its number in base_version_id. */
 const locatorSchema = z.union([z.string().max(400), z.number().int()]);
 
-const paragraphEditSchema = z.strictObject({
+export const paragraphEditSchema = z.strictObject({
     op: z.enum(["insert_after", "insert_before", "delete"]),
     anchor: locatorSchema.optional().describe("Inserts: the number of a paragraph of the body, or text that finds ONE; the new paragraph goes next to it."),
     text: z.string().max(MAX_PARAGRAPH_CHARS).optional().describe("Inserts: the words of the new paragraph. One paragraph, no line breaks, no typed number."),
@@ -268,7 +268,7 @@ const paragraphEditSchema = z.strictObject({
     reason: z.string().max(300).optional().describe(REASON_DESCRIPTION),
 });
 
-const rowEditSchema = z.strictObject({
+export const rowEditSchema = z.strictObject({
     op: z.enum(["insert_after", "insert_before", "delete"]),
     paragraph: z.number().int().min(1).describe("The number (in base_version_id) of a paragraph that is in the row: the row to delete, or the one the new row goes next to. In a table inside a cell, the inner table's row."),
     cells: z.array(z.string().max(MAX_PARAGRAPH_CHARS)).max(MAX_ROW_CELLS).optional().describe("Inserts: the texts of the new row's cells, left to right, one line each. Missing ones stay empty; at least one has text; not more texts than the row has cells; \"\" in a column merged downwards."),
@@ -294,7 +294,7 @@ const commentEditSchema = z.discriminatedUnion("op", [
 ]);
 
 /** The items of one list the validator accepts, with their positions in the call, and the refused ones. */
-function validated<T>(
+export function validated<T>(
     list: string,
     items: readonly unknown[],
     check: (raw: unknown) => { ok: true; edit: T } | { ok: false; reason: string },
@@ -387,19 +387,22 @@ export const editDocumentTool = defineMcpTool({
             const lines: string[] = [];
             let characters = 0;
             let notShown = 0;
-            for (const edit of tried.simulated)
-                for (const change of edit.changes) {
-                    const size = Array.from(change.deleted_text).length + Array.from(change.inserted_text).length;
-                    if (characters + size > MAX_SHOWN_CHANGE_CHARS) {
-                        notShown++;
-                        continue;
-                    }
-                    characters += size;
-                    lines.push(`edits[${edit.index}]: ${change.deleted_text ? `delete «${change.deleted_text}» ` : ""}${change.inserted_text ? `insert «${change.inserted_text}»` : ""}`);
+            const show = (name: string, change: { deleted_text: string; inserted_text: string }) => {
+                const size = Array.from(change.deleted_text).length + Array.from(change.inserted_text).length;
+                if (characters + size > MAX_SHOWN_CHANGE_CHARS) {
+                    notShown++;
+                    return;
                 }
+                characters += size;
+                lines.push(`${name}: ${change.deleted_text ? `delete «${change.deleted_text}» ` : ""}${change.inserted_text ? `insert «${change.inserted_text}»` : ""}`);
+            };
+            for (const edit of tried.simulated) for (const change of edit.changes) show(`edits[${edit.index}]`, change);
+            // The paragraphs and rows that would go or be added, named by their position in the call.
+            for (const change of tried.paragraph_changes ?? []) show(`paragraph_edits[${paragraphs.positions[change.index]}]`, change);
+            for (const change of tried.row_changes ?? []) show(`row_edits[${rows.positions[change.index]}]`, change);
             // Record what leaves before it leaves.
             if (lines.length) await recordEgressOrFail(call, args.document_id, args.base_version_id, characters);
-            // Paragraphs and comments answer only that they can be applied, or why not: no document text.
+            // Each item answers only that it can be applied, or why not; the text of its change is in `content`.
             const answers = (list: string, count: number) =>
                 Array.from({ length: count }, (_, index) => {
                     const refusal = failed.find((f) => f.list === list && f.index === index);
@@ -545,6 +548,7 @@ export const listDocumentChangesTool = defineMcpTool({
                 number: before + i + 1,
                 edit_id: c.shown.edit_id,
                 withdrawable: mayWithdraw && c.shown.own === true,
+                ...(c.shown.batch_id ? { batch_id: c.shown.batch_id } : {}),
                 ...(c.total > MAX_SHOWN_CHANGE_CHARS ? { clipped: true, total_chars: c.total } : {}),
             })),
             content: shown.length ? untrusted(shown.map((c, i) => listedLine(before + i + 1, c.shown)).join("\n")) : null,

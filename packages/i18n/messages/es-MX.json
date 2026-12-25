@@ -3268,7 +3268,8 @@
             "i5": "Si le pides a tu app que no vuelva a preguntar, LiTT igual aplica solo los cambios que te mostró, conserva la versión anterior y anota quién decidió.",
             "i6": "Solo decide sobre los cambios que hizo LiTT. Los de otro autor dentro del archivo, como los de la contraparte, no aparecen aquí.",
             "i7": "Necesitas permiso de edición en el documento, y la conexión necesita el permiso «Guardar, subir y editar». Si eres pasante o junior en ese espacio, puedes ver los cambios pendientes, pero no editar ni decidir.",
-            "i8": "Tu app puede retirar, sin preguntarte, los cambios que ella misma propuso y que nadie ha aceptado ni rechazado: queda una versión nueva y registrado. Los demás cambios pasan siempre por tu confirmación."
+            "i8": "Tu app puede retirar, sin preguntarte, los cambios que ella misma propuso y que nadie ha aceptado ni rechazado: queda una versión nueva y registrado. Los demás cambios pasan siempre por tu confirmación.",
+            "i9": "Para el mismo cambio en varios documentos de un asunto, tu app prepara el lote sin escribir nada y te muestra la lista completa. Confirmas una sola vez y se aplica a todos o a ninguno, como cambios marcados. Son hasta 20 documentos y 100 cambios por lote."
           }
         },
         "s5": {
@@ -8300,6 +8301,8 @@
         "set_document_version_label": "Etiquetar una versión de un documento",
         "resolve_document_changes": "Aceptar o rechazar cambios marcados",
         "withdraw_document_changes": "Retirar sus propios cambios propuestos",
+        "prepare_document_batch": "Preparar cambios en varios documentos",
+        "apply_document_batch": "Aplicar cambios preparados en varios documentos",
         "list_matter_tree": "Ver las carpetas y documentos de un asunto",
         "create_folder": "Crear una carpeta en un asunto",
         "move_documents": "Mover documentos a una carpeta",
