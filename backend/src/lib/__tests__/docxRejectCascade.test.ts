@@ -1,5 +1,6 @@
-// Rejecting a tracked insertion also rejects, whole, the other pending changes made on its words. Real
-// engine, through the isolated docxEdit op, on synthetic Word files.
+// Rejecting a tracked insertion also rejects, whole, the other pending changes made on its words, and
+// accepting a change says which pending insertions it was made on. Real engine, through the isolated
+// docxEdit op, on synthetic Word files.
 
 import JSZip from "jszip";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +8,7 @@ import { applyTrackedEdits, readParagraphsBytes, resolveTrackedChange } from "..
 import type { ParagraphEditInput, RowEditInput } from "../docxEditInput";
 import type { EditInput } from "../docxTrackedChanges";
 import { stopExtractionProcess } from "../extraction/isolated";
+import { resolveTrackedChange as resolveInProcess } from "../docxTrackedChanges";
 
 beforeEach(() => vi.stubEnv("EXTRACTION_ISOLATION", "on"));
 afterEach(() => vi.unstubAllEnvs());
@@ -113,6 +115,42 @@ describe("rejecting an insertion rejects what was made on its words", () => {
         expect(await marksOf(out.bytes)).toEqual(expect.arrayContaining(later));
     });
 
+    it.each(cases)("names what form %s was made on when it is accepted first", async (_name, body, proposals) => {
+        const { bytes, changes } = await proposeAll(await word(body), proposals);
+        const beneath = async (asked: number[]) => {
+            const out = await resolveTrackedChange(
+                bytes,
+                asked.flatMap((i) => changes[i]),
+                "accept",
+                changes.filter((_, i) => !asked.includes(i)),
+            );
+            return sorted(out.madeOnPendingIds);
+        };
+        const named = (...indexes: number[]) => sorted(indexes.flatMap((i) => changes[i]));
+        const last = changes.length - 1;
+
+        expect(await beneath([last])).toEqual(named(...changes.keys()).filter((id) => !changes[last].includes(id)));
+        expect(await beneath([0])).toEqual([]);
+        expect(await beneath([...changes.keys()])).toEqual([]);
+        if (last === 2) {
+            expect(await beneath([1])).toEqual(named(0));
+            expect(await beneath([0, 2])).toEqual(named(1));
+        }
+    });
+
+    it("names nothing when the insertion the change was made on has no record", async () => {
+        // The counterparty's insertion is in the file and in no record; the third change is unrelated.
+        const { bytes, changes: [, later, unrelated] } = await proposeAll(await word(RENT), [
+            { ...A, author: "Parte B" },
+            INSIDE,
+            sub("Firmas", "Rúbricas"),
+        ]);
+
+        const out = await resolveTrackedChange(bytes, later, "accept", [unrelated]);
+
+        expect(out.madeOnPendingIds).toEqual([]);
+    });
+
     it("leaves form 7 alone: once the insertion is accepted, the later change is decided by itself", async () => {
         const { bytes, changes: [first, later] } = await proposeAll(await word(RENT), [A, INSIDE]);
 
@@ -157,6 +195,12 @@ describe("rejecting an insertion rejects what was made on its words", () => {
         expect(out.rejectedWithIds).toEqual([]);
         expect(await views(out.bytes)).toEqual(await views(base));
     });
+
+    it.each(containers)("does not make a change inside form %s wait for it", async (_name, body, proposals) => {
+        const { bytes, changes: [first, later] } = await proposeAll(await word(body), proposals);
+
+        expect((await resolveTrackedChange(bytes, later, "accept", [first])).madeOnPendingIds).toEqual([]);
+    });
 });
 
 describe("what counts as made on an insertion, in a file another editor saved", () => {
@@ -181,6 +225,49 @@ describe("what counts as made on an insertion, in a file another editor saved", 
         expect(await marksOf(out.bytes)).toEqual(["3"]);
     });
 
+    const gone = (id: number, inner: string) => `<w:del w:id="${id}" ${by}>${inner}</w:del>`;
+    const deletedText = '<w:r><w:delText xml:space="preserve">Beta </w:delText></w:r>';
+    const between = (middle: string) => word(`<w:p>${ins(2, run("Alfa "))}${middle}${ins(2, run("Gamma"))}</w:p>`);
+
+    it("reaches an insertion inside a deletion written between two parts", async () => {
+        const bytes = await between(gone(3, ins(4, deletedText)));
+
+        const rejected = await resolveTrackedChange(bytes, ["2"], "reject", [["3", "4"]]);
+        const accepted = await resolveTrackedChange(bytes, ["3", "4"], "accept", [["2"]]);
+
+        expect(rejected.rejectedWithIds).toEqual(["3", "4"]);
+        expect(await marksOf(rejected.bytes)).toEqual([]);
+        expect(accepted.madeOnPendingIds).toEqual(["2"]);
+    });
+
+    it("does not take a deletion written between two parts as made on the insertion", async () => {
+        const alone = await between(gone(3, deletedText));
+        const replaced = await between(gone(3, deletedText) + ins(4, run("Delta ")));
+
+        expect((await resolveTrackedChange(alone, ["2"], "reject", [["3"]])).rejectedWithIds).toEqual([]);
+        expect((await resolveTrackedChange(alone, ["3"], "accept", [["2"]])).madeOnPendingIds).toEqual([]);
+        expect((await resolveTrackedChange(replaced, ["2"], "reject", [["3"], ["4"]])).rejectedWithIds).toEqual(["4"]);
+    });
+
+    it("makes neither of two changes wait for the other when each was made on the other", async () => {
+        const bytes = await word(`<w:p>${ins(2, run("Alfa "))}${ins(3, run("Beta "))}${ins(2, run("Gamma "))}${ins(3, run("Delta"))}</w:p>`);
+
+        expect((await resolveTrackedChange(bytes, ["2"], "accept", [["3"]])).madeOnPendingIds).toEqual([]);
+        expect((await resolveTrackedChange(bytes, ["3"], "accept", [["2"]])).madeOnPendingIds).toEqual([]);
+    });
+
+    const marked = `<w:ins w:id="2" ${by}/>`;
+    const sharedId = `${ins(2, `${run("Alfa ")}${gone(3, deletedText)}`)}${ins(4, run("Gamma"))}`;
+
+    it.each([
+        ["paragraph", `<w:p><w:pPr><w:rPr>${marked}</w:rPr></w:pPr>${sharedId}</w:p>`],
+        ["row", tbl(`<w:tr><w:trPr>${marked}</w:trPr>${tc(`<w:p>${sharedId}</w:p>`)}${tc(para("100"))}</w:tr>`)],
+    ])("does not count the insertion of the %s around a change, even under the number of its text", async (_name, body) => {
+        const out = await resolveTrackedChange(await word(body), ["3", "4"], "accept", [["2"]]);
+
+        expect(out.madeOnPendingIds).toEqual([]);
+    });
+
     it("closes only changes that have a record: of another editor's change, what was outside the insertion stays", async () => {
         const deleted = `<w:del w:id="3" ${by}><w:r><w:delText xml:space="preserve">Beta</w:delText></w:r></w:del>`;
         const out = await resolveTrackedChange(await word(`<w:p>${ins(2, `${run("Alfa ")}${deleted}`)}${ins(4, run("Gamma"))}</w:p>`), ["2"], "reject");
@@ -193,5 +280,28 @@ describe("what counts as made on an insertion, in a file another editor saved", 
         const out = await decided(`<w:p>${ins(2, `${run("Alfa ")}<w:bookmarkStart w:id="3" w:name="marca"/><w:bookmarkEnd w:id="3"/>`)}${run(" y ")}${ins(3, run("Beta"))}</w:p>`);
 
         expect(out.rejectedWithIds).toEqual([]);
+    });
+});
+
+
+describe("a file with thousands of insertions interleaved", () => {
+    const PARTS = 8000;
+    const ids = Array.from({ length: PARTS / 2 }, (_, i) => String(i + 2));
+    const body = `<w:p>${[...ids, ...ids].map((id) => `<w:ins w:id="${id}">${run("a")}</w:ins>`).join("")}</w:p>`;
+
+    // In process, so the time is the engine's alone. A search that pairs every insertion with every one
+    // between its parts takes several seconds here.
+    it.each([
+        ["reject", ids.length - 1],
+        ["accept", 0],
+    ] as const)("is decided in time on a %s", async (mode, taken) => {
+        const bytes = await word(body);
+        const others = ids.slice(1).map((id) => [id]);
+        const start = performance.now();
+
+        const out = await resolveInProcess(bytes, [ids[0]], mode, others);
+
+        expect(performance.now() - start).toBeLessThan(2000);
+        expect((mode === "reject" ? out.rejectedWithIds : out.madeOnPendingIds)!.length).toBe(taken);
     });
 });

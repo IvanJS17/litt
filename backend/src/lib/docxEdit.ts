@@ -820,6 +820,7 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
         summary.foundIds = out.foundIds;
         summary.removedIds = out.removedIds;
         summary.rejectedWithIds = out.rejectedWithIds;
+        summary.madeOnPendingIds = out.madeOnPendingIds;
         if (out.tooLarge) summary.tooLarge = true;
         return packEditResult(summary, out.bytes);
     }

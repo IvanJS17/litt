@@ -67,9 +67,9 @@ export async function resolveTrackedChange(
     changeIds: string[],
     mode: "accept" | "reject",
     otherPending: string[][] = [],
-): Promise<{ bytes: Buffer; found: boolean; foundIds: string[]; removedIds: string[]; rejectedWithIds: string[]; tooLarge?: true }> {
+): Promise<{ bytes: Buffer; found: boolean; foundIds: string[]; removedIds: string[]; rejectedWithIds: string[]; madeOnPendingIds: string[]; tooLarge?: true }> {
     const { summary, bytes: out } = await runEdit(bytes, { kind: "resolve", changeIds, mode, otherPending });
-    return { bytes: out, found: summary.found === true, foundIds: summary.foundIds ?? [], removedIds: summary.removedIds ?? [], rejectedWithIds: summary.rejectedWithIds ?? [], ...(summary.tooLarge ? { tooLarge: true as const } : {}) };
+    return { bytes: out, found: summary.found === true, foundIds: summary.foundIds ?? [], removedIds: summary.removedIds ?? [], rejectedWithIds: summary.rejectedWithIds ?? [], madeOnPendingIds: summary.madeOnPendingIds ?? [], ...(summary.tooLarge ? { tooLarge: true as const } : {}) };
 }
 
 /** The file with every tracked change accepted; comments kept or removed. `tooLarge` when the body is past the editable size. */
