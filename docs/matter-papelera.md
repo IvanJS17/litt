@@ -11,7 +11,7 @@ Design: «Claude como LiTT», decision Q5 (a connected application never deletes
 * `ensureDocAccess` (`lib/access.ts`) answers «not found» for it, so the viewer, download, edits, versions, conversion, OCR, compare and training reads refuse it.
 * The SQL functions `document_text_access`, `find_document_text`, `search_project_directory` and `get_projects_overview` leave it out (text search, text read, directory search, document count).
 * Matter lists, the zip of a matter (direct download and the asynchronous `documents-zip` job, which carries `trashed_at` to the access check), chat context and attachments, tabular reviews, playbooks, client-profile facts and uploads skip it.
-* MCP reads and `export_document` skip it; `list_matter_trash` is the only MCP view of it.
+* MCP reads and `export_documents` skip it; `list_matter_trash` is the only MCP view of it.
 
 Its bytes stay in storage and still count against the quota: **the Papelera frees no space**; deleting for good does.
 

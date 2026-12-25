@@ -315,7 +315,7 @@ export async function recordMcpPlaybookStart(
 
 /**
  * A document's file left LiTT for the client's application (design: «Claude
- * como LiTT», export one document at a time): who, which grant, which document
+ * como LiTT», one record per exported file): who, which grant, which document
  * and version, which variant of it and for whom, how many bytes left and their
  * hash, the file's extension. Never the name or the bytes. It THROWS, and the tool writes it before the file is
  * returned, so a file never leaves unrecorded.

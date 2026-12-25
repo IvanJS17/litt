@@ -9,12 +9,27 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Connected apps (MCP v2, layer 2: export of chosen documents) (2026-12-25)
+
+**Open:**
+
+- the firm's file-naming convention is not a setting: the caller names each file, every time;
+- there is no signing order among the exported files (a later layer);
+- the confirmation is not single-use (10 minutes): a repeated call sends and records the same files again;
+- the token fixes the asked-for names, not the stored ones: a document renamed between the two steps leaves under
+  its new name;
+- `filename` accepts invisible formatting characters (for example text-direction marks), which can change how a
+  name reads on screen;
+- not verified with real clients: several files attached to one reply; not measured: the time of 25 files that are
+  made.
+
 ## Connected apps (MCP v2, layer 2: a batch of edits over several documents) (2026-12-25)
 
 **Open:**
 
 - `withdraw_document_batch` is refused whole when the batch's first document by id is in the Papelera or out of the
-  person's reach, even with nothing pending there: the others are withdrawn one at a time;
+  person's reach, even with nothing pending there: the others are withdrawn one at a time. A document of the batch
+  with pending changes that is in the Papelera, held or not Word refuses the whole call too;
 - its reply does not say whether a new version is held for a mentor's approval (`training_held`), as the
   withdrawal of one document does;
 - the `mcp.document_batch_withdrawn` event is written after the transaction, best effort, like the applied one;
@@ -139,7 +154,7 @@ new row other than that of the row it goes next to.
   cannot change it. The stored text, search and LiTT's assistant do read it (moved-from text excepted);
 - the text of equations and text boxes is in no view of the reading by paragraph (read in the code, not measured);
 - an `original` export for a narrower reader keeps the stored file name, with no suffix (goes with the firm's file
-  names, layer 2);
+  names; the caller may now name it);
 - a deleted paragraph keeps its whole text in `document_edits.deleted_text`, with no bound of its own;
 - list numbers in a reading by paragraph are the engine's for the file with its tracked changes, the same in every
   view;
@@ -168,9 +183,9 @@ slice 1c.
   another name lists none (an export for a narrower audience still removes them, through the engine).
 
 **Out of scope of this slice:** format changes over the connection; withdrawing one's own comments or proposals;
-exporting several files and the firm's file names; panels; replying and resolving from LiTT's assistant; the
-connected-apps guide in the app, which does not yet mention comments or export variants; uploading a new
-version, version labels and table rows (later slices of layer 1).
+panels; replying and resolving from LiTT's assistant; the connected-apps guide in the app, which does not yet
+mention comments or export variants; uploading a new version, version labels and table rows (later slices of
+layer 1). Exporting several files and naming them came with layer 2 (above).
 
 ## Connected apps (MCP v2, layer 0) (2026-12-24)
 
