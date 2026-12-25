@@ -209,7 +209,7 @@ new write tool that is neither heavy nor listed as a light write):
 | --- | --- |
 | `background` (the work outlives the call; the slot stays until it ends) | `run_playbook_review`, `run_tabular_review`, `start_chat`, `send_chat_message`, `start_project_chat`, `send_project_chat_message`, `send_tabular_chat_message`, `run_skill`, `run_quick_action`, `read_scanned_document`, `create_playbook_draft`, `import_playbook` |
 | `sync` (the work is the call; the slot is released when the handler settles, whether it succeeds, fails or aborts) | `compare_documents`, `convert_document`, `propose_case_file_split`, `create_split_documents` |
-| light (no slot) | every read, and `create_matter`, `create_note_document`, `edit_document`, `resolve_document_changes`, `set_document_version_label`, `create_folder`, `move_documents`, `rename_document`, `apply_organization`, `undo_last_organization`, `export_document` (one stored file, at most 5 MB, read and handed back), `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
+| light (no slot) | every read, and `create_matter`, `create_note_document`, `update_note_document`, `edit_document`, `resolve_document_changes`, `set_document_version_label`, `create_folder`, `move_documents`, `rename_document`, `apply_organization`, `undo_last_organization`, `export_document` (one stored file, at most 5 MB, read and handed back), `request_document_upload`, `complete_document_upload` (extraction has its own worker, concurrency 3), `submit_playbook_review`, `create_tabular_review` (only sets the grid up), `stop_*` |
 
 A background tool tells the wrapper its job is running with
 `call.heavy.hold(probe)`; the probe reads state that already exists: the chat,
@@ -266,9 +266,10 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `list_matter_documents` | `litt.read` | read-only | Documents and sub-folders of one folder level, with current version, status, `has_scan_pages`, `training_held`. Cursor pagination. |
 | `search_documents` | `litt.read` | read-only, strict audit | Literal search of 1 to 5 phrases in the stored text of a matter (all of it or some folders), one document or the person's library; located excerpts (version id and character offsets), grouped by phrase. See «Searching document text». |
 | `read_document` | `litt.read` | read-only, strict audit | A window of a version's stored text (`offset`, `limit_chars` ≤ 60 000, default 30 000) with `next_offset` and `total_chars`. With `view` (`final`, `original`, `marked`), `from_paragraph` or `to_paragraph`, a Word version by numbered paragraph; see «Reading by paragraph». |
-| `list_document_versions` | `litt.read` | read-only | Versions of a document: number, source, size, `training_held`, `label`, `created_by` (the person's name, as on their tracked changes) and `via_app` (the connected application the uploaded file arrived through). See «Uploading a new version and labelling versions». |
+| `list_document_versions` | `litt.read` | read-only | Versions of a document: number, source, size, `training_held`, `label`, `created_by` (the person's name, as on their tracked changes) and `via_app` (the connected application the uploaded file or note arrived through). See «Uploading a new version and labelling versions». |
 | `create_matter` | `litt.write` | additive (`destructiveHint: false`), strict audit | Creates an empty matter with `createProject`, the service behind `POST /projects`: `name` (required, ≤ 300), optional `workspace` (default: the connection's), `matter_number` (the web's `cm_number`, ≤ 100), `practice` (≤ 100) and `visibility` (`private` default, or `organization`, firms only). Returns `id`, `name`, `matter_number`, `practice`, `workspace`, `visibility` and `url` to open it. Membership of the firm, Personal closed to managed accounts and who may open a matter to the firm are the web's rules. |
-| `create_note_document` | `litt.write` | additive, strict audit | Creates a NEW Markdown document (`.md`, version 1, `source = 'generated'`) at the top level of a matter from `title` (≤ 120 characters, becomes the file name; a taken name gets ` (2)`…) and `markdown` (≤ 100 000 characters, stored byte for byte). `createNoteDocument` in the documents module: same permission as opening an upload into the matter (edit rights; a viewer gets `forbidden`, anyone who cannot open the matter or whose connection does not cover it gets `not_found`); a pasante's note is sealed like any of their versions. Never changes or deletes a document. Returns `document_id`, `version_id`, `filename`, `matter_id` and `url` (the matter). The matter's index is rewritten after it ([organize-matter.md](organize-matter.md)). |
+| `create_note_document` | `litt.write` | additive, strict audit | Creates a NEW Markdown document (`.md`, version 1, `source = 'mcp_client'`, with the connection's `client_id` in `via_client_id`) in a matter (its top level, or `folder_id`) from `title` (≤ 120 characters, becomes the file name; a taken name gets ` (2)`…) and `markdown` (≤ 100 000 characters, stored byte for byte). `createNoteDocument` in the documents module: same permission as opening an upload into the matter (edit rights; a viewer gets `forbidden`, anyone who cannot open the matter or whose connection does not cover it gets `not_found`); a pasante's note is sealed like any of their versions. Never changes or deletes a document. Returns `document_id`, `version_id`, `filename`, `matter_id` and `url` (the matter). The matter's index is rewritten after it ([organize-matter.md](organize-matter.md)). |
+| `update_note_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | Rewrites a note a connected application created, as a new version: `document_id`, `base_version_id`, `markdown` (the whole text, ≤ 100 000 characters). See «A living note». |
 | `get_upload_status` | `litt.read` | read-only | State of an upload; once a file is processed, its `document_id`, and `version_id` when it added a version. |
 | `request_document_upload` | `litt.write` | additive (`destructiveHint: false`), strict audit | Opens the web's upload session for one file and returns a one-time signed `PUT` URL: a new document (`matter_id`, `folder_id?`) or a new version of a document (`document_id` and `base_version_id`). |
 | `complete_document_upload` | `litt.write` | additive, strict audit | After the `PUT`, asks LiTT to seal, verify and process the file, of either kind of upload. Safe to repeat. When an upload of new documents into a matter ends, the matter's index is rewritten ([organize-matter.md](organize-matter.md)). |
@@ -564,6 +565,18 @@ queue path keeps its handler); `getPlaybookRun`, `preparePlaybookClientReview` a
 `savePlaybookClientReview` are new playbook services; `PlaybookReviewRequest.applyEdits`
 (default true, the web's behaviour) lets a caller review without tracked changes.
 
+**A living note.** To keep one note up to date (the state of a matter, say) the application calls
+`update_note_document` instead of creating another note. `updateNoteDocument` (documents module) saves the text as a
+new version (`source = 'mcp_client'`, `via_client_id`) through the writer of the web's Markdown editor, so edit rights,
+the current `base_version_id`, the size and the storage limit are asked the same way; the title, folder and file name
+do not change and the earlier text stays in the history. Only a note a connected application created in a matter can be
+rewritten: the FIRST version of the document (deleted versions included) is `mcp_client` and names an application.
+Anything else (an uploaded file, the matter's index, the draft a firm's client sent) is `not_a_connected_app_note`,
+asked after access, so a person who cannot open the document gets `not_found`. Notes created before this tool existed
+do not carry the application and cannot be rewritten. A base that is no longer current is
+`document_version_conflict` and nothing is written. Returns `document_id`, `version_id`, `version_number`,
+`previous_version_id`, `matter_id` and `url` (the matter).
+
 **Uploads.** An MCP call cannot carry file bytes. `request_document_upload` runs the
 web's own manifest validation (types, size by type: PDF 200 MB, Word, Excel, PowerPoint and Markdown 50 MB, pictures
 20 MB, recordings 25 MB; destination authorization) and returns
@@ -575,7 +588,7 @@ with a real Claude). No base64 upload yet.
 
 **Audit.** Each call writes `mcp_tool_calls` (no arguments, no content). Tools that
 take document text out (`read_document`, `get_document_outline`, `search_documents`) or add content (the
-upload tools, `set_document_version_label`, `create_matter`, `create_note_document`) also write `audit_events` (`surface = 'mcp'`, with the matter or
+upload tools, `set_document_version_label`, `create_matter`, `create_note_document`, `update_note_document`) also write `audit_events` (`surface = 'mcp'`, with the matter or
 document id the call was authorised to act on, never a name or text) before running. `create_matter` writes a second row,
 `mcp.create_matter.created`, with the new matter's id (best effort: the matter already exists). Document text additionally
 writes `mcp.client_ai_egress` (document, version, characters, client) before it is
@@ -886,8 +899,8 @@ The version is an ordinary upload (`source = 'user_upload'`, any type a new vers
 existing rules). In the uploads module `base_version_id` means a save of the web editor (`user_edit`, Word only) only
 when no connected application opened the session (`isEditorSave`). The application is the connection's `client_id`,
 given by the server (never a field of the manifest), kept on the session (`upload_sessions.via_client_id`) and copied
-to the version (`document_versions.via_client_id`), for new documents and new versions alike; nothing LiTT itself
-writes during a call records one. `complete_document_upload` and `get_upload_status` find a new version's session
+to the version (`document_versions.via_client_id`), for new documents and new versions alike. The two note tools record
+it on the versions they write; other documents LiTT itself writes during a call record none. `complete_document_upload` and `get_upload_status` find a new version's session
 through its document.
 
 `set_document_version_label` resolves the workspace like `edit_document` and asks `content.edit` (`setVersionLabel`,
@@ -897,7 +910,7 @@ any version that is not deleted.
 `list_document_versions` gives per version `label`, `created_by` (the author's name from their profile, else their
 e-mail address; null when not recorded or the account is gone; recorded for authored versions, not for copies) and
 `via_app` (the name the application is registered with; «a connected application» once the registration was removed;
-null when the file did not come through one). Versions older than migration `20261224_02` have all three empty.
+null when the version did not come through one). Versions older than migration `20261224_02` have all three empty.
 
 ### Exporting one document (`mcp.tools.exportDocument.ts`)
 
@@ -1185,12 +1198,13 @@ removes its connections and tokens and keeps the history.
   the web list, and the sessions endpoint. The model itself is stood in for at the
   `startChatTurn` / `runChatTurn` seam; the real turn is pinned by the golden recordings
   of the web route (`chatTurn.golden.routes.test.ts`).
-* `backend/src/__tests__/integration/mcp.tools.create.routes.test.ts` — `create_matter` and
-  `create_note_document` through `/mcp`: the matrix against the web's upload permission
+* `backend/src/__tests__/integration/mcp.tools.create.routes.test.ts` — `create_matter`,
+  `create_note_document` and `update_note_document` through `/mcp`: the matrix against the web's upload permission
   (owner, editor, viewer, admin outside a private matter, apprentice, outsider, a connection
   that does not cover the firm), managed accounts and Personal, validation, size caps, strict
-  audit and fail-closed, sanitized failures, cleanup, and the write lane.
-* `backend/src/__tests__/integration/mcp.tools.donna.routes.test.ts` — the Donna tools through `/mcp`: the matrix against the web routes (owner, editor, viewer, apprentice, firm admin without membership, outsider, workspace not in the grant, private matter non-member), a non-retainer matter, caps, «Hoy», confirmed-only profile, egress and audit; and the request card with the five tools that write (second factor, training, stale version, what the card leaves out, a held round, the confirmation to add a person, pending analysis). 88 tools in all, the two of the panel test included (`mcp.catalog.test.ts`).
+  audit and fail-closed, sanitized failures, cleanup, and the write lane; for a rewrite, the new version, a stale base
+  and which documents may be rewritten (`modules/documents/__tests__/documents.note.test.ts` has the first-version rule).
+* `backend/src/__tests__/integration/mcp.tools.donna.routes.test.ts` — the Donna tools through `/mcp`: the matrix against the web routes (owner, editor, viewer, apprentice, firm admin without membership, outsider, workspace not in the grant, private matter non-member), a non-retainer matter, caps, «Hoy», confirmed-only profile, egress and audit; and the request card with the five tools that write (second factor, training, stale version, what the card leaves out, a held round, the confirmation to add a person, pending analysis). 89 tools in all, the two of the panel test included (`mcp.catalog.test.ts`).
 * `backend/src/__tests__/integration/mcp.tools.skillsDocuments.routes.test.ts` — the layer 2a tools through `/mcp`: the parity matrices against `GET /skills`, `GET /quick-actions` and the compare and convert routes (owner, editor, viewer, admin, apprentice, outsider, a connection that does not cover the firm), private matter, scopes, apprentice rules, compare across matters, 409 for a retained pasante version, strict audit and fail-closed, write lane (429), sanitized errors. The model, the tabular lease and the isolated parser are stood in for at the seams the web routes use.
 * `backend/src/__tests__/integration/mcp.tools.defaultKey.routes.test.ts` — which key each model-running tool uses in a firm workspace (firm key only; own key and firm key; own key only; personal keys off) and in the personal workspace, with real key rows; a named reference wins, no key refuses, a firm's key does not run another firm's document, and documents of another workspace are refused. `modules/mcp/__tests__/mcp.defaultKey.test.ts` fails when a registered tool has no key class in its table, when the table names a tool that is not registered, or when a tool file passes a reference without the helper.
 * `backend/src/modules/mcp/__tests__/mcp.toolkit.test.ts` — cursors, text
