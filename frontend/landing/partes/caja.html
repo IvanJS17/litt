@@ -1,0 +1,29 @@
+<section class="caja" id="funciones" aria-labelledby="t-caja">
+  <div class="mostrador">
+    <canvas id="caja3d" role="img" aria-label="Caja de programa de 1994 con un busto de lentes oscuros. Atrás dice los requisitos."></canvas>
+    <button class="tecla clara chica" type="button" id="voltea"><span>{{caja.voltea}}</span></button>
+  </div>
+  <div class="contenido">
+    <h2 class="h2" id="t-caja">{{caja.titulo}}</h2>
+    <p class="texto pista-caja">{{caja.pista}}</p>
+    <ul class="funciones" id="lista-funciones">
+      <li><button type="button" data-f="1" aria-pressed="false">{{caja.f1}}</button><img class="arte" src="art/p-1.png" alt="" loading="lazy" style="--w:132;--h:92"></li>
+      <li><button type="button" data-f="2" aria-pressed="false">{{caja.f2}}</button><img class="arte" src="art/p-2.png" alt="" loading="lazy" style="--w:132;--h:92"></li>
+      <li><button type="button" data-f="3" aria-pressed="false">{{caja.f3}}</button><img class="arte" src="art/p-3.png" alt="" loading="lazy" style="--w:132;--h:92"></li>
+      <li><button type="button" data-f="4" aria-pressed="false">{{caja.f4}}</button><img class="arte" src="art/p-4.png" alt="" loading="lazy" style="--w:132;--h:92"></li>
+      <li><button type="button" data-f="5" aria-pressed="false">{{caja.f5}}</button><img class="arte" src="art/p-5.png" alt="" loading="lazy" style="--w:132;--h:92"></li>
+      <li><button type="button" data-f="6" aria-pressed="false">{{caja.f6}}</button><img class="arte" src="art/p-6.png" alt="" loading="lazy" style="--w:132;--h:92"></li>
+      <li><button type="button" data-f="7" aria-pressed="false">{{caja.f7}}</button><img class="arte" src="art/p-7.png" alt="" loading="lazy" style="--w:132;--h:92"></li>
+      <li><button type="button" data-f="8" aria-pressed="false">{{caja.f8}}</button><img class="arte" src="art/p-8.png" alt="" loading="lazy" style="--w:132;--h:92"></li>
+      <li><button type="button" data-f="9" aria-pressed="false">{{caja.f9}}</button><img class="arte" src="art/p-9.png" alt="" loading="lazy" style="--w:132;--h:92"></li>
+      <li><button type="button" data-f="10" aria-pressed="false">{{caja.f10}}</button><img class="arte" src="art/p-10.png" alt="" loading="lazy" style="--w:132;--h:92"></li>
+      <li><button type="button" data-f="11" aria-pressed="false">{{caja.f11}}</button><img class="arte" src="art/p-11.png" alt="" loading="lazy" style="--w:132;--h:92"></li>
+      <li><button type="button" data-f="12" aria-pressed="false">{{caja.f12}}</button><img class="arte" src="art/p-12.png" alt="" loading="lazy" style="--w:132;--h:92"></li>
+    </ul>
+    <div class="requisitos">
+      <h3 class="h3">{{caja.reqt}}</h3>
+      <ul>{{caja.requisitos}}</ul>
+      <p class="criterio">{{caja.criterio}}</p>
+    </div>
+  </div>
+</section>

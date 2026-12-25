@@ -1,0 +1,88 @@
+/* ───────── Donna y el Radar ───────── */
+.azul-pleno { --fondo: var(--azul); background: var(--azul) var(--motas); color: var(--papel); }
+.azul-pleno .texto, .q3 .grande, .azul-pleno .h2 { background: var(--azul); box-decoration-break: clone; }
+.q3 { padding: 110px var(--borde) 120px; }
+.q3 .retrato { position: absolute; left: max(-10px, calc(50% - 740px)); top: 90px; }
+.q3 .arriba { position: relative; margin-left: 40%; max-width: 780px; }
+.q3 .arriba .h2 { max-width: 8.4em; }
+.q3 .arriba .texto { margin-top: 26px; max-width: 34em; }
+.recado { position: relative; margin: 44px 0 0 40%; min-height: 590px; }
+.recado .tel { position: absolute; right: 0; top: -30px; }
+.recado .lcd { position: absolute; left: calc(17 * var(--u)); top: calc(68 * var(--u)); width: calc(56 * var(--u)); height: calc(48 * var(--u)); background: var(--ambar); color: var(--tinta); display: grid; place-content: center; justify-items: center; text-align: center; gap: 12px; font: 22px/24px var(--maq); }
+.recado .lcd span { max-width: 9ch; }
+.recado.vivo .lcd span:last-child { animation: late 1.4s steps(1) 3; }
+.mensaje { position: relative; z-index: 2; width: 400px; max-width: calc(100% - 290px); padding: 20px 26px 24px; color: var(--tinta); font: 700 27px/1.22 var(--per); }
+.mensaje .maq { margin-bottom: 10px; }
+.mensaje::after { content: ""; position: absolute; left: 100%; top: 62px; margin-left: -1px; width: 48px; height: 18px; background: linear-gradient(var(--hoja), var(--hoja)) 0 0 / 100% calc(var(--u) * 2) no-repeat; }
+.boleta { position: relative; z-index: 3; width: 470px; max-width: calc(100% - 210px); margin-top: 30px; padding: 20px 28px 26px; color: var(--tinta); }
+.boleta .cab { display: flex; justify-content: space-between; gap: 14px; padding-bottom: 12px; border-bottom: var(--u) solid var(--tinta); margin-bottom: 16px; }
+.boleta dl { margin: 12px 0 18px; }
+.boleta dl div { display: grid; grid-template-columns: 120px 1fr; gap: 10px; padding: 7px 0; align-items: baseline; font-size: 18px; line-height: 1.4; }
+.boleta .arte { position: absolute; left: 22px; bottom: 6px; animation: golpe .16s steps(3, end); }
+
+.radar { position: relative; z-index: 4; display: grid; grid-template-columns: calc(150 * var(--u)) minmax(0, 1fr); gap: 30px 60px; padding: 52px 56px 64px; margin-top: 0; }
+.radar .pantalla { width: calc(150 * var(--u)); height: calc(150 * var(--u)); image-rendering: pixelated; }
+.fechas .h3 { margin-bottom: 14px; }
+.fechas li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; column-gap: 14px; align-items: start; padding: 11px 0 12px; border-top: 1px solid rgb(236 236 230 / .28); }
+.fechas .n { font: 22px/28px var(--maq); color: var(--ambar); }
+.fechas b { display: block; font-size: 21px; line-height: 28px; }
+.fechas small { display: block; font: 16px/21px var(--per); color: #C9CAC6; margin-top: 1px; }
+.fechas .cuando { text-align: right; font: 22px/28px var(--maq); white-space: nowrap; }
+.fechas .cuando i { display: block; font: 400 16px/21px var(--per); margin-top: 1px; color: var(--ambar); }
+.fechas li.cerca .cuando i, .fechas li.cerca .n { background: var(--rojo); color: var(--tinta); }
+.fechas li.cerca .cuando i { padding: 0 6px; justify-self: end; width: fit-content; margin-left: auto; }
+.fechas li.cerca .n { width: fit-content; padding: 0 6px; margin-left: -6px; }
+.fechas li.paso-ya { opacity: .45; }
+.fechas li.paso-ya b { text-decoration: line-through; text-decoration-thickness: 3px; }
+
+.sintonia { grid-column: 1 / -1; position: relative; padding-right: calc(140 * var(--u)); }
+.sintonia label { display: flex; flex-wrap: wrap; gap: 0 14px; margin-bottom: 12px; }
+.sintonia output { color: var(--ambar); }
+.escala { position: relative; height: 66px; border: var(--u) solid var(--papel); overflow: hidden; background: repeating-linear-gradient(90deg, rgb(236 236 230 / .55) 0 1px, transparent 1px calc(100% / 52)) 0 100% / 100% 12px no-repeat; }
+.escala span { position: absolute; top: 0; bottom: 0; border-left: var(--u) solid var(--papel); padding: 8px 0 0 7px; font: 11px/16px var(--maq); }
+.escala i { font-style: normal; }
+.aguja { appearance: none; -webkit-appearance: none; position: absolute; left: 0; right: calc(140 * var(--u)); bottom: -9px; width: calc(100% - 140 * var(--u)); height: 84px; margin: 0; background: none; cursor: ew-resize; touch-action: pan-y; }
+.aguja::-webkit-slider-runnable-track { height: 84px; }
+.aguja::-webkit-slider-thumb { -webkit-appearance: none; width: calc(var(--u) * 9); height: 84px; background: linear-gradient(90deg, transparent calc(var(--u) * 3), var(--rojo) 0 calc(var(--u) * 6), transparent 0) 0 0 / 100% 100% no-repeat, linear-gradient(var(--rojo), var(--rojo)) 0 100% / 100% calc(var(--u) * 5) no-repeat, linear-gradient(var(--rojo), var(--rojo)) 0 0 / 100% calc(var(--u) * 5) no-repeat; border: 0; border-radius: 0; }
+.aguja::-moz-range-thumb { width: calc(var(--u) * 9); height: 84px; background: linear-gradient(90deg, transparent calc(var(--u) * 3), var(--rojo) 0 calc(var(--u) * 6), transparent 0) 0 0 / 100% 100% no-repeat, linear-gradient(var(--rojo), var(--rojo)) 0 100% / 100% calc(var(--u) * 5) no-repeat; border: 0; border-radius: 0; }
+
+.radar .hoy { grid-column: 1 / -1; margin-top: -8px; padding-right: calc(140 * var(--u)); font-size: 18px; line-height: 1.4; color: #C9CAC6; }
+.pager { position: absolute; right: 34px; bottom: -34px; z-index: 5; }
+.pager p { position: absolute; left: calc(8 * var(--u)); top: calc(10 * var(--u)); width: calc(111 * var(--u)); height: calc(36 * var(--u)); padding: 11px 0 0 14px; font: 22px/29px var(--maq); color: var(--tinta); white-space: nowrap; overflow: hidden; }
+.pager p span { display: block; }
+.pager.suena { animation: vibra .09s steps(2) 9; }
+.pager.suena p, .pager.alerta p { background: var(--ambar); }
+@keyframes vibra { 0% { transform: translate(calc(var(--u) * -1), 0); } 50% { transform: translate(var(--u), calc(var(--u) * -1)); } }
+.q3 .notas { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 30px 72px; margin-top: 96px; align-items: start; }
+.q3 .notas .nota { color: #D9DCEB; margin-top: 16px; background: var(--azul); }
+.q3 .grande { font: 700 34px/1.16 var(--per); letter-spacing: -.012em; text-wrap: balance; }
+
+@media (max-width: 1240px) and (min-width: 861px) { .q3 .retrato { left: -120px; } .recado .tel { opacity: .9; } .radar { grid-template-columns: minmax(0, 1fr); } .mensaje, .boleta { max-width: 100%; } .recado .tel { display: none; } }
+@media (max-width: 860px) {
+  .q3 { padding: 66px var(--borde) 84px; }
+  .q3 .retrato { position: relative; left: auto; top: auto; margin: 34px 0 -190px -34px; }
+  .q3 { display: flex; flex-direction: column; }
+  .q3 .arriba { order: -1; margin-left: 0; }
+  .recado { margin: 0; min-height: 0; padding-bottom: 40px; }
+  .recado .tel { right: -30px; top: -330px; }
+  .mensaje { width: auto; max-width: 270px; font-size: 22px; padding: 16px 20px 18px; }
+  .mensaje::after { display: none; }
+  .boleta { width: auto; max-width: none; margin-top: 24px; padding: 18px 20px 22px; }
+  .boleta .cab { flex-wrap: wrap; gap: 0 14px; }
+  .boleta dl div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .radar { grid-template-columns: minmax(0, 1fr); padding: 24px 18px 34px; gap: 24px; margin: 0 -10px; }
+  .radar .pantalla { justify-self: center; }
+  .fechas li { grid-template-columns: 24px minmax(0, 1fr); }
+  .fechas .cuando { grid-column: 2; text-align: left; display: flex; gap: 12px; align-items: baseline; }
+  .fechas .cuando i, .fechas li.cerca .cuando i { margin: 0; }
+  .fechas b { font-size: 19px; }
+  .sintonia, .radar .hoy { padding-right: 0; }
+  .recado .lcd { font: 16.5px/18px var(--maq); gap: 8px; }
+  .aguja { right: 0; width: 100%; }
+  .escala span { padding-left: 6px; font-size: 16.5px; }
+  .escala i { display: none; }
+  .pager { position: relative; right: auto; bottom: auto; justify-self: center; margin-top: 8px; }
+  .pager p { font: 16.5px/20px var(--maq); padding: 6px 0 0 8px; }
+  .q3 .notas { grid-template-columns: minmax(0, 1fr); margin-top: 48px; }
+  .q3 .grande { font-size: 25px; }
+}

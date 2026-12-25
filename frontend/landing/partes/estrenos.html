@@ -1,0 +1,67 @@
+<section class="estrenos ambar-pleno" id="estrenos" aria-labelledby="t-est">
+  <div class="precaucion" aria-hidden="true"></div>
+  <div class="cabeza">
+    <h2 class="h2" id="t-est">{{est.titulo}}</h2>
+    <p class="texto">{{est.cuerpo}}</p>
+  </div>
+  <div class="videoclub" id="videoclub">
+    <div class="equipo" id="equipo">
+      <div class="tele">
+        <div class="tubo" id="tubo" data-fase="cartel" aria-hidden="true">
+          <img class="arte cartel" src="art/av-firmar.png" alt="" loading="lazy" style="--w:128;--h:98">
+          <p class="presenta">{{av.presenta}}</p>
+          <p class="letrero"><span>{{est.firmar.t}}</span></p>
+          <div class="demo"></div>
+          <p class="osd maq"><span id="modo">{{av.play}}</span><span id="cuenta">0:00</span></p>
+        </div>
+        <img class="arte marco" src="art/tele.png" alt="" loading="lazy" style="--w:160;--h:162">
+        <p class="leyenda maq t11">{{est.leyenda}}</p>
+      </div>
+      <div class="vcr">
+        <img class="arte" src="art/videocasetera.png" alt="" loading="lazy" style="--w:160;--h:54">
+        <span class="led maq" id="led" aria-hidden="true">12:00</span>
+        <i class="boca" id="boca" aria-hidden="true"></i>
+        <button type="button" id="pausa-v" class="maq">{{av.pausa}}</button>
+      </div>
+      <p class="sinopsis" id="sinopsis" aria-live="polite">{{est.firmar.s}}</p>
+    </div>
+    <ol class="estante">
+      <li class="cv bloque b-rojo" data-v="firmar" style="--dx:0">
+        <button type="button" aria-pressed="false"><span class="mini"><img class="arte" src="art/lomo-firmar.png" alt="" loading="lazy" style="--w:44;--h:24"></span><b>{{est.firmar.t}}</b> <span class="que">{{est.firmar.q}}</span> <span class="estado maq">{{est.guion}}</span></button>
+      </li>
+      <li class="cv bloque" data-v="anexos" style="--dx:-3">
+        <button type="button" aria-pressed="false"><span class="mini"><img class="arte" src="art/lomo-anexos.png" alt="" loading="lazy" style="--w:44;--h:24"></span><b>{{est.anexos.t}}</b> <span class="que">{{est.anexos.q}}</span> <span class="estado maq">{{est.guion}}</span></button>
+      </li>
+      <li class="cv bloque b-tinta" data-v="contra" style="--dx:4">
+        <button type="button" aria-pressed="false"><span class="mini"><img class="arte" src="art/lomo-contra.png" alt="" loading="lazy" style="--w:44;--h:24"></span><b>{{est.contra.t}}</b> <span class="que">{{est.contra.q}}</span> <span class="estado maq">{{est.guion}}</span></button>
+      </li>
+      <li class="cv bloque b-azul" data-v="acepta" style="--dx:-1">
+        <button type="button" aria-pressed="false"><span class="mini"><img class="arte" src="art/lomo-acepta.png" alt="" loading="lazy" style="--w:44;--h:24"></span><b>{{est.acepta.t}}</b> <span class="que">{{est.acepta.q}}</span> <span class="estado maq">{{est.guion}}</span></button>
+      </li>
+      <li class="cv bloque" data-v="notario" style="--dx:5">
+        <button type="button" aria-pressed="false"><span class="mini"><img class="arte" src="art/lomo-notario.png" alt="" loading="lazy" style="--w:44;--h:24"></span><b>{{est.notario.t}}</b> <span class="que">{{est.notario.q}}</span> <span class="estado maq">{{est.guion}}</span></button>
+      </li>
+      <li class="cv bloque b-tinta" data-v="anoche" style="--dx:1">
+        <button type="button" aria-pressed="false"><span class="mini"><img class="arte" src="art/lomo-anoche.png" alt="" loading="lazy" style="--w:44;--h:24"></span><b>{{est.anoche.t}}</b> <span class="que">{{est.anoche.q}}</span> <span class="estado maq">{{est.guion}}</span></button>
+      </li>
+      <li class="cv bloque b-rojo" data-v="cliente" style="--dx:-4">
+        <button type="button" aria-pressed="false"><span class="mini"><img class="arte" src="art/lomo-cliente.png" alt="" loading="lazy" style="--w:44;--h:24"></span><b>{{est.cliente.t}}</b> <span class="que">{{est.cliente.q}}</span> <span class="estado maq">{{est.filmada}}</span></button>
+      </li>
+      <li class="cv bloque" data-v="correo" style="--dx:2">
+        <button type="button" aria-pressed="false"><span class="mini"><img class="arte" src="art/lomo-correo.png" alt="" loading="lazy" style="--w:44;--h:24"></span><b>{{est.correo.t}}</b> <span class="que">{{est.correo.q}}</span> <span class="estado maq">{{est.filmada}}</span></button>
+      </li>
+      <li class="cv bloque b-azul" data-v="reforma" style="--dx:-2">
+        <button type="button" aria-pressed="false"><span class="mini"><img class="arte" src="art/lomo-reforma.png" alt="" loading="lazy" style="--w:44;--h:24"></span><b>{{est.reforma.t}}</b> <span class="que">{{est.reforma.q}}</span> <span class="estado maq">{{est.filmada}}</span></button>
+      </li>
+      <li class="cv bloque b-tinta" data-v="archivo" style="--dx:4">
+        <button type="button" aria-pressed="false"><span class="mini"><img class="arte" src="art/lomo-archivo.png" alt="" loading="lazy" style="--w:44;--h:24"></span><b>{{est.archivo.t}}</b> <span class="que">{{est.archivo.q}}</span> <span class="estado maq">{{est.guion}}</span></button>
+      </li>
+      <li class="cv bloque b-rojo" data-v="juridico" style="--dx:0">
+        <button type="button" aria-pressed="false"><span class="mini"><img class="arte" src="art/lomo-juridico.png" alt="" loading="lazy" style="--w:44;--h:24"></span><b>{{est.juridico.t}}</b> <span class="que">{{est.juridico.q}}</span> </button>
+        <a class="estado maq" href="https://tally.so/r/2jAeGL?origen=inhouse&amp;lang=es-MX" target="_blank" rel="noopener noreferrer">{{est.lista}}</a>
+      </li>
+    </ol>
+    <p class="creditos"><b>{{est.clave}}</b> {{est.pie}}</p>
+  </div>
+  <img class="arte control" id="control" src="art/control.png" alt="" loading="lazy" style="--w:118;--h:76">
+</section>

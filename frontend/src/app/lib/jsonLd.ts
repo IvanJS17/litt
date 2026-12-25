@@ -5,7 +5,7 @@ const ASTEROITT_URL = "https://asteroitt.com/";
 
 /**
  * The start page's structured data, rendered server-side as a single
- * `<script type="application/ld+json">` (page.tsx), not injected by client
+ * `<script type="application/ld+json">` (the `/` route handler, route.ts), not injected by client
  * code: a crawler that does not run JavaScript must still see it in the
  * HTML the server sends. No `FAQPage` entry: the landing shows no visible
  * question-and-answer content (only one when it does).

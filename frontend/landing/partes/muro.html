@@ -1,0 +1,12 @@
+<section class="muro" aria-labelledby="t-remate">
+  <div class="escena">
+    <p class="quien maq t22"><span>{{muro.quien}}</span></p>
+    <p class="pared maq"><span class="tacha">{{muro.texto|cuerpo}}</span> <span class="queda">{{muro.texto|fin}}</span></p>
+    <img class="arte sello-testado" src="art/s-testado.png" alt="" style="--w:66;--h:32">
+  </div>
+</section>
+<section class="remate" id="remate">
+  <h2 id="t-remate">{{muro.remate}}</h2>
+  <canvas class="mano" aria-hidden="true"></canvas>
+  <p class="texto">{{muro.cuerpo}}</p>
+</section>

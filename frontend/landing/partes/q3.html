@@ -1,0 +1,53 @@
+<section class="q3 azul-pleno" id="donna" aria-labelledby="t-q3">
+  <img class="arte retrato" src="art/donna.png" alt="Donna: una secretaria de los ochenta con lentes oscuros" style="--w:204;--h:362">
+  <div class="arriba">
+    <p class="oye maq" aria-hidden="true"><span>{{inter.d3}}</span></p>
+    <h2 class="h2" id="t-q3">{{q3.pregunta}}</h2>
+    <p class="texto">{{q3.cuerpo}}</p>
+  </div>
+  <div class="recado">
+    <div class="tel">
+      <p class="lcd maq"><span>{{d.lcd1}}</span><span>{{d.lcd2}}</span></p>
+      <img class="arte" src="art/celular.png" alt="" style="--w:92;--h:249">
+    </div>
+    <blockquote class="mensaje bloque">
+      <p class="maq t11">{{d.grupo}}</p>
+      <p>{{d.mensaje}}</p>
+    </blockquote>
+    <div class="boleta bloque" id="boleta">
+      <p class="cab maq t11"><span>{{d.boleta}}</span><span>Bodega Tlalnepantla</span></p>
+      <h3 class="h3">{{d.pide}}</h3>
+      <dl>
+        <div><dt class="maq t11">{{d.tipo}}</dt><dd>{{d.tipot}}</dd></div>
+        <div><dt class="maq t11">{{d.urge}}</dt><dd id="urge"></dd></div>
+        <div><dt class="maq t11">{{d.quien}}</dt><dd>{{d.quient}}</dd></div>
+      </dl>
+      <button class="tecla chica" type="button" id="asigna"><span>{{d.asigna}}</span></button>
+      <img class="arte" src="art/s-asignada.png" alt="Asignada" style="--w:73;--h:32" hidden>
+    </div>
+  </div>
+  <div class="radar bloque b-tinta" id="radar">
+    <canvas class="pantalla" role="img" aria-label="Radar con cinco vencimientos de un cliente ficticio"></canvas>
+    <div class="fechas">
+      <h3 class="h3">{{d.radar}}</h3>
+      <ol></ol>
+    </div>
+    <div class="sintonia">
+      <label class="maq t22" for="dial"><span>{{d.dial}}</span> <output id="hoy" for="dial"></output></label>
+      <div class="escala" aria-hidden="true"></div>
+      <input id="dial" class="aguja" type="range" min="0" max="365" step="1" value="0">
+    </div>
+    <p class="hoy">{{d.hoy}}</p>
+    <div class="pager" id="pager">
+      <img class="arte" src="art/pager.png" alt="" style="--w:126;--h:78">
+      <p class="maq" aria-live="polite"><span></span><span></span><span></span></p>
+    </div>
+  </div>
+  <div class="notas">
+    <p class="grande">{{q3.codigo}}</p>
+    <div>
+      <p class="texto">{{q3.reporte}}</p>
+      <p class="nota">{{d.pie}}</p>
+    </div>
+  </div>
+</section>

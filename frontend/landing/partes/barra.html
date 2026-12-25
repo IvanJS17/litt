@@ -1,0 +1,14 @@
+<header class="barra" id="top">
+  <a class="marca" href="#top" aria-label="LiTT, inicio">{{> marca}}</a>
+  <nav id="menu" aria-label="Secciones">
+    <a href="#interrogatorio">{{nav.preguntas}}</a>
+    <a href="#formacion">{{nav.formacion}}</a>
+    <a href="#donna">{{nav.donna}}</a>
+    <a href="#confianza">{{nav.control}}</a>
+    <a href="#funciones">{{nav.funciones}}</a>
+    <a href="#estrenos">{{nav.estrenos}}</a>
+  </nav>
+  <time class="reloj maq t11" aria-hidden="true"></time>
+  <a class="entrar enlace" href="{{@entrar.href}}">{{@entrar.texto}}</a>
+  <button class="boton-menu" type="button" aria-label="{{nav.menu}}" aria-expanded="false" aria-controls="menu"><i></i></button>
+</header>

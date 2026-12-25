@@ -12,10 +12,10 @@ account: the start page and the two legal pages.
 
 | Where | What it does |
 | --- | --- |
-| `frontend/src/app/robots.ts` | `/robots.txt`: `Allow` for exactly these paths and `PUBLIC_STANDALONE_PATHS` (`$`-anchored, not a prefix), plus `Allow` prefixes for `PUBLIC_RESOURCE_PATHS` (the CSS/JS/fonts/icons/OG image those pages need to render), `Disallow` for the rest, plus `Sitemap`. |
+| `frontend/src/app/robots.ts` | `/robots.txt`: `Allow` for exactly these paths and `PUBLIC_STANDALONE_PATHS` (`$`-anchored, not a prefix), plus `Allow` prefixes for `PUBLIC_RESOURCE_PATHS` (the CSS/JS/fonts/icons/OG image those pages need to render, the start page's own files under `/portada/` included), `Disallow` for the rest, plus `Sitemap`. |
 | `frontend/src/app/sitemap.ts` | `/sitemap.xml` lists exactly these three URLs. |
 | `frontend/next.config.ts` (`headers()`) | `X-Robots-Tag: noindex, nofollow` on every response except these paths, via `noindexHeaderSource()`. This still applies to `PUBLIC_RESOURCE_PATHS`: they are fetchable but not themselves listed. |
-| `frontend/src/app/layout.tsx` (`metadata.robots`) | `noindex, nofollow` by default; each public page's own `generateMetadata` (`page.tsx`, `privacidad/page.tsx`, `terminos/page.tsx` via `lib/legalPageMeta.ts`) overrides it to `index, follow` and sets its own `alternates.canonical`. |
+| `frontend/src/app/layout.tsx` (`metadata.robots`) | `noindex, nofollow` by default; each public page's own metadata (the start page is the document `route.ts` serves, with its `<head>` written in `frontend/landing/cabeza.html`; `privacidad/page.tsx`, `terminos/page.tsx` via `lib/legalPageMeta.ts`) overrides it to `index, follow` and sets its own `alternates.canonical`. |
 | `frontend/public/_headers` | The same split for a Cloudflare Pages deploy (`npm run deploy`); not read by the Caddy/Docker production path, kept in sync anyway. Unsets (`!`) the blanket `X-Robots-Tag` on the public paths instead of overriding it, because Cloudflare Pages joins header values from every matching rule. |
 
 A renderer-based crawler (Googlebot, and most AI crawlers) fetches every

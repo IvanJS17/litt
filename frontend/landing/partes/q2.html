@@ -1,0 +1,87 @@
+<section class="q2 noche" id="formacion" aria-labelledby="t-q2">
+  <canvas class="mentor" aria-hidden="true"></canvas>
+  <div class="arriba">
+    <p class="oye maq" aria-hidden="true"><span>{{inter.d2}}</span></p>
+    <h2 class="h2" id="t-q2">{{q2.pregunta}}</h2>
+    <p class="texto">{{q2.cuerpo}}</p>
+  </div>
+  <ol class="pasos">
+    <li class="paso" data-p="1">
+      <h3 class="h3">{{q2.p1t}}</h3>
+      <p>{{q2.p1c}}</p>
+      <div class="ventana">
+        <p class="tit maq t11"><span>{{f.v1}}</span></p>
+        <div class="cuerpo">
+          <p class="preg">{{crt.pregunta}}</p>
+          <p class="dice" id="postura" aria-live="polite"><b></b> <span></span></p>
+          <label class="maq t11" for="seguro">{{f.seguro}}</label>
+          <input id="seguro" class="perilla" type="range" min="0" max="3" step="1" value="1">
+          <button class="tecla ambar chica" type="button" id="fija"><span>{{f.fija}}</span></button>
+        </div>
+      </div>
+    </li>
+    <li class="paso" data-p="2">
+      <h3 class="h3">{{q2.p2t}}</h3>
+      <p>{{q2.p2c}}</p>
+      <div class="ventana cerrada" id="v2">
+        <p class="tit maq t11"><span>{{f.v2}}</span></p>
+        <div class="cuerpo" inert>
+          <p class="res"><b class="tes">{{f.parte}}</b> <span class="tes">{{f.partet}}</span></p>
+          <p><b>{{f.falto}}</b> <span class="tes">{{f.faltot}}</span></p>
+          <p><b>{{f.hacer}}</b> <span class="tes">{{f.hacert}}</span></p>
+          <p class="calibra maq t11"></p>
+          <button class="tecla ambar chica" type="button" id="manda"><span>{{f.manda}}</span></button>
+        </div>
+        <p class="candado maq t11">{{f.cierra2}}</p>
+      </div>
+    </li>
+    <li class="paso" data-p="3">
+      <h3 class="h3">{{q2.p3t}}</h3>
+      <p>{{q2.p3c}}</p>
+      <div class="ventana cerrada" id="v3">
+        <p class="tit maq t11"><span>{{f.v3}}</span></p>
+        <div class="cuerpo" inert>
+          <dl>
+            <div><dt>{{f.propuso}}</dt><dd><span class="tes">{{f.propusot}}</span></dd></div>
+            <div><dt>{{f.corrigio}}</dt><dd><span class="tes">{{f.corrigiot}}</span></dd></div>
+            <div><dt>{{f.dudo}}</dt><dd><span class="tes" id="dudo"></span></dd></div>
+          </dl>
+          <p class="sale maq t11">{{f.sellado}}</p>
+          <button class="tecla chica" type="button" id="aprueba"><span>{{f.aprueba}}</span></button>
+          <img class="arte" src="art/s-aprobado.png" alt="Aprobado" style="--w:73;--h:34" hidden>
+        </div>
+        <p class="candado maq t11">{{f.cierra3}}</p>
+      </div>
+    </li>
+  </ol>
+  <p class="privado">{{q2.privado}}</p>
+  <div class="gym" id="gimnasio">
+    <div class="tablero">
+      <h3 class="reta">{{gym.titulo}}</h3>
+      <p class="texto">{{gym.reto}}</p>
+      <p class="cuenta maq" aria-hidden="true"><span>45</span></p>
+      <div class="botones">
+        <button class="tecla ambar" type="button" id="empieza"><span>{{gym.empieza}}</span></button>
+        <button class="enlace" type="button" id="sinreloj">{{gym.sinreloj}}</button>
+      </div>
+      <p class="dictamen" aria-live="polite"></p>
+    </div>
+    <div class="escrito">
+      <img class="arte espia" src="art/contraparte.png" alt="" style="--w:156;--h:165">
+      <div class="bloque hoja-gym" id="escrito">
+        <canvas class="lapiz" aria-hidden="true"></canvas>
+        <p class="maq t11 cab"><span>{{gym.archivo}}</span><span>{{gym.ficticio}}</span></p>
+        <div class="letra" inert>
+          <p><span class="tr" role="button" tabindex="0">En nombre de Inmobiliaria del Valle, S.A. de C.V.</span>, <span class="tr" role="button" tabindex="0">arrendadora de la Bodega Tlalnepantla</span>, le requiero el pago de <span class="tr" role="button" tabindex="0">las rentas de septiembre y octubre de 2026</span>, de <span class="tr" role="button" tabindex="0">$48,500.00 cada una</span>, que <span class="tr" role="button" tabindex="0" data-e="suma">suman $79,000.00</span>.</p>
+          <p>Conforme al <span class="tr" role="button" tabindex="0" data-e="ley">artículo 7.670 del Código Civil Federal</span>, en el arrendamiento <span class="tr" role="button" tabindex="0">una parte transmite el uso de un bien</span> y <span class="tr" role="button" tabindex="0">la otra paga un precio</span>. A la fecha, <span class="tr" role="button" tabindex="0" data-e="parte">la Arrendadora no ha cubierto</span> ese precio.</p>
+          <p>Sobre lo vencido corre <span class="tr" role="button" tabindex="0">un interés moratorio del 3 % mensual</span>, según <span class="tr" role="button" tabindex="0">la cláusula Décima Segunda</span>. Si no recibo el pago en los diez días naturales siguientes, mi representada <span class="tr" role="button" tabindex="0">rescindirá el contrato</span> con base en <span class="tr" role="button" tabindex="0">la cláusula Décima Quinta</span>.</p>
+        </div>
+        <ul class="hallazgos" hidden>
+          <li data-e="suma"><b>{{gym.e1}}</b> {{gym.e1t}}</li>
+          <li data-e="ley"><b>{{gym.e2}}</b> {{gym.e2t}}</li>
+          <li data-e="parte"><b>{{gym.e3}}</b> {{gym.e3t}}</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>

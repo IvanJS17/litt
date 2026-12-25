@@ -5,7 +5,9 @@
     "scripts": {
         "predev": "node scripts/copyPdfViewerAssets.mjs",
         "dev": "next dev",
-        "prebuild": "node scripts/copyPdfViewerAssets.mjs",
+        "prebuild": "node scripts/copyPdfViewerAssets.mjs && node scripts/buildLanding.mjs --check",
+        "landing": "node scripts/buildLanding.mjs",
+        "landing:art": "node scripts/checkLandingArt.mjs",
         "build": "next build",
         "start": "next start",
         "lint": "eslint",

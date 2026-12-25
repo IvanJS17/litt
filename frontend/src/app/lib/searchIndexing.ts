@@ -26,8 +26,10 @@ export type PublicIndexablePath = (typeof PUBLIC_INDEXABLE_PATHS)[number];
 
 /**
  * Static resources the public pages' HTML needs so a crawler can render
- * them: the build-hashed JS/CSS/font bundle, the icons declared in
- * `layout.tsx`'s `metadata.icons`, and the Open Graph/Twitter image. Google
+ * them: the build-hashed JS/CSS/font bundle, the start page's own styles,
+ * script, fonts and pictures (`/portada/`, `public/portada/`), the icons
+ * declared in `layout.tsx`'s `metadata.icons`, and the Open Graph/Twitter
+ * image (the start page's is `/portada/og.png`). Google
  * (and other renderer-based crawlers) fetches every resource a page
  * references and checks each one against `robots.txt`; blocking these with
  * the blanket `Disallow: /` made Google render the public pages unstyled
@@ -40,6 +42,7 @@ export type PublicIndexablePath = (typeof PUBLIC_INDEXABLE_PATHS)[number];
  */
 export const PUBLIC_RESOURCE_PATHS = [
     "/_next/static/",
+    "/portada/",
     "/favicon.ico",
     "/icon.svg",
     "/apple-touch-icon.png",

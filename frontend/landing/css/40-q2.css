@@ -1,0 +1,92 @@
+/* ───────── formación: de noche, con el mentor iluminado por tu cursor ───────── */
+.noche { --fondo: var(--tinta); background: var(--tinta); color: var(--papel); --letra: var(--papel); }
+.noche .nota { color: #A9ABAE; }
+.q2 { margin-top: 170px; padding: 110px var(--borde) 0; }
+.q2 .mentor { position: absolute; right: max(3vw, calc(50% - 690px)); top: 10px; width: calc(150 * var(--u)); height: calc(312 * var(--u)); image-rendering: pixelated; pointer-events: none; }
+.q2 .arriba { position: relative; max-width: 780px; }
+.q2 .arriba .h2 { max-width: 7.4em; }
+.q2 .arriba .texto { margin-top: 28px; max-width: 30em; }
+.pasos { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px; margin-top: 84px; }
+.paso:nth-child(2) { margin-top: 84px; }
+.paso:nth-child(3) { margin-top: 168px; }
+.paso > p { margin: 10px 0 22px; font-size: 19px; line-height: 1.45; max-width: 20em; background: var(--tinta); box-decoration-break: clone; }
+
+/* ventanas de los noventa */
+.ventana { background: var(--papel); color: var(--tinta); box-shadow: 0 0 0 var(--u) var(--tinta), 0 0 0 calc(var(--u) * 2) var(--papel), calc(var(--u) * 5) calc(var(--u) * 5) 0 0 rgb(236 236 230 / .16); margin: calc(var(--u) * 2); }
+.ventana .tit { position: relative; display: flex; justify-content: center; padding: 7px 0; background: repeating-linear-gradient(180deg, var(--tinta) 0 1px, transparent 1px 3px) 0 6px / 100% 17px no-repeat; border-bottom: var(--u) solid var(--tinta); }
+.ventana .tit span { background: var(--papel); padding: 0 10px; }
+.ventana .cuerpo { position: relative; padding: 22px 24px 24px; font-size: 19px; line-height: 1.42; }
+.ventana .cuerpo > p + p { margin-top: 12px; }
+.ventana .preg { font-weight: 700; }
+.ventana .dice { min-height: 4.4em; font-size: 24px; line-height: 1.28; }
+.ventana .dice b { background: var(--ambar); padding: 0 6px; margin-left: -2px; }
+.ventana label { display: block; margin: 14px 0 10px; }
+.ventana .tecla { margin-top: 18px; }
+/* cerrada no es vacía: se ve la forma, el contenido va testado */
+.ventana { position: relative; }
+.tes { background: linear-gradient(currentColor, currentColor) no-repeat 100% 0 / 0 100%; padding: 2px 0; transition: background-size .36s steps(10, end); }
+.cuerpo > :nth-child(2) .tes, dl > :nth-child(2) .tes { transition-delay: .14s; }
+.cuerpo > :nth-child(3) .tes, dl > :nth-child(3) .tes { transition-delay: .28s; }
+.cerrada .tes { background-size: 100% 100%; transition: none; }
+.cerrada .calibra, .cerrada .tecla, .cerrada .sale { visibility: hidden; }
+.candado { position: absolute; left: 24px; right: 24px; bottom: 26px; padding: 9px 12px 10px; background: repeating-linear-gradient(135deg, transparent 0 9px, rgb(21 26 38 / .1) 9px 12px); box-shadow: inset 0 0 0 1px rgb(21 26 38 / .35); visibility: hidden; }
+.cerrada .candado { visibility: visible; }
+.ventana dl div { padding: 9px 0; border-bottom: 1px solid rgb(21 26 38 / .3); }
+.ventana dt { font: 11px/16px var(--maq); }
+.ventana dd { font-size: 18px; line-height: 1.35; }
+.ventana .sale { margin-top: 14px; min-height: 32px; }
+#v3 .arte { position: absolute; right: -20px; bottom: 4px; animation: golpe .16s steps(3, end); }
+.ventana .calibra { background: var(--tinta); color: var(--ambar); padding: 7px 10px; }
+
+/* perilla deslizable de cuatro pasos */
+.perilla { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 44px; margin: 0; background: none; cursor: grab; touch-action: pan-y; }
+.perilla:active { cursor: grabbing; }
+.perilla::-webkit-slider-runnable-track { height: calc(var(--u) * 6); background: linear-gradient(var(--tinta), var(--tinta)) 0 50% / 100% calc(var(--u) * 2) no-repeat, repeating-linear-gradient(90deg, var(--tinta) 0 var(--u), transparent var(--u) calc((100% - var(--u)) / 3)); }
+.perilla::-moz-range-track { height: calc(var(--u) * 6); background: linear-gradient(var(--tinta), var(--tinta)) 0 50% / 100% calc(var(--u) * 2) no-repeat, repeating-linear-gradient(90deg, var(--tinta) 0 var(--u), transparent var(--u) calc((100% - var(--u)) / 3)); }
+.perilla::-webkit-slider-thumb { -webkit-appearance: none; width: calc(var(--u) * 8); height: calc(var(--u) * 13); margin-top: calc(var(--u) * -3.5); background: linear-gradient(90deg, transparent 0 calc(var(--u) * 3), var(--tinta) 0 calc(var(--u) * 5), transparent 0) no-repeat 0 50% / 100% calc(var(--u) * 7), var(--ambar); box-shadow: inset 0 0 0 var(--u) var(--tinta), inset calc(var(--u) * 2) calc(var(--u) * 2) 0 0 #FFDC92; border: 0; border-radius: 0; }
+.perilla::-moz-range-thumb { width: calc(var(--u) * 8); height: calc(var(--u) * 13); background: linear-gradient(90deg, transparent 0 calc(var(--u) * 3), var(--tinta) 0 calc(var(--u) * 5), transparent 0) no-repeat 0 50% / 100% calc(var(--u) * 7), var(--ambar); box-shadow: inset 0 0 0 var(--u) var(--tinta), inset calc(var(--u) * 2) calc(var(--u) * 2) 0 0 #FFDC92; border: 0; border-radius: 0; }
+.q2 .privado { position: relative; margin-top: 64px; font: 700 30px/1.2 var(--per); max-width: 24em; }
+
+/* gimnasio */
+.gym { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 72px; padding: 190px 0 130px; align-items: start; }
+.gym .reta { font: 700 min(150px, 10.4vw)/.8 "Redaction 20", var(--per); letter-spacing: -.035em; color: var(--ambar); margin-left: -6px; white-space: nowrap; }
+.gym .texto { margin-top: 30px; }
+.gym .cuenta { font-size: 176px; line-height: 150px; color: var(--rojo); margin: 26px 0 10px -10px; }
+.gym .botones { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-left: calc(var(--u) * -1); }
+.gym .botones .enlace { min-height: 44px; }
+.gym .dictamen { font: 700 30px/1.2 var(--per); margin-top: 22px; min-height: 2.4em; text-wrap: balance; }
+.escrito { position: relative; padding-top: calc(98 * var(--u)); }
+.escrito .espia { position: absolute; right: 44px; top: 0; transform: translateY(calc(30 * var(--u))); transition: transform .34s steps(7, end); }
+.gym.corre .espia { transform: none; }
+.gym.fin .espia { transform: translateY(calc(16 * var(--u))); }
+.hoja-gym { padding: 30px 44px 40px; color: var(--tinta); z-index: 1; }
+.hoja-gym::before { z-index: -1; }
+.hoja-gym .cab { display: flex; justify-content: space-between; border-bottom: var(--u) solid var(--tinta); padding-bottom: 12px; }
+.hoja-gym .letra { font-size: 22px; line-height: 1.62; padding-top: 24px; }
+.hoja-gym .letra p + p { margin-top: 18px; }
+.gym.corre .letra .tr { cursor: crosshair; touch-action: manipulation; }
+@media (hover: hover) and (pointer: fine) { .gym.corre .letra .tr:hover { background: rgb(244 65 47 / .2); } }
+.hoja-gym .letra .tr.bien { text-decoration: line-through; text-decoration-color: rgb(21 26 38 / .35); }
+.hoja-gym .lapiz { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; z-index: 3; }
+.hoja-gym .hallazgos { margin-top: 24px; border-top: var(--u) solid var(--tinta); padding-top: 18px; font-size: 18px; line-height: 1.4; display: grid; gap: 6px; }
+.hoja-gym .hallazgos b { color: var(--rojo-t); }
+
+@media (max-width: 1180px) and (min-width: 861px) { .q2 .mentor { right: -60px; } .q2 .arriba { max-width: min(560px, calc(100vw - 480px)); } }
+@media (max-width: 860px) {
+  .q2 { margin-top: 104px; padding-top: 60px; }
+  .q2 .mentor { right: 0; left: 0; margin: 0 auto; top: 322px; height: 430px; object-fit: cover; object-position: 50% 0; }
+  .q2 .arriba .h2 { max-width: none; }
+  .q2 .arriba .texto { margin-top: 506px; }
+  .pasos { grid-template-columns: minmax(0, 1fr); gap: 48px; margin-top: 56px; }
+  .paso:nth-child(n) { margin-top: 0; }
+  .paso > p { font-size: 18px; max-width: none; }
+  .q2 .privado { font-size: 24px; margin-top: 48px; }
+  .gym { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 110px 0 84px; }
+  .gym .reta { font: 700 clamp(60px, 21vw, 92px)/.82 "Redaction 20", var(--per); margin-left: -4px; white-space: normal; max-width: 5em; }
+  .gym .cuenta { font-size: 88px; line-height: 80px; margin: 18px 0 6px -4px; }
+  .gym .dictamen { font-size: 24px; min-height: 0; margin-top: 16px; }
+  .escrito { margin: 0 -8px; padding-top: calc(100 * var(--u)); }
+  .escrito .espia { right: 14px; }
+  .hoja-gym { padding: 20px 20px 28px; }
+  .hoja-gym .letra { font-size: 19px; line-height: 1.68; }
+}

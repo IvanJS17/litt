@@ -1207,111 +1207,39 @@ component. A test fails if an id lacks its es-MX or en-US text.
 
 ## Public start page
 
-`/` (`frontend/src/app/page.tsx`, components in
-`frontend/src/app/components/landing/`) is the public page of LiTT: the same
-page with or without a session, with no API call. Only the main button
-changes (`Iniciar sesión` → `/login`, `Abrir LiTT` → `/assistant`), and the
-server decides it from the session cookie (`lib/sessionHint.ts`), so the HTML
-already has the right one. The design is the owner-approved SPEC v2 of
-2026-11-16 (v1 plus the assistant as the hero, four features, "Por qué LiTT"
-and the phone menu); what matters for the next change:
+`/` is the public page of LiTT, drawn and approved as a whole (owner approval of
+2026-12-25). It is **not** a React page and does not use this design system's tokens, primitives
+or Tailwind: it is a plain HTML document with its own CSS and JavaScript, and its own
+fonts (Redaction and Departure Mono, both OFL, in `frontend/public/portada/fonts/` with their
+licences). Do not restyle it with the app's classes: the root layout, `globals.css` and Tailwind's
+reset would change its measures.
 
-- **Order and anchors.** Portada (the assistant at work) · `#formacion` (the
-  inverted band, variant B of 18 Nov 2026: three steps with their example, then
-  «Todo lo que incluye la formación», gym included) · `#funciones` (five
-  rows: Asistente, Proyectos, Revisión tabular, Flujos y playbooks, Fuentes
-  legales, the last with ContextLex MX and a «NUEVO» detail in Departure Mono,
-  then the pair «Donna» and «LiTT desde Claude o ChatGPT») · `#por-que` (own keys,
-  model choice, self-hosting, and "Hecho para la práctica mexicana") ·
-  `#proximamente` · `#confianza` (three points) · `#acceso`. The old
-  `#que-hace` is rewritten to `#funciones` (`LegacyAnchor`).
-- **Access and waitlist.** Every way into the beta goes to one Tally
-  questionnaire whose address is the single constant `ACCESS_FORM_URL`
-  (`landing/landingConstants.ts`); `accessFormHref(origen, lang)` adds
-  `?origen=<acceso|inhouse|formacion|soon-conectores>&lang=<locale>`, which the form reads
-  as hidden fields. "Solicitar acceso" (header, hero, phone menu, QUINTO) sends
-  `acceso`; the in-house card sends `inhouse`; the small "Me interesa" links of
-  the coming-soon cards send `soon-conectores`; «Me interesa
-  para mi despacho» in Formación sends `formacion`. The links open in the same tab with `rel="noopener
-  noreferrer"`. `soporte@asteroitt.com` stays as a plain contact link in the
-  footer (and in the hero note). A visitor's choice of language and origin is
-  the only thing the page sends; it sends nothing else to Tally.
-- **Próximamente.** Two items on a plain section (not a band): the connectors,
-  then the in-house intake as a card
-  of its own (`bg-surface-sheet`, large title, its own button), a track for
-  another audience, not a feature. Donna, LiTT from Claude or ChatGPT and ContextLex MX are in
-  production and live in Funciones, so they carry no «Próximamente» tag. A card
-  that needs a footnote carries it inside itself (`landing.<item>.note`): the
-  connectors say which provider is in preparation and which in design. Copy
-  rules: Donna is never described with hours, nothing here is presented as
-  available, and public text never names a competitor nor says what other
-  firms do.
-- **Tokens only.** Components use no hex color and no `blue`, `amber-`,
-  `orange-` or `green-` class (`landing.styles.test.ts` checks it). The only hex
-  values are in `landing/landing.css`: copies of the other theme's tokens for the
-  inverted band, pinned value by value by the same test. `dark:` appears only in
-  the header's sun/moon swap and in `AssistantSpecimen` (to override
-  `CitationPillUI`'s own `dark:` classes). The one amber outside the wordmark is
-  the focus ring (`--litt-accent`).
-- **The inverted band** (PRIMERO · Formación) takes the tokens of the other
-  theme on its own container: `.landing-band` in `landing/landing.css`
-  reassigns `--surface-*`, `--foreground`, `--muted-foreground`,
-  `--litt-accent` and the interactive tints. Inside it use the semantic
-  utilities (`text-muted-foreground`, `bg-surface-sheet`, `shadow-elev-float`),
-  never `text-gray-*`: `DarkPaletteUI.css` remaps those from `.dark` on `<html>`,
-  which a band on a dark page must not inherit. The values are pinned to
-  `DesignTokensUI.css` by a test.
-- **Departure Mono** only in `LANDING_PIXEL` (`landingStyles.ts`), for the
-  small details of the SPEC (BETA CERRADA, PRÓXIMAMENTE, the section markers).
-- **White surfaces**: only the user's own documents, drawn white
-  (`bg-surface-document`): the page of the Word example and the DOCX/PDF page
-  glyphs of the examples (listed in `noWhiteSurfaces.test.ts`).
-- **Model names** in the examples (`landingModels.ts`): the ones offered with the
-  firm's own key are read from the app's catalog (`@mike/client`
-  `MODELS`), and `landingModels.test.ts` checks them against
-  `docs/direct-provider-models.md`. GLM-Legal (Z.ai, closed weights) is only
-  ever under "Por OpenRouter"; the model installed on the firm's own server is
-  an open one (Qwen). The page promises no price: only that you pay the AI
-  provider for what you use, with no per-seat price. When the catalog
-  changes, update `CATALOG_MODEL_IDS`.
-- **The hero's model menu** is the app's own, in a still picture: the
-  composer's `ModelMenuPreviewUI` (the same `ModelMenuBodyUI` the live picker
-  renders, with `DropdownStaticItem` rows and the real reasoning ladder), the
-  model chip (`ModelChipPreviewUI`) and the key chip (`KeyChipUI preview`, the
-  button `ChatCredentialPicker` also uses). It is `aria-hidden` and `inert` (no
-  focus, no handlers). Anthropic is collapsed with its count (four catalog
-  ids); under OpenRouter are two models a firm saves in Settings, named by
-  `routerModelOptions` the way the picker names any saved selection
-  (`PICKER_*` in `landingModels.ts`). They are not in the direct-provider
-  catalog, so `landingModels.test.ts` checks them against that naming and
-  asserts `docs/direct-provider-models.md` does *not* list them; the checks on
-  the catalog models stay as they were. On a desktop (960 px and up) the block
-  sits under the source, beside the chat; below that it follows the source in
-  one column, so a phone keeps the source next to the citation you tap and the
-  composer is no longer left out. The chips wrap onto two lines on a phone.
-- **The phone menu** (`LandingMobileMenu`, `useMobileMenu`; below 880 px). A
-  disclosure, not a dialog: the button (`aria-expanded`, `aria-controls`,
-  `aria-label`) stays outside the panel. While it is open the page behind
-  (skip link, `<main>`, footer, the header's wordmark, theme button and docked
-  button) is `inert`, the page does not scroll (`react-remove-scroll` on the
-  panel, plus `overflow: hidden` on `<html>` through the `menu-open` class),
-  Tab cycles between the button and the panel, and the focus goes to the first
-  link. Esc, the button, the backdrop, a link, a wider window, history and
-  `pagehide` close it; a section link closes it at once and moves the focus to
-  the section's `h2`. The panel is in the DOM when closed (`hidden`); the
-  button only exists after hydration. Panel and backdrop move with transitions
-  (220 ms in, 160 ms out), none under reduced motion.
-- **Motion**: no animation on scroll. The steps of the hero example coming in
-  one after another (once per session, `sessionStorage` key
-  `litt:landing-intro`), the fade of a new source, the header button's docking
-  and the menu are the only ones; every `animation` is inside
-  `prefers-reduced-motion: no-preference` and the menu's transitions are
-  switched off under `reduce`.
-- The theme preference is written to `litt:theme` on the device (a visitor has
-  no profile) by the header's sun/moon icon on every width, and, on a phone,
-  by the Claro/Oscuro/Automático group in the phone menu (the icon is inert
-  while the menu is open). The footer has no theme control; it carries only
-  the language control, which is the sign-in screens' `setLocale`.
+- **Sources**: `frontend/landing/` (`pagina.html`, `cabeza.html`, `partes/`, `css/`, `js/`,
+  `textos.es-MX.json`, `medidas.json`, `arte.sha256`). `textos.es-MX.json` is the only source of the
+  page's wording; the page is in Spanish only and is shown to everyone, whatever the browser's
+  language (the app's own language switch is in Ajustes).
+- **Build**: `node scripts/buildLanding.mjs` (`npm run landing`, no dependencies) writes
+  `public/portada/{estilo.css,app.js,datos.js}` and `src/landing/portada.generated.ts`, all
+  committed. `npm run build` runs it with `--check` and fails when they are stale, so a change to
+  `frontend/landing/` is always followed by `npm run landing` and the regenerated files in the same commit.
+- **Route**: `src/app/route.ts` serves the document. Per request it fills in the CSP nonce
+  (`x-nonce` from `src/proxy.ts`), the main button (`Iniciar sesión` → `/login`, `Abrir LiTT` →
+  `/assistant` when the request carries a session cookie, `lib/sessionHint.ts`), the link to the
+  source of the commit that runs (AGPL-3.0 §13) and the structured data (`lib/jsonLd.ts`). The response is
+  `private, no-store`. CSS and JS carry `?v=<hash of their content>`; `/portada/art/` and
+  `/portada/fonts/` are cached a day (`next.config.ts`). `/portada/` is in `PUBLIC_RESOURCE_PATHS`
+  (`lib/searchIndexing.ts`) so crawlers see the page styled.
+- **Artwork**: the pictures (`/portada/art/*.png`, `/portada/og.png`) are licensed pieces that
+  may be shown on the site but not published as files, so they are **not in this repository**
+  (they are in `.gitignore`) and never go into a commit, a PR or a screenshot of it. They live in
+  the private repository and the production image build brings them in
+  (`deploy/prod/README.md` §1); `landing/arte.sha256` lists each one with its hash, and
+  `scripts/checkLandingArt.mjs` compares them (`--required` in the production build).
+  `litt-deploy.sh` refuses a frontend image without them.
+- **Checks**: the page's own browser tests (a visitor who touches everything, the three disks,
+  contrast, touch targets, overflow, console) were written by the designer and live outside this
+  repository; `e2e/landing.spec.ts` keeps the contract of the document: status, the legal links,
+  the button with and without a session, no overflow on a phone and no console errors.
 
 ## Component catalog
 
