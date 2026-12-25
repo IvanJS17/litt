@@ -40,7 +40,7 @@ const classes = {
         "edit_document", "list_document_changes", "resolve_document_changes", "withdraw_document_changes", "prepare_document_batch", "apply_document_batch", "withdraw_document_batch", "list_document_comments", "get_document_outline", "set_document_version_label",
         "list_matter_tree", "create_folder", "move_documents", "rename_document", "propose_organization", "apply_organization", "undo_last_organization",
         "remove_document", "restore_document", "list_matter_trash",
-        "export_document",
+        "export_documents",
         "share_matter", "share_chat", "create_playbook", "update_playbook",
         "get_retainer_request", "update_retainer_request", "decide_triage_item", "add_matter_member",
         "show_panel_test", "answer_panel_test",

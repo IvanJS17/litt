@@ -16,7 +16,7 @@
 // comments are not taken: a comment has no row and could not be withdrawn.
 // Where the person is in any training stage the three tools are refused.
 
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { validateParagraphEdit, validateRowEdit, MAX_PARAGRAPH_EDITS, MAX_ROW_EDITS, type ParagraphEditInput, type RowEditInput } from "../../lib/docxEditInput";
 import { countCharacters } from "../../lib/documentTextSlices";
@@ -35,6 +35,7 @@ import {
     type BatchDocumentEdits,
 } from "../documents/documents.service";
 import { recordMcpDocumentBatch, recordMcpDocumentBatchWithdrawal } from "./mcp.calls";
+import { basesHash, canonical, named, sha256 } from "./mcp.listCall";
 import { signTicket, verifyTicket } from "./mcp.tickets";
 import { defineMcpTool, mcpText, McpToolError, MCP_MAX_RESULT_CHARS, type McpCall } from "./mcp.tools";
 import {
@@ -79,19 +80,6 @@ const documentsSchema = z
 
 type BatchItem = z.infer<typeof batchDocumentSchema>;
 
-const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
-
-/** One written form of the validated arguments: the call's order, keys sorted, absent lists left out. */
-const canonical = (value: unknown): string => {
-    if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-    if (value === null || typeof value !== "object") return JSON.stringify(value);
-    const entries = Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
-};
-
-/** The versions and stored objects the server read, one per document in the call's order. */
-const basesHash = (bases: readonly (readonly [string, string | null, string | null])[]): string => sha256(JSON.stringify(bases));
-
 const askedOf = (item: BatchItem): number => (item.edits?.length ?? 0) + (item.paragraph_edits?.length ?? 0) + (item.row_edits?.length ?? 0);
 
 /**
@@ -102,21 +90,6 @@ const indexOfDocument = (ids: readonly string[], documentId: string | undefined)
     const wanted = documentId?.toLowerCase();
     return ids.findIndex((id) => id.toLowerCase() === wanted);
 };
-
-/**
- * A refusal about one document, naming it, with the code a single edit would give. `index` is its place in the
- * call's `documents`. A call that carries no list (a batch taken back by its id) gives null: the id alone says
- * which document, and a place in a list the caller never wrote would point at another one.
- */
-async function named<T>(index: number | null, documentId: string, work: () => Promise<T>): Promise<T> {
-    try {
-        return await work();
-    } catch (error) {
-        if (!(error instanceof McpToolError)) throw error;
-        const where = index === null ? `Document ${documentId}` : `documents[${index}] (${documentId})`;
-        throw new McpToolError(error.code, `${where}: ${error.message}`, error.suggestedAction, error.retry);
-    }
-}
 
 function checkList(documents: readonly BatchItem[]): void {
     const seen = new Set<string>();

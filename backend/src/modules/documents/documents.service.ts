@@ -59,6 +59,7 @@ export {
     resolveZipExportDocuments,
     getDownloadUrl,
     describeDocumentExport,
+    locateDocumentExport,
     readDocumentExport,
     DOCUMENT_EXPORT_MAX_BYTES,
     EXPORT_VARIANTS,

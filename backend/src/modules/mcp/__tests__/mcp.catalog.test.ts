@@ -107,6 +107,7 @@ describe("MCP catalog", () => {
             create_split_documents: "sync",
             apply_document_batch: "sync", // the engine once per document, up to 20 files stored and one transaction
             withdraw_document_batch: "sync", // the engine up to three times per document, the files stored and one transaction
+            export_documents: "sync", // one call may open up to 25 Word files in the isolated process
         };
         // Every other tool that writes is light on purpose: it stores rows or a file, sets a grid up, or stops work.
         const lightWrites = new Set([
@@ -131,7 +132,6 @@ describe("MCP catalog", () => {
             "undo_last_organization",
             "remove_document", // one row: marks a document as in the Papelera
             "restore_document", // one row: brings it back
-            "export_document", // reads one stored file (at most 5 MB) and hands it back; nothing is stored
             "share_matter", // gives or takes one firm member's access on one matter, through the web's own service
             "share_chat", // the same on one conversation
             "create_playbook", // one row, like POST /playbooks
@@ -152,7 +152,7 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 93 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the one-document export, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera, the six of a retainer's requests (one read with Donna's card, five writes) the two of the temporary panel test, the update of a note, the withdrawal of a connection's own changes and the three of a batch of edits over several documents (prepare, apply, withdraw)", () => {
+    it("offers 93 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the export of chosen documents' files, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera, the six of a retainer's requests (one read with Donna's card, five writes) the two of the temporary panel test, the update of a note, the withdrawal of a connection's own changes and the three of a batch of edits over several documents (prepare, apply, withdraw)", () => {
         expect(MCP_TOOLS).toHaveLength(93);
     });
 
@@ -219,7 +219,7 @@ describe("MCP catalog", () => {
     it("offers no tool that deletes a document, a version or a folder, or that downloads in bulk; «remove» only moves to the Papelera", () => {
         const names = MCP_TOOLS.map((t) => t.name);
         // The only names with these words: each is checked below for what it does.
-        expect(names.filter((n) => /(^|_)(delete|remove|trash|download|export|purge|empty)(_|$)/.test(n)).sort()).toEqual(["export_document", "list_matter_trash", "remove_document"]);
+        expect(names.filter((n) => /(^|_)(delete|remove|trash|download|export|purge|empty)(_|$)/.test(n)).sort()).toEqual(["export_documents", "list_matter_trash", "remove_document"]);
     });
 
     it("classifies the Papelera tools: removing moves (destructive for the client, never a delete), restoring and listing never delete, nothing empties it", () => {
@@ -245,15 +245,23 @@ describe("MCP catalog", () => {
             expect(readFileSync(join(dir, file), "utf8"), file).not.toMatch(/\b(deleteDocument|purgeMatterDocument|deleteDocumentAndVersionFiles)\b/);
     });
 
-    it("the one export is a single document behind a confirmation", () => {
-        const exporter = MCP_TOOLS.find((t) => t.name === "export_document")!;
-        // One document, which version and variant of it, for whom, and its token; nothing that names a matter, a folder or a list.
-        expect(Object.keys(exporter.inputSchema.shape).sort()).toEqual(["audience", "confirm", "document_id", "variant", "version_id"]);
+    it("the one export takes up to 25 chosen documents behind one confirmation, never a matter, a folder or an archive", () => {
+        // Only one tool hands files out.
+        expect(MCP_TOOLS.filter((t) => /(^|_)(export|download)(_|$)/.test(t.name)).map((t) => t.name)).toEqual(["export_documents"]);
+        const exporter = MCP_TOOLS.find((t) => t.name === "export_documents")!;
+        // The documents one by one, which variant, for whom, its token and which of them to send; nothing that names a matter or a folder.
+        expect(Object.keys(exporter.inputSchema.shape).sort()).toEqual(["audience", "confirm", "documents", "only", "variant"]);
+        const item = (exporter.inputSchema.shape as Record<string, any>).documents.element; // eslint-disable-line @typescript-eslint/no-explicit-any
+        expect(Object.keys(item.shape).sort()).toEqual(["document_id", "filename", "version_id"]);
+        const chosen = (n: number) => ({ documents: Array.from({ length: n }, (_, i) => ({ document_id: `aaaaaaaa-0000-4000-8000-${String(i).padStart(12, "0")}` })) });
+        expect(exporter.inputSchema.safeParse(chosen(25)).success).toBe(true);
+        expect(exporter.inputSchema.safeParse(chosen(26)).success).toBe(false);
+        for (const extra of ["matter_id", "folder_id"]) expect(exporter.inputSchema.safeParse({ ...chosen(1), [extra]: chosen(1).documents[0]!.document_id }).success, extra).toBe(false);
         // It leaves the system, so it is no read: write lane, strict audit, never destructive.
         expect(exporter).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, audit: "strict" });
-        // No tool takes a list of documents, a folder or a whole matter in order to hand files out.
+        // No other tool speaks of an archive or of downloading everything.
         for (const tool of MCP_TOOLS) {
-            if (tool.name === "export_document") continue;
+            if (tool.name === "export_documents") continue;
             expect(tool.description, tool.name).not.toMatch(/\bzip\b|download (the )?(whole|entire|all)/i);
         }
     });
