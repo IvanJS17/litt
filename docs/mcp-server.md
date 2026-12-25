@@ -1,6 +1,6 @@
 # LiTT MCP server — authorization server and `/mcp`
 
-**Status:** On in production since 2026-11-17 (release `20261117c`, `LITT_MCP_SERVER=enabled`, `LITT_MCP_PUBLIC_URL=https://mcp.litt.asteroitt.com`). Live checks pass (metadata, `401` with `resource_metadata`, registration `201`, authorize `302` to consent). Registration first failed with `42501` (the MCP tables had no `service_role` grant), fixed by PR #229. Real Claude/ChatGPT login and tool call: pending (owner account).
+**Status:** On in production since 2026-11-17 (release `20261117c`, `LITT_MCP_SERVER=enabled`, `LITT_MCP_PUBLIC_URL=https://mcp.litt.asteroitt.com`). Live checks pass (metadata, `401` with `resource_metadata`, registration `201`, authorize `302` to consent). Registration first failed with `42501` (the MCP tables had no `service_role` grant), fixed by PR #229. In real use from Claude since 2026-11-18 ([`PROJECT_STATUS.md`](PROJECT_STATUS.md)); no ChatGPT account has connected, so that login and tool call are still pending.
 
 LiTT can be connected to an AI app that speaks the Model Context Protocol
 (Claude, ChatGPT, Codex, Hermes). This page describes what the backend serves
@@ -1080,8 +1080,8 @@ client's AI; what is new is the file, so it has its own confirmation and its own
   `document_version_conflict` (reasons asked for an older version), `invalid_filename`.
 * **File names** (`lib/exportFilename.ts`). Without `filename`, the name the web's download gives the file (a variant
   has its own). With it, the name the person wants for that file: trimmed, 1 to 200 characters; refused, never
-  corrected (`invalid_filename`), when it carries `/ \ : * ? " < > |`, a control character, an invisible one (a
-  text-direction mark, a zero-width space) or half a surrogate pair,
+  corrected (`invalid_filename`), when it carries `/ \ : * ? " < > |`, a control character, an invisible one (such as
+  a text-direction mark or a zero-width space) or half a surrogate pair,
   is `.` or `..`, ends in a dot, or its part before the first dot is a reserved Windows name (`CON`, `PRN`, `AUX`,
   `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`). The server adds the extension of the file that leaves unless the name already
   ends in it; no variant suffix is added to an asked-for name. Names that repeat within the list get ` (2)`, ` (3)`…
@@ -1417,7 +1417,7 @@ removes its connections and tokens and keeps the history.
 
 ## Layer 2c: prompts, resources and the chats of a matter and of a review
 
-The server now declares `tools`, `prompts` and `resources`: what Claude supports. It declares **no resource subscriptions and no `listChanged`** (Claude does not support them, and a request is its own server, so nothing is ever announced). Tasks and progress are not in this slice: they need a real Claude test and stay documented as pending (design §8, layer 2 summary).
+The server now declares `tools`, `prompts` and `resources`: what Claude supports. It declares **no resource subscriptions and no `listChanged`** (Claude does not support them, and a request is its own server, so nothing is ever announced). Tasks were not in this slice: they came later («Long work as MCP tasks», above). Progress notifications are not implemented.
 
 ### Prompts and resources (`mcp.context.ts`, `mcp.prompts.ts`, `mcp.resources.ts`)
 
