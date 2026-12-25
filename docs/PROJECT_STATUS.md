@@ -11,25 +11,18 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261224j`, tag `prod-20261224j`, commit `ca961075d` (full SHA
-  `ca961075dcdfc99bdf908f28f890d8a6c7ba459f`, the merge of #685), deployed on 2026-12-24, with no migration.
-  Previous deploy: `20261224i` (`3b87a8400`), whose images stay on the server for a rollback. Checked on the
-  server after the deploy: the public health address, `RELEASE_SHA` and the running images give that commit; the
-  other domains of the shared proxy answer as before; 386 migrations, none new; the pending tracked changes are
-  as many as before; no error in the logs since it started; and the deployed code, run inside the container on an
-  invented Word file, changes a word of another person's pending insertion and leaves the rest of it pending and
-  theirs, and refuses a change across a link. The same check failed before the deploy. Not checked: the resulting
-  file opened in Microsoft Word.
-- **Merged and not deployed:** #686: the text of a Word file inside links, content controls, simple fields and
-  moved text is read (assistant, search, citations), and an edit is located in
-  what was read, so it does not change the same words somewhere else. With a migration (`20261224_03`): the text
-  stored for every Word file is extracted again by the maintenance sweep, 100 versions every 10 minutes; until
-  then a search can miss some.
-  And the change that updates this file (#687), with no migration: a quote cut by the end of a PDF page is marked
-  only when the next page goes on with it; `read_tabular_cells` and the account export name no page for a file
-  without pages; a table that goes with a decision leaves a paragraph where Word needs one; Donna's drafts are
-  served only to who can open every document her analysis read, on the web too; and the upload of a new version no
-  longer accepts `generate_pdf`, which nothing read.
+- **Deploy:** `20261224k`, tag `prod-20261224k`, commit `441f300df` (full SHA
+  `441f300dfb3fadffdbb7c8689c52fc0d4197cedd`, the merge of #687; it also carries #686), deployed on 2026-12-24,
+  with one migration (`20261224_03`, 387 in all). Previous deploy: `20261224j` (`ca961075d`), whose images stay on
+  the server for a rollback. Checked on the server after the deploy: the public health address, `RELEASE_SHA` and
+  the running images give that commit; the other domains of the shared proxy answer as before; the pending tracked
+  changes are as many as before; no error in the logs since it started; and the deployed code, run inside the
+  container on invented files, reads the words inside a link, refuses an edit pointed at them without changing the
+  same words in another paragraph, makes the one pointed at that paragraph, and names a page in a table's cell only
+  for a file that has pages. The reading, the refusal and the page failed the same check before the deploy. The
+  migration sends the stored text of every Word file to be extracted again, 100 versions every 10 minutes. Not
+  checked: an edited file opened in Microsoft Word.
+- **Merged and not deployed:** the change that updates this file. It touches CI and documents only.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -108,6 +101,9 @@
     with Donna's card, and five tools that write (create and change a request, decide on a proposal, ask for an
     analysis, add a person of the firm to the matter with a confirmation).
   - `20261224j` (`ca961075d`, 2026-12-24): #685, a tracked substitution keeps everything it does not change.
+  - `20261224k` (`441f300df`, 2026-12-24): #686, the text of a Word file inside links, content controls, simple
+    fields and moved text is read, and an edit is located in what was read; #687, minor adjustments to citations,
+    table cells and Donna's card (her drafts only for who can open what she read).
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,

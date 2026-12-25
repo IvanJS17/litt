@@ -294,6 +294,8 @@ test("opens and saves editable skill metadata from the header", async ({
   addin,
   page,
 }) => {
+  // WebKit on the CI runner takes 4 to 5 s for each click over the open dialog, and there are seven.
+  test.setTimeout(90_000);
   const updatedSkill = {
     ...SKILLS[0],
     metadata: {

@@ -110,7 +110,14 @@ jobs:
         working-directory: .
         run: |
           start=$(date +%s)
-          docker run --name "$MIKE_TEST_POSTGRES_CONTAINER" -d -e POSTGRES_PASSWORD=postgres public.ecr.aws/supabase/postgres:17.11.0.011 >/dev/null
+          image=public.ecr.aws/supabase/postgres:17.11.0.011
+          # The registry limits anonymous pulls and sometimes refuses one.
+          for wait in 20 60 120 0; do
+            docker pull -q "$image" && break
+            [ "$wait" = 0 ] && exit 1
+            sleep "$wait"
+          done
+          docker run --name "$MIKE_TEST_POSTGRES_CONTAINER" -d -e POSTGRES_PASSWORD=postgres "$image" >/dev/null
           echo "pull and start: $(( $(date +%s) - start ))s"
           # The image runs its own initialization (roles, extensions) and restarts the server once; ready is two answers in a row.
           ok=0
