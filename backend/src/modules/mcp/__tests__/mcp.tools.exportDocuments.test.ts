@@ -298,6 +298,18 @@ describe("export_documents: step 2 sends the files", () => {
         expect(exportRows()).toHaveLength(0);
     });
 
+    it.each<[string, () => void]>([
+        ["answers a failure", () => h.read.mockImplementation(async () => ({ ok: false, kind: "error", error: new Error("storage down at p/1") }))],
+        ["throws", () => h.read.mockImplementation(async () => Promise.reject(new Error("storage down at p/1")))],
+    ])("names the document when reading its file %s for a reason the person cannot act on, without saying which", async (_how, arrange) => {
+        const token = await firstStep();
+        arrange();
+        const { out, body } = await run(one({ confirm: token }));
+        expect(body).toEqual({ code: "internal_error", detail: `documents[0] (${DOC}): LiTT could not complete this request.` });
+        expect(out.files).toBeUndefined();
+        expect(exportRows()).toHaveLength(0);
+    });
+
     it("takes ids written in capitals as the same ids", async () => {
         const token = await firstStep();
         const { error, body } = await run({ documents: [{ document_id: DOC.toUpperCase() }], confirm: token, only: [DOC.toUpperCase()] });
@@ -461,6 +473,9 @@ describe("export_documents: how it is declared and what the client receives", ()
     it("leaves the system, so it is on the write lane with a strict audit, takes a heavy slot and no model key", () => {
         expect(tool).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, idempotent: true, audit: "strict", heavy: "sync" });
         expect(tool.mode ?? "A").toBe("A");
+        // The words the client's AI reads carry no escaping of their own.
+        expect(tool.description).toContain('variant "with_reasons"');
+        expect(tool.description).not.toContain(String.fromCharCode(92));
     });
 
     it("refuses a connection that holds only the permission to read", async () => {

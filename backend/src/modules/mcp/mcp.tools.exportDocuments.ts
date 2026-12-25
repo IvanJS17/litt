@@ -34,6 +34,7 @@ import { z } from "zod";
 import { contentTypeForDocumentType } from "../../lib/documentTypes";
 import { COMMENT_AUDIENCES, type CommentAudience } from "../../lib/docxAudience";
 import { checkAskedFilename, finalExportFilenames, MAX_EXPORT_FILENAME_CHARS } from "../../lib/exportFilename";
+import { findPersonalWorkspaceDisabled } from "../../lib/managedAccounts";
 import { reportError } from "../../lib/observability/report";
 import type { ServiceFailure } from "../../lib/serviceResult";
 import {
@@ -92,6 +93,22 @@ function checkList(documents: readonly Item[]): (string | undefined)[] {
     });
 }
 
+/**
+ * One document's part of the call: whatever stops it is answered with its place and id. A failure the person cannot
+ * act on (storage, a lookup) is reported with its cause here and answered as the runner would, naming the document.
+ */
+function forDocument<T>(index: number, documentId: string, work: () => Promise<T>): Promise<T> {
+    return named(index, documentId, async () => {
+        try {
+            return await work();
+        } catch (error) {
+            if (error instanceof McpToolError || findPersonalWorkspaceDisabled(error)) throw error;
+            reportError(error, { tags: { component: "mcp", operation: "mcp.tool" }, extra: { tool: "export_documents" } });
+            throw new McpToolError("internal_error", "LiTT could not complete this request.");
+        }
+    });
+}
+
 type Wanted = { userId: string; userEmail: string | undefined; variant: ExportVariant; audience: CommentAudience };
 
 /** What the documents module is asked about one item: a document of the call's workspace, and which version. */
@@ -140,7 +157,7 @@ export const exportDocumentsTool = defineMcpTool({
     name: "export_documents",
     title: "Export documents' files",
     description:
-        `Takes the files of 1 to ${MAX_EXPORT_DOCUMENTS} chosen documents out of LiTT into this conversation, each in its own format (Word, PDF or other), with ONE confirmation, in TWO STEPS. Step 1: call it with documents (each a document_id, a version_id only if the person asked for a version other than the current one, and a filename only if the person wants that file named a certain way), WITHOUT confirm. Nothing is sent: it returns the list of files that would leave, with the final name of each, and a confirm token valid for 10 minutes. SHOW the person the whole list with those names and ask ONCE; only if they say yes, Step 2: call it again with the same arguments plus confirm, and the files come back in the result. Never pass confirm without asking. One reply carries at most ${MAX_MB} MB of files: the ones that did not fit are listed in not_sent; call again with the same documents and confirm plus only set to those ids (only also asks again for a file that did not reach the conversation). Loose files, never a zip; you choose documents one by one, all of one workspace: there is no way to export a matter or a folder. If one document of the list cannot leave, nothing does and it is named. A single file over ${MAX_MB} MB is downloaded in LiTT. Same access as downloading in LiTT: the person must be able to open each document, and a pasante's draft a mentor has not approved cannot leave. Every file that leaves is recorded (who, which document and version, the variant and audience, size and hash; never its name or content). Nothing is changed or deleted in LiTT. variant and audience apply to the whole list and, other than their defaults, take Word files only: variant \\"with_reasons\\" adds each pending change's reason as a margin comment (current version only); variant \\"clean\\" sends it with every change accepted and no comments; audience \\"client\\" leaves out the comments and reasons marked [Interno], and \\"counterparty\\" those marked [Interno] or [Cliente]. Step 1 says what each such file would carry. Use the narrower audience whenever the files are for someone outside the firm.`,
+        `Takes the files of 1 to ${MAX_EXPORT_DOCUMENTS} chosen documents out of LiTT into this conversation, each in its own format (Word, PDF or other), with ONE confirmation, in TWO STEPS. Step 1: call it with documents (each a document_id, a version_id only if the person asked for a version other than the current one, and a filename only if the person wants that file named a certain way), WITHOUT confirm. Nothing is sent: it returns the list of files that would leave, with the final name of each, and a confirm token valid for 10 minutes. SHOW the person the whole list with those names and ask ONCE; only if they say yes, Step 2: call it again with the same arguments plus confirm, and the files come back in the result. Never pass confirm without asking. One reply carries at most ${MAX_MB} MB of files: the ones that did not fit are listed in not_sent; call again with the same documents and confirm plus only set to those ids (only also asks again for a file that did not reach the conversation). Loose files, never a zip; you choose documents one by one, all of one workspace: there is no way to export a matter or a folder. If one document of the list cannot leave, nothing does and it is named. A single file over ${MAX_MB} MB is downloaded in LiTT. Same access as downloading in LiTT: the person must be able to open each document, and a pasante's draft a mentor has not approved cannot leave. Every file that leaves is recorded (who, which document and version, the variant and audience, size and hash; never its name or content). Nothing is changed or deleted in LiTT. variant and audience apply to the whole list and, other than their defaults, take Word files only: variant "with_reasons" adds each pending change's reason as a margin comment (current version only); variant "clean" sends it with every change accepted and no comments; audience "client" leaves out the comments and reasons marked [Interno], and "counterparty" those marked [Interno] or [Cliente]. Step 1 says what each such file would carry. Use the narrower audience whenever the files are for someone outside the firm.`,
     inputSchema: z.strictObject({
         documents: z
             .array(exportedDocumentSchema)
@@ -183,7 +200,7 @@ export const exportDocumentsTool = defineMcpTool({
     auditRefs: () => ({}),
     resolveWorkspace: (args, call) => {
         const first = args.documents[0]!.document_id.toLowerCase();
-        return named(0, first, () => documentWorkspace(call, first));
+        return forDocument(0, first, () => documentWorkspace(call, first));
     },
     handler: async (args, call): Promise<McpToolOutput> => {
         const documents = args.documents.map(lowerIds);
@@ -206,7 +223,7 @@ export const exportDocumentsTool = defineMcpTool({
             const files = [];
             for (const [index, item] of documents.entries())
                 files.push(
-                    await named(index, item.document_id, async () => {
+                    await forDocument(index, item.document_id, async () => {
                         const described = await describeDocumentExport(call.db, await askFor(call, item, wanted));
                         if (!described.ok) refuse(described, "describe document export");
                         return described.file;
@@ -279,7 +296,7 @@ export const exportDocumentsTool = defineMcpTool({
         const located = [];
         for (const [index, item] of documents.entries())
             located.push(
-                await named(index, item.document_id, async () => {
+                await forDocument(index, item.document_id, async () => {
                     const ask = await askFor(call, item, wanted);
                     const found = await locateDocumentExport(call.db, ask);
                     if (!found.ok) refuse(found, "locate document export");
@@ -306,7 +323,7 @@ export const exportDocumentsTool = defineMcpTool({
                 notSent.push(item.document_id);
                 continue;
             }
-            const read = await named(index, item.document_id, async () => {
+            const read = await forDocument(index, item.document_id, async () => {
                 const got = await readDocumentExport(call.db, ask);
                 if (!got.ok) refuse(got, "read document export");
                 if (got.file.version_id !== file.version_id || got.file.content_sha256 !== file.content_sha256) throw moved();
