@@ -30,6 +30,8 @@ import {
   createDocumentVersion,
   discardUnactivatedDocumentVersion,
   updateDocumentVersion,
+  type NewDocumentVersion,
+  type VersionAuthorship,
 } from "./documents.lifecycle";
 
 /**
@@ -56,6 +58,9 @@ const storedReason = (reason: string | undefined): string | null => {
   const clean = stripInvalidXmlChars(String(reason ?? "")).trim();
   return clean ? Array.from(clean.slice(0, MAX_EDIT_REASON_CHARS * 2)).slice(0, MAX_EDIT_REASON_CHARS).join("") : null;
 };
+
+/** One change as it would be proposed, named by the list and position of the item that asks for it. */
+export type ProposedChange = { list: EditList; index: number; deleted_text: string; inserted_text: string };
 
 /** What one text edit would do: nothing has been written. */
 export type SimulatedEdit = {
@@ -163,19 +168,45 @@ type AppliedEdits = {
 type Simulation = {
   ok: true;
   simulated: SimulatedEdit[];
+  /** The paragraphs and table rows that would go or be added; `index` is the position in the list given. */
+  paragraph_changes: ProposedChange[];
+  row_changes: ProposedChange[];
   paragraph_errors: { index: number; reason: string }[];
   row_errors: { index: number; reason: string }[];
   comment_errors: { index: number; reason: string }[];
 };
 
-export function applyTrackedEditsToDocument(
-  params: EditParams & { simulate: true },
-): Promise<Simulation | EditRefusal>;
-export function applyTrackedEditsToDocument(params: EditParams): Promise<AppliedEdits | EditRefusal>;
-export async function applyTrackedEditsToDocument(
-  params: EditParams,
-): Promise<AppliedEdits | Simulation | EditRefusal> {
-  const { documentId, userId, userEmail, edits, db, reuseVersion } = params;
+type EditedFile = Awaited<ReturnType<typeof applyTrackedEdits>>;
+
+/** The edits applied to the current version's bytes: nothing has been stored or written. */
+export type TrackedEditsBuild = {
+  ok: true;
+  activeVersion: NonNullable<Awaited<ReturnType<typeof loadActiveVersion>>>;
+  applied: {
+    bytes: Buffer;
+    textChanges: EditedFile["changes"];
+    errors: EditedFile["errors"];
+    matches: EditedFile["matches"];
+    formats: EditedFile["formats"];
+    formatErrors: EditedFile["formatErrors"];
+    paragraphs: EditedFile["paragraphs"];
+    paragraphErrors: EditedFile["paragraphErrors"];
+    rows: EditedFile["rows"];
+    rowErrors: EditedFile["rowErrors"];
+    comments: EditedFile["comments"];
+    commentErrors: EditedFile["commentErrors"];
+  };
+};
+
+/**
+ * The part of an edit that writes nothing: access and permission to edit the
+ * document, its current version, and the edited file with its changes and
+ * refusals. Every writer of tracked changes in this module builds through it.
+ */
+export async function buildTrackedEdits(
+  params: Pick<EditParams, "documentId" | "userId" | "userEmail" | "edits" | "formats" | "paragraphs" | "rows" | "comments" | "db" | "expectedVersion" | "expectedVersionId">,
+): Promise<TrackedEditsBuild | EditRefusal> {
+  const { documentId, userId, userEmail, edits, db } = params;
 
   const { data: doc } = await db
     .from("documents")
@@ -222,9 +253,6 @@ export async function applyTrackedEditsToDocument(
   if (params.expectedVersionId && activeVersion?.id !== params.expectedVersionId) {
     return { ok: false, code: "document_version_conflict", error: "This document changed after it was read. Read the latest version and try again." };
   }
-  let versionFilename =
-    activeVersion?.filename?.trim() || "Untitled document";
-
   if (!activeVersion) return { ok: false, error: "Could not load document bytes." };
 
   const { data: authorProfile } = await db
@@ -256,9 +284,119 @@ export async function applyTrackedEditsToDocument(
     return { ok: false, error: "The document could not be edited." };
   }
   if (!applied) return { ok: false, error: "Could not load document bytes." };
-  const { bytes: editedBytes, changes: textChanges, errors, matches = [], formats, formatErrors, paragraphs = [], paragraphErrors = [], rows = [], rowErrors = [], comments = [], commentErrors = [] } = applied;
+  const { bytes, changes: textChanges, errors, matches = [], formats, formatErrors, paragraphs = [], paragraphErrors = [], rows = [], rowErrors = [], comments = [], commentErrors = [] } = applied;
+  return {
+    ok: true,
+    activeVersion,
+    applied: { bytes, textChanges, errors, matches, formats, formatErrors, paragraphs, paragraphErrors, rows, rowErrors, comments, commentErrors },
+  };
+}
+
+/** Every item of the call the engine could not apply, with its list and position. */
+export function failedEdits(applied: TrackedEditsBuild["applied"]): RefusedEdit[] {
+  const named = (list: EditList, refused: readonly { index: number; reason: string }[]): RefusedEdit[] =>
+    refused.map(({ index, reason }) => ({ list, index, reason }));
+  return [
+    ...named("edits", applied.errors),
+    ...named("format_edits", applied.formatErrors),
+    ...named("paragraph_edits", applied.paragraphErrors),
+    ...named("row_edits", applied.rowErrors),
+    ...named("comment_edits", applied.commentErrors),
+  ];
+}
+
+/** The changes that get a row: a paragraph or table-row insert or delete is one pending change like a substitution, and its id is the one of its mark. */
+export function changesOf(applied: TrackedEditsBuild["applied"]) {
+  return [...applied.textChanges, ...applied.paragraphs, ...applied.rows];
+}
+
+/** What a person is shown before the changes are written: substitutions, then paragraphs, then table rows. */
+export function proposedChanges(applied: TrackedEditsBuild["applied"]): ProposedChange[] {
+  const view = (list: EditList, index: number, c: { deletedText: string; insertedText: string }) =>
+    ({ list, index, deleted_text: c.deletedText, inserted_text: c.insertedText });
+  return [
+    ...applied.textChanges.map((c) => view("edits", c.editIndex ?? 0, c)),
+    ...applied.paragraphs.map((c) => view("paragraph_edits", c.index, c)),
+    ...applied.rows.map((c) => view("row_edits", c.index, c)),
+  ];
+}
+
+/** What a change row holds of the change itself. */
+export function changeColumns(c: ReturnType<typeof changesOf>[number], originGrantId?: string) {
+  return {
+    change_id: c.id,
+    del_w_id: c.delId ?? null,
+    ins_w_id: c.insId ?? null,
+    deleted_text: c.deletedText,
+    inserted_text: c.insertedText,
+    context_before: c.contextBefore ?? "",
+    context_after: c.contextAfter ?? "",
+    reason: storedReason(c.reason),
+    ...(originGrantId ? { origin_grant_id: originGrantId } : {}),
+  };
+}
+
+export const editedVersionPath = (userId: string, documentId: string): string =>
+  `documents/${userId}/${documentId}/edits/${crypto.randomUUID().replace(/-/g, "")}.docx`;
+
+/**
+ * Inherit the filename from the most recent prior version so user-applied
+ * renames carry forward through further edits. Malformed legacy rows without a
+ * filename get a neutral placeholder, not the parent document filename. We
+ * intentionally do NOT append "[Edited Vn]": the version number is surfaced
+ * separately as a tag in the UI.
+ */
+export async function inheritedFilename(db: Db, documentId: string): Promise<string> {
+  const { data: prevRow } = await db
+    .from("document_versions")
+    .select("filename, created_at")
+    .eq("document_id", documentId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (prevRow?.filename as string | null)?.trim() || "Untitled document";
+}
+
+/** The version row an edit writes: who wrote it, what it was made on and what it stores. */
+export function editedVersion(args: {
+  authorship: VersionAuthorship;
+  baseVersionId?: string;
+  documentId: string;
+  storagePath: string;
+  filename: string;
+  bytes: Buffer;
+}): NewDocumentVersion {
+  return {
+    authorship: args.authorship,
+    ...(args.baseVersionId ? { base_version_id: args.baseVersionId } : {}),
+    document_id: args.documentId,
+    storage_path: args.storagePath,
+    source: "assistant_edit",
+    filename: args.filename,
+    file_type: "docx",
+    size_bytes: args.bytes.byteLength,
+    page_count: null,
+    content_sha256: contentSha256(args.bytes),
+  };
+}
+
+export function applyTrackedEditsToDocument(
+  params: EditParams & { simulate: true },
+): Promise<Simulation | EditRefusal>;
+export function applyTrackedEditsToDocument(params: EditParams): Promise<AppliedEdits | EditRefusal>;
+export async function applyTrackedEditsToDocument(
+  params: EditParams,
+): Promise<AppliedEdits | Simulation | EditRefusal> {
+  const { documentId, userId, edits, db, reuseVersion } = params;
+
+  const built = await buildTrackedEdits(params);
+  if (!built.ok) return built;
+  const { activeVersion, applied } = built;
+  const { bytes: editedBytes, errors, matches, formats, formatErrors, paragraphErrors, rowErrors, comments, commentErrors } = applied;
+  let versionFilename = activeVersion.filename?.trim() || "Untitled document";
   // Both answers leave before anything is asked of the store or written.
   if (params.simulate) {
+    const proposed = proposedChanges(applied);
     return {
       ok: true,
       simulated: edits.map((_, index) => {
@@ -268,29 +406,22 @@ export async function applyTrackedEditsToDocument(
           located: reasons.length === 0,
           matches: matches[index] ?? 0,
           reasons,
-          changes: textChanges
-            .filter((c) => c.editIndex === index)
-            .map((c) => ({ deleted_text: c.deletedText, inserted_text: c.insertedText })),
+          changes: proposed
+            .filter((c) => c.list === "edits" && c.index === index)
+            .map((c) => ({ deleted_text: c.deleted_text, inserted_text: c.inserted_text })),
         };
       }),
+      paragraph_changes: proposed.filter((c) => c.list === "paragraph_edits"),
+      row_changes: proposed.filter((c) => c.list === "row_edits"),
       paragraph_errors: paragraphErrors,
       row_errors: rowErrors,
       comment_errors: commentErrors,
     };
   }
-  const named = (list: EditList, refused: readonly { index: number; reason: string }[]): RefusedEdit[] =>
-    refused.map(({ index, reason }) => ({ list, index, reason }));
-  const failed = [
-    ...named("edits", errors),
-    ...named("format_edits", formatErrors),
-    ...named("paragraph_edits", paragraphErrors),
-    ...named("row_edits", rowErrors),
-    ...named("comment_edits", commentErrors),
-  ];
+  const failed = failedEdits(applied);
   if (params.allOrNothing && failed.length > 0)
     return { ok: false, code: "edit_not_applied", error: failed[0].reason, failed };
-  // A paragraph or table-row insert or delete is one pending change like a substitution: its id is the one of its mark.
-  const changes = [...textChanges, ...paragraphs, ...rows];
+  const changes = changesOf(applied);
 
   if (changes.length === 0 && formats.length === 0 && comments.length === 0) {
     return {
@@ -344,7 +475,7 @@ export async function applyTrackedEditsToDocument(
     if (activeVersion.id !== reuseVersion.versionId || activeVersion.storage_path !== reuseVersion.storagePath) {
       return { ok: false, error: "This document changed. Read the latest version and try again." };
     }
-    newPath = `documents/${userId}/${documentId}/edits/${crypto.randomUUID().replace(/-/g, "")}.docx`;
+    newPath = editedVersionPath(userId, documentId);
     versionRowId = reuseVersion.versionId;
     nextVersionNumber = reuseVersion.versionNumber;
 
@@ -369,8 +500,7 @@ export async function applyTrackedEditsToDocument(
   }
   if (!reused) {
     if (!newPath) {
-      const versionId = crypto.randomUUID().replace(/-/g, "");
-      newPath = `documents/${userId}/${documentId}/edits/${versionId}.docx`;
+      newPath = editedVersionPath(userId, documentId);
       await uploadFile(
         newPath,
         ab,
@@ -394,40 +524,21 @@ export async function applyTrackedEditsToDocument(
       }
     }
 
-    // Inherit the filename from the most recent prior version so
-    // user-applied renames carry forward through further edits. Malformed
-    // legacy rows without a filename get a neutral placeholder, not the
-    // parent document filename. We intentionally do NOT append "[Edited Vn]"
-    // — the version number is surfaced separately as a tag in the UI.
-    const { data: prevRow } = await db
-      .from("document_versions")
-      .select("filename, created_at")
-      .eq("document_id", documentId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    const inheritedFilename =
-      (prevRow?.filename as string | null)?.trim() || "Untitled document";
-    versionFilename = inheritedFilename;
+    versionFilename = await inheritedFilename(db, documentId);
 
-    const { data: versionRow, error: verErr } = await createDocumentVersion(db, {
+    const { data: versionRow, error: verErr } = await createDocumentVersion(db, editedVersion({
         // Written because its base was sealed: it keeps that seal.
         authorship: baseSealed && reuseVersion
           ? { kind: "copy", sourceVersionId: reuseVersion.versionId }
           : { kind: "author", userId },
         // Otherwise made from the version it read (the document's current
         // one): when that is held, so is this one.
-        ...(baseSealed && reuseVersion ? {} : { base_version_id: activeVersion.id }),
-        document_id: documentId,
-        storage_path: newPath,
-        source: "assistant_edit",
-
-        filename: inheritedFilename,
-        file_type: "docx",
-        size_bytes: editedBytes.byteLength,
-        page_count: null,
-        content_sha256: contentSha256(editedBytes),
-      }, { activate: false });
+        baseVersionId: baseSealed && reuseVersion ? undefined : activeVersion.id,
+        documentId,
+        storagePath: newPath,
+        filename: versionFilename,
+        bytes: editedBytes,
+      }), { activate: false });
     if (verErr || !versionRow) {
       // The document moved on after this edit was read: the version was
       // refused and nothing references the uploaded object.
@@ -445,16 +556,8 @@ export async function applyTrackedEditsToDocument(
   const editRows = changes.map((c) => ({
     document_id: documentId,
     version_id: versionRowId,
-    change_id: c.id,
-    del_w_id: c.delId ?? null,
-    ins_w_id: c.insId ?? null,
-    deleted_text: c.deletedText,
-    inserted_text: c.insertedText,
-    context_before: c.contextBefore ?? "",
-    context_after: c.contextAfter ?? "",
-    reason: storedReason(c.reason),
+    ...changeColumns(c, params.originGrantId),
     status: "pending" as const,
-    ...(params.originGrantId ? { origin_grant_id: params.originGrantId } : {}),
   }));
   const { data: insertedEdits, error: editsErr } = editRows.length === 0
     ? { data: [] as never[], error: null }
