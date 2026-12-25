@@ -14,6 +14,13 @@ const maybeDescribe = url && serviceKey ? describe : describe.skip;
 /** Stale threshold used by the calls below (seconds). */
 const STALE = 600;
 const STALE_AGO = new Date(Date.now() - (STALE + 60) * 1000).toISOString();
+// The stack suite shares one queue, and a claim takes the oldest due rows
+// first. Other files leave due rows behind (deleting a document queues the
+// cleanup of each of its versions), so a row of this file is due since long
+// before any of theirs: a claim reaches it however many rows the queue holds,
+// and a row that must NOT be claimed is not passed over just for being out of
+// reach.
+const DUE_LONG_AGO = "2000-01-01T00:00:00.000Z";
 
 maybeDescribe("db_jobs claim SQL", () => {
     let db: SupabaseClient;
@@ -22,7 +29,7 @@ maybeDescribe("db_jobs claim SQL", () => {
     const insertJob = async (row: Record<string, unknown>) => {
         const { data, error } = await db
             .from("db_jobs")
-            .insert({ kind: "stack.test", payload: {}, ...row })
+            .insert({ kind: "stack.test", payload: {}, run_at: DUE_LONG_AGO, ...row })
             .select("*")
             .single();
         if (error) throw new Error(error.message);
