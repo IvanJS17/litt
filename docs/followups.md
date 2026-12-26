@@ -50,24 +50,23 @@ Sections below that say a PR is pending or a test is flaky were written before t
 - the internal report of a failed tool call does not name the tool or the cause: the report line carries the
   operation `mcp.tool` and, when a service failed, the kind `mcp.service_failed`, nothing more.
 
-## Panel test (MCP Apps) (2026-12-24)
+## Pending-changes panel (MCP Apps) (2026-12-25)
 
-`show_panel_test`, `answer_panel_test` and the resource `ui://litt/panel-test.html`
-([`mcp-server.md`](mcp-server.md), «The panel test») are a temporary probe.
+`review_document_changes` shows the pending changes of a document in a panel
+([`mcp-server.md`](mcp-server.md), «The panel of pending changes»).
 
-**Open:**
+**Limits:**
 
-- remove the two tools and the resource when the real panel exists (`mcp.panel.ts`, `mcp.panel.view.ts`, the branch
-  and list entry in `mcp.resources.ts`, the catalog and key-class entries, the two labels, their tests and docs);
-- not established: whether a client needs to see a `ui://` resource in `resources/list`. The real panel's resource
-  should be listed or left out according to what clients are seen to need;
-- not established: by which channel (`content`, `structuredContent`, `_meta`) document text should travel to a
-  panel. It should reach the panel only by a channel that does not also give it to the model without the
-  untrusted-data mark;
-- not established: whether clients hide a `visibility: ["app"]` tool from the model. A real decision tool should be
-  safe when the model calls it, with its own confirmation;
-- the result size cap should count `structuredContent` and `_meta` before a tool puts anything but fixed text there
-  (today it measures `content`).
+- it has not been seen in ChatGPT or on a phone;
+- not established: what each application admits besides calling tools (the panel's diagnostics line says what it
+  declares);
+- the panel does not decide yet: accepting and rejecting is `resolve_document_changes`, in the conversation;
+- an application that gave `_meta` to its model would give it the changes' text, with its untrusted-data notice
+  but outside `content`;
+- the server cannot tell whether an application shows panels before it sends the panel's data;
+- the text around a change is the text recorded with it, which is the words the proposal gave to place the
+  change. The panel should show the text read from the document's own paragraph, so that the person never takes
+  other words for the document's.
 
 ## Connected apps (MCP v2, layer 2: withdrawing its own proposals) (2026-12-25)
 
@@ -94,7 +93,7 @@ on it» and «Accepting a change made on a pending insertion»):
   accepting it does not wait): by its marks it cannot be told from an unrelated one;
 - when the insertion to decide first has no card on screen (a connected application or another conversation
   proposed it), the person decides it in the document or through the connected application; the card's sentence
-  does not say which change it is, though the answer carries its `edit_id`;
+  does not say which change it is, though the answer carries its `edit_ids` (there can be several);
 - the sentence on a card whose accept was refused is of that action: after the page is loaded again the card is
   pending, with no sentence;
 - of two changes each made on the other, the one that is a substitution with its deletion inside the other's
