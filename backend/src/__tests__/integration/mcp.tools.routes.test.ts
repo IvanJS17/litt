@@ -1562,6 +1562,19 @@ describe("review_document_changes", () => {
         ...over,
     });
     const rows = (count: number, over: Record<string, unknown> = {}) => Array.from({ length: count }, (_, i) => pendingRow(i + 1, over));
+    /** The current file: a paragraph per row, with its mark between these words, whatever the row recorded. */
+    async function storeMarked(around: (n: number) => [string, string]) {
+        const paragraphs = tables().document_edits.map((row, i) => {
+            const [before, after] = around(i + 1);
+            row.ins_w_id = String(700 + i);
+            const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+            return `<w:p>${run(before)}<w:ins w:id="${700 + i}" w:author="Ana Prueba">${run("marca")}</w:ins>${run(after)}</w:p>`;
+        });
+        const zip = new JSZip();
+        zip.file("word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs.join("")}</w:body></w:document>`);
+        h.bytes.set("p/1", await zip.generateAsync({ type: "nodebuffer" }));
+    }
+    const inFile = (n: number): [string, string] => [`En el contrato ${n} el anticipo es de `, ` pesos a la firma ${n}.`];
     const sent = () => audits().filter((a) => a.action === "mcp.client_ai_egress").map((a) => (a.detail as { characters: number }).characters);
     const lengthOf = (...texts: string[]) => texts.reduce((total, text) => total + Array.from(text).length, 0);
 
@@ -1575,6 +1588,7 @@ describe("review_document_changes", () => {
 
     it("gives the model no document text: the change, its reason and its context travel in _meta", async () => {
         tables().document_edits = [pendingRow(1)];
+        await storeMarked(inFile);
         as("owner");
         const token = await connect();
 
@@ -1582,7 +1596,7 @@ describe("review_document_changes", () => {
 
         expect(result.isError).toBeFalsy();
         expect(result.structuredContent).toBeUndefined();
-        const texts = ["trescientos 1", "quinientos 1", "Importe acordado 1", "El anticipo 1 es de", "pesos al firmar el anexo 1"];
+        const texts = ["trescientos 1", "quinientos 1", "Importe acordado 1", "el anticipo es de", "pesos a la firma 1"];
         for (const text of texts) expect(JSON.stringify(result.content)).not.toContain(text);
         expect(JSON.stringify(result.content)).not.toContain(id(1));
         expect(content).toEqual({
@@ -1605,8 +1619,26 @@ describe("review_document_changes", () => {
             next_cursor: null,
         });
         expect(panel.changes).toEqual([
-            { number: 1, edit_id: id(1), withdrawable: false, deleted_text: "trescientos 1", inserted_text: "quinientos 1", reason: "Importe acordado 1", context_before: "El anticipo 1 es de ", context_after: " pesos al firmar el anexo 1." },
+            { number: 1, edit_id: id(1), withdrawable: false, deleted_text: "trescientos 1", inserted_text: "quinientos 1", reason: "Importe acordado 1", context_before: "En el contrato 1 el anticipo es de ", context_after: " pesos a la firma 1." },
         ]);
+        // The words recorded with the proposal are not the document's: they do not leave.
+        expect(JSON.stringify(result)).not.toContain("al firmar el anexo");
+        expect(JSON.stringify(result)).not.toContain("ins_w_id");
+        const [shown] = panel.changes;
+        expect(sent()).toEqual([lengthOf("trescientos 1", "quinientos 1", "Importe acordado 1", shown.context_before, shown.context_after)]);
+    });
+
+    it("shows the changes without the text around them when the file cannot be read", async () => {
+        tables().document_edits = [pendingRow(1, { ins_w_id: "700" })];
+        h.bytes.set("p/1", Buffer.from("not a Word file"));
+        as("owner");
+        const token = await connect();
+
+        const { result, panel } = await review(token, { document_id: DOC_PUBLIC });
+
+        expect(result.isError).toBeFalsy();
+        expect(panel.changes).toEqual([{ number: 1, edit_id: id(1), withdrawable: false, deleted_text: "trescientos 1", inserted_text: "quinientos 1", reason: "Importe acordado 1" }]);
+        expect(sent()).toEqual([lengthOf("trescientos 1", "quinientos 1", "Importe acordado 1")]);
     });
 
     it("speaks the person's language, and offers no decision to a person who may only read", async () => {
@@ -1625,7 +1657,8 @@ describe("review_document_changes", () => {
     it("cuts the text around a change at the end away from it, and records every character that leaves", async () => {
         const before = `${"a".repeat(200)} el anticipo es de `;
         const after = ` pesos al firmar ${"b".repeat(200)}`;
-        tables().document_edits = [pendingRow(1, { context_before: before, context_after: after })];
+        tables().document_edits = [pendingRow(1)];
+        await storeMarked(() => [before, after]);
         as("owner");
         const token = await connect();
 
@@ -1701,7 +1734,8 @@ describe("review_document_changes", () => {
         // Control characters take six: the page is made smaller instead of refused.
         ["a page that outgrows a reply once escaped", "\u0001".repeat(19_000), 1],
     ])("fits one reply with %s, and records only what it carries", async (_case, inserted_text, atLeast) => {
-        tables().document_edits = rows(50, { inserted_text, deleted_text: "", reason: "", context_before: '"'.repeat(160), context_after: '"'.repeat(160) });
+        tables().document_edits = rows(50, { inserted_text, deleted_text: "", reason: "" });
+        await storeMarked(() => ['"'.repeat(160), '"'.repeat(160)]);
         as("owner");
         const token = await connect();
 

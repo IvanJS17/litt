@@ -139,7 +139,7 @@ function renderChanges(changes: readonly Shown[], before = 0): string {
         .join("\n");
 }
 
-type Listed = Shown & { reason: string; own?: boolean; batch_id?: string };
+type Listed = Shown & { reason: string; own?: boolean; batch_id?: string; around?: { before: string; after: string } | null };
 
 /** A change as it is listed: cut to `max` characters only when it is larger than all of them. */
 function fitChange(change: Listed, max: number): { shown: Listed; chars: number; total: number } {
@@ -156,17 +156,6 @@ function fitChange(change: Listed, max: number): { shown: Listed; chars: number;
         shown: { ...change, deleted_text: deleted.slice(0, keptDeleted).join(""), inserted_text: inserted.slice(0, keptInserted).join("") },
         chars: max,
         total,
-    };
-}
-
-/** The text on each side of a change, cut at the end away from it. */
-function around(change: { context_before: string; context_after: string }): { context_before: string; context_after: string } {
-    const before = Array.from(change.context_before);
-    const after = Array.from(change.context_after);
-    const kept = PANEL_CONTEXT_CHARS - 1;
-    return {
-        context_before: before.length > PANEL_CONTEXT_CHARS ? `…${before.slice(-kept).join("")}` : change.context_before,
-        context_after: after.length > PANEL_CONTEXT_CHARS ? `${after.slice(0, kept).join("")}…` : change.context_after,
     };
 }
 
@@ -527,8 +516,11 @@ function decodeChangesCursor(cursor: string | undefined): ChangesCursor | null {
     throw invalidCursor();
 }
 
-/** The pending changes that follow the cursor, as this person and connection may see them. */
-async function readPendingChanges(args: { document_id: string; cursor?: string }, call: McpCall) {
+/**
+ * The pending changes that follow the cursor, as this person and connection may
+ * see them; with `around`, each with that much of its paragraph on each side.
+ */
+async function readPendingChanges(args: { document_id: string; cursor?: string }, call: McpCall, around?: number) {
     const cursor = decodeChangesCursor(args.cursor);
     const listed = await listPendingChanges(call.db, {
         documentId: args.document_id,
@@ -536,6 +528,7 @@ async function readPendingChanges(args: { document_id: string; cursor?: string }
         userEmail: await emailOf(call),
         after: cursor?.after,
         grantId: call.principal.grantId,
+        around,
     });
     if (!listed.ok) refuseChanges(listed, "list document changes");
     const data = listed.data;
@@ -548,18 +541,19 @@ async function readPendingChanges(args: { document_id: string; cursor?: string }
 /**
  * One page of them, the same for the list and the panel: which changes go, in
  * what order, within how many characters of change text, and the cursor that
- * follows. With `withContext` the text around each change goes too, and counts.
+ * follows. The text around a change, when it was read, goes too and counts.
  */
-function changesPage(pending: Awaited<ReturnType<typeof readPendingChanges>>, budget: number, withContext: boolean) {
+function changesPage(pending: Awaited<ReturnType<typeof readPendingChanges>>, budget: number) {
     const { data, mayWithdraw, before } = pending;
     const changes: {
         marks: { number: number; edit_id: string; withdrawable: boolean; batch_id?: string; clipped?: true; total_chars?: number };
         text: Listed;
-        context: ReturnType<typeof around> | null;
+        context: { context_before: string; context_after: string } | null;
     }[] = [];
     let characters = 0;
     for (const change of data.changes.slice(0, LIST_MAX)) {
-        const context = withContext ? around(change) : null;
+        // Only what was read from the file: never the words recorded with the proposal.
+        const context = change.around ? { context_before: change.around.before, context_after: change.around.after } : null;
         const beside = context ? Array.from(context.context_before).length + Array.from(context.context_after).length : 0;
         const fitted = fitChange(change, budget - beside);
         if (changes.length && characters + fitted.chars + beside > budget) break;
@@ -600,7 +594,7 @@ export const listDocumentChangesTool = defineMcpTool({
     handler: async (args, call) => {
         const pending = await readPendingChanges(args, call);
         const { data, mayWithdraw } = pending;
-        const page = changesPage(pending, MAX_SHOWN_CHANGE_CHARS, false);
+        const page = changesPage(pending, MAX_SHOWN_CHANGE_CHARS);
         const shown = page.changes;
         if (shown.length > 0) {
             await requireReleasable(call, args.document_id, data.version_id);
@@ -653,13 +647,13 @@ export const reviewDocumentChangesTool = defineMcpTool({
     resolveWorkspace: (args, call) => documentWorkspace(call, args.document_id),
     ui: { resourceUri: CHANGES_PANEL_URI },
     handler: async (args, call) => {
-        const pending = await readPendingChanges(args, call);
+        const pending = await readPendingChanges(args, call, PANEL_CONTEXT_CHARS);
         const { data, mayWithdraw } = pending;
         // Deciding takes what withdrawing takes: the right to edit, and no training stage.
         const canResolve = mayWithdraw;
         const locale = await readAnnexLocale(call.db, call.principal.userId);
         const reply = (budget: number) => {
-            const page = changesPage(pending, budget, true);
+            const page = changesPage(pending, budget);
             const output = {
                 ...mcpText({
                     document_id: args.document_id,

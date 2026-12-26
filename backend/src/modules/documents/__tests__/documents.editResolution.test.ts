@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { scriptedDb } from "../../../__tests__/helpers/scriptedDb";
-import { ExtractionBusyError } from "../../../lib/extraction/limits";
+import { ExtractionBusyError, ExtractionLimitError } from "../../../lib/extraction/limits";
 
 const storage = vi.hoisted(() => ({
   downloadFile: vi.fn(),
@@ -12,6 +12,17 @@ const storage = vi.hoisted(() => ({
 }));
 const docx = vi.hoisted(() => ({ resolveTrackedChange: vi.fn() }));
 const access = vi.hoisted(() => ({ ensureDocAccess: vi.fn() }));
+const reading = vi.hoisted(() => ({ readAroundBytes: vi.fn(), reportError: vi.fn() }));
+vi.mock("../../../lib/docxEditClient", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/docxEditClient")>()),
+  readAroundBytes: reading.readAroundBytes,
+}));
+// Counted, and still written: other cases read the report line.
+vi.mock("../../../lib/observability/report", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../../lib/observability/report")>();
+  reading.reportError.mockImplementation(original.reportError);
+  return { ...original, reportError: reading.reportError };
+});
 const perm = vi.hoisted(() => ({ can: vi.fn(() => true) }));
 vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../lib/storageQuota")>()),
@@ -120,6 +131,52 @@ describe("listing the pending changes", () => {
     access.ensureDocAccess.mockResolvedValue({ ok: false });
     const stranger = scriptedDb([{ table: "documents", data: DOC }]);
     expect(await listPendingChanges(stranger.db, { documentId: "doc-1", userId: "user-3" })).toMatchObject({ ok: false, kind: "not_found" });
+  });
+});
+
+describe("the text around the pending changes", () => {
+  const rows = ROWS.map((r, i) => ({ ...r, change_id: `c${i}`, deleted_text: "300", inserted_text: "500", context_before: "lo que dijo quien propuso ", context_after: "", reason: null, created_at: `2026-11-05T10:00:0${i}Z` }));
+  const list = async (around?: number) => {
+    access.ensureDocAccess.mockResolvedValue({ ok: true, projectRole: "editor" });
+    const fake = scriptedDb([{ table: "documents", data: DOC }, { table: "document_edits", data: rows }]);
+    const listed = await listPendingChanges(fake.db, { documentId: "doc-1", userId: "user-1", ...(around ? { around } : {}) });
+    if (!listed.ok) throw new Error("not listed");
+    return listed.data.changes;
+  };
+
+  it("is not read, and the file not downloaded, unless it is asked for", async () => {
+    const changes = await list();
+
+    expect(storage.downloadFile).not.toHaveBeenCalled();
+    expect(reading.readAroundBytes).not.toHaveBeenCalled();
+    expect(changes.map((c) => "around" in c)).toEqual([false, false]);
+  });
+
+  it("is read from one download, by the marks of each change, and no mark goes out", async () => {
+    storage.downloadFile.mockResolvedValue(new Uint8Array([1, 2, 3]).buffer);
+    reading.readAroundBytes.mockResolvedValue([{ before: "Alfa paga ", after: " pesos." }, null]);
+
+    const changes = await list(160);
+
+    expect(storage.downloadFile).toHaveBeenCalledTimes(1);
+    expect(reading.readAroundBytes).toHaveBeenCalledWith(expect.any(Buffer), [["d1", "i1"], ["i2"]], 160);
+    expect(changes.map((c) => c.around)).toEqual([{ before: "Alfa paga ", after: " pesos." }, null]);
+    expect(JSON.stringify(changes)).not.toMatch(/w_id|"d1"|"i1"/);
+  });
+
+  it.each([
+    ["the file cannot be downloaded", () => storage.downloadFile.mockRejectedValue(new Error("storage down")), 1],
+    ["the file is not there", () => storage.downloadFile.mockResolvedValue(null), 1],
+    ["the file cannot be read", () => { storage.downloadFile.mockResolvedValue(new Uint8Array([1]).buffer); reading.readAroundBytes.mockRejectedValue(new Error("not a zip")); }, 1],
+    ["the file is too large", () => { storage.downloadFile.mockResolvedValue(new Uint8Array([1]).buffer); reading.readAroundBytes.mockRejectedValue(new ExtractionLimitError("memory")); }, 0],
+    ["reading is busy", () => { storage.downloadFile.mockResolvedValue(new Uint8Array([1]).buffer); reading.readAroundBytes.mockRejectedValue(new ExtractionBusyError()); }, 0],
+  ])("lists the changes without it when %s", async (_when, break_, reports) => {
+    break_();
+
+    const changes = await list(160);
+
+    expect(changes.map((c) => c.around)).toEqual([null, null]);
+    expect(reading.reportError).toHaveBeenCalledTimes(reports);
   });
 });
 
