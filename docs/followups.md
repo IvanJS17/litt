@@ -83,20 +83,24 @@ Sections below that say a PR is pending or a test is flaky were written before t
 
 ## Rejecting an insertion that has changes made on it (2026-12-25)
 
-**Open** (the rule is in [document-editing.md](document-editing.md), «Rejecting an insertion that has changes made
-on it»):
+**Open** (the rules are in [document-editing.md](document-editing.md), «Rejecting an insertion that has changes made
+on it» and «Accepting a change made on a pending insertion»):
 
-- accepting a change made on an insertion and then rejecting the insertion still keeps the text of the accepted
-  change, which by then reads as text of its own;
-- accepting a deletion that covers the words of a pending insertion leaves the insertion pending with a space;
-- an insertion typed right at the edge of another one is not closed with it: by its marks it cannot be told from an
-  unrelated one;
-- a decision taken inside the viewer (right-click) and one taken by the Word add-in do not go through this rule;
+- a document where a change made on a still pending insertion was already accepted is not repaired: its words read
+  as text of their own and stay if the insertion is rejected;
+- accepting a deletion that covers the words of an insertion with no record in LiTT (another person's, made in
+  Word) leaves that insertion in the file with a space;
+- an insertion typed right at the edge of another one does not depend on it (it is not closed with it, and
+  accepting it does not wait): by its marks it cannot be told from an unrelated one;
+- when the insertion to decide first has no card on screen (a connected application or another conversation
+  proposed it), the person decides it in the document or through the connected application;
+- a decision taken inside the viewer (right-click) and one taken by the Word add-in do not go through these rules,
+  of rejecting and of accepting;
 - rows left half done before the rule are not repaired (counted on 2026-12-25, after deploy `20261225h`: of 78
   pending changes, 1 with one of its two marks and 1 with none);
-- a deletion written **beside** the parts of an insertion instead of inside it, or an insertion inside such a
-  deletion, is not taken as made on the insertion. Word nests the deletion, which is the form covered; another
-  editor may save it this way;
+- a deletion written **beside** the parts of an insertion instead of inside it is not taken as made on the
+  insertion: by its marks it cannot be told from a deletion of the document's own text. An insertion inside such a
+  deletion is taken. Word nests the deletion, which is the form covered; another editor may save it the other way;
 - the note on a closed card lasts until the page is loaded again; the card stays rejected;
 - a tracked change that has no record in LiTT (made in Word by someone else) on an insertion is not closed with
   it: what of it sat inside the insertion leaves with it, and what sat outside stays in the file as that person's

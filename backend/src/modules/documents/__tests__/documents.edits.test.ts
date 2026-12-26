@@ -214,6 +214,25 @@ describe("resolving a tracked edit", () => {
     fake.done();
   });
 
+  it.each([
+    ["edit-2 first", ["w-del-2", "w-ins-2"], ["edit-2"]],
+    ["both of a chain first", ["w-del-2", "w-ins-2", "w-ins-3"], ["edit-2", "edit-3"]],
+  ])("is refused with decide_first and writes nothing when the change was made on a pending insertion: %s", async (_how, madeOnPendingIds, named) => {
+    arrange();
+    docx.resolveTrackedChange.mockResolvedValue({ bytes: new Uint8Array([9]), found: true, madeOnPendingIds });
+    const fake = scriptedDb([
+      ...read.slice(0, 2),
+      { table: "document_edits", data: [{ id: "edit-2", del_w_id: "w-del-2", ins_w_id: "w-ins-2" }, { id: "edit-3", del_w_id: null, ins_w_id: "w-ins-3" }] },
+      { table: "document_edits", data: [] },
+    ]);
+
+    expect(await run(fake.db)).toEqual({ ok: false, status: 409, code: "decide_first", detail: expect.any(String), edit_ids: named });
+    expect(storage.uploadFile).not.toHaveBeenCalled();
+    expect(quota.requireStorageRoom).not.toHaveBeenCalled();
+    expect(fake.calls.some(call => call.op === "update" || call.op === "rpc")).toBe(false);
+    fake.done();
+  });
+
   it("names nothing closed when the decision closed only what was asked", async () => {
     arrange();
     const fake = scriptedDb([...read, ...newVersion(), ...recorded]);

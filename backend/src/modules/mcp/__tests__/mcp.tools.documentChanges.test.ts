@@ -342,6 +342,39 @@ describe("resolve_document_changes: nothing is decided without the confirmation"
 
 describe("resolve_document_changes: what the decision would close too", () => {
     const reject = (args: object = {}) => call("resolve_document_changes", { document_id: DOC_ID, action: "reject", edit_ids: [E1], ...args });
+    const waiting = {
+        ok: false,
+        kind: "conflict",
+        code: "decide_first",
+        detail: `These changes were made on the text of 1 change(s) still pending: ${E3}. Nothing was written.`,
+    };
+
+    const accepting = (args: object = {}) => call("resolve_document_changes", { document_id: DOC_ID, action: "accept", edit_ids: [E1], ...args });
+
+    it("gives no confirmation for a change that waits for another, and says which and what to do", async () => {
+        h.plan.mockResolvedValue(waiting);
+
+        const { error, body } = await accepting();
+
+        expect(error).toBe(true);
+        expect(body).toMatchObject({ code: "decide_first", detail: waiting.detail });
+        expect(body.suggested_action).toContain("call again with their edit_ids added to accept them together, or decide them first");
+        expect(body).not.toHaveProperty("confirm_token");
+        expect(h.resolve).not.toHaveBeenCalled();
+        expect(h.inserts.some((i) => i.row.action === "mcp.client_ai_egress")).toBe(false);
+    });
+
+    it("says the same when the second step is the one refused", async () => {
+        const { body: first } = await accepting();
+        h.resolve.mockResolvedValue(waiting);
+
+        const { error, body } = await accepting({ confirm: first.confirm_token });
+
+        expect(error).toBe(true);
+        expect(body.code).toBe("decide_first");
+        expect(body.suggested_action).toContain("decide them first");
+    });
+
     const closing = (...ids: string[]) => h.plan.mockResolvedValue({ ok: true, data: { closedEditIds: ids } });
     const egressed = () => h.inserts.filter((i) => i.row.action === "mcp.client_ai_egress").map((i) => (i.row.detail as { characters: number }).characters);
 

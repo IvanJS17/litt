@@ -1,7 +1,7 @@
 // The tools /mcp offers. Each one is declared with defineMcpTool in a
 // mcp.tools.<topic>.ts file (context, matters, documents, uploads, playbooks,
 // tabular, chat, projectChats, tabularChats, firmProfile, donna, requests, skills,
-// documentOps, scans, documentChanges, documentBatch, documentComments, versionLabel, organize, sharing, exportDocuments, playbookWrites, trash) or, for the panel
+// documentOps, scans, documentChanges, documentBatch, documentComments, versionLabel, organize, sharing, exportDocuments, playbookWrites, playbookDraft, documentOutline, trash) or, for the panel
 // test, in mcp.panel.ts, and listed here. They get scope enforcement, the
 // per-grant budget, the live workspace check and the audit from mcp.tools.ts.
 

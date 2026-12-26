@@ -252,6 +252,8 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     clean_copy_unavailable: "unavailable",
     // Deciding on a tracked change while another large file is being read.
     edit_unavailable: "unavailable",
+    // A change made on the text of one still pending is accepted after it: reloading does not help.
+    decide_first: "conflict",
     // Scan reading with the owner\'s own LandingAI key: a refused key, an empty
     // account, a file it will not read or a missing key are fixed by the
     // person, not by retrying; LandingAI being down is not.

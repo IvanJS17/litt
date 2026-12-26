@@ -1374,76 +1374,150 @@ const revisionId = (node: XNode): string => String(elAttrs(node)["@_w:id"] ?? ""
 const isMarkerRun = (node: XNode): boolean =>
     elName(node) === "w:r" && elChildren(node).every((c) => !elName(c) || elName(c) === "w:rPr" || ZERO_WIDTH.has(elName(c)!));
 
+/** The positions of one sequence, from `from` up to `to` (not included), that are on an insertion. */
+type Span = { lane: number; from: number; to: number };
+/** Under this key, the positions of one id in one of the sequences `insertionIndex` reads. */
+const spotsKey = (lane: number, id: string): string => `${lane} ${id}`;
+
+function addTo<T>(map: Map<string, T[]>, key: string, value: T): void {
+    const list = map.get(key);
+    if (list) list.push(value);
+    else map.set(key, [value]);
+}
+
 /**
- * For each w:ins / w:del id, the ids of the insertions that change was made on: a mark inside an
- * insertion, or an insertion typed between two parts of another one (same w:id, nothing but other
- * tracked changes and markers between them). Only these two elements are compared: comments and
- * bookmarks number their own. A paragraph or a row whose insertion is being rejected is not looked
+ * Where each tracked change stands with respect to the insertions, for deciding what was made on
+ * which. The first sequence is every w:ins / w:del in document order: an insertion spans what is inside
+ * it. Each other sequence is a run of insertions that follow one another (nothing but tracked changes
+ * and markers between them), with those inside a deletion written there: an insertion spans what lies
+ * between its first and last part. Only w:ins and w:del are read: comments and bookmarks number their
+ * own. The insertion that marks a paragraph or a row is not one that the words inside were made on:
+ * rejecting it removes them all. A paragraph or a row whose insertion is in `leaving` is not looked
  * into: it leaves with all it holds, which `removedIds` reports.
  */
-function insertionsUnder(doc: XNode[], rejected: ReadonlySet<string>): Map<string, Set<string>> {
-    const under = new Map<string, Set<string>>();
-    const note = (id: string, insertion: string) => {
-        const found = under.get(id);
-        if (found) found.add(insertion);
-        else under.set(id, new Set([insertion]));
+function insertionIndex(doc: XNode[], leaving: ReadonlySet<string>) {
+    const lanes: string[][] = [[]];
+    // Each list is in ascending order: a sequence only grows at its end.
+    const spots = new Map<string, number[]>();
+    const spans = new Map<string, Span[]>();
+    const place = (lane: number, id: string) => addTo(spots, spotsKey(lane, id), lanes[lane].push(id) - 1);
+    const span = (id: string, lane: number, from: number, to: number) => {
+        if (from < to) addTo(spans, id, { lane, from, to });
     };
-    const visit = (node: XNode, around: string[]) => {
+    const visit = (node: XNode, containers: ReadonlySet<string>) => {
         const name = elName(node);
         if (!name) return;
+        let within = containers;
         if (name === "w:p" || name === "w:tr") {
             const marks = name === "w:p" ? paragraphMarks(node) : rowMarks(node);
-            if (marks.some((mark) => mark.kind === "w:ins" && rejected.has(mark.id))) return;
+            const inserted = marks.filter((mark) => mark.kind === "w:ins").map((mark) => mark.id);
+            if (inserted.some((id) => leaving.has(id))) return;
+            if (inserted.length) within = new Set([...containers, ...inserted]);
         }
-        let within = around;
-        if (name === "w:ins" || name === "w:del") {
-            const id = revisionId(node);
-            for (const insertion of around) note(id, insertion);
-            if (name === "w:ins") within = [...around, id];
-        }
-        // The insertions that follow one another here, to see which one has another in its middle.
-        let stretch: string[] = [];
+        const id = name === "w:ins" || name === "w:del" ? revisionId(node) : null;
+        if (id !== null) place(0, id);
+        const inside = lanes[0].length;
+        // `part` is false for an insertion inside a deletion: it can lie between two parts, not be one.
+        let run: { id: string; part: boolean }[] = [];
         const close = () => {
-            const last = new Map(stretch.map((id, at) => [id, at]));
-            const seen = new Set<string>();
-            stretch.forEach((host, at) => {
-                if (seen.has(host)) return;
-                seen.add(host);
-                for (let between = at + 1; between < last.get(host)!; between++)
-                    if (stretch[between] !== host) note(stretch[between], host);
-            });
-            stretch = [];
+            // Two parts and something between them: three at least.
+            if (run.length > 2) {
+                const lane = lanes.push([]) - 1;
+                const ends = new Map<string, { first: number; last: number }>();
+                run.forEach((entry, at) => {
+                    place(lane, entry.id);
+                    if (entry.part) ends.set(entry.id, { first: ends.get(entry.id)?.first ?? at, last: at });
+                });
+                for (const [host, { first, last }] of ends) if (!within.has(host)) span(host, lane, first + 1, last);
+            }
+            run = [];
         };
         for (const child of elChildren(node)) {
             const childName = elName(child);
-            if (childName === "w:ins") stretch.push(revisionId(child));
-            else if (childName && childName !== "w:del" && !ZERO_WIDTH.has(childName) && !isMarkerRun(child)) close();
+            if (childName === "w:ins") run.push({ id: revisionId(child), part: true });
+            else if (childName === "w:del") {
+                for (const held of elChildren(child)) if (elName(held) === "w:ins") run.push({ id: revisionId(held), part: false });
+            } else if (childName && !ZERO_WIDTH.has(childName) && !isMarkerRun(child)) close();
             visit(child, within);
         }
         close();
+        if (name === "w:ins" && !within.has(id!)) span(id!, 0, inside, lanes[0].length);
     };
-    for (const top of doc) visit(top, []);
-    return under;
+    for (const top of doc) visit(top, new Set());
+    return { lanes, spots, spans };
 }
 
 /**
  * The marks of the other pending changes made on an insertion being rejected. Rejecting it takes the
- * words they were made on, so each of them is rejected whole, and so is what was made on those.
+ * words they were made on, so each of them is rejected whole, and so is what was made on those. Each
+ * position is read once, however many insertions span it.
  */
 function marksMadeOn(doc: XNode[], asked: ReadonlySet<string>, others: string[][]): string[] {
-    const under = insertionsUnder(doc, asked);
-    const rejected = new Set(asked);
+    const { lanes, spans } = insertionIndex(doc, asked);
+    const changesOf = new Map<string, string[][]>();
+    for (const change of others) for (const id of change) addTo(changesOf, id, change);
+    // For each sequence, where to jump from a position to the next one not read yet.
+    const jumps = lanes.map((ids) => Array.from({ length: ids.length + 1 }, (_, at) => at));
+    const unread = (jump: number[], at: number) => {
+        while (jump[at] !== at) at = jump[at] = jump[jump[at]];
+        return at;
+    };
+    const queue = [...asked];
+    const taken = new Set<string[]>();
     const added: string[] = [];
-    let left = others;
-    for (;;) {
-        const made = left.filter((change) => change.some((id) => [...(under.get(id) ?? [])].some((insertion) => rejected.has(insertion))));
-        if (!made.length) return added;
-        for (const id of made.flat()) {
-            rejected.add(id);
-            added.push(id);
+    for (let next = 0; next < queue.length; next++) {
+        for (const { lane, from, to } of spans.get(queue[next]) ?? []) {
+            for (let at = unread(jumps[lane], from); at < to; at = unread(jumps[lane], at + 1)) {
+                jumps[lane][at] = at + 1;
+                for (const change of changesOf.get(lanes[lane][at]) ?? []) {
+                    if (taken.has(change)) continue;
+                    taken.add(change);
+                    for (const id of change) {
+                        queue.push(id);
+                        added.push(id);
+                    }
+                }
+            }
         }
-        left = left.filter((change) => !made.includes(change));
     }
+    return added;
+}
+
+/**
+ * The marks of the other pending changes on whose insertions the accepted ones were made, and of those
+ * under them: accepted first, a change would leave its words outside an insertion still to be decided.
+ * Of two changes each made on the other, neither waits for the other. A span is looked up among a
+ * change's positions, not compared with each of them.
+ */
+function marksBeneath(doc: XNode[], asked: ReadonlySet<string>, others: string[][]): string[] {
+    const { spots, spans } = insertionIndex(doc, new Set());
+    const within = (guest: string, { lane, from, to }: Span): boolean => {
+        const at = spots.get(spotsKey(lane, guest)) ?? [];
+        let low = 0;
+        let high = at.length;
+        while (low < high) {
+            const middle = (low + high) >> 1;
+            if (at[middle] < from) low = middle + 1;
+            else high = middle;
+        }
+        return low < at.length && at[low] < to;
+    };
+    const holds = (hosts: string[], guests: string[]) =>
+        hosts.some((host) => spans.get(host)?.some((span) => guests.some((guest) => guest !== host && within(guest, span))));
+    const queue = [...asked].map((id) => [id]);
+    let waiting = others;
+    const beneath: string[] = [];
+    for (let next = 0; next < queue.length && waiting.length; next++) {
+        const change = queue[next];
+        const found = new Set(waiting.filter((other) => holds(other, change) && !holds(change, other)));
+        if (!found.size) continue;
+        waiting = waiting.filter((other) => !found.has(other));
+        for (const other of found) {
+            queue.push(other);
+            for (const id of other) beneath.push(id);
+        }
+    }
+    return beneath;
 }
 
 /**
@@ -1455,10 +1529,12 @@ function resolveInTree(
     changeIds: string[],
     mode: "accept" | "reject",
     otherPending: string[][],
-): { found: boolean; foundIds: string[]; removedIds: string[]; rejectedWithIds: string[] } {
+): { found: boolean; foundIds: string[]; removedIds: string[]; rejectedWithIds: string[]; madeOnPendingIds: string[] } {
     const askedIds = new Set(changeIds.map((s) => String(s)));
     const others = otherPending.map((change) => change.map((s) => String(s)));
     const rejectedWithIds = mode === "reject" && others.length ? marksMadeOn(doc, askedIds, others) : [];
+    // Read before the file is rewritten; the caller decides what to do with it.
+    const madeOnPendingIds = mode === "accept" && others.length ? marksBeneath(doc, askedIds, others) : [];
     const ids = new Set([...askedIds, ...rejectedWithIds]);
     const taken = new Set(rejectedWithIds);
     let touched = false;
@@ -1546,7 +1622,7 @@ function resolveInTree(
         setChildren(top, rewrite(docKids));
     }
 
-    return { found: touched, foundIds: [...matched].filter((id) => askedIds.has(id)), removedIds: [...asked.removed], rejectedWithIds };
+    return { found: touched, foundIds: [...matched].filter((id) => askedIds.has(id)), removedIds: [...asked.removed], rejectedWithIds, madeOnPendingIds };
 }
 
 /** A tracked insertion or deletion that marks a whole element, and the list that holds its marker. */
@@ -1705,15 +1781,16 @@ function unwrapDelText(n: XNode): XNode {
 /**
  * Accepts or rejects the changes with these ids. `otherPending` holds the ids of each of the document's
  * other pending changes, one list per change: deciding a paragraph does not take them as its own,
- * `removedIds` says which of them left the file with a paragraph or a row that was removed, and
- * `rejectedWithIds` which were rejected too because they had been made on a rejected insertion.
+ * `removedIds` says which of them left the file with a paragraph or a row that was removed,
+ * `rejectedWithIds` which were rejected too because they had been made on a rejected insertion, and,
+ * on an accept, `madeOnPendingIds` which of them the accepted ones were made on.
  */
 export async function resolveTrackedChange(
     bytes: Buffer,
     changeIds: string[],
     mode: "accept" | "reject",
     otherPending: string[][] = [],
-): Promise<{ bytes: Buffer; found: boolean; foundIds: string[]; removedIds?: string[]; rejectedWithIds?: string[]; tooLarge?: true }> {
+): Promise<{ bytes: Buffer; found: boolean; foundIds: string[]; removedIds?: string[]; rejectedWithIds?: string[]; madeOnPendingIds?: string[]; tooLarge?: true }> {
     const zip = await JSZip.loadAsync(bytes);
     const docXmlFile = getZipEntry(zip, "word/document.xml");
     if (!docXmlFile) throw new Error("document.xml missing from docx");
@@ -1723,7 +1800,7 @@ export async function resolveTrackedChange(
     const parser = createParser();
     const tree = parser.parse(docXmlRaw) as XNode[];
 
-    const { found, foundIds, removedIds, rejectedWithIds } = resolveInTree(tree, changeIds, mode, otherPending);
+    const { found, foundIds, removedIds, rejectedWithIds, madeOnPendingIds } = resolveInTree(tree, changeIds, mode, otherPending);
 
     const builder = createBuilder();
     const rebuilt = ensureXmlDeclaration(builder.build(tree));
@@ -1732,7 +1809,7 @@ export async function resolveTrackedChange(
         type: "nodebuffer",
         compression: "DEFLATE",
     });
-    return { bytes: out, found, foundIds, removedIds, rejectedWithIds };
+    return { bytes: out, found, foundIds, removedIds, rejectedWithIds, madeOnPendingIds };
 }
 
 // ---------------------------------------------------------------------------

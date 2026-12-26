@@ -812,7 +812,7 @@ async function handleEditResolution(
         if (result.error) return void sendInternalError(res, result.error);
         return void res
             .status(result.status ?? 404)
-            .json({ ...(result.code ? { code: result.code } : {}), detail: result.detail });
+            .json({ ...(result.code ? { code: result.code } : {}), detail: result.detail, ...(result.edit_ids ? { edit_ids: result.edit_ids } : {}) });
     }
     res.json(result.body);
 }

@@ -73,6 +73,21 @@ describe("EditCard: only what the person can do, and nothing fails silently", ()
         await waitFor(() => expect(screen.queryByText(/Couldn't save reject/)).toBeNull());
     });
 
+    it("a change that waits for another says which to decide first, stays pending and keeps its buttons", async () => {
+        resolveDocumentEdit.mockRejectedValueOnce(refusal(409, "decide_first"));
+        const onResolved = vi.fn();
+        render(<EditCard annotation={annotation} onResolved={onResolved} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+
+        const line = await screen.findByRole("status");
+        expect(line).toHaveTextContent("Couldn't save accept — reverted. This change was made on the text of another change that is still pending. Decide that one first; if you do not see its card, decide it in the document.");
+        expect(line).toHaveClass("text-gray-600");
+        expect(onResolved).not.toHaveBeenCalled();
+        await waitFor(() => expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled());
+        expect(screen.getByRole("button", { name: "Reject" })).toBeEnabled();
+    });
+
     it("shows the change as the whole figure: «$12,500.00 → $13,000.00», not the digits that differ", () => {
         const { container } = render(<EditCard annotation={annotation} />);
         expect(container.querySelector("del")).toHaveTextContent("$12,500.00");

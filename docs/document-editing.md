@@ -180,7 +180,7 @@ not Word's: the prompt tells the model to update those.
 
 A paragraph proposed as inserted or deleted is a **container**: it is decided by the id of its paragraph
 mark, and deciding it decides only what is its own (`resolveContainer`, `lib/docxTrackedChanges.ts`). Both
-decision routes (the web card, `documents.edits.ts`, and the batch of the connected tools,
+decision routes (the web card, `documents.edits.ts`, and the connected tools' decisions and withdrawals,
 `documents.editResolution.ts`) give the resolver the ids of the document's other pending changes, one list per change
 (`del_w_id` / `ins_w_id` of each `pending` row that is not being decided).
 
@@ -222,10 +222,11 @@ and with the same record; the answer names them. A change is made on a rejected 
 - one of its marks is **inside** that `w:ins` (a deletion of some of its words, or a substitution that starts or
   ends there, also one that reaches text outside it), or
 - one of its own insertions sits **between two parts** of that `w:ins` (same `w:id`, with only other tracked
-  changes and markers that show nothing between them): text typed in its middle.
+  changes and markers that show nothing between them): text typed in its middle. An insertion that is inside a
+  deletion written between those parts counts too (a file another editor saved).
 
 It repeats until nothing more is found, so a change made on such a change goes too. Only `w:ins` and `w:del` are
-compared, by their `w:id` (`insertionsUnder` / `marksMadeOn`, `lib/docxTrackedChanges.ts`); the engine takes the
+compared, by their `w:id` (`insertionIndex` / `marksMadeOn`, `lib/docxTrackedChanges.ts`); the engine takes the
 document's other pending changes one list of ids per change and reports what it rejected this way in
 `rejectedWithIds`, apart from `removedIds` (what left with a paragraph or a row).
 
@@ -244,6 +245,37 @@ rejected text leaves with it.
   another connection's or person's, `withdraw_together` when it is the connection's own.
 
 The limits are in [followups.md](followups.md).
+
+## Accepting a change made on a pending insertion
+
+A change made on the words of a pending insertion is accepted **after** that insertion, or **together** with it.
+Accepted first, its words would read as text of their own and stay if the insertion were rejected later: with «300»
+→ «350» and then «350» → «360», accepting the second and rejecting the first would leave «360300».
+
+**Refused:** accepting a change made on the insertion of another pending change that has a record and is not
+accepted in the same decision. «Made on» is the test of the section above, followed down the chain: with C made on
+B and B on A, accepting C alone waits for B and A, and accepting A and C waits for B. A change that only deletes
+words inside the insertion waits too.
+
+**Not refused:**
+
+- rejecting, always;
+- accepting both together, or the insertion first and the change after it;
+- a change made on an insertion that has no record in LiTT (a counterparty's, made in Word): accepted as before;
+- a change inside a paragraph or a table row proposed as a whole: the mark of that paragraph or row does not count,
+  since rejecting it removes everything in it;
+- two changes each made on the other (interleaved parts, only in a file another editor saved): neither waits.
+
+**What each path answers**, writing nothing:
+
+- the web card: 409 with the code `decide_first` and the `edit_ids` to decide first. The card says so and stays
+  pending; «Aceptar todo» goes on with the other cards;
+- `resolve_document_changes`: the first step answers `decide_first`, naming them (at most 20), and gives no
+  confirmation. `all: true` and a change asked together with its insertion are not refused;
+- the withdrawals only reject.
+
+The engine only reports (`madeOnPendingIds`, `marksBeneath` in `lib/docxTrackedChanges.ts`); the services refuse
+(`documents.edits.ts`, `documents.editResolution.ts`).
 
 ## Table rows
 

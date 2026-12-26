@@ -95,6 +95,18 @@ export async function closeRemovedChanges(
     return [];
 }
 
+/**
+ * A change made on the words of an insertion that is still pending is accepted after it, or together
+ * with it: accepted first, its words would stay if that insertion were rejected later.
+ */
+export const DECIDE_FIRST_CODE = "decide_first";
+
+/** The other pending changes an accept waits for: those holding one of the marks the engine reports. */
+export function changesToDecideFirst(others: readonly ChangeMarks[], madeOnPendingIds: readonly string[]): string[] {
+    const beneath = new Set(madeOnPendingIds);
+    return others.filter((row) => wIdsOf(row).some((id) => beneath.has(id))).map((row) => row.id);
+}
+
 // ---------------------------------------------------------------------------
 // Accept / reject a tracked-change edit
 // ---------------------------------------------------------------------------
@@ -104,7 +116,8 @@ export type ResolveVia = "web" | "word" | "mcp" | "mcp_withdrawal";
 
 type ResolveEditResult =
     | { ok: true; body: Record<string, unknown> }
-    | { ok: false; detail: string; status?: number; code?: string; error?: unknown };
+    /** `edit_ids`: with `decide_first`, the changes to decide before this one. */
+    | { ok: false; detail: string; status?: number; code?: string; edit_ids?: string[]; error?: unknown };
 
 // Each lost swap means exactly one competing review landed, so N reviews fired
 // together need up to N attempts. Five covers a burst of clicks; the short,
@@ -260,7 +273,7 @@ async function resolveEditOnce(
     });
     if (resolved === "busy") return EDITING_BUSY;
     if (!resolved) return { ok: false, detail: "Document bytes not available" };
-    const { bytes: resolvedBytes, found, removedIds, rejectedWithIds, tooLarge } = resolved;
+    const { bytes: resolvedBytes, found, removedIds, rejectedWithIds, madeOnPendingIds, tooLarge } = resolved;
     if (tooLarge)
         return { ok: false, status: 413, detail: "The document is too large to edit here." };
     devLog(`[edit-resolution] resolveTrackedChange result`, {
@@ -309,6 +322,16 @@ async function resolveEditOnce(
         devLog(`[edit-resolution] returning not-found payload`, payload);
         return { ok: true, body: payload };
     }
+
+    const decideFirst = changesToDecideFirst(others, madeOnPendingIds);
+    if (decideFirst.length)
+        return {
+            ok: false,
+            status: 409,
+            code: DECIDE_FIRST_CODE,
+            detail: "This change was made on the text of another change that is still pending. Decide that one first.",
+            edit_ids: decideFirst,
+        };
 
     // The decision never rewrites a version: it is written as the next one, on
     // top of the version that carried the change, which stays as it was (with

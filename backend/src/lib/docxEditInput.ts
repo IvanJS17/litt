@@ -222,6 +222,8 @@ export interface DocxEditSummary {
     removedIds?: string[];
     /** resolve: the ids of the other pending changes rejected too, made on a rejected insertion. */
     rejectedWithIds?: string[];
+    /** resolve, on an accept: the ids of the other pending changes the asked ones were made on. */
+    madeOnPendingIds?: string[];
     tooLarge?: boolean;
     /** cleanCopy: how many tracked changes and comments the copy lost. */
     accepted?: number;

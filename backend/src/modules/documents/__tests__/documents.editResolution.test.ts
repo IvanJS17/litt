@@ -328,6 +328,40 @@ describe("deciding several changes at once", () => {
     fake.done();
   });
 
+  const waiting = () =>
+    docx.resolveTrackedChange.mockResolvedValue({ bytes: new Uint8Array([5]), found: true, foundIds: ["d1", "i1", "i2"], madeOnPendingIds: ["d8", "i8"] });
+
+  it("is refused with decide_first, naming the changes to decide first, and writes nothing", async () => {
+    arrange();
+    waiting();
+    const fake = scriptedDb(reading());
+
+    const refused = await resolveChanges(fake.db, { ...base, mode: "accept", editIds: ["e1", "e2"] });
+
+    expect(refused).toEqual({
+      ok: false,
+      kind: "conflict",
+      code: "decide_first",
+      detail: "These changes were made on the text of 1 change(s) still pending: e8. Nothing was written.",
+    });
+    expect(storage.uploadFile).not.toHaveBeenCalled();
+    expect(fake.calls.some((c) => c.op === "update" || c.op === "rpc")).toBe(false);
+    fake.done();
+  });
+
+  it("names at most twenty of the changes to decide first, and counts them all", async () => {
+    arrange();
+    const many = Array.from({ length: 21 }, (_, i) => ({ id: `w${i + 10}`, del_w_id: null, ins_w_id: `n${i}` }));
+    docx.resolveTrackedChange.mockResolvedValue({ bytes: new Uint8Array([5]), found: true, foundIds: ["d1", "i1", "i2"], madeOnPendingIds: many.map((row) => row.ins_w_id) });
+    const fake = scriptedDb([...readTarget.slice(0, 2), ...pending(...many)]);
+
+    const refused = await resolveChanges(fake.db, { ...base, mode: "accept", editIds: ["e1", "e2"] });
+
+    expect(refused).toMatchObject({ code: "decide_first", detail: expect.stringContaining("21 change(s)") });
+    expect(!refused.ok && "detail" in refused && refused.detail).toContain("w29, and more.");
+    expect(!refused.ok && "detail" in refused && refused.detail).not.toContain("w30");
+  });
+
   it("decides at least one and at most MAX_CHANGES_PER_DECISION changes", async () => {
     const fake = scriptedDb([]);
     expect(await resolveChanges(fake.db, { ...base, mode: "accept", editIds: [] })).toMatchObject({ ok: false, kind: "validation" });
