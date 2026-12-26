@@ -6,7 +6,7 @@
 
 import crypto from "node:crypto";
 import type { EditInput, ParagraphEditInput, RowEditInput } from "../../lib/docxEditClient";
-import { loadActiveVersion } from "../../lib/documentVersions";
+import { loadActiveVersion, currentDocumentName } from "../../lib/documentVersions";
 import { uploadFile } from "../../lib/storage";
 import {
   requireStorageRoom,
@@ -24,7 +24,6 @@ import {
   editedVersion,
   editedVersionPath,
   failedEdits,
-  inheritedFilename,
   proposedChanges,
   type ProposedChange,
   type RefusedEdit,
@@ -172,7 +171,7 @@ export async function applyDocumentEditBatch(
         break;
       }
       const storagePath = editedVersionPath(userId, documentId);
-      const filename = await inheritedFilename(db, documentId);
+      const filename = await currentDocumentName(db, documentId);
       // Listed before the upload: a lost response can leave the object behind.
       uploaded.push(storagePath);
       await uploadFile(storagePath, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, DOCX_MIME);

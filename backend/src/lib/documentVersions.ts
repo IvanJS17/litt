@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { selectAllByKey, selectInBatches } from "./batchedQuery";
+import { ALLOWED_UPLOAD_TYPES, documentSuffix } from "./documentTypes";
 import type { Db } from "./supabase";
 import { heldVersionIdsOrSealed, type SealStage } from "./trainingRelease";
 
@@ -122,6 +123,41 @@ export async function loadActiveVersion(
         content_sha256: (v.content_sha256 as string | null) ?? null,
         training_stage: (v.training_stage as SealStage) ?? null,
     };
+}
+
+/**
+ * The name the document shows: its current version's, which is the one a rename
+ * changes, and the one it keeps when a version comes into it (an edit, an
+ * upload, a replaced file or a copy of another document; renaming is an action
+ * of its own). A version with no name gets a neutral placeholder, not the name of
+ * another version. A failed read throws, so that a document is never renamed by
+ * one: read it before anything is written.
+ */
+export async function currentDocumentName(db: Supa, documentId: string): Promise<string> {
+  const { data: document, error: documentError } = await db
+    .from("documents")
+    .select("current_version_id")
+    .eq("id", documentId)
+    .maybeSingle();
+  if (documentError) throw documentError;
+  const versionId = (document as { current_version_id?: string | null } | null)?.current_version_id;
+  if (!versionId) return "Untitled document";
+  const { data: version, error } = await db
+    .from("document_versions")
+    .select("filename")
+    .eq("id", versionId)
+    .eq("document_id", documentId)
+    .maybeSingle();
+  if (error) throw error;
+  return (version as { filename?: string | null } | null)?.filename?.trim() || "Untitled document";
+}
+
+/** That name, with the extension of the bytes that came in. */
+export function keptFilename(current: string, incomingType: string): string {
+  if (!incomingType) return current;
+  const suffix = documentSuffix(current);
+  const stem = ALLOWED_UPLOAD_TYPES.has(suffix) ? current.slice(0, -suffix.length - 1) : current;
+  return `${stem}.${incomingType}`;
 }
 
 /**

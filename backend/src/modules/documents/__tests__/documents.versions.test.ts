@@ -31,7 +31,8 @@ vi.mock("../documents.access", async (importOriginal) => ({
 vi.mock("../documents.shared", () => ({
   deleteDocumentAndVersionFiles: mocks.deleteSource,
 }));
-vi.mock("../../../lib/documentVersions", () => ({
+vi.mock("../../../lib/documentVersions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/documentVersions")>()),
   loadActiveVersion: mocks.active,
   contentSha256: () => "hash",
 }));
@@ -63,7 +64,6 @@ import {
 const args = {
   documentId: "target",
   sourceDocumentId: "source",
-  requestedFilename: null,
   userId: "actor",
   userEmail: undefined,
 };
@@ -134,6 +134,33 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 describe("version copy caller policy", () => {
+  it("keeps the destination's name, with the extension of the file that comes in", async () => {
+    mocks.active.mockResolvedValue({
+      id: "source-version",
+      storage_path: "source/key",
+      pdf_storage_path: null,
+      filename: "Otro.pdf",
+      file_type: "pdf",
+      page_count: 2,
+      size_bytes: 100,
+      content_sha256: "row-hash",
+    });
+    // The destination's current version is what is read for the name.
+    const { db: target, rpc } = db();
+    const from = vi.fn((table: string) => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        maybeSingle: () => Promise.resolve({ data: table === "documents" ? { current_version_id: "v1", org_id: "org" } : { filename: "Contrato.docx" }, error: null }),
+        then: (resolve: (value: unknown) => unknown) => resolve({ data: [UNSEALED], error: null }),
+      };
+      return query;
+    });
+    expect(await createVersionFromDocument(args, { ...target, from } as unknown as Db)).toMatchObject({ ok: true });
+    expect(rpc).toHaveBeenCalledWith("create_document_version", expect.objectContaining({
+      p_version: expect.objectContaining({ filename: "Contrato.pdf", file_type: "pdf" }),
+    }));
+  });
   it("copies across projects without deleting source and preserves the narrow response", async () => {
     mocks.access
       .mockResolvedValueOnce(access())

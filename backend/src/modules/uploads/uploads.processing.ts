@@ -1,6 +1,5 @@
 import {
   createDocumentVersion,
-  inheritedFilename,
   isUploadJobNotHeld,
   isVersionConflict,
   queueScanReadingOnUpload,
@@ -40,8 +39,6 @@ import {
 import { createPollFailureGate } from "../../lib/observability/pollFailureGate";
 import { asReportableError, withResponseStatus } from "../../lib/httpError";
 import {
-  ALLOWED_UPLOAD_TYPES,
-  documentSuffix,
   isMarkdownDocumentType,
   isMediaDocumentType,
   requiresLibreOfficeTextExtraction,
@@ -58,6 +55,7 @@ import {
   uploadFileFromPath,
   versionStorageKey,
 } from "../../lib/storage";
+import { currentDocumentName, keptFilename } from "../../lib/documentVersions";
 import { createServerSupabase, type Db } from "../../lib/supabase";
 import { ExtractionBusyError, ExtractionLimitError, withBackgroundExtraction } from "../../lib/extraction/isolated";
 import { isAllocationFailure } from "../../lib/extraction/limits";
@@ -844,16 +842,6 @@ async function processCreatedDocument(
   };
 }
 
-/**
- * The name a document keeps when other bytes come into it: its own, with the
- * extension of the file that came. Renaming is an action of its own.
- */
-function keptFilename(current: string, incomingType: string): string {
-  const suffix = documentSuffix(current);
-  const stem = ALLOWED_UPLOAD_TYPES.has(suffix) ? current.slice(0, -suffix.length - 1) : current;
-  return `${stem}.${incomingType}`;
-}
-
 async function processNewDocumentVersion(
   db: Db,
   session: UploadSessionRow,
@@ -872,6 +860,8 @@ async function processNewDocumentVersion(
     file.filename,
   );
   await requireWritableDestination(db, session, file, holdsJob);
+  // Read before anything is stored: a failed read leaves no object behind.
+  const keptName = keptFilename(await currentDocumentName(db, documentId), file.file_type);
   await copyFile(file.sealed_storage_path, sourcePath);
   // An editor save, and a connected application's new version, name the
   // version they were made on.
@@ -894,7 +884,6 @@ async function processNewDocumentVersion(
 
   await requireWritableDestination(db, session, file, holdsJob);
   await holdsJob?.();
-  const keptName = keptFilename(await inheritedFilename(db, documentId), file.file_type);
   const { data: version, error } = await createDocumentVersion(db, {
     authorship: { kind: "author", userId: session.user_id },
     id: versionId,

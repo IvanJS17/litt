@@ -2238,7 +2238,7 @@ export function DocTable({
         removeDocumentFromLocalState(sourceDoc.id);
         try {
             try {
-                const copied = await copyDocumentVersionFromDocument(targetDoc.id, sourceDoc.id, sourceDoc.filename);
+                const copied = await copyDocumentVersionFromDocument(targetDoc.id, sourceDoc.id);
                 if (copied?.id) documentVersionChanged({ documentId: targetDoc.id, versionId: copied.id, versionNumber: copied.version_number, cause: "upload" });
             } catch (err) {
                 restoreDocumentToLocalState(sourceDoc, sourceSnapshot);

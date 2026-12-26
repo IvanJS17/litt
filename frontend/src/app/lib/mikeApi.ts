@@ -4603,17 +4603,13 @@ export async function replaceDocumentVersionFile(
 export async function copyDocumentVersionFromDocument(
     documentId: string,
     sourceDocumentId: string,
-    filename?: string,
 ): Promise<DocumentVersion> {
     return apiRequest<DocumentVersion>(
         "documents.directory", `/single-documents/${documentId}/versions/from-document`,
         {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                source_document_id: sourceDocumentId,
-                filename,
-            }),
+            body: JSON.stringify({ source_document_id: sourceDocumentId }),
         },
     );
 }

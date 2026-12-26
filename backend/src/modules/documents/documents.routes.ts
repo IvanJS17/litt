@@ -363,10 +363,6 @@ documentsRouter.post(
             {
                 documentId,
                 sourceDocumentId,
-                requestedFilename:
-                    typeof req.body?.filename === "string"
-                        ? req.body.filename
-                        : null,
                 userId,
                 userEmail,
             },

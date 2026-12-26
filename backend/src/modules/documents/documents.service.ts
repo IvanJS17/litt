@@ -105,7 +105,6 @@ export {
 
 export {
     applyTrackedEditsToDocument,
-    inheritedFilename,
     loadCurrentVersionBytes,
 } from "./documents.trackedEdits";
 export {

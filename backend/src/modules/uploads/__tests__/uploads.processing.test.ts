@@ -1388,6 +1388,7 @@ describe("upload processing", () => {
     const bytes = fileType === "docx" ? await minimalDocxBytes() : pdfBytes;
     mocks.createFileReadStream.mockImplementation(() => Readable.from([bytes]));
     const db = fakeDb({
+      documents: [{ data: { current_version_id: "v" }, error: null }],
       document_versions: [{ data: { filename: "Contrato.docx" }, error: null }],
     });
 
@@ -1435,7 +1436,8 @@ describe("upload processing", () => {
     // The version the save was made on is read for its seal (default: not held).
     const notHeld = { id: baseVersionId, training_author_user_id: null, training_stage: null, content_sha256: "h" };
     const versionDb = (base: Record<string, unknown> = notHeld, stages: unknown[] = [], org: string | null = null, approvals: unknown[] = []) => fakeDb({
-      documents: [{ data: { org_id: org, project_id: null }, error: null }],
+      // The name the document keeps is read first; the workspace when the version is written.
+      documents: [{ data: { current_version_id: baseVersionId }, error: null }, { data: { org_id: org, project_id: null }, error: null }],
       document_versions: [
         { data: null, error: null },
         { data: { version_number: 2 }, error: null },
@@ -1460,7 +1462,7 @@ describe("upload processing", () => {
 
     it("writes only a new version (RPC): no version row is updated, replaced or deleted, so the base keeps its file and SHA", async () => {
       mocks.createFileReadStream.mockImplementation(() => Readable.from([docxBytes]));
-      const db = scriptedDb([{ data: { filename: "Contrato.docx" } }, { data: [notHeld] }, { data: { org_id: null, project_id: null } }]);
+      const db = scriptedDb([{ data: { current_version_id: baseVersionId } }, { data: { filename: "Contrato.docx" } }, { data: [notHeld] }, { data: { org_id: null, project_id: null } }]);
       await processUploadFile(db as never, editSession, docxFile);
       expect(db.rpc).toHaveBeenCalledOnce();
       expect(db.calls.filter((call) => call.operation && call.operation !== "select")).toEqual([]);
@@ -1577,7 +1579,7 @@ describe("upload processing", () => {
       destination: { document_id: "55555555-5555-4555-8555-555555555555" },
     };
     const newVersionDb = (stages: unknown[]) => fakeDb({
-      documents: [orgDoc],
+      documents: [{ data: { current_version_id: "v" }, error: null }, orgDoc],
       document_versions: [
         { data: null, error: null },
         { data: { version_number: 2 }, error: null },

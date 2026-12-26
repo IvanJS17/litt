@@ -3826,11 +3826,10 @@ describe("thin endpoint wrappers", () => {
         },
         {
             name: "copyDocumentVersionFromDocument",
-            call: () =>
-                copyDocumentVersionFromDocument("d1", "src-1", "copy.pdf"),
+            call: () => copyDocumentVersionFromDocument("d1", "src-1"),
             url: "/single-documents/d1/versions/from-document",
             method: "POST",
-            body: { source_document_id: "src-1", filename: "copy.pdf" },
+            body: { source_document_id: "src-1" },
         },
         {
             // null clears the per-version name so the document name shows.

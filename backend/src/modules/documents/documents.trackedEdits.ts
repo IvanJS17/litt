@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 import type { EditAnnotation } from "@mike/contracts";
 import { can, ensureDocAccess } from "../../lib/access";
 import { applyTrackedEdits, type CommentEditInput, type EditInput, type FormatEditInput, type ParagraphEditInput, type RowEditInput } from "../../lib/docxEditClient";
-import { contentSha256, loadActiveVersion } from "../../lib/documentVersions";
+import { contentSha256, currentDocumentName, loadActiveVersion } from "../../lib/documentVersions";
 import { buildDownloadUrl } from "../../lib/downloadTokens";
 import { isVersionHeld } from "../../lib/trainingRelease";
 import {
@@ -339,26 +339,6 @@ export function changeColumns(c: ReturnType<typeof changesOf>[number], originGra
 export const editedVersionPath = (userId: string, documentId: string): string =>
   `documents/${userId}/${documentId}/edits/${crypto.randomUUID().replace(/-/g, "")}.docx`;
 
-/**
- * Inherit the filename from the most recent prior version so user-applied
- * renames carry forward through further edits. Malformed legacy rows without a
- * filename get a neutral placeholder, not the parent document filename. The
- * version number is not written into the stored name: the UI shows it as a tag
- * and the file name convention adds it when the file leaves.
- */
-export async function inheritedFilename(db: Db, documentId: string): Promise<string> {
-  const { data: prevRow, error } = await db
-    .from("document_versions")
-    .select("filename, created_at")
-    .eq("document_id", documentId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  // A name that could not be read must not rename the document.
-  if (error) throw error;
-  return (prevRow?.filename as string | null)?.trim() || "Untitled document";
-}
-
 /** The version row an edit writes: who wrote it, what it was made on and what it stores. */
 export function editedVersion(args: {
   authorship: VersionAuthorship;
@@ -447,6 +427,10 @@ export async function applyTrackedEditsToDocument(
     return { ok: false, error: "The turn was stopped before the edit was saved." };
   }
 
+  // The name a new version keeps, read before anything is stored: a failed read
+  // must not leave an object nothing refers to.
+  const keptName = await currentDocumentName(db, documentId);
+
   // Asked before the edited bytes are stored, like an upload.
   try {
     await requireStorageRoom(
@@ -526,7 +510,7 @@ export async function applyTrackedEditsToDocument(
       }
     }
 
-    versionFilename = await inheritedFilename(db, documentId);
+    versionFilename = keptName;
 
     const { data: versionRow, error: verErr } = await createDocumentVersion(db, editedVersion({
         // Written because its base was sealed: it keeps that seal.
