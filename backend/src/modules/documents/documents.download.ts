@@ -27,7 +27,8 @@ import {
     type DocumentDisplayPayload,
     type DocumentDisplayStream,
 } from "../../lib/documentDisplay";
-import { downloadFilenameForVersion, type Db } from "./documents.shared";
+import { createDownloadNamer, versionToName, type DownloadNamer } from "../../lib/downloadNamer";
+import { type Db } from "./documents.shared";
 import { ensureDocumentAccess } from "./documents.access";
 import {
     assertVersionReleasable,
@@ -81,15 +82,10 @@ export async function getDisplayableVersion(
     if (!active)
         return { ok: false, kind: "not_found", detail: "No file available" };
 
-    const displayFilename = downloadFilenameForVersion(
-        active.filename,
-        active.version_number,
-        active.source === "assistant_edit",
-    );
-
     try {
+        const [displayFilename] = await createDownloadNamer(db, userId)([versionToName(access.doc, active)]);
         const source = {
-            filename: displayFilename,
+            filename: displayFilename!,
             fileType: active.file_type,
             storagePath: active.storage_path,
             pdfStoragePath: active.pdf_storage_path,
@@ -358,15 +354,26 @@ export async function resolveZipExportDocuments(
     );
     if (sizeLimit) return { ok: false, kind: "limit", detail: sizeLimit };
 
+    let names: string[];
+    try {
+        names = await createDownloadNamer(db, userId)(
+            sized.map(({ doc }) => ({
+                versionId: doc.current_version_id,
+                filename: doc.filename,
+                versionNumber: doc.active_version_number,
+                projectId: doc.project_id,
+                orgId: doc.org_id,
+            })),
+        );
+    } catch (error) {
+        return { ok: false, kind: "internal", error: queryFailureCause(error) };
+    }
+
     return {
         ok: true,
-        entries: sized.map(({ doc, size }) => ({
+        entries: sized.map(({ doc, size }, index) => ({
             storagePath: doc.storage_path,
-            filename: downloadFilenameForVersion(
-                doc.filename,
-                doc.active_version_number ?? null,
-                doc.source === "assistant_edit",
-            ),
+            filename: names[index]!,
             size,
         })),
     };
@@ -389,6 +396,7 @@ async function resolveDownloadableVersion(
     userEmail: string | undefined,
     versionIdParam: string | null,
     db: Db,
+    namer: DownloadNamer = createDownloadNamer(db, userId),
 ): Promise<
     | { ok: true; active: NonNullable<Awaited<ReturnType<typeof loadActiveVersion>>>; filename: string }
     | { ok: false; kind: "not_found"; detail: string }
@@ -408,15 +416,12 @@ async function resolveDownloadableVersion(
     const releasable = await assertVersionReleasable(db, active);
     if (!releasable.ok) return releasable;
 
-    return {
-        ok: true,
-        active,
-        filename: downloadFilenameForVersion(
-            active.filename,
-            active.version_number,
-            active.source === "assistant_edit",
-        ),
-    };
+    try {
+        const [filename] = await namer([versionToName(access.doc, active)]);
+        return { ok: true, active, filename: filename! };
+    } catch (error) {
+        return internalFailure(error);
+    }
 }
 
 export async function getDownloadUrl(
@@ -484,7 +489,7 @@ export type DocumentExportFile = {
     document_id: string;
     version_id: string;
     version_number: number | null;
-    /** The name the web's download gives the file (a variant has its own). */
+    /** The name the web's download gives the file (a variant adds its mark). */
     filename: string;
     file_type: string | null;
     size_bytes: number;
@@ -501,14 +506,16 @@ type ExportAsk = {
     variant?: ExportVariant;
     /** Who the file is for: comments and reasons not for them are left out. */
     audience?: CommentAudience;
+    /** Shared by a request that takes several documents, so a workspace's convention is read once. */
+    namer?: DownloadNamer;
 };
 
-/** The name the file leaves with: the stored version's, or the variant's own. */
+/** The name the file leaves with: the convention's, with the variant's mark when the file is made. */
 async function exportName(db: Db, ask: ExportAsk, located: Located): Promise<string> {
     const variant = ask.variant ?? "original";
     return variant === "original"
         ? located.file.filename
-        : cleanCopyFilename(located.active.filename, await readAnnexLocale(db, ask.userId), new Set(), variant === "clean" ? "clean" : "reasons");
+        : cleanCopyFilename(located.file.filename, await readAnnexLocale(db, ask.userId), new Set(), variant === "clean" ? "clean" : "reasons");
 }
 
 /** The stored file goes out as it is, never opened. */
@@ -525,7 +532,7 @@ async function locateExport(
     | { ok: false; kind: "not_found"; detail: string }
     | ServiceFailure
 > {
-    const resolved = await resolveDownloadableVersion(ask.documentId, ask.userId, ask.userEmail, ask.versionId ?? null, db);
+    const resolved = await resolveDownloadableVersion(ask.documentId, ask.userId, ask.userEmail, ask.versionId ?? null, db, ask.namer);
     if (!resolved.ok) return resolved;
     const { active, filename } = resolved;
     let metadata: Awaited<ReturnType<typeof headFile>>;
@@ -758,16 +765,14 @@ export async function getFileStreamSource(
     const metadata = await headFile(active.storage_path);
     if (!metadata) return { ok: false, detail: "Document bytes not available" };
 
+    const [filename] = await createDownloadNamer(db, userId)([versionToName(access.doc, active)]);
+
     return {
         ok: true,
         storagePath: active.storage_path,
         fileType: active.file_type,
         size: metadata.size,
-        filename: downloadFilenameForVersion(
-            active.filename,
-            active.version_number,
-            active.source === "assistant_edit",
-        ),
+        filename: filename!,
         held: await isHeld(db, active),
     };
 }

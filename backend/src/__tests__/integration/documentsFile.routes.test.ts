@@ -31,6 +31,10 @@ const database = {
   }),
 };
 
+// Not about file names: the workspace uses the included convention.
+vi.mock("../../lib/downloadNamingStore", () => ({
+    resolveDownloadNaming: async () => ({ elements: ["document", "version"], separator: "_", date: "DDMMYYYY" }),
+}));
 vi.mock("../../middleware/auth", () => ({
   requireMfaIfEnrolled: (_req: unknown, _res: unknown, next: () => void) => next(),
   requireAuth: (

@@ -6,13 +6,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // as the web's signed download link). The bytes are read from storage and
 // handed back; nothing is stored, so no storage quota is asked.
 const h = vi.hoisted(() => ({
-    access: { ok: true } as { ok: boolean; kind?: string },
+    access: { ok: true } as { ok: boolean; kind?: string; doc?: Record<string, unknown> },
     version: null as null | Record<string, unknown>,
     releasable: { ok: true } as Record<string, unknown>,
     head: { size: 10 } as null | { size: number },
     bytes: new Uint8Array([1, 2, 3, 4]).buffer as ArrayBuffer | null,
     downloaded: [] as string[],
     signed: [] as string[],
+}));
+// Not about file names: the workspace uses the included convention.
+vi.mock("../../../lib/downloadNamingStore", () => ({
+    resolveDownloadNaming: async () => ({ elements: ["document", "version"], separator: "_", date: "DDMMYYYY" }),
 }));
 vi.mock("../documents.access", async (original) => ({
     ...(await original<typeof import("../documents.access")>()),
@@ -51,7 +55,7 @@ const ask = { documentId: "d1", userId: "u1", userEmail: "ana@firm.test", versio
 const HELD = { ok: false, kind: "conflict", code: "training_approval_required", detail: "A mentor has not approved this draft." };
 
 beforeEach(() => {
-    h.access = { ok: true };
+    h.access = { ok: true, doc: { project_id: null, org_id: null } };
     h.version = {
         id: "v1",
         storage_path: "docs/d1/v1.docx",

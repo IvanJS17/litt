@@ -342,9 +342,9 @@ export const editedVersionPath = (userId: string, documentId: string): string =>
 /**
  * Inherit the filename from the most recent prior version so user-applied
  * renames carry forward through further edits. Malformed legacy rows without a
- * filename get a neutral placeholder, not the parent document filename. We
- * intentionally do NOT append "[Edited Vn]": the version number is surfaced
- * separately as a tag in the UI.
+ * filename get a neutral placeholder, not the parent document filename. The
+ * version number is not written into the stored name: the UI shows it as a tag
+ * and the file name convention adds it when the file leaves.
  */
 export async function inheritedFilename(db: Db, documentId: string): Promise<string> {
   const { data: prevRow } = await db

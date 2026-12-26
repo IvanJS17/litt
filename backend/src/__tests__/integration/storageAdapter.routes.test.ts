@@ -27,6 +27,10 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+// Not about file names: the workspace uses the included convention.
+vi.mock("../../lib/downloadNamingStore", () => ({
+    resolveDownloadNaming: async () => ({ elements: ["document", "version"], separator: "_", date: "DDMMYYYY" }),
+}));
 vi.mock("@aws-sdk/client-s3", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@aws-sdk/client-s3")>();
   return {

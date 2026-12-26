@@ -18,7 +18,8 @@ import { isVersionHeld } from "../../lib/trainingRelease";
 import { contentSha256, loadActiveVersion } from "../../lib/documentVersions";
 import { ensureDocAccess } from "../../lib/access";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
-import { downloadFilenameForVersion, type Db } from "./documents.shared";
+import { createDownloadNamer, versionToName } from "../../lib/downloadNamer";
+import { type Db } from "./documents.shared";
 import { createDocumentVersion, type NewDocumentVersion } from "./documents.lifecycle";
 import { isVersionConflict } from "./documents.markdown";
 // devLog comes from lib/chat/types (a leaf file — importing the whole chat
@@ -105,6 +106,26 @@ export const DECIDE_FIRST_CODE = "decide_first";
 export function changesToDecideFirst(others: readonly ChangeMarks[], madeOnPendingIds: readonly string[]): string[] {
     const beneath = new Set(madeOnPendingIds);
     return others.filter((row) => wIdsOf(row).some((id) => beneath.has(id))).map((row) => row.id);
+}
+
+/**
+ * The name of a decision's download link. A decision is already written when
+ * most links are made: a failed naming read is reported and the link keeps the
+ * stored name, so the decision is not said to have failed.
+ */
+async function linkFilename(
+    db: Db,
+    userId: string,
+    doc: Parameters<typeof versionToName>[0],
+    version: Parameters<typeof versionToName>[1],
+): Promise<string> {
+    try {
+        const [filename] = await createDownloadNamer(db, userId)([versionToName(doc, version)]);
+        return filename!;
+    } catch (error) {
+        reportError(error, { tags: { component: "documents", operation: "documents.name_download" } });
+        return version.filename?.trim() || "Untitled document.docx";
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -219,11 +240,7 @@ async function resolveEditOnce(
             download_url: activeForResolved
                 ? buildDownloadUrl(
                       activeForResolved.storage_path,
-                      downloadFilenameForVersion(
-                          activeForResolved.filename,
-                          activeForResolved.version_number,
-                          activeForResolved.source === "assistant_edit",
-                      ),
+                      await linkFilename(db, userId, doc, activeForResolved),
                   )
                 : null,
             // A pasante\'s unapproved version: the card hides its download link.
@@ -307,11 +324,7 @@ async function resolveEditOnce(
             version_id: doc.current_version_id,
             download_url: buildDownloadUrl(
                 latestPath,
-                downloadFilenameForVersion(
-                    active?.filename,
-                    active?.version_number ?? null,
-                    active?.source === "assistant_edit",
-                ),
+                await linkFilename(db, userId, doc, active),
             ),
             // A pasante\'s unapproved version: the card hides its download link.
             training_held: doc.current_version_id
@@ -376,11 +389,11 @@ async function resolveEditOnce(
         version_id: resultVersionId,
         download_url: buildDownloadUrl(
             nextPath,
-            downloadFilenameForVersion(
-                active?.filename,
-                resultVersionNumber,
-                active?.source === "assistant_edit",
-            ),
+            await linkFilename(db, userId, doc, {
+                id: resultVersionId,
+                filename: active.filename,
+                version_number: resultVersionNumber,
+            }),
         ),
         // A pasante\'s unapproved version: the card hides its download link.
         training_held: resultVersionId

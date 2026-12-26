@@ -15,6 +15,10 @@ const { filenames, NonRetryable, limits } = vi.hoisted(() => ({
 }));
 let fake = createExportStorageFake(() => null);
 
+// Not about file names: the workspace uses the included convention.
+vi.mock("../../../lib/downloadNamingStore", () => ({
+    resolveDownloadNaming: async () => ({ elements: ["document", "version"], separator: "_", date: "DDMMYYYY" }),
+}));
 vi.mock("../../../lib/storage", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../lib/storage")>()),
     headFile: (key: string) => fake.headFile(key),

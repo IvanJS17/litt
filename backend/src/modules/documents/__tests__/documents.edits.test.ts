@@ -17,6 +17,10 @@ const dbq = vi.hoisted(() => ({
 const docx = vi.hoisted(() => ({ resolveTrackedChange: vi.fn() }));
 const access = vi.hoisted(() => ({ ensureDocAccess: vi.fn() }));
 const quota = vi.hoisted(() => ({ requireStorageRoom: vi.fn() }));
+// Not about file names: the workspace uses the included convention.
+vi.mock("../../../lib/downloadNamingStore", () => ({
+    resolveDownloadNaming: async () => ({ elements: ["document", "version"], separator: "_", date: "DDMMYYYY" }),
+}));
 vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../lib/storageQuota")>()),
   requireStorageRoom: quota.requireStorageRoom,

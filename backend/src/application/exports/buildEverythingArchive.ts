@@ -17,7 +17,8 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { mapWithConcurrency } from "../../lib/concurrency";
-import { attachActiveVersionPaths, downloadFilenameForVersion } from "../../lib/documentVersions";
+import { attachActiveVersionPaths } from "../../lib/documentVersions";
+import { createDownloadNamer } from "../../lib/downloadNamer";
 import { buildMemoryArchive } from "../../lib/memory/archive";
 import { headFile, openFileStream } from "../../lib/storage";
 import type { Db } from "../../lib/supabase";
@@ -47,12 +48,12 @@ type DocumentRow = {
     id: string;
     project_id: string | null;
     skill_id: string | null;
+    org_id?: string | null;
     current_version_id?: string | null;
     storage_path?: string | null;
     filename?: string | null;
     active_version_number?: number | null;
     version_number?: number | null;
-    source?: string | null;
     content_sha256?: string | null;
     training_stage?: SealStage;
 };
@@ -120,6 +121,19 @@ export async function buildEverythingArchive(
         return "pending_approval" as const;
     });
 
+    // Each document by the convention of its own workspace.
+    const named = documents.filter((_doc, index) => pending[index] === "ok");
+    const names = await createDownloadNamer(db, userId)(
+        named.map((doc) => ({
+            versionId: doc.current_version_id,
+            filename: doc.filename ?? "Untitled document",
+            versionNumber: doc.active_version_number ?? doc.version_number,
+            projectId: doc.project_id,
+            orgId: doc.org_id,
+        })),
+    );
+    const nameOf = new Map(named.map((doc, index) => [doc.id, names[index]!]));
+
     const folderNames = new Set<string>();
     const folders = new Map<string, string>();
     const folderFor = (doc: DocumentRow): string => {
@@ -161,14 +175,7 @@ export async function buildEverythingArchive(
         const folder = folderFor(doc);
         const used = usedByFolder.get(folder) ?? new Set<string>();
         usedByFolder.set(folder, used);
-        const name = uniqueArchiveFilename(
-            downloadFilenameForVersion(
-                doc.filename ?? "Untitled document",
-                doc.active_version_number ?? doc.version_number ?? null,
-                doc.source === "assistant_edit",
-            ),
-            used,
-        );
+        const name = uniqueArchiveFilename(nameOf.get(doc.id)!, used);
         // Read from storage as the archive reaches the entry, so neither the files
         // nor the archive are held in memory. A read that fails or runs past the
         // limit ends the whole archive with that error.

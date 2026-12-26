@@ -13,9 +13,3 @@ export async function deleteDocumentAndVersionFiles(db: Db, documentId: string) 
     if (!result.error) await completeInlineDocumentCleanup(db, keys);
     return result;
 }
-
-// Produce the filename a download should present to the user. The helper now
-// lives in lib/documentVersions (the "documents-zip" export job names its zip
-// entries with it too); re-exported here so this module's importers keep the
-// same surface.
-export { downloadFilenameForVersion } from "../../lib/documentVersions";
