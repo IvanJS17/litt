@@ -36,7 +36,7 @@ export default function FileNamesSettingsPage() {
       <GlassCardUI>
         {isOrgAdmin(activeOrganization.role) ? (
           <SettingsManagedByFirm
-            messageKey="settings.map.managedByFirmAdmin"
+            messageKey="settings.map.fileNamesManagedByFirmAdmin"
             href={firmSettingsHref(activeOrganization.id, "file-names")}
             values={{ name: activeOrganization.name }}
           />

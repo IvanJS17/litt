@@ -54,6 +54,7 @@ export function SettingsManagedByFirm({
     messageKey:
         | "settings.map.managedByFirmAdmin"
         | "settings.map.managedByFirmMember"
+        | "settings.map.fileNamesManagedByFirmAdmin"
         | "settings.map.keysManagedByFirmAdmin"
         | "settings.map.keysManagedByFirmMember"
         | "settings.keyScope.managedNoName"

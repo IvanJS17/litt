@@ -8138,6 +8138,7 @@
       "firmSettingsButton": "Firm settings",
       "managedByFirmAdmin": "<b>Your firm manages this</b> when you work in {name}. Open it in <link>Firm settings → Scanned document reading</link>.",
       "managedByFirmMember": "<b>Your firm manages this</b> when you work in {name}. Ask an owner or administrator to change it.",
+      "fileNamesManagedByFirmAdmin": "<b>Your firm manages this</b> when you work in {name}. Open it in <link>Firm settings → File names</link>.",
       "keysManagedByFirmAdmin": "<b>Your firm manages this.</b> You work with the keys of {name}. Manage them in <link>Firm settings → Firm keys</link>.",
       "keysManagedByFirmMember": "<b>Your firm manages this.</b> You work with the keys of {name}. Ask an owner or administrator to change them."
     },

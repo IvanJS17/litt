@@ -8138,6 +8138,7 @@
       "firmSettingsButton": "Ajustes del despacho",
       "managedByFirmAdmin": "<b>Lo administra tu despacho</b> cuando trabajas en {name}. Ábrelo en <link>Ajustes del despacho → Lectura de escaneados</link>.",
       "managedByFirmMember": "<b>Lo administra tu despacho</b> cuando trabajas en {name}. Pide a un propietario o administrador que lo cambie.",
+      "fileNamesManagedByFirmAdmin": "<b>Lo administra tu despacho</b> cuando trabajas en {name}. Ábrelo en <link>Ajustes del despacho → Nombres de archivo</link>.",
       "keysManagedByFirmAdmin": "<b>Lo administra tu despacho.</b> Trabajas con las llaves de {name}. Adminístralas en <link>Ajustes del despacho → Llaves del despacho</link>.",
       "keysManagedByFirmMember": "<b>Lo administra tu despacho.</b> Trabajas con las llaves de {name}. Pide a un propietario o administrador que las cambie."
     },
