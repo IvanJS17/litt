@@ -74,7 +74,10 @@ vi.mock("../../modules/mcp/mcp.catalog.js", async (importOriginal) => {
         audit: "call",
         handler: async () => mcpText("x".repeat(100_001)),
     });
-    return { ...original, MCP_TOOLS: [...original.MCP_TOOLS, probeHuge] };
+    // Each is under the limit in `content` and over it in one other channel.
+    const probeChannel = (channel: "structuredContent" | "_meta") =>
+        defineMcpTool({ ...probeHuge, name: `probe_huge${channel === "_meta" ? "_meta" : "_structured"}`, handler: async () => ({ ...mcpText("ok"), [channel]: { text: "x".repeat(100_000) } }) });
+    return { ...original, MCP_TOOLS: [...original.MCP_TOOLS, probeHuge, probeChannel("_meta"), probeChannel("structuredContent")] };
 });
 
 import JSZip from "jszip";
@@ -518,6 +521,14 @@ describe("documents", () => {
         expect(tooBig.ok).toBe(false);
         expect(tables().audit_events.filter((a) => a.action === "mcp.client_ai_egress")).toHaveLength(0);
         const huge = await callTool(token, "probe_huge");
+        expect(huge.code).toBe("result_too_large");
+        expect(huge.raw).not.toContain("xxxxxxxxxx");
+    });
+
+    it.each(["probe_huge_meta", "probe_huge_structured"])("counts what leaves beside `content` in that limit (%s)", async (name) => {
+        as("owner");
+        const token = await connect();
+        const huge = await callTool(token, name);
         expect(huge.code).toBe("result_too_large");
         expect(huge.raw).not.toContain("xxxxxxxxxx");
     });

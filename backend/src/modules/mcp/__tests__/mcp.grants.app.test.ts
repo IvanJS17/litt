@@ -93,7 +93,7 @@ describe("connected-apps tool labels", () => {
     });
 
     // A tool that was retired keeps its label: the activity of a connection still lists its past calls by name.
-    const RETIRED_TOOLS = ["export_document"];
+    const RETIRED_TOOLS = ["export_document", "show_panel_test", "answer_panel_test"];
 
     it.each(["es-MX", "en-US"])("%s has no label for a tool that never existed", (locale) => {
         const names = new Set<string>([...MCP_TOOLS.map((tool) => tool.name), ...RETIRED_TOOLS]);

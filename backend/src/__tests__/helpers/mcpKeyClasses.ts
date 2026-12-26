@@ -43,7 +43,6 @@ const classes = {
         "export_documents",
         "share_matter", "share_chat", "create_playbook", "update_playbook",
         "get_retainer_request", "update_retainer_request", "decide_triage_item", "add_matter_member",
-        "show_panel_test", "answer_panel_test",
     ],
 } as const satisfies Record<KeyClass, readonly string[]>;
 

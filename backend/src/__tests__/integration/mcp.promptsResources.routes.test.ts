@@ -48,7 +48,6 @@ import { checkSkillAccess } from "../../lib/access";
 import { app } from "../../app";
 import { LEGAL_VERSION } from "../../modules/user/user.service";
 import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
-import { PANEL_TEST_HTML } from "../../modules/mcp/mcp.panel.view";
 import { resetAssistantTurnRunsForTests } from "../../lib/assistantTurnRuns";
 import {
     buildWorld,
@@ -806,13 +805,10 @@ describe("the current Terms", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The temporary panel test (MCP Apps, mcp.panel.ts)
+// The panels (MCP Apps, mcp.panel.ts)
 // ---------------------------------------------------------------------------
 
-describe("the panel test", () => {
-    const URI = "ui://litt/panel-test.html";
-    const MIME = "text/html;profile=mcp-app";
-
+describe("panels", () => {
     /** A request of the 2026-07-28 era, which the SDK serializes on its own path. */
     const modern = async (token: string, method: string, params: { name?: string; uri?: string; arguments?: object } = {}) =>
         bodyOf(
@@ -842,49 +838,16 @@ describe("the panel test", () => {
     it.each([
         ["2025-11-25", legacy],
         ["2026-07-28", modern],
-    ] as const)("links its two tools to its view and answers with every channel (%s)", async (_era, send) => {
-        as("owner");
-        const token = await connect({ scopes: ["litt.read"] });
-        const tools = (await send(token, "tools/list")).result!.tools as { name: string; _meta?: Record<string, unknown>; annotations: Record<string, boolean> }[];
-        const tool = (name: string) => tools.find((t) => t.name === name)!;
-        expect(tool("show_panel_test")._meta).toEqual({ ui: { resourceUri: URI }, "ui/resourceUri": URI });
-        expect(tool("answer_panel_test")._meta).toEqual({ ui: { resourceUri: URI, visibility: ["app"] }, "ui/resourceUri": URI });
-        for (const name of ["show_panel_test", "answer_panel_test"]) expect(tool(name).annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
-        // No other tool carries a view.
-        expect(tools.filter((t) => t._meta?.ui).map((t) => t.name).sort()).toEqual(["answer_panel_test", "show_panel_test"]);
-
-        const shown = (await send(token, "tools/call", { name: "show_panel_test", arguments: {} })).result!;
-        expect(shown.content).toEqual([{ type: "text", text: expect.stringContaining("LiTT showed its panel test") }]);
-        expect(shown.structuredContent).toEqual({ panel_test: "structured" });
-        expect(shown._meta).toMatchObject({ "litt/panel_test": "meta" });
-        const answered = (await send(token, "tools/call", { name: "answer_panel_test", arguments: { choice: "reject" } })).result!;
-        expect(answered.content).toEqual([{ type: "text", text: 'LiTT received the choice "reject". This is a test: nothing changed.' }]);
-        expect(answered.structuredContent).toBeUndefined();
-        expect(callRows().map((r) => [r.tool, r.outcome])).toEqual([["show_panel_test", "ok"], ["answer_panel_test", "ok"]]);
-    });
-
-    it("refuses a choice that is neither accept nor reject, and runs nothing", async () => {
-        as("owner");
-        const token = await connect();
-        const out = (await legacy(token, "tools/call", { name: "answer_panel_test", arguments: { choice: "maybe" } })) as Rpc;
-        expect(out.error ?? out.result?.isError).toBeTruthy();
-        expect(JSON.stringify(out)).not.toContain("LiTT received");
-        expect(callRows()).toHaveLength(0);
-    });
-
-    it.each([
-        ["2025-11-25", legacy],
-        ["2026-07-28", modern],
-    ] as const)("serves the view as an MCP App resource, listed once, and no other ui:// address (%s)", async (_era, send) => {
+    ] as const)("no longer offers the retired panel probe: no tool, no resource (%s)", async (_era, send) => {
         as("owner");
         const token = await connect({ workspaces: [ORG] });
+        const tools = (await send(token, "tools/list")).result!.tools as { name: string }[];
+        expect(tools.filter((t) => ["show_panel_test", "answer_panel_test"].includes(t.name))).toEqual([]);
         const first = (await send(token, "resources/list")).result!;
-        const listed = (first.resources as { uri: string; mimeType: string }[]).filter((r) => r.uri.startsWith("ui://"));
-        expect(listed).toEqual([expect.objectContaining({ uri: URI, mimeType: MIME })]);
-        const read = (await send(token, "resources/read", { uri: URI })).result!;
-        expect(read.contents).toEqual([{ uri: URI, mimeType: MIME, text: PANEL_TEST_HTML, _meta: { ui: { prefersBorder: true } } }]);
-        const other = await send(token, "resources/read", { uri: "ui://litt/other.html" });
-        expect(other.result).toBeUndefined();
-        expect(other.error?.message).toBe("That resource was not found.");
+        const listed = (first.resources as { uri: string }[]).map((r) => r.uri);
+        expect(listed).not.toContain("ui://litt/panel-test.html");
+        const read = await send(token, "resources/read", { uri: "ui://litt/panel-test.html" });
+        expect(read.result).toBeUndefined();
+        expect(read.error?.message).toBe("That resource was not found.");
     });
 });
