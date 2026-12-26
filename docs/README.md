@@ -24,6 +24,7 @@ Each line gives the feature and its state. "Flag" names the environment switch.
 
 - [Firm profile](firm-profile.md) — the firm description the assistant reads. Shipped.
 - [Settings map](settings-map.md) — which Settings tab holds what, and who sees it. Shipped.
+- [File name convention](download-naming.md) — how each workspace names the files that leave LiTT. Built; no flag.
 - [Managed accounts](managed-accounts.md) — firm accounts without a personal space. Shipped; firm setting.
 - [Organization offboarding](organization-offboarding.md) — member removal, account deletion, shared-work transfer. Shipped (no flag).
 - [Training](training.md) — mentors, pupils, supervision and criterion. Shipped.
@@ -76,7 +77,7 @@ Each line gives the feature and its state. "Flag" names the environment switch.
 - [Design system](design-system.md) — tokens, shared `components/ui` primitives, accessibility baseline
 - [Interface languages](i18n.md) — Spanish and English catalogs, key conventions, extraction codemod
 - [Brand](brand/README.md) — LiTT wordmark and monogram rules ([design](brand/DESIGN.md), [changelog](brand/CHANGELOG.md))
-- [Package READMEs](../packages/) — `@mike/client`, `@mike/contracts`, `@mike/i18n`, `@mike/ui`, `pdf-text-order` (each `README.md`)
+- [Package READMEs](../packages/) — `@mike/client`, `@mike/contracts`, `@mike/i18n`, `@mike/ui`, `pdf-text-order`, `download-naming` (each `README.md`)
 
 ## Operations and deployment
 

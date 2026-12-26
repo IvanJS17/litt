@@ -1161,7 +1161,8 @@ client's AI; what is new is the file, so it has its own confirmation and its own
   (unknown, not openable, in the Papelera, no file in storage), `mixed_workspace`, `no_version`,
   `training_approval_required`, `not_a_word_document`, `file_too_large`, `clean_copy_unreadable`,
   `document_version_conflict` (reasons asked for an older version), `invalid_filename`.
-* **File names** (`lib/exportFilename.ts`). Without `filename`, the name the web's download gives the file (a variant
+* **File names** (`lib/exportFilename.ts`). Without `filename`, the name the web's download gives the file, built by
+  the workspace's [file name convention](download-naming.md) (a variant
   has its own). With it, the name the person wants for that file: trimmed, 1 to 200 characters; refused, never
   corrected (`invalid_filename`), when it carries `/ \ : * ? " < > |`, a control character, an invisible one (such as
   a text-direction mark or a zero-width space) or half a surrogate pair,
