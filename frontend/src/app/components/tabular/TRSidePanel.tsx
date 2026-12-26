@@ -406,6 +406,7 @@ export function TRSidePanel({
                     ) : documentViewType === "presentation" ? (
                         <PptxView
                             rounded="top-right"
+                            filename={doc.filename}
                             documentId={doc.id}
                             // A new version or an in-place edit fetches again.
                             refetchKey={JSON.stringify([

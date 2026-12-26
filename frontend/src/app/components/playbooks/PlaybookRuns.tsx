@@ -349,6 +349,7 @@ export function PlaybookRuns({
           ) : /\.pptx$/i.test(selected.documentName ?? "") ? (
             <PptxView
               key={selected.documentId}
+              filename={selected.documentName ?? undefined}
               documentId={selected.documentId!}
               refetchKey={documentRevision}
               rounded={false}

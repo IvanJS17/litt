@@ -216,3 +216,14 @@ it("downloads under the server's name for the version on screen, the saved one a
     expect(getDocumentFileName).toHaveBeenLastCalledWith("doc-1", "v2");
     expect(downloadBlob).toHaveBeenLastCalledWith(expect.any(Blob), "Deal_v2.docx");
 });
+
+it("still downloads, under the stored name, when the server's name cannot be read", async () => {
+    downloadBlob.mockClear();
+    getDocumentFileName.mockRejectedValue(new Error("no answer"));
+    render(<DocxView documentId="doc-1" versionId="v1" canEdit defaultMode="edit" filename="Deal.docx" />);
+    // The Download a refused file offers: often the only way to keep it.
+    fireEvent.click(await screen.findByRole("button", { name: "refuse" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Download" }));
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "Deal.docx"));
+    expect(screen.queryByText("Download failed")).toBeNull();
+});

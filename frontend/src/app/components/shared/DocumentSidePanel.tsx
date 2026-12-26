@@ -861,6 +861,7 @@ export function DocumentSidePanel({
                             <PptxView
                                 rounded="top-right"
                                 key={`${selectedVersionId ?? "current"}:${selectedUploadedAt ?? ""}:${selectedSizeBytes ?? ""}`}
+                                filename={selectedFilename}
                                 documentId={doc.id}
                                 versionId={selectedVersionId}
                                 quotes={viewerQuotes}

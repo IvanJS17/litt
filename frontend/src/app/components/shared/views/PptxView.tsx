@@ -37,13 +37,15 @@ function bufferId(bytes: ArrayBuffer) {
     return id;
 }
 
-function downloadPptx(bytes: ArrayBuffer, name: string) {
+function downloadPptx(bytes: ArrayBuffer, filename?: string) {
+    const name = filename || "presentation.pptx";
     downloadBlob(new Blob([bytes], { type: PPTX_TYPE }), /\.pptx$/i.test(name) ? name : `${name}.pptx`);
 }
 
 interface Props {
     documentId: string;
     versionId?: string | null;
+    filename?: string;
     refetchKey?: number | string;
     cacheBytes?: boolean;
     /** Cited passages to show; the first one the deck holds is selected. */
@@ -67,7 +69,7 @@ export function PptxView(props: Props) {
 }
 
 function PptxViewContent({
-    documentId, versionId, refetchKey, cacheBytes = true,
+    documentId, versionId, filename, refetchKey, cacheBytes = true,
     quotes, quoteFocusKey, onDownloadReady, rounded = true,
 }: Props) {
     const t = useTranslations();
@@ -82,10 +84,11 @@ function PptxViewContent({
 
     const tooLarge = !!bytes && bytes.byteLength > PPTX_MAX_VIEW_BYTES;
     const useRendition = !!error || tooLarge || (!!bytes && failedBytes === bytes);
-    // The name is the server's for this version, asked at the click.
+    // The name is the server's for this version, asked at the click; the stored
+    // one the view was opened with when it cannot be read.
     const download = useCallback(async () => {
-        if (bytes) downloadPptx(bytes, await getDocumentFileName(documentId, versionId));
-    }, [bytes, documentId, versionId]);
+        if (bytes) downloadPptx(bytes, await getDocumentFileName(documentId, versionId).catch(() => filename));
+    }, [bytes, documentId, versionId, filename]);
     // The viewer cannot change the deck, so its bytes are the file.
     useEffect(() => {
         if (!bytes || useRendition) return;

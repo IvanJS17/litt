@@ -4889,7 +4889,9 @@ export async function getDocumentFileName(
     versionId?: string | null,
 ): Promise<string> {
     const path = documentFilePath(documentId, versionId);
-    const response = await apiFetch(`${API_BASE}${path}`, { cache: "no-store" }, "documents.directory");
+    // A caller has a name to fall back to: a server that does not answer must
+    // not keep the person waiting for one.
+    const response = await apiFetch(`${API_BASE}${path}`, { cache: "no-store", signal: AbortSignal.timeout(10_000) }, "documents.directory");
     if (!response.ok) throw await toApiError(response, path, "GET", "documents.directory");
     await response.body?.cancel();
     const filename = dispositionFilename(response.headers.get("content-disposition") ?? "");

@@ -290,7 +290,8 @@ function DocxViewContent(props: Props & { onVersionSaved?: (version: DocumentVer
     }, [canEdit, displayUrl, onChange, save, hasUnsavedChanges, documentId]);
     // The bytes on screen under the name the server gives the version on screen,
     // both taken at the click. A standalone preview is no version of a document:
-    // it keeps its own name.
+    // it keeps its own name. So does any download whose name cannot be read:
+    // this is how a person keeps their work when the server fails.
     const { versionOnScreen } = docxSave;
     const deliver = useCallback(async (read: () => ArrayBuffer | Promise<ArrayBuffer>) => {
         setDownloading(true);
@@ -299,7 +300,7 @@ function DocxViewContent(props: Props & { onVersionSaved?: (version: DocumentVer
             const { displayUrl, documentId, filename } = propsRef.current;
             const [buffer, name] = await Promise.all([
                 read(),
-                displayUrl ? filename : getDocumentFileName(documentId, versionOnScreen()),
+                displayUrl ? filename : getDocumentFileName(documentId, versionOnScreen()).catch(() => filename),
             ]);
             downloadDocx(buffer, name);
         } catch {
