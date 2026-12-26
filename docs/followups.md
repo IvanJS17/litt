@@ -57,7 +57,8 @@ Sections below that say a PR is pending or a test is flaky were written before t
 
 **Limits:**
 
-- it has not been seen in ChatGPT or on a phone;
+- this panel has been seen only in a browser, with a test host: not yet inside the desktop application (where the
+  retired panel test did render), nor in ChatGPT or on a phone;
 - not established: what each application admits besides calling tools (the panel's diagnostics line says what it
   declares);
 - the panel does not decide yet: accepting and rejecting is `resolve_document_changes`, in the conversation;
