@@ -11,31 +11,32 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261225i`, tag `prod-20261225i`, commit `1746c3846` (full SHA
-  `1746c384674e79834c0213492a8739d3419cca67`, the merge of #703), deployed on 2026-12-25, with no migration. It
-  carries #703: a change made on the words of a still pending insertion is accepted after that insertion or
-  together with it. Accepted first, the web card and `resolve_document_changes` refuse it and write nothing
-  (`decide_first`): the answer carries the `edit_id` of the change to decide first, `resolve_document_changes`
-  names it in its message, and the card says to decide the other change first without saying which
-  ([`document-editing.md`](document-editing.md), «Accepting a change made on a pending insertion»). It also
-  carries #702, which touched documents only.
+- **Deploy:** `20261225j`, tag `prod-20261225j`, commit `b23532218` (full SHA
+  `b235322189115fdb99ee81034f204bd875943579`, the merge of #705), deployed on 2026-12-25, with no migration. It
+  carries #705: a person sees a document's pending changes in a panel inside the connected application (MCP Apps),
+  each change in its line with the text of its paragraph around it and its reason. The new read tool
+  `review_document_changes` feeds the panel; its reply to the client's AI carries no document text. The panel
+  shows and does not decide. The temporary panel test is retired, and the size limit of a reply counts all the
+  reply carries ([`mcp-server.md`](mcp-server.md), «The panel of pending changes»). It also carries #704, which
+  touched documents only.
   Like every build since `20261225b`, the frontend image was built with the start page's pictures from the private
   repository (`--build-context portada-arte`), checked against `frontend/landing/arte.sha256`
-  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261225h` (`3fe4fb1ca`, #701), whose
-  images stay on the server for a rollback; a database backup was taken just before (01:29 UTC of the 26th).
+  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261225i` (`1746c3846`, #703), whose
+  images stay on the server for a rollback; a database backup was taken just before (04:13 UTC of the 26th).
   Checked after the deploy: the public health address (`/api/health`), the server's release file and the backend's
   start line give that commit, and the services of the stack that have a health check were healthy (`litt-whatsapp`
   and `litt-rest` have none, so no health was read for them). No error line is in the backend's log since its
-  start; 392 migrations are applied, none of them new; the catalog of connected-apps tools has 93, and the
-  description of `resolve_document_changes` names `decide_first`. On a Word file made for the check, with invented
-  text, the deployed engine named the pending insertion when the change made on it was asked to be accepted alone,
-  and the service's own function named that change with the code `decide_first`; accepting the two together named
-  nothing and left the final text with no mark; rejecting the insertion still closed the change made on it. The
-  same check on the previous deploy, half an hour before, named nothing. The deployed web files carry the card's
-  new sentence. The connected-applications endpoint answers `401` without a token; the other domains of the shared
-  proxy answer as before; `/`, `/login`, `/privacidad`, `/terminos`, `/help` and the Word manifest answer 200, and
-  so do `og.png` and one picture of the start page. Not checked: any signed-in flow, and an accept from the web
-  card or from a real connected application.
+  start; 392 migrations are applied, none of them new; the catalog of connected-apps tools has 92:
+  `review_document_changes` is in it and is the only tool that declares a panel, and the two tools of the panel
+  test are gone. The view the server holds for the panel names no network address, writes no markup from data and
+  stores nothing. The size limit counts `_meta` and `structuredContent`. On a Word file made for the check, with
+  invented text, a change was proposed with other words as its context: the deployed engine read the paragraph's
+  own words around it, kept a tab between two words, and gave no text for a mark that is not in the file. The same
+  check on the previous deploy, forty minutes before, found 93 tools, the panel test and none of this. The deployed
+  web files carry the new tool's label. The connected-applications endpoint answers `401` without a token; the
+  other domains of the shared proxy answer as before; `/`, `/login`, `/privacidad`, `/terminos`, `/help` and the
+  Word manifest answer 200, and so do `og.png` and one picture of the start page. Not checked: any signed-in
+  flow, and the panel inside a real connected application.
 - **Merged and not deployed:** nothing that runs in production; the change that updates this file touches
   documents only.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
@@ -121,8 +122,9 @@
     table cells and Donna's card (her drafts only for who can open what she read).
   - `20261224l` (`1516e2f3c`, 2026-12-24): #688, two fragile CI steps; #689, a temporary panel test for connected
     apps (MCP Apps): two read-only tools and a `ui://` resource that show a sample panel with invented text, to
-    learn with real clients whether a LiTT panel shows inside the conversation
-    ([`mcp-server.md`](mcp-server.md), «The panel test»).
+    learn with real clients whether a LiTT panel shows inside the conversation. The test was retired in
+    `20261225j` (#705), which put the panel of pending changes in its place
+    ([`mcp-server.md`](mcp-server.md), «The panel of pending changes»).
   - `20261225a` (`65b1c67ec`, 2026-12-25, with a migration): #691, `search_documents`, the connected-apps search of
     stored text, takes up to five phrases in one call and, inside a matter, searches only some folders or leaves
     some out, sub-folders included ([`mcp-server.md`](mcp-server.md), «Searching document text»).
@@ -153,6 +155,10 @@
     after it or together with it; asked before it, it is refused with `decide_first`
     ([`document-editing.md`](document-editing.md), «Accepting a change made on a pending insertion»); and #702,
     documents only.
+  - `20261225j` (`b23532218`, 2026-12-25): #705, a document's pending changes shown to the person in a panel
+    inside the connected application, view only (`review_document_changes`), with the text around each change
+    read from the file; the panel test is retired and the size limit of a reply counts all of it
+    ([`mcp-server.md`](mcp-server.md), «The panel of pending changes»); and #704, documents only.
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
@@ -410,7 +416,7 @@
 | Current Terms required by the server | on | Since `20261128a` (#370): a signed-in request or a connected-application tool call, prompt or resource read from a person who has not accepted the current version is refused (its handshake and tool list still answer), except the routes listed in `backend/src/lib/termsGate.ts`. [`backend-architecture.md`](backend-architecture.md) |
 | Firm profile, settings map, managed accounts, text size, Light/Dark/Auto theme | on | [`firm-profile.md`](firm-profile.md), [`settings-map.md`](settings-map.md), [`managed-accounts.md`](managed-accounts.md), [`design-system.md`](design-system.md) |
 | Notion and Airtable connectors (per person and per workspace) | on | Suggested one-click MCP presets. No firm-shared connector. [`connectors.md`](connectors.md) |
-| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). MCP v2 layer 0 since `20261224c` (#673), layer 1a since `20261224d` (#676), layer 1b since `20261224e` (#678), layer 1c since `20261224f` (#680), layer 1d since `20261224h` (#682) and a retainer's requests since `20261224i` (#684), 86 tools; the two temporary tools of the panel test since `20261224l` (#689), 88 tools; `update_note_document` since `20261225c` (#694), 89 tools; `withdraw_document_changes` since `20261225d` (#696), 90 tools; `prepare_document_batch` and `apply_document_batch` since `20261225e` (#697), 92 tools; `withdraw_document_batch` since `20261225f` (#698), 93 tools; `export_documents` in place of `export_document` since `20261225g` (#699): still 93 tools in production. Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
+| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). MCP v2 layer 0 since `20261224c` (#673), layer 1a since `20261224d` (#676), layer 1b since `20261224e` (#678), layer 1c since `20261224f` (#680), layer 1d since `20261224h` (#682) and a retainer's requests since `20261224i` (#684), 86 tools; the two temporary tools of the panel test since `20261224l` (#689), 88 tools; `update_note_document` since `20261225c` (#694), 89 tools; `withdraw_document_changes` since `20261225d` (#696), 90 tools; `prepare_document_batch` and `apply_document_batch` since `20261225e` (#697), 92 tools; `withdraw_document_batch` since `20261225f` (#698), 93 tools; `export_documents` in place of `export_document` since `20261225g` (#699), still 93 tools; `review_document_changes` and its panel in place of the two tools of the panel test since `20261225j` (#705): 92 tools in production. Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
 | Chat subagents, web search | on (compose default `enabled`) | [`subagents.md`](subagents.md), [`web-search.md`](web-search.md) |
 | Account links (sign-up confirmation, e-mail change, password recovery) | on | Work in any browser since `20261118a` (#247) and `20261118c` (#249). |
 | Connected apps (Settings) | on | Redesigned in `20261118d` (#252); review notes in `20261118e` (#254). |

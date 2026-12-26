@@ -68,7 +68,10 @@ Sections below that say a PR is pending or a test is flaky were written before t
 - a whole paragraph or a whole table row inserted or deleted shows without text around it;
 - the text around a change is read with the other pending proposals applied, as if they had been accepted;
 - a change that only adds or removes spaces shows without marks (runs of spaces are joined when painted, as on the
-  web's card).
+  web's card);
+- the page of changes is cut to a budget that is taken to be larger than a change's reason. It is today (a
+  reason is at most 2,000 characters and the budget does not go under 10,000), and nothing where the cut is
+  made holds it to that.
 
 ## Connected apps (MCP v2, layer 2: withdrawing its own proposals) (2026-12-25)
 
