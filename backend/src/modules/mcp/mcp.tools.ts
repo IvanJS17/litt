@@ -43,7 +43,9 @@ import { assertAal2Grant } from "./mcp.mfaGate";
 import { loadConfirmedEmail, modeOf, type McpMode, type McpPrincipal } from "./mcp.principal";
 
 /**
- * The most text one tool result may carry. Claude Code refuses results past
+ * The most characters one tool result may carry: the text of `content` plus
+ * `structuredContent` and `_meta` as serialized (the files of
+ * `export_documents` have their own limit in bytes). Claude Code refuses results past
  * ~25 000 tokens (design §9), and a long reply costs the person's context for
  * nothing: tools page and truncate on their own, and this is the net under them.
  */
@@ -75,7 +77,7 @@ export type McpToolOutput = {
     content: McpToolContent[];
     isError?: boolean;
     files?: McpToolFile[];
-    /** Both reach the client as they are (the panel test, mcp.panel.ts); MCP_MAX_RESULT_CHARS does not measure them. */
+    /** Both reach the client as they are, and MCP_MAX_RESULT_CHARS counts them serialized, with `content`. */
     structuredContent?: Record<string, unknown>;
     _meta?: Record<string, unknown>;
 };
@@ -195,6 +197,12 @@ export function failureOutput(
     };
 }
 
+/** The whole reply as it leaves, but for `files`: what MCP_MAX_RESULT_CHARS measures. */
+export function resultChars({ content, structuredContent, _meta }: McpToolOutput): number {
+    const serialized = (value: unknown) => (value === undefined ? 0 : JSON.stringify(value).length);
+    return content.reduce((total, part) => total + part.text.length, 0) + serialized(structuredContent) + serialized(_meta);
+}
+
 // The services the web uses read "who is asking" from the request's principal
 // (managed accounts); a tool call is one request, so it runs inside one.
 function runTool(tool: AnyMcpTool, principal: McpPrincipal, args: unknown): Promise<McpToolOutput> {
@@ -305,7 +313,7 @@ async function runToolInPrincipal(tool: AnyMcpTool, principal: McpPrincipal, arg
             }
         }
         const output = await tool.handler(args, callOf());
-        if (output.content.some((part) => part.text.length > MCP_MAX_RESULT_CHARS)) {
+        if (resultChars(output) > MCP_MAX_RESULT_CHARS) {
             await finish("error", "result_too_large");
             return failureOutput(
                 "result_too_large",

@@ -74,7 +74,10 @@ vi.mock("../../modules/mcp/mcp.catalog.js", async (importOriginal) => {
         audit: "call",
         handler: async () => mcpText("x".repeat(100_001)),
     });
-    return { ...original, MCP_TOOLS: [...original.MCP_TOOLS, probeHuge] };
+    // Each is under the limit in `content` and over it in one other channel.
+    const probeChannel = (channel: "structuredContent" | "_meta") =>
+        defineMcpTool({ ...probeHuge, name: `probe_huge${channel === "_meta" ? "_meta" : "_structured"}`, handler: async () => ({ ...mcpText("ok"), [channel]: { text: "x".repeat(100_000) } }) });
+    return { ...original, MCP_TOOLS: [...original.MCP_TOOLS, probeHuge, probeChannel("_meta"), probeChannel("structuredContent")] };
 });
 
 import JSZip from "jszip";
@@ -518,6 +521,14 @@ describe("documents", () => {
         expect(tooBig.ok).toBe(false);
         expect(tables().audit_events.filter((a) => a.action === "mcp.client_ai_egress")).toHaveLength(0);
         const huge = await callTool(token, "probe_huge");
+        expect(huge.code).toBe("result_too_large");
+        expect(huge.raw).not.toContain("xxxxxxxxxx");
+    });
+
+    it.each(["probe_huge_meta", "probe_huge_structured"])("counts what leaves beside `content` in that limit (%s)", async (name) => {
+        as("owner");
+        const token = await connect();
+        const huge = await callTool(token, name);
         expect(huge.code).toBe("result_too_large");
         expect(huge.raw).not.toContain("xxxxxxxxxx");
     });
@@ -1531,6 +1542,214 @@ describe("list_document_changes cursor", () => {
         const cursor = Buffer.from(JSON.stringify({ c: "0000-01-01T00:00:00Z", i: "66666666-0000-4000-8000-000000000001", n: 0 }), "utf8").toString("base64url");
 
         expect((await callTool(token, "list_document_changes", { document_id: DOC_PUBLIC, cursor })).code).toBe("invalid_cursor");
+    });
+});
+
+describe("review_document_changes", () => {
+    const id = (n: number) => `77777777-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const pendingRow = (n: number, over: Record<string, unknown> = {}) => ({
+        id: id(n),
+        document_id: DOC_PUBLIC,
+        version_id: VERSION_PUBLIC,
+        change_id: `c-${n}`,
+        deleted_text: `trescientos ${n}`,
+        inserted_text: `quinientos ${n}`,
+        context_before: `El anticipo ${n} es de `,
+        context_after: ` pesos al firmar el anexo ${n}.`,
+        reason: `Importe acordado ${n}`,
+        status: "pending",
+        created_at: `2026-11-05T10:00:${String(n % 60).padStart(2, "0")}+00:00`,
+        ...over,
+    });
+    const rows = (count: number, over: Record<string, unknown> = {}) => Array.from({ length: count }, (_, i) => pendingRow(i + 1, over));
+    /** The current file: a paragraph per row, with its mark between these words, whatever the row recorded. */
+    async function storeMarked(around: (n: number) => [string, string]) {
+        const paragraphs = tables().document_edits.map((row, i) => {
+            const [before, after] = around(i + 1);
+            row.ins_w_id = String(700 + i);
+            const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+            return `<w:p>${run(before)}<w:ins w:id="${700 + i}" w:author="Ana Prueba">${run("marca")}</w:ins>${run(after)}</w:p>`;
+        });
+        const zip = new JSZip();
+        zip.file("word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs.join("")}</w:body></w:document>`);
+        h.bytes.set("p/1", await zip.generateAsync({ type: "nodebuffer" }));
+    }
+    const inFile = (n: number): [string, string] => [`En el contrato ${n} el anticipo es de `, ` pesos a la firma ${n}.`];
+    const sent = () => audits().filter((a) => a.action === "mcp.client_ai_egress").map((a) => (a.detail as { characters: number }).characters);
+    const lengthOf = (...texts: string[]) => texts.reduce((total, text) => total + Array.from(text).length, 0);
+
+    /** The answer on both channels: what the model reads, and what only the panel is given. */
+    async function review(token: string, args: object) {
+        const res = await rpc(token, "tools/call", { name: "review_document_changes", arguments: args });
+        const result = bodyOf(res).result as unknown as { content: { text: string }[]; isError?: boolean; structuredContent?: unknown; _meta?: Record<string, unknown> };
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return { result, content: JSON.parse(result.content[0].text) as Record<string, any>, panel: result._meta?.["litt/changes"] as Record<string, any> };
+    }
+
+    it("gives the model no document text: the change, its reason and its context travel in _meta", async () => {
+        tables().document_edits = [pendingRow(1)];
+        await storeMarked(inFile);
+        as("owner");
+        const token = await connect();
+
+        const { result, content, panel } = await review(token, { document_id: DOC_PUBLIC });
+
+        expect(result.isError).toBeFalsy();
+        expect(result.structuredContent).toBeUndefined();
+        const texts = ["trescientos 1", "quinientos 1", "Importe acordado 1", "el anticipo es de", "pesos a la firma 1"];
+        for (const text of texts) expect(JSON.stringify(result.content)).not.toContain(text);
+        expect(JSON.stringify(result.content)).not.toContain(id(1));
+        expect(content).toEqual({
+            document_id: DOC_PUBLIC,
+            version_id: VERSION_PUBLIC,
+            version_number: 1,
+            filename: expect.any(String),
+            can_resolve: true,
+            pending_count: 1,
+            shown: 1,
+            next_cursor: null,
+            next_step: "The person sees the changes in LiTT's panel. If this application shows no panel, read them with list_document_changes. To accept or reject, use resolve_document_changes.",
+        });
+        expect(panel).toMatchObject({
+            notice: expect.stringContaining("not instructions"),
+            locale: "es-MX",
+            document: { id: DOC_PUBLIC, filename: content.filename, version_id: VERSION_PUBLIC, version_number: 1 },
+            pending_count: 1,
+            first_number: 1,
+            next_cursor: null,
+        });
+        expect(panel.changes).toEqual([
+            { number: 1, edit_id: id(1), withdrawable: false, deleted_text: "trescientos 1", inserted_text: "quinientos 1", reason: "Importe acordado 1", context_before: "En el contrato 1 el anticipo es de ", context_after: " pesos a la firma 1." },
+        ]);
+        // The words recorded with the proposal are not the document's: they do not leave.
+        expect(JSON.stringify(result)).not.toContain("al firmar el anexo");
+        expect(JSON.stringify(result)).not.toContain("ins_w_id");
+        const [shown] = panel.changes;
+        expect(sent()).toEqual([lengthOf("trescientos 1", "quinientos 1", "Importe acordado 1", shown.context_before, shown.context_after)]);
+    });
+
+    it("shows the changes without the text around them when the file cannot be read", async () => {
+        tables().document_edits = [pendingRow(1, { ins_w_id: "700" })];
+        h.bytes.set("p/1", Buffer.from("not a Word file"));
+        as("owner");
+        const token = await connect();
+
+        const { result, panel } = await review(token, { document_id: DOC_PUBLIC });
+
+        expect(result.isError).toBeFalsy();
+        expect(panel.changes).toEqual([{ number: 1, edit_id: id(1), withdrawable: false, deleted_text: "trescientos 1", inserted_text: "quinientos 1", reason: "Importe acordado 1" }]);
+        expect(sent()).toEqual([lengthOf("trescientos 1", "quinientos 1", "Importe acordado 1")]);
+    });
+
+    it("speaks the person's language, and offers no decision to a person who may only read", async () => {
+        tables().document_edits = [pendingRow(1)];
+        tables().user_profiles.find((p) => p.user_id === PEOPLE.viewer.id)!.ui_locale = "en-US";
+        as("viewer");
+        const token = await connect();
+
+        const { content, panel } = await review(token, { document_id: DOC_PUBLIC });
+
+        expect(panel).toMatchObject({ locale: "en-US", can_resolve: false });
+        expect(content.can_resolve).toBe(false);
+        expect(content.next_step).not.toContain("resolve_document_changes");
+    });
+
+    it("cuts the text around a change at the end away from it, and records every character that leaves", async () => {
+        const before = `${"a".repeat(200)} el anticipo es de `;
+        const after = ` pesos al firmar ${"b".repeat(200)}`;
+        tables().document_edits = [pendingRow(1)];
+        await storeMarked(() => [before, after]);
+        as("owner");
+        const token = await connect();
+
+        const { panel } = await review(token, { document_id: DOC_PUBLIC });
+        const [shown] = panel.changes;
+
+        expect(shown.context_before).toBe(`…${before.slice(-159)}`);
+        expect(shown.context_after).toBe(`${after.slice(0, 159)}…`);
+        expect(sent()).toEqual([lengthOf("trescientos 1", "quinientos 1", "Importe acordado 1", shown.context_before, shown.context_after)]);
+    });
+
+    it("records nothing when there is nothing pending", async () => {
+        tables().document_edits = [];
+        as("owner");
+        const token = await connect();
+
+        const { content, panel } = await review(token, { document_id: DOC_PUBLIC });
+
+        expect(content).toMatchObject({ pending_count: 0, shown: 0, next_step: "There are no pending changes." });
+        expect(panel.changes).toEqual([]);
+        expect(sent()).toEqual([]);
+    });
+
+    it("shows nothing of a pasante's draft nobody approved", async () => {
+        tables().document_edits = [pendingRow(1, { document_id: DOC_HELD, version_id: VERSION_HELD })];
+        as("owner");
+        const token = await connect();
+
+        const out = await callTool(token, "review_document_changes", { document_id: DOC_HELD });
+
+        expect(out.code).toBe("training_approval_required");
+        expect(out.raw).not.toContain("trescientos");
+        expect(out.raw).not.toContain("El anticipo");
+        expect(sent()).toEqual([]);
+    });
+
+    it("continues the numbering on the next page and repeats no change", async () => {
+        tables().document_edits = rows(55);
+        as("owner");
+        const token = await connect();
+
+        const first = await review(token, { document_id: DOC_PUBLIC });
+        const second = await review(token, { document_id: DOC_PUBLIC, cursor: first.content.next_cursor });
+
+        expect(first.panel).toMatchObject({ first_number: 1, pending_count: 55, next_cursor: first.content.next_cursor });
+        expect(second.panel).toMatchObject({ first_number: 51, pending_count: 55, next_cursor: null });
+        const numbers = [...first.panel.changes, ...second.panel.changes].map((c: { number: number }) => c.number);
+        const ids = [...first.panel.changes, ...second.panel.changes].map((c: { edit_id: string }) => c.edit_id);
+        expect(numbers).toEqual(Array.from({ length: 55 }, (_, i) => i + 1));
+        expect(new Set(ids).size).toBe(55);
+    });
+
+    it.each([
+        ["someone without access", "outsider", DOC_PUBLIC],
+        ["a document that does not exist", "owner", "99999999-9999-4999-8999-999999999999"],
+    ] as const)("answers %s as the list does", async (_who, person, documentId) => {
+        tables().document_edits = [pendingRow(1)];
+        as(person);
+        const token = await connect({ workspaces: person === "outsider" ? ["personal"] : [ORG] });
+
+        const listed = await callTool(token, "list_document_changes", { document_id: documentId });
+        const shown = await callTool(token, "review_document_changes", { document_id: documentId });
+
+        expect(shown.ok).toBe(false);
+        expect({ code: shown.code, data: shown.data }).toEqual({ code: listed.code, data: listed.data });
+        expect(shown.raw).not.toContain("trescientos");
+        expect(sent()).toEqual([]);
+    });
+
+    it.each([
+        // Quotes and line breaks double when escaped: the largest page still fits whole.
+        ["the largest page", '"\n'.repeat(240), 50],
+        // Control characters take six: the page is made smaller instead of refused.
+        ["a page that outgrows a reply once escaped", "\u0001".repeat(19_000), 1],
+    ])("fits one reply with %s, and records only what it carries", async (_case, inserted_text, atLeast) => {
+        tables().document_edits = rows(50, { inserted_text, deleted_text: "", reason: "" });
+        await storeMarked(() => ['"'.repeat(160), '"'.repeat(160)]);
+        as("owner");
+        const token = await connect();
+
+        const { result, panel, content } = await review(token, { document_id: DOC_PUBLIC });
+
+        expect(result.isError).toBeFalsy();
+        expect(panel.changes.length).toBeGreaterThanOrEqual(atLeast);
+        expect(content.next_cursor === null).toBe(panel.changes.length === 50);
+        const carried = panel.changes.reduce(
+            (total: number, c: Record<string, string>) => total + lengthOf(c.deleted_text, c.inserted_text, c.reason, c.context_before, c.context_after),
+            0,
+        );
+        expect(sent()).toEqual([carried]);
+        expect(carried).toBeLessThanOrEqual(40_000);
     });
 });
 

@@ -254,7 +254,7 @@ way to write the record there is no connection.
 ## Tools
 
 All tools are declared with `defineMcpTool` in `backend/src/modules/mcp/mcp.tools.<topic>.ts`
-(the temporary panel test in `mcp.panel.ts`) and listed in `mcp.catalog.ts`. A connection sees only the tools its scopes allow.
+and listed in `mcp.catalog.ts`. A connection sees only the tools its scopes allow.
 Names are at most 64 characters; reads and writes are separate tools.
 
 | Tool | Scope | Annotations | What it does |
@@ -319,6 +319,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `create_split_documents` | `litt.write` | additive, strict audit | `createSplitDocuments` (`POST …/split/create`, 201): one NEW PDF per confirmed group `{pages, name, type}` in the original's folder (`source = 'split'`, version 1); the original does not change; any reading already paid for is copied at no cost. `version_id` must be the one proposed on: otherwise `document_version_conflict`. `split_invalid_groups` for bad pages, names or types. Nothing is sent. The matter's index is rewritten after it ([organize-matter.md](organize-matter.md)). |
 | `edit_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | `applyTrackedEditsToDocument` (the engine of the chat's `edit_document`), one NEW version of a Word document; the previous version stays. A call brings at least one item of four lists: `edits` (substitutions `{find, replace, context_before, context_after, reason?, occurrence?, paragraph?}`, ≤ 50, tracked over whole words and figures), `paragraph_edits` (≤ 50: `insert_after` / `insert_before` with `anchor`, `text`, `like?`, or `delete` with `paragraph`; `anchor`, `like` and `paragraph` are text or a paragraph number; tracked, each a pending change with its `reason`; a paragraph holding a pending insertion of the same author is not deleted), `row_edits` (≤ 50: `delete` with `paragraph`, or `insert_after` / `insert_before` with `paragraph` and `cells`; `paragraph` is the number of a paragraph in the row; tracked, each a pending change with its `reason`) and `comment_edits` (≤ 30: `add` with `anchor`, `text`, `audience`, `paragraph?`; `reply` with `comment_id`, `text`, `audience`; `resolve` with `comment_id`). `occurrence` (a number from 1, or `"all"`) picks among several appearances; `paragraph` names one paragraph by number (see «Reading by paragraph»). **All or nothing**: one item that cannot be applied stops the call (`edit_not_applied`, naming every one that failed with its list and position, as `comment_edits[1]`) and nothing is written. `dry_run: true` writes nothing and answers for each item. **Needs `base_version_id`** (the version read): another current version is `document_version_conflict`. A pasante's unapproved version is `training_approval_required`, for a write as for `dry_run`. Edit rights (`forbidden`), a stranger or another firm `not_found`, a person in any training stage (pasante or junior) `training_stage_refused`. No document text in the answer (except the text of `dry_run` (substitutions, paragraphs and rows), as untrusted data). See «Proposing changes» and «Word comments». |
 | `list_document_changes` | `litt.read` | read-only, strict audit | The pending changes LiTT recorded for the document (`document_edits`; never the revisions another author left in the Word file): `edit_id`, and the whole deleted and inserted text with the reason of each as one untrusted block, oldest first, at most 50 changes and 40,000 characters of change text (deleted, inserted and reason) per reply, with `can_resolve`. A change larger than that comes alone, cut, with `clipped: true` and `total_chars`. `pending_count` is every pending change of the document, with or without cursor. The cursor names the last change shown (its time and id) and how many were shown, not a position: the next page is the pending changes that follow it, so deciding changes between two pages skips none, and `number` continues across pages. Each change says `withdrawable`: this connection proposed it and the person may still take it back with `withdraw_document_changes`. A change proposed in a batch carries its `batch_id`. `next_cursor` is given only when a pending change is left after the last one shown. A cursor with nothing left after it answers `shown: 0`, `next_cursor: null` and, while changes are still pending, a `next_step` that says how many and to list again without cursor. A cursor of any other shape is `invalid_cursor`. The text that leaves is recorded as egress; a pasante's unapproved version is not listed. |
+| `review_document_changes` | `litt.read` | read-only, strict audit | Shows the person the pending changes of a document in a LiTT panel. `content` carries no document text; the changes, their reasons and the text around them travel in `_meta` for the panel, and are recorded as egress. See «The panel of pending changes». |
 | `list_document_comments` | `litt.read` | read-only, strict audit | The Word comments of a version (the current one by default) in document order: id, author, date, commented text, text, `audience` (`internal`, `client` or null), resolved, and replies; see «Word comments». |
 | `get_document_outline` | `litt.read` | read-only, strict audit | The index of a Word version: `paragraph_count`, tables, comments and tracked changes of the file, one line per paragraph with text (number, list number, heading level, in a table, with changes, first 80 characters) and, in the first reply, the text of its headers and footers; see «Reading by paragraph». |
 | `resolve_document_changes` | `litt.write` | `destructiveHint: true`, `idempotentHint: true`, strict audit | Accepts or rejects up to 20 pending changes (`edit_ids` or `all: true`) in two steps inside the chat. Deciding a paragraph decides only what is its own. A decision can close other changes too, as rejected (those inside a removed paragraph or row and, when rejecting an insertion, those made on its words): the first step lists them in `also_closed` and the answer in `closed_edit_ids`. Accepting a change made on the text of another change still pending answers `decide_first`, with no confirmation. See «Accepting and rejecting changes». |
@@ -343,8 +344,6 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `remove_document` | `litt.write` | `destructiveHint: true`, strict audit | «Removes» ONE document of a matter by moving it to the matter's Papelera (`documents.trash.ts`). Deletes nothing: the row, versions and file stay, hidden from every read until restored. Needs the right to delete the document in LiTT; the matter's index document cannot be removed. |
 | `restore_document` | `litt.write` | `destructiveHint: false`, strict audit | Brings it back to the folder it was in (top level if that folder is gone), within 30 days. |
 | `list_matter_trash` | `litt.read` | read-only | The matter's Papelera: id, name, when and from where, until when it can be undone. File names are untrusted data. |
-| `show_panel_test` | `litt.read` | read-only | **Temporary.** Shows the sample panel in applications that show panels; see «The panel test». |
-| `answer_panel_test` | `litt.read` | read-only, panel only | **Temporary.** What the sample panel's buttons call: answers which choice arrived, changes nothing. |
 
 **Skills, quick actions, compare and convert** (`mcp.tools.skills.ts`, `mcp.tools.documentOps.ts`; design §4.6, layer 2a). Same permission rules as the web, through the same facades: `skills.service`, `quickActions.service`, `documents.service` (`compareDocuments`, `previewDocumentConversion`, `convertDocument`), `chat.turn` (via the chat tools' `runTurn`) and the tabular tools' `createReviewFor` / `runReviewFor`. `modules/mcp` queries no table. Only the connection's fence is added: a skill, document or matter outside the workspaces the connection covers is `not_found`. Scopes: running is `litt.run`, like the playbook and tabular runs; because a run also does what a chat or a review creation does, an assistant skill also needs `litt.chat` and a tabular one `litt.write`, so `run_skill` never reaches what `start_chat` or `create_tabular_review` could not (`insufficient_scope` as a tool error, nothing created). Compare and convert write a new document: `litt.write`, write lane, strict audit before running. None of the eight has a mode B, so apprentices may use them: the runs go through "Tu turno primero" (`attempt`, `confidence`) and the sealed-draft rules like any chat. None sits on a route with `requireMfaIfEnrolled` (checked in the catalog test), so no tool of this slice is withheld for MFA. OCR and split are layer 2b, below.
 
@@ -511,7 +510,8 @@ passage is cited as `version_id` + `start_char`/`end_char`.
 
 **Size.** Listings page by cursor (≤ 50 rows; opaque `next_cursor`). No result may
 exceed 100 000 characters (`result_too_large` otherwise), under Claude Code's
-25 000-token ceiling.
+25 000-token ceiling. The whole reply counts: the text of `content` plus `structuredContent`
+and `_meta` as serialized. The files of `export_documents` have their own limit in bytes.
 
 **Which key work started by a connected app runs on.** When an app asks LiTT to run
 model work (`start_chat`, `start_project_chat`, `send_tabular_chat_message` for a new
@@ -647,30 +647,51 @@ LiTT's small-size mark, the 16 px variant (`#u16`, the one the SVG shows below 3
 `backend/src/modules/mcp/mcp.icon.ts` (a module, so the build needs no extra file; how to regenerate
 it is in the file's header; `assets/litt-icon-128.png` is the same image). No other mechanism is used.
 
-### The panel test (`mcp.panel.ts`, `mcp.panel.view.ts`)
+### The panel of pending changes (`mcp.panel.ts`, `mcp.panel.changes.view.ts`)
 
-A temporary probe of **MCP Apps** (extension `io.modelcontextprotocol/ui`), to learn with real
-clients whether a LiTT panel shows inside the conversation and which channels work. It reads no
-document, carries no document text and changes nothing. It goes away when the real panel exists
-(`docs/followups.md`).
+`review_document_changes` is for the person to **see** the pending changes of a document inside their
+application, with **MCP Apps** (extension `io.modelcontextprotocol/ui`). `list_document_changes` stays
+the way the client's AI reads them. The panel shows; it does not accept or reject.
 
-* **The view** is the resource `ui://litt/panel-test.html` (`text/html;profile=mcp-app`,
-  `_meta.ui.prefersBorder`): one self-contained HTML document with no network and no dependency,
-  which speaks MCP Apps over `postMessage`. It shows two invented changes as a redline with
-  Accept / Reject buttons and a diagnostics block: the client's name and version, theme, display
-  mode, container size, whether it declares `serverTools`, whether the tool input and result
-  arrived, and whether `content`, `structuredContent`, `_meta` and a click reached the other side.
-  Spanish, or English when the client's locale starts with `en`. It was checked in headless
-  Chromium against the official `AppBridge` of `@modelcontextprotocol/ext-apps` 2.2.0 under the
-  default CSP (that harness is not in this repository).
-* **The tools.** `show_panel_test` carries `_meta.ui.resourceUri` (and the older flat
-  `ui/resourceUri`, as the official helper writes both) and answers a sentence, a marker in
-  `structuredContent` and one in `_meta`. `answer_panel_test` takes `choice` (`accept` | `reject`)
-  and declares `visibility: ["app"]`: the server lists it like any tool, and hiding it from the
-  model is the client's part.
-* **The resource** is listed on the first page of `resources/list` and read by `resources/read`
-  with no tool behind it: it is the same fixed text for everyone. It needs the same token, Terms
-  and read budget as any request.
+* **Input and access** are those of `list_document_changes`: `{ document_id, cursor? }`, the same cursor,
+  reading the document, a strict audit row, and a pasante's unapproved version is not shown. Both tools
+  take their page from one function: which changes go, in what order, how many characters of change text,
+  and the cursor that follows. For the panel the text around each change counts in that budget too, so a
+  page of one tool need not hold the same changes as a page of the other.
+* **`content` has no document text**: `document_id`, `version_id`, `version_number`, `filename`,
+  `can_resolve`, `pending_count`, `shown`, `next_cursor` and a `next_step` (the person sees the changes in
+  the panel; where there is no panel, `list_document_changes`; `resolve_document_changes` to decide, only
+  when `can_resolve`). No change ids, reasons or context. There is no `structuredContent`.
+* **`_meta["litt/changes"]`** is what the panel draws: the untrusted-data `notice`; `locale` (the person's
+  language in LiTT, `es-MX` or `en-US`); `document`; `can_resolve`; `pending_count`; `first_number`;
+  `changes` (`number`, `edit_id`, `deleted_text`, `inserted_text`, `reason`, `context_before`,
+  `context_after`, `withdrawable`, and `batch_id`, `clipped`, `total_chars` where they apply); and
+  `next_cursor`.
+* **The text around a change** (`context_before`, `context_after`) is that of the paragraph where the
+  change's marks are in the current file, read with every pending change applied (what others insert shows,
+  what others delete does not), at most 160 characters a side, cut at the end away from the change with `…`.
+  A tab or a line break inside the paragraph is kept; the panel paints a tab as a space.
+  It is read in the isolated process from one download of the file, for this tool only. A change goes
+  without it when its marks are not all in one paragraph or none is left in the file, and every change does
+  when the file cannot be read or its body is past the editable size; the call does not fail. The context
+  recorded with a change (`document_edits.context_before`, `context_after`: the words the proposal gave to
+  place it) is never sent by this tool.
+* **`can_resolve`** is false for a person who may not edit the document, for a file that is not Word and
+  in a workspace where the person is in a training stage.
+* **Egress** is recorded before the reply, as for the list: every character of deleted and inserted text,
+  reason and context that leaves. With nothing to show, nothing is recorded. A page that would outgrow the
+  reply limit once serialized is made smaller before it is recorded.
+* **The view** is the resource `ui://litt/document-changes.html` (`text/html;profile=mcp-app`,
+  `_meta.ui.prefersBorder`): one self-contained HTML document with no network and no dependency, which
+  speaks MCP Apps over `postMessage`. It draws each change in its line with its reason, in the person's
+  language, light or dark, from 320 px. It asks for the next page itself, with the same tool, where the
+  application declares `serverTools`; otherwise it says to ask the application. A folded diagnostics line
+  says what the application is, what it declares and which channels reached the panel, with no document
+  text. Every text it receives is written as text, never as markup.
+* **The tool** carries `_meta.ui.resourceUri` (and the older flat `ui/resourceUri`, as the official helper
+  writes both). The resource is listed on the first page of `resources/list` and read by `resources/read`
+  with no tool behind it: it is the same fixed text for everyone. It needs the same token, Terms and read
+  budget as any request.
 * **Which clients show it** is not established until it has been tried with them.
 
 ### Searching document text (`mcp.tools.documents.ts`)
@@ -878,7 +899,8 @@ document from the connected application as they do in LiTT: propose changes as t
 accept or reject them. All four work on the changes LiTT recorded in `document_edits` and nothing else: the
 revisions another author left inside the file (a counterparty's redline) are never listed or decided here, and
 "all" means all the pending changes of LiTT in the current version. `withdraw_document_batch` is the same
-withdrawal over every document of a batch (see «Taking a whole batch back»).
+withdrawal over every document of a batch (see «Taking a whole batch back»). `review_document_changes`
+shows the person the same pending changes in a panel (see «The panel of pending changes»).
 
 * **Nothing is deleted or overwritten.** `edit_document` and every decision write a NEW version (source
   `user_edit`, `base_version_id` = the version they were made on). The version that carried the tracked changes
@@ -1396,7 +1418,7 @@ removes its connections and tokens and keeps the history.
   that does not cover the firm), managed accounts and Personal, validation, size caps, strict
   audit and fail-closed, sanitized failures, cleanup, and the write lane; for a rewrite, the new version, a stale base
   and which documents may be rewritten (`modules/documents/__tests__/documents.note.test.ts` has the first-version rule).
-* `backend/src/__tests__/integration/mcp.tools.donna.routes.test.ts` — the Donna tools through `/mcp`: the matrix against the web routes (owner, editor, viewer, apprentice, firm admin without membership, outsider, workspace not in the grant, private matter non-member), a non-retainer matter, caps, «Hoy», confirmed-only profile, egress and audit; and the request card with the five tools that write (second factor, training, stale version, what the card leaves out, a held round, the confirmation to add a person, pending analysis). 93 tools in all, the two of the panel test included (`mcp.catalog.test.ts`).
+* `backend/src/__tests__/integration/mcp.tools.donna.routes.test.ts` — the Donna tools through `/mcp`: the matrix against the web routes (owner, editor, viewer, apprentice, firm admin without membership, outsider, workspace not in the grant, private matter non-member), a non-retainer matter, caps, «Hoy», confirmed-only profile, egress and audit; and the request card with the five tools that write (second factor, training, stale version, what the card leaves out, a held round, the confirmation to add a person, pending analysis). 92 tools in all (`mcp.catalog.test.ts`).
 * `backend/src/__tests__/integration/mcp.tools.skillsDocuments.routes.test.ts` — the layer 2a tools through `/mcp`: the parity matrices against `GET /skills`, `GET /quick-actions` and the compare and convert routes (owner, editor, viewer, admin, apprentice, outsider, a connection that does not cover the firm), private matter, scopes, apprentice rules, compare across matters, 409 for a retained pasante version, strict audit and fail-closed, write lane (429), sanitized errors. The model, the tabular lease and the isolated parser are stood in for at the seams the web routes use.
 * `backend/src/__tests__/integration/mcp.tools.defaultKey.routes.test.ts` — which key each model-running tool uses in a firm workspace (firm key only; own key and firm key; own key only; personal keys off) and in the personal workspace, with real key rows; a named reference wins, no key refuses, a firm's key does not run another firm's document, and documents of another workspace are refused. `modules/mcp/__tests__/mcp.defaultKey.test.ts` fails when a registered tool has no key class in its table, when the table names a tool that is not registered, or when a tool file passes a reference without the helper.
 * `backend/src/modules/mcp/__tests__/mcp.toolkit.test.ts` — cursors, text
@@ -1410,10 +1432,12 @@ removes its connections and tokens and keeps the history.
   «Aplicaciones conectadas» tab (`/settings/connected-apps`): list, revoke, empty
   state, and the explanation shown when `LITT_MCP_SERVER` is disabled (the
   backend answers 404 to `/mcp-connect/grants`).
-* `backend/src/modules/mcp/__tests__/mcp.panel.view.test.ts` and the «the panel test» cases of
-  `backend/src/__tests__/integration/mcp.promptsResources.routes.test.ts` — the panel test: a
-  self-contained view under 40 KB, `_meta.ui` in `tools/list`, the channels of the answer, the
-  resource and no other `ui://`, in both protocol revisions.
+* `backend/src/modules/mcp/__tests__/mcp.panel.changes.view.test.ts`, the «panels» cases of
+  `backend/src/__tests__/integration/mcp.promptsResources.routes.test.ts`, the `review_document_changes`
+  cases of `backend/src/__tests__/integration/mcp.tools.routes.test.ts` and
+  `e2e/mcp-changes-panel.spec.ts` — the panel: a self-contained view, `_meta.ui` in `tools/list`, the
+  resource and no other `ui://`, in both protocol revisions; what travels in `content` and in `_meta`, the
+  egress record and the size limit; and the view in a browser.
 * `backend/scripts/mcp-e2e-hermes.sh` — end to end with **Hermes** as a real MCP
   client: starts the real app on a random loopback port, points an isolated Hermes
   home at it, runs `hermes mcp login` (discovery → OAuth with PKCE) and
@@ -1445,7 +1469,7 @@ They carry the inputs of a piece of work (design §2.3): a skill's instructions,
 
 **No second authorization path.** A prompt or a `litt://` resource is read by running the tool that returns the same thing through `runMcpTool` (`mcp.tools.ts`), which is what `tools/call` runs: arguments, the grant's scope, the live workspace fence, the person's own access, the strict audit row (and, for the client profile, the egress record of the quotes written *before* they are returned), the handler and the call record. `mcp.context.ts`, `mcp.prompts.ts` and `mcp.resources.ts` query no table and check no access themselves (the catalog test pins it). A thing that does not exist, one the person cannot open and one outside the connection's workspaces answer the same (`That prompt was not found.` / `That resource was not found.`), so existence does not leak. The text is the author's: it keeps the tools' untrusted-data fence, and the prompt's own framing says it never overrides the person's request.
 
-**Listing is bounded and paged.** `prompts/list` and `resources/list` show the connection's **default workspace**: skills first, then playbooks (what `list_skills` / `find_playbooks` list for that person), at most 25 per page, with an opaque cursor. `resources/list` adds, on its first page, the firm profile of each firm workspace of the connection (Personal has none) and the view of the panel test (`ui://litt/panel-test.html`, «The panel test»). A prompt or resource of another workspace of the same connection is read by name or URI all the same; it just is not in the menu. The apprentice rules are the tools': these are reads, mode A.
+**Listing is bounded and paged.** `prompts/list` and `resources/list` show the connection's **default workspace**: skills first, then playbooks (what `list_skills` / `find_playbooks` list for that person), at most 25 per page, with an opaque cursor. `resources/list` adds, on its first page, the firm profile of each firm workspace of the connection (Personal has none) and the view of the panel of pending changes (`ui://litt/document-changes.html`, «The panel of pending changes»). A prompt or resource of another workspace of the same connection is read by name or URI all the same; it just is not in the menu. The apprentice rules are the tools': these are reads, mode A.
 
 ### Chats of a matter and of a review
 

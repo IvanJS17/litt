@@ -7,12 +7,13 @@
 import { runIsolatedExtraction } from "./extraction/isolated";
 import type { UiLocale } from "@mike/contracts";
 import type { CommentAudience } from "./docxAudience";
-import { unpackEditResult, type AppliedComment, type AppliedParagraph, type CommentEditInput, type DocxEditArgs, type DocxEditSummary, type ExportChange, type ExportCounts, type FormatEditInput, type ParagraphEditInput, type ParagraphsRead, type ParagraphsRequest, type AppliedRow, type RowEditInput } from "./docxEditInput";
+import { unpackEditResult, type AppliedComment, type AppliedParagraph, type CommentEditInput, type DocxEditArgs, type DocxEditSummary, type ExportChange, type ExportCounts, type FormatEditInput, type ParagraphEditInput, type ParagraphsRead, type ParagraphsRequest, type AppliedRow, type RowEditInput, type AroundText } from "./docxEditInput";
 import type { DocxComment } from "./docxNotes";
 import type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
 
 export type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
 export type { AppliedComment, AppliedParagraph, AppliedRow, CommentEditInput, ExportChange, ExportCounts, FormatEditInput, ParagraphEditInput, RowEditInput } from "./docxEditInput";
+export type { AroundText } from "./docxEditInput";
 export type { DocxComment } from "./docxNotes";
 
 const asArrayBuffer = (bytes: Buffer): ArrayBuffer =>
@@ -91,6 +92,16 @@ export async function readCommentsBytes(bytes: Buffer): Promise<{ comments: Docx
 export async function readParagraphsBytes(bytes: Buffer, request: ParagraphsRequest): Promise<ParagraphsRead | null> {
     const { summary } = await runEdit(bytes, { kind: "paragraphs", ...request });
     return summary.read ?? null;
+}
+
+/**
+ * The text of its paragraph around each change, named by the `w:id`s of its
+ * marks, at most `chars` characters a side. Null for a change that is not in one
+ * paragraph, and for all of them when the body is past the editable size.
+ */
+export async function readAroundBytes(bytes: Buffer, changes: string[][], chars: number): Promise<(AroundText | null)[]> {
+    const { summary } = await runEdit(bytes, { kind: "around", changes, chars });
+    return summary.around ?? changes.map(() => null);
 }
 
 /** The file an export sends (see the `export` op). `tooLarge` when the body is past the editable size. */

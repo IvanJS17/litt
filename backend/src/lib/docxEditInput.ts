@@ -155,6 +155,9 @@ export interface ExportCounts {
     reasonsNotAdded: number;
 }
 
+/** The text of its paragraph before and after a change, as the paragraph reads with every change applied. */
+export type AroundText = { before: string; after: string };
+
 export type DocxEditArgs =
     | { kind: "edit"; author: string; edits: EditInput[]; formats: FormatEditInput[]; paragraphs?: ParagraphEditInput[]; comments?: CommentEditInput[]; commentLocale?: UiLocale; rows?: RowEditInput[] }
     /** `otherPending`: the ids of each of the document's pending changes that are not being decided, one list per change. */
@@ -162,6 +165,8 @@ export type DocxEditArgs =
     | { kind: "cleanCopy"; comments: "keep" | "remove" }
     /** The comments of the file, as a list. */
     | { kind: "comments" }
+    /** The text around changes, each named by the `w:id`s of its marks, at most `chars` characters a side; nothing written. */
+    | { kind: "around"; changes: string[][]; chars: number }
     /** The paragraphs of the file, by number, nothing written. */
     | ({ kind: "paragraphs" } & ParagraphsRequest)
     /** The file an export sends: the comments `audience` may not read removed, then `reasons` added as comments. */
@@ -229,6 +234,8 @@ export interface DocxEditSummary {
     accepted?: number;
     commentsRemoved?: number;
     /** comments: the list, and whether it is all of them. */
+    /** «around»: one entry per change asked about, null where there is none to give. */
+    around?: (AroundText | null)[];
     commentList?: DocxComment[];
     commentListComplete?: boolean;
     /** export: what the file that was made carries. */

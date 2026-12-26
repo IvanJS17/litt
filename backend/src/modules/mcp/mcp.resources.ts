@@ -9,8 +9,8 @@
 // resources/list shows the connection's firms (their profile) and the default
 // workspace's skills and playbooks, a page at a time; the matter's client
 // profile is a template only (a person has many matters: the app names one).
-// ui://litt/panel-test.html is the view of the temporary panel test
-// (mcp.panel.ts): fixed HTML with nothing of anybody's, listed on the first page.
+// The ui:// resources are the views of LiTT's panels (mcp.panel.ts): fixed HTML
+// with nothing of anybody's, listed on the first page.
 //
 // There are no resource subscriptions (Claude does not support them): the
 // capability is declared without `subscribe` or `listChanged`.
@@ -24,8 +24,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { ResourceNotFoundError } from "@modelcontextprotocol/server";
 import { PERSONAL_WORKSPACE, type McpPrincipal } from "./mcp.principal";
-import { PANEL_TEST_MIME, PANEL_TEST_URI } from "./mcp.panel";
-import { PANEL_TEST_HTML } from "./mcp.panel.view";
+import { MCP_PANELS, PANEL_MIME } from "./mcp.panel";
 import {
     listContextPage,
     parseResourceUri,
@@ -70,17 +69,7 @@ export function registerMcpResources(server: McpServer, principal: McpPrincipal)
                     ...(item.description ? { description: clip(item.description, 200) } : {}),
                     mimeType: JSON_MIME,
                 })),
-                ...(cursor
-                    ? []
-                    : [
-                          {
-                              uri: PANEL_TEST_URI,
-                              name: "panel-test",
-                              title: "LiTT panel test",
-                              description: "Temporary sample panel; it holds no document text.",
-                              mimeType: PANEL_TEST_MIME,
-                          },
-                      ]),
+                ...(cursor ? [] : MCP_PANELS.map(({ uri, name, title, description }) => ({ uri, name, title, description, mimeType: PANEL_MIME }))),
             ],
             ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
         };
@@ -92,8 +81,8 @@ export function registerMcpResources(server: McpServer, principal: McpPrincipal)
 
     server.server.setRequestHandler("resources/read", async (request) => {
         const uri = request.params.uri;
-        if (uri === PANEL_TEST_URI)
-            return { contents: [{ uri, mimeType: PANEL_TEST_MIME, text: PANEL_TEST_HTML, _meta: { ui: { prefersBorder: true } } }] };
+        const panel = MCP_PANELS.find((p) => p.uri === uri);
+        if (panel) return { contents: [{ uri, mimeType: PANEL_MIME, text: panel.html, _meta: { ui: { prefersBorder: true } } }] };
         const target = parseResourceUri(uri);
         if (!target) throw new ResourceNotFoundError(uri, "That resource was not found.");
         const read =

@@ -1,8 +1,7 @@
 // The tools /mcp offers. Each one is declared with defineMcpTool in a
 // mcp.tools.<topic>.ts file (context, matters, documents, uploads, playbooks,
 // tabular, chat, projectChats, tabularChats, firmProfile, donna, requests, skills,
-// documentOps, scans, documentChanges, documentBatch, documentComments, versionLabel, organize, sharing, exportDocuments, playbookWrites, playbookDraft, documentOutline, trash) or, for the panel
-// test, in mcp.panel.ts, and listed here. They get scope enforcement, the
+// documentOps, scans, documentChanges, documentBatch, documentComments, versionLabel, organize, sharing, exportDocuments, playbookWrites, playbookDraft, documentOutline, trash) and listed here. They get scope enforcement, the
 // per-grant budget, the live workspace check and the audit from mcp.tools.ts.
 
 import { z } from "zod";
@@ -80,6 +79,7 @@ import {
 import {
     editDocumentTool,
     listDocumentChangesTool,
+    reviewDocumentChangesTool,
     resolveDocumentChangesTool,
     withdrawDocumentChangesTool,
 } from "./mcp.tools.documentChanges";
@@ -109,7 +109,6 @@ import { exportDocumentsTool } from "./mcp.tools.exportDocuments";
 import { shareChatTool, shareMatterTool } from "./mcp.tools.sharing";
 import { listMatterTrashTool, removeDocumentTool, restoreDocumentTool } from "./mcp.tools.trash";
 import { completeDocumentUpload, getUploadStatus, requestDocumentUpload } from "./mcp.tools.uploads";
-import { answerPanelTestTool, showPanelTestTool } from "./mcp.panel";
 
 export const whoami = defineMcpTool({
     name: "whoami",
@@ -202,6 +201,7 @@ export const MCP_TOOLS: readonly AnyMcpTool[] = [
     createSplitDocumentsTool,
     editDocumentTool,
     listDocumentChangesTool,
+    reviewDocumentChangesTool,
     resolveDocumentChangesTool,
     withdrawDocumentChangesTool,
     prepareDocumentBatchTool,
@@ -227,6 +227,4 @@ export const MCP_TOOLS: readonly AnyMcpTool[] = [
     removeDocumentTool,
     restoreDocumentTool,
     listMatterTrashTool,
-    showPanelTestTool,
-    answerPanelTestTool,
 ];

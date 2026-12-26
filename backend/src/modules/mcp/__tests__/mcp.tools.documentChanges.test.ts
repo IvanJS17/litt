@@ -196,6 +196,12 @@ describe("list_document_changes", () => {
         expect((await call("list_document_changes", { document_id: DOC_ID })).body).toMatchObject({ pending_count: 0, content: null });
     });
 
+    it("shows in the panel no decision to a person whose training stage refuses edits", async () => {
+        const out = await runMcpTool(tool("review_document_changes"), principal({}, "A"), { document_id: DOC_ID });
+        expect(out._meta).toMatchObject({ "litt/changes": { can_resolve: false } });
+        expect(JSON.parse(out.content[0].text)).toMatchObject({ can_resolve: false, shown: 3 });
+    });
+
     it("is open to a person whose training stage refuses edits, since it only reads", async () => {
         const { error } = await call("list_document_changes", { document_id: DOC_ID }, principal({}, "A"));
         expect(error).toBe(false);
@@ -491,6 +497,7 @@ describe("who may", () => {
         const registered: string[] = [];
         registerMcpTools({ registerTool: (name: string) => void registered.push(name) } as never, MCP_TOOLS, readOnly);
         expect(registered).toContain("list_document_changes");
+        expect(registered).toContain("review_document_changes");
         expect(registered).not.toContain("edit_document");
         expect(registered).not.toContain("resolve_document_changes");
     });
@@ -507,5 +514,6 @@ describe("what Claude is told about each tool", () => {
         expect(annotations.edit_document).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
         expect(annotations.resolve_document_changes).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
         expect(annotations.list_document_changes).toEqual({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });
+        expect(annotations.review_document_changes).toEqual({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });
     });
 });

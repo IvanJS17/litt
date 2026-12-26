@@ -10,11 +10,12 @@
 
 import { ensureDocAccess } from "../../lib/access";
 import { selectAllByKey } from "../../lib/batchedQuery";
-import { resolveTrackedChange } from "../../lib/docxEditClient";
+import { readAroundBytes, resolveTrackedChange, type AroundText } from "../../lib/docxEditClient";
 import { loadActiveVersion } from "../../lib/documentVersions";
 import type { ExportChange } from "../../lib/docxEditClient";
 import { withLargeFileTurn } from "../../lib/extraction/largeFile";
-import { ExtractionBusyError } from "../../lib/extraction/limits";
+import { ExtractionBusyError, ExtractionLimitError } from "../../lib/extraction/limits";
+import { reportError } from "../../lib/observability/report";
 import { downloadFile } from "../../lib/storage";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import { failure, type ServiceResult } from "../../lib/serviceResult";
@@ -70,6 +71,13 @@ export type PendingChange = {
     own?: boolean;
     /** With `edit_id`, the place of the change in the list: a page continues after it. */
     created_at: string;
+    /**
+     * Only when asked for: the text of its paragraph before and after it, read
+     * from the current file by its marks; null when there is none to give. The
+     * `context_before` and `context_after` above are what was recorded with the
+     * proposal, not a reading of the file.
+     */
+    around?: AroundText | null;
 };
 
 type DocRow = {
@@ -141,6 +149,28 @@ export async function readPendingChangeMarks(db: Db, documentId: string): Promis
 }
 
 /**
+ * The text around each change, read from the current file by the `w:id`s of its
+ * marks. Never fails: null for all when the file cannot be read, and what is not
+ * expected of a reading is reported once.
+ */
+async function textAround(active: ActiveForWrite, marks: string[][], chars: number): Promise<(AroundText | null)[]> {
+    const none = marks.map(() => null);
+    if (!DOCX_TYPES.has((active.file_type ?? "").toLowerCase())) return none;
+    try {
+        return await withLargeFileTurn(active.size_bytes, async () => {
+            const raw = await downloadFile(active.storage_path);
+            if (!raw) throw new Error("The current version's file is not in storage");
+            return readAroundBytes(Buffer.from(raw), marks, chars);
+        });
+    } catch (error) {
+        // A file past the limits and a busy reader are ordinary answers.
+        if (!(error instanceof ExtractionLimitError || error instanceof ExtractionBusyError))
+            reportError(error, { tags: { component: "documents", operation: "documents.changes_around" } });
+        return none;
+    }
+}
+
+/**
  * The pending changes of a document, oldest first, with the current version
  * they are decided on. `can_resolve` says whether this person may decide them.
  * At most MAX_CHANGES_PER_DECISION + 1 of them; `total` counts all.
@@ -150,6 +180,8 @@ export async function readPendingChangeMarks(db: Db, documentId: string): Promis
  * wherever they fall in the whole list.
  * With `grantId`, each change says whether that connection proposed it (`own`),
  * and with `onlyOfGrant` the list and `total` are only those it proposed.
+ * With `around`, the file is downloaded once and each change carries the text of
+ * its paragraph around it, at most that many characters a side.
  * `after` goes into a filter as written: only a timestamp the database accepts and a uuid get there.
  */
 export async function listPendingChanges(
@@ -162,6 +194,7 @@ export async function listPendingChanges(
         editIds?: readonly string[];
         grantId?: string;
         onlyOfGrant?: boolean;
+        around?: number;
     },
 ): Promise<
     ServiceResult<{
@@ -188,7 +221,7 @@ export async function listPendingChanges(
     const pending = db
         .from("document_edits")
         .select(
-            "id, change_id, deleted_text, inserted_text, context_before, context_after, reason, created_at, origin_grant_id, batch_id",
+            `id, change_id, deleted_text, inserted_text, context_before, context_after, reason, created_at, origin_grant_id, batch_id${params.around === undefined ? "" : ", del_w_id, ins_w_id"}`,
             after ? undefined : { count: "exact" },
         )
         .eq("document_id", params.documentId)
@@ -217,7 +250,8 @@ export async function listPendingChanges(
         if (whole.error) return { ok: false, kind: "error", error: whole.error };
         total = whole.count;
     }
-    const changes = ((data ?? []) as Record<string, string | null>[]).map((r) => ({
+    const found = (data ?? []) as unknown as Record<string, string | null>[];
+    const changes: PendingChange[] = found.map((r) => ({
         edit_id: r.id as string,
         change_id: r.change_id as string,
         deleted_text: r.deleted_text ?? "",
@@ -229,6 +263,11 @@ export async function listPendingChanges(
         ...(grantId ? { own: r.origin_grant_id === grantId } : {}),
         ...(r.batch_id ? { batch_id: r.batch_id } : {}),
     }));
+    if (params.around !== undefined && changes.length) {
+        const marks = found.map((r) => wIdsOf({ del_w_id: r.del_w_id ?? null, ins_w_id: r.ins_w_id ?? null }));
+        const read = await textAround(active, marks, params.around);
+        changes.forEach((change, index) => (change.around = read[index] ?? null));
+    }
     return {
         ok: true,
         data: {

@@ -8300,6 +8300,7 @@
         "create_split_documents": "Create the documents of a split",
         "edit_document": "Edit a document with tracked changes",
         "list_document_changes": "See a document's pending changes",
+        "review_document_changes": "Show a document's pending changes in a panel",
         "list_document_comments": "See a document's comments",
         "get_document_outline": "See a document's outline",
         "set_document_version_label": "Label a version of a document",
