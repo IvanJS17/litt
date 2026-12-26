@@ -309,8 +309,6 @@ export type ResolutionRequest = {
     wordOnly?: boolean;
     /** The changes are a batch's: a later change outside it cannot be added to the call. */
     wholeBatch?: boolean;
-    /** A `decide_first` refusal also carries `edit_ids`: the changes to decide before these. */
-    nameDecideFirst?: boolean;
 };
 
 /** A decision worked out and not yet written. */
@@ -395,14 +393,16 @@ export async function planResolution(db: Db, params: ResolutionRequest): Promise
     if (!step.found || found.some((row) => !wIdsOf(row).some((id) => seen.has(id))))
         return failure("conflict", "Some of these changes are no longer in the document.", CHANGES_CHANGED_CODE);
     const decideFirst = changesToDecideFirst(others, step.madeOnPendingIds);
-    if (decideFirst.length) {
-        const refused = failure(
-            "conflict",
-            `These changes were made on the text of ${decideFirst.length} change(s) still pending: ${namedChanges(decideFirst)}. Nothing was written.`,
-            DECIDE_FIRST_CODE,
+    if (decideFirst.length)
+        // `edit_ids`: the changes to decide before these, as the web card's refusal carries them.
+        return Object.assign(
+            failure(
+                "conflict",
+                `These changes were made on the text of ${decideFirst.length} change(s) still pending: ${namedChanges(decideFirst)}. Nothing was written.`,
+                DECIDE_FIRST_CODE,
+            ),
+            { edit_ids: decideFirst },
         );
-        return params.nameDecideFirst ? Object.assign(refused, { edit_ids: decideFirst }) : refused;
-    }
     const rejectedWith = new Set(step.rejectedWithIds);
     const removedIds = [...new Set([...(step.removedIds ?? []), ...rejectedWith, ...lost])];
     if (withdrawingGrantId !== undefined) {
@@ -454,7 +454,6 @@ export async function resolveChanges(
         via: ResolveVia;
         withdrawingGrantId?: string;
         expectedClosedEditIds?: readonly string[];
-        nameDecideFirst?: boolean;
     },
 ): Promise<ServiceResult<ResolvedChanges>> {
     const { documentId, userId, mode, via, withdrawingGrantId } = params;

@@ -400,6 +400,7 @@ describe("deciding several changes at once", () => {
       kind: "conflict",
       code: "decide_first",
       detail: "These changes were made on the text of 1 change(s) still pending: e8. Nothing was written.",
+      edit_ids: ["e8"],
     });
     expect(storage.uploadFile).not.toHaveBeenCalled();
     expect(fake.calls.some((c) => c.op === "update" || c.op === "rpc")).toBe(false);

@@ -805,7 +805,6 @@ export const resolveDocumentChangesTool = defineMcpTool({
                 expectedVersionId: versionId,
                 userId,
                 userEmail: await emailOf(call),
-                nameDecideFirst: true,
             });
             if (!planned.ok) refuseDecision(planned);
             const { closedEditIds } = planned.data;
@@ -903,7 +902,6 @@ export const resolveDocumentChangesTool = defineMcpTool({
             userEmail: await emailOf(call),
             via: "mcp",
             expectedClosedEditIds: claims.d.also ? claims.d.also.split(",") : [],
-            nameDecideFirst: true,
         });
         if (!resolved.ok) refuseDecision(resolved);
         const done = resolved.data;
