@@ -13,10 +13,6 @@ const storage = vi.hoisted(() => ({
 const docx = vi.hoisted(() => ({ resolveTrackedChange: vi.fn() }));
 const access = vi.hoisted(() => ({ ensureDocAccess: vi.fn() }));
 const reading = vi.hoisted(() => ({ readAroundBytes: vi.fn(), reportError: vi.fn() }));
-// Not about file names: the workspace uses the included convention.
-vi.mock("../../../lib/downloadNamingStore", () => ({
-    resolveDownloadNaming: async () => ({ elements: ["document", "version"], separator: "_", date: "DDMMYYYY" }),
-}));
 vi.mock("../../../lib/docxEditClient", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../lib/docxEditClient")>()),
   readAroundBytes: reading.readAroundBytes,

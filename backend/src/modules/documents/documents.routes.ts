@@ -39,6 +39,7 @@ import {
     resolveZipExportDocuments,
     getDownloadUrl,
     getFileStreamSource,
+    createDownloadNamer,
     listVersions,
     createVersionFromDocument,
     renameVersion,
@@ -188,11 +189,12 @@ documentsRouter.get("/:documentId/file", requireAuth, asyncRoute(async (req, res
     if (!result.ok)
         return void res.status(404).json({ detail: result.detail });
 
+    const [filename] = await createDownloadNamer(db, userId)([result.version]);
     res.setHeader("Content-Type", contentTypeForDocumentType(result.fileType));
     res.setHeader("Content-Length", result.size);
     res.setHeader(
         "Content-Disposition",
-        buildContentDisposition("inline", result.filename),
+        buildContentDisposition("inline", filename!),
     );
     // A pasante's unapproved draft is viewed, not kept (docs/training.md).
     if (result.held) res.setHeader("Cache-Control", "no-store");

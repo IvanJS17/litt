@@ -12,11 +12,13 @@ import { resetDocumentState, useDocumentState } from "@/app/lib/documentState";
 
 const saveVersion = vi.hoisted(() => vi.fn());
 const downloadBlob = vi.hoisted(() => vi.fn());
+const getDocumentFileName = vi.hoisted(() => vi.fn());
 vi.mock("@/app/lib/downloadDocument", () => ({ downloadBlob }));
 
 vi.mock("@/app/lib/authEvents", () => ({ authenticatedFetch: vi.fn() }));
 vi.mock("@/app/lib/mikeApi", () => ({
     getDocumentFileUrl: (id: string) => "/api/document/" + id,
+    getDocumentFileName,
     saveDocxVersion: saveVersion,
     getDocument: vi.fn().mockResolvedValue({ current_version_id: "v1" }),
     listDocumentVersions: vi.fn().mockResolvedValue({ current_version_id: "v1", versions: [] }),
@@ -58,6 +60,8 @@ beforeEach(() => {
     saveVersion.mockResolvedValue({ id: "v2", version_number: 2, source: "user_edit", created_at: "", filename: "a.docx" });
     vi.mocked(authenticatedFetch).mockReset();
     vi.mocked(authenticatedFetch).mockResolvedValue(new Response(new Uint8Array([1])));
+    getDocumentFileName.mockReset();
+    getDocumentFileName.mockImplementation(async (_id: string, versionId: string) => `Deal_${versionId}.docx`);
 });
 afterEach(cleanup);
 
@@ -116,8 +120,8 @@ it("shows its own warning for a refused file, with a Download of the original by
     const popup = await screen.findByRole("alert");
     expect(popup).toHaveTextContent("Couldn't open this document");
     fireEvent.click(screen.getByRole("button", { name: "Download" }));
-    expect(downloadBlob).toHaveBeenCalledTimes(1);
-    expect(downloadBlob.mock.calls[0][1]).toBe("Deal.docx");
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
+    expect(downloadBlob.mock.calls[0][1]).toBe("Deal_v1.docx");
     fireEvent.click(screen.getByRole("button", { name: "Dismiss warning" }));
     expect(screen.queryByText("Couldn't open this document")).toBeNull();
     // The message in the panel stays.
@@ -198,4 +202,17 @@ it("tells the chat while its viewer holds unsaved edits, and which version a sav
     } finally {
         vi.useRealTimers();
     }
+});
+
+it("downloads under the server's name for the version on screen, the saved one after a save", async () => {
+    downloadBlob.mockClear();
+    let download: (() => Promise<void>) | null = null;
+    render(<DocxView documentId="doc-1" versionId="v1" canEdit defaultMode="edit" filename="Deal.docx"
+        onDownloadReady={(handler) => { download = handler; }} />);
+    await decide();
+    await waitFor(() => expect(saveVersion).toHaveBeenCalledOnce());
+    await act(async () => download?.());
+    // The screen is v2 now, and its file was never fetched again.
+    expect(getDocumentFileName).toHaveBeenLastCalledWith("doc-1", "v2");
+    expect(downloadBlob).toHaveBeenLastCalledWith(expect.any(Blob), "Deal_v2.docx");
 });

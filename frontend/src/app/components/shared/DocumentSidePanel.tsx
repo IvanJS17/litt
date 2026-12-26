@@ -860,7 +860,6 @@ export function DocumentSidePanel({
                             // the PDF that URL serves.
                             <PptxView
                                 rounded="top-right"
-                                filename={selectedFilename}
                                 key={`${selectedVersionId ?? "current"}:${selectedUploadedAt ?? ""}:${selectedSizeBytes ?? ""}`}
                                 documentId={doc.id}
                                 versionId={selectedVersionId}

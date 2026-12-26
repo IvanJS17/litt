@@ -4884,6 +4884,23 @@ function documentFilePath(
     return `/single-documents/${encodeURIComponent(documentId)}/file${qs}`;
 }
 
+/**
+ * The name the server gives this version's file, read from the answer of
+ * `/file` without taking its bytes: for a screen that already holds them.
+ */
+export async function getDocumentFileName(
+    documentId: string,
+    versionId?: string | null,
+): Promise<string> {
+    const path = documentFilePath(documentId, versionId);
+    const response = await apiFetch(`${API_BASE}${path}`, { cache: "no-store" }, "documents.directory");
+    if (!response.ok) throw await toApiError(response, path, "GET", "documents.directory");
+    await response.body?.cancel();
+    const filename = dispositionFilename(response.headers.get("content-disposition") ?? "");
+    if (!filename) throw new Error("The file came without a name");
+    return filename;
+}
+
 export function getDocumentFileUrl(
     documentId: string,
     versionId?: string | null,

@@ -503,7 +503,6 @@ export function DocumentContent({
                             onDownloadReady={handleDownloadReady}
                             cacheBytes={cacheBytes}
                             refetchKey={refetchKey}
-                            filename={resolvedDocument.title}
                             documentId={documentId}
                             versionId={versionId}
                             rounded={false}

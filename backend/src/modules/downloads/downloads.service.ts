@@ -9,6 +9,7 @@ import type { Db } from "../../lib/supabase";
 import type { ObjectDownload } from "../../lib/objectDownload";
 import { headFile, openFileStream } from "../../lib/storage";
 import { verifyDownload } from "../../lib/downloadTokens";
+import { createDownloadNamer, versionToName } from "../../lib/downloadNamer";
 import { ensureDocAccess } from "../../lib/access";
 import {
     assertVersionReleasable,
@@ -56,6 +57,10 @@ async function describeObject(
  * files, playbook reviews, chat history and exports): a pasante's unapproved
  * version of the resolved row answers the training 409, after access, so the
  * answer reveals nothing to someone who cannot read the document.
+ *
+ * The file is named here, by the workspace's convention as it stands now
+ * (docs/download-naming.md), not by the name the link was signed with: a link
+ * kept in a conversation is used long after it was written.
  */
 export async function resolveTokenDownload(
     db: Db,
@@ -71,7 +76,7 @@ export async function resolveTokenDownload(
 
     const { data: version } = await db
         .from("document_versions")
-        .select("id, document_id, training_stage, content_sha256")
+        .select("id, document_id, training_stage, content_sha256, filename, version_number")
         .eq("storage_path", info.path)
         .is("deleted_at", null)
         .maybeSingle();
@@ -102,7 +107,16 @@ export async function resolveTokenDownload(
         return { ok: false, kind: "not_found" };
     }
 
-    const download = await describeObject(info.path, info.filename);
+    let filename: string;
+    try {
+        [filename] = (await createDownloadNamer(db, args.userId)([
+            versionToName(doc, version as { id: string; filename: string | null; version_number: number | null }),
+        ])) as [string];
+    } catch (error) {
+        return { ok: false, kind: "error", error };
+    }
+
+    const download = await describeObject(info.path, filename);
     if (!download) return { ok: false, kind: "not_found" };
     return { ok: true, download };
 }

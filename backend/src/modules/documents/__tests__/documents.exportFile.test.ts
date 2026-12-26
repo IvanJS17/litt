@@ -80,7 +80,7 @@ describe("describeDocumentExport", () => {
         const out = await describeDocumentExport(db, ask);
         expect(out).toMatchObject({
             ok: true,
-            file: { document_id: "d1", version_id: "v1", version_number: 3, filename: "Contrato.docx", file_type: "docx", size_bytes: 10 },
+            file: { document_id: "d1", version_id: "v1", version_number: 3, filename: "Contrato_V3.docx", file_type: "docx", size_bytes: 10 },
         });
         expect(h.downloaded).toEqual([]);
     });

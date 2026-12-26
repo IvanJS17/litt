@@ -20,6 +20,7 @@ vi.mock("@/app/lib/downloadDocument", () => ({ downloadBlob }));
 vi.mock("@/app/lib/authEvents", () => ({ authenticatedFetch: vi.fn() }));
 vi.mock("@/app/lib/mikeApi", () => ({
     getDocumentFileUrl: (id: string) => "/api/document/" + id,
+    getDocumentFileName: async () => "a.docx",
     saveDocxVersion: saveVersion,
     listDocumentVersions: vi.fn().mockResolvedValue({ current_version_id: "v1", versions: [] }),
     MikeApiError: class extends Error {},

@@ -351,7 +351,6 @@ export function PlaybookRuns({
               key={selected.documentId}
               documentId={selected.documentId!}
               refetchKey={documentRevision}
-              filename={selected.documentName ?? undefined}
               rounded={false}
             />
           ) : (

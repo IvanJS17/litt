@@ -13,10 +13,6 @@ const storage = vi.hoisted(() => ({
   versionStorageKey: (_user: string, _doc: string, slug: string) => `new/${slug}.docx`,
   assertStorageConfigured: vi.fn(),
 }));
-// Not about file names: the workspace uses the included convention.
-vi.mock("../../../lib/downloadNamingStore", () => ({
-    resolveDownloadNaming: async () => ({ elements: ["document", "version"], separator: "_", date: "DDMMYYYY" }),
-}));
 vi.mock("../../../lib/storage", () => ({ ...storage, extractedTextKey: (id: string) => `extracted-text/${id}.txt` }));
 vi.mock("../../../lib/storageQuota", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../lib/storageQuota")>()),

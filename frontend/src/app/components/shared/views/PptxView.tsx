@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useFetchDocxBytes } from "@/app/hooks/useFetchDocxBytes";
 import { downloadBlob } from "@/app/lib/downloadDocument";
+import { getDocumentFileName } from "@/app/lib/mikeApi";
 import { DocxRenderBoundary } from "./DocxRenderBoundary";
 import { PdfView } from "./PdfView";
 import { viewRoundingClass, type ViewRounding } from "./viewRounding";
@@ -36,15 +37,13 @@ function bufferId(bytes: ArrayBuffer) {
     return id;
 }
 
-function downloadPptx(bytes: ArrayBuffer, filename?: string) {
-    const name = filename || "presentation.pptx";
+function downloadPptx(bytes: ArrayBuffer, name: string) {
     downloadBlob(new Blob([bytes], { type: PPTX_TYPE }), /\.pptx$/i.test(name) ? name : `${name}.pptx`);
 }
 
 interface Props {
     documentId: string;
     versionId?: string | null;
-    filename?: string;
     refetchKey?: number | string;
     cacheBytes?: boolean;
     /** Cited passages to show; the first one the deck holds is selected. */
@@ -68,7 +67,7 @@ export function PptxView(props: Props) {
 }
 
 function PptxViewContent({
-    documentId, versionId, filename, refetchKey, cacheBytes = true,
+    documentId, versionId, refetchKey, cacheBytes = true,
     quotes, quoteFocusKey, onDownloadReady, rounded = true,
 }: Props) {
     const t = useTranslations();
@@ -83,9 +82,10 @@ function PptxViewContent({
 
     const tooLarge = !!bytes && bytes.byteLength > PPTX_MAX_VIEW_BYTES;
     const useRendition = !!error || tooLarge || (!!bytes && failedBytes === bytes);
+    // The name is the server's for this version, asked at the click.
     const download = useCallback(async () => {
-        if (bytes) downloadPptx(bytes, filename);
-    }, [bytes, filename]);
+        if (bytes) downloadPptx(bytes, await getDocumentFileName(documentId, versionId));
+    }, [bytes, documentId, versionId]);
     // The viewer cannot change the deck, so its bytes are the file.
     useEffect(() => {
         if (!bytes || useRendition) return;

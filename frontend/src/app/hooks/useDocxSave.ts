@@ -190,6 +190,9 @@ export function useDocxSave(options: Options) {
         return () => window.removeEventListener("beforeunload", warn);
     }, [dirty]);
 
+    // The version the editor shows: the last one saved here, else the one it was
+    // opened on (null: the current one).
+    const versionOnScreen = useCallback(() => targetVersion.current ?? latest.current.versionId ?? null, []);
     const hasUnsavedChanges = useCallback(() => sequence.current !== savedSequence.current, []);
     const prepareClose = useCallback(async () => {
         if (!conflicted.current) {
@@ -210,5 +213,5 @@ export function useDocxSave(options: Options) {
             savedSequence.current = before.saved;
         };
     }, []);
-    return { dirty, status, error, conflict, markChanged, save, adoptSnapshot, captureSnapshotRevision, hasUnsavedChanges, prepareClose, discard };
+    return { dirty, status, error, conflict, markChanged, save, adoptSnapshot, captureSnapshotRevision, hasUnsavedChanges, prepareClose, discard, versionOnScreen };
 }

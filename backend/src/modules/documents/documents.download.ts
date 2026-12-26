@@ -27,7 +27,7 @@ import {
     type DocumentDisplayPayload,
     type DocumentDisplayStream,
 } from "../../lib/documentDisplay";
-import { createDownloadNamer, versionToName, type DownloadNamer } from "../../lib/downloadNamer";
+import { createDownloadNamer, versionToName, type DownloadNamer, type VersionToName } from "../../lib/downloadNamer";
 import { type Db } from "./documents.shared";
 import { ensureDocumentAccess } from "./documents.access";
 import {
@@ -739,6 +739,10 @@ export async function readDocumentExport(
  * this never substitutes a generated PDF rendition. Only the object's
  * metadata is read here: the route opens the read stream itself so `res`
  * applies backpressure to the object-storage read.
+ *
+ * `filename` is the stored name, which is what a reader inside LiTT keeps.
+ * Whoever sends the file to a person names `version` by the convention
+ * (docs/download-naming.md).
  */
 export async function getFileStreamSource(
     documentId: string,
@@ -753,6 +757,7 @@ export async function getFileStreamSource(
           fileType: string | null;
           size: number;
           filename: string;
+          version: VersionToName;
           held: boolean;
       }
     | { ok: false; detail: string }
@@ -765,14 +770,13 @@ export async function getFileStreamSource(
     const metadata = await headFile(active.storage_path);
     if (!metadata) return { ok: false, detail: "Document bytes not available" };
 
-    const [filename] = await createDownloadNamer(db, userId)([versionToName(access.doc, active)]);
-
     return {
         ok: true,
         storagePath: active.storage_path,
         fileType: active.file_type,
         size: metadata.size,
-        filename: filename!,
+        filename: active.filename?.trim() || "Untitled document.docx",
+        version: versionToName(access.doc, active),
         held: await isHeld(db, active),
     };
 }

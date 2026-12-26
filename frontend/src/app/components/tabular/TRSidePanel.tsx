@@ -412,7 +412,6 @@ export function TRSidePanel({
                                 doc.current_version_id ?? null,
                                 doc.content_sha256 ?? doc.updated_at ?? null,
                             ])}
-                            filename={doc.filename}
                             quotes={
                                 docCitation
                                     ? [
