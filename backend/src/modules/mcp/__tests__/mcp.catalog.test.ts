@@ -152,8 +152,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 91 tools: 60 up to the tracked changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the export of chosen documents' files, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera, the six of a retainer's requests (one read with Donna's card, five writes), the update of a note, the withdrawal of a connection's own changes and the three of a batch of edits over several documents (prepare, apply, withdraw)", () => {
-        expect(MCP_TOOLS).toHaveLength(91);
+    it("offers 92 tools: 60 up to the tracked changes, the panel that shows a document's pending changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the export of chosen documents' files, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera, the six of a retainer's requests (one read with Donna's card, five writes), the update of a note, the withdrawal of a connection's own changes and the three of a batch of edits over several documents (prepare, apply, withdraw)", () => {
+        expect(MCP_TOOLS).toHaveLength(92);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
@@ -177,6 +177,8 @@ describe("MCP catalog", () => {
         const byName = (name: string) => MCP_TOOLS.find((t) => t.name === name)!;
         expect(byName("edit_document")).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, audit: "strict" });
         expect(byName("list_document_changes")).toMatchObject({ scope: "litt.read", lane: "read", readOnly: true, audit: "strict" });
+        // The panel takes the same text out, to the person's application.
+        expect(byName("review_document_changes")).toMatchObject({ scope: "litt.read", lane: "read", readOnly: true, audit: "strict" });
         expect(byName("resolve_document_changes")).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: true, idempotent: true, audit: "strict" });
         // The decision cannot be applied without the token a first call returned.
         expect(Object.keys(byName("resolve_document_changes").inputSchema.shape)).toContain("confirm");
@@ -185,7 +187,7 @@ describe("MCP catalog", () => {
         // Taking back one's own proposals is the one decision with no confirmation, of the server or of the client (owner's decision).
         expect(byName("withdraw_document_changes")).toMatchObject({ scope: "litt.write", lane: "write", readOnly: false, destructive: false, idempotent: true, audit: "strict" });
         expect(Object.keys(byName("withdraw_document_changes").inputSchema.shape).sort()).toEqual(["all", "base_version_id", "document_id", "edit_ids"]);
-        for (const name of ["edit_document", "list_document_changes", "resolve_document_changes", "withdraw_document_changes"])
+        for (const name of ["edit_document", "list_document_changes", "review_document_changes", "resolve_document_changes", "withdraw_document_changes"])
             expect(byName(name).mode ?? "A", name).toBe("A");
     });
 

@@ -79,6 +79,7 @@ import {
 import {
     editDocumentTool,
     listDocumentChangesTool,
+    reviewDocumentChangesTool,
     resolveDocumentChangesTool,
     withdrawDocumentChangesTool,
 } from "./mcp.tools.documentChanges";
@@ -200,6 +201,7 @@ export const MCP_TOOLS: readonly AnyMcpTool[] = [
     createSplitDocumentsTool,
     editDocumentTool,
     listDocumentChangesTool,
+    reviewDocumentChangesTool,
     resolveDocumentChangesTool,
     withdrawDocumentChangesTool,
     prepareDocumentBatchTool,

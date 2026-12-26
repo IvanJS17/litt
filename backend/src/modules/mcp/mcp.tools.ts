@@ -197,8 +197,8 @@ export function failureOutput(
     };
 }
 
-// The whole reply as it leaves, but for `files`.
-function resultChars({ content, structuredContent, _meta }: McpToolOutput): number {
+/** The whole reply as it leaves, but for `files`: what MCP_MAX_RESULT_CHARS measures. */
+export function resultChars({ content, structuredContent, _meta }: McpToolOutput): number {
     const serialized = (value: unknown) => (value === undefined ? 0 : JSON.stringify(value).length);
     return content.reduce((total, part) => total + part.text.length, 0) + serialized(structuredContent) + serialized(_meta);
 }

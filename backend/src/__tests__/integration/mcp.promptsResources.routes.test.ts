@@ -48,6 +48,7 @@ import { checkSkillAccess } from "../../lib/access";
 import { app } from "../../app";
 import { LEGAL_VERSION } from "../../modules/user/user.service";
 import { resetGrantBudgets } from "../../modules/mcp/mcp.limits";
+import { CHANGES_PANEL_HTML } from "../../modules/mcp/mcp.panel.changes.view";
 import { resetAssistantTurnRunsForTests } from "../../lib/assistantTurnRuns";
 import {
     buildWorld,
@@ -809,6 +810,9 @@ describe("the current Terms", () => {
 // ---------------------------------------------------------------------------
 
 describe("panels", () => {
+    const URI = "ui://litt/document-changes.html";
+    const MIME = "text/html;profile=mcp-app";
+
     /** A request of the 2026-07-28 era, which the SDK serializes on its own path. */
     const modern = async (token: string, method: string, params: { name?: string; uri?: string; arguments?: object } = {}) =>
         bodyOf(
@@ -834,6 +838,33 @@ describe("panels", () => {
                 }),
         ) as unknown as Rpc;
     const legacy = async (token: string, method: string, params: object = {}) => (await call(token, method, params)).body;
+
+    it.each([
+        ["2025-11-25", legacy],
+        ["2026-07-28", modern],
+    ] as const)("links only review_document_changes to a view (%s)", async (_era, send) => {
+        as("owner");
+        const token = await connect({ scopes: ["litt.read"] });
+        const tools = (await send(token, "tools/list")).result!.tools as { name: string; _meta?: Record<string, unknown> }[];
+        const linked = tools.filter((t) => t._meta?.ui || t._meta?.["ui/resourceUri"]);
+        expect(linked.map((t) => [t.name, t._meta])).toEqual([["review_document_changes", { ui: { resourceUri: URI }, "ui/resourceUri": URI }]]);
+    });
+
+    it.each([
+        ["2025-11-25", legacy],
+        ["2026-07-28", modern],
+    ] as const)("serves that view as an MCP App resource, listed once, and no other ui:// address (%s)", async (_era, send) => {
+        as("owner");
+        const token = await connect({ workspaces: [ORG] });
+        const first = (await send(token, "resources/list")).result!;
+        const listed = (first.resources as { uri: string; mimeType: string }[]).filter((r) => r.uri.startsWith("ui://"));
+        expect(listed).toEqual([expect.objectContaining({ uri: URI, mimeType: MIME })]);
+        const read = (await send(token, "resources/read", { uri: URI })).result!;
+        expect(read.contents).toEqual([{ uri: URI, mimeType: MIME, text: CHANGES_PANEL_HTML, _meta: { ui: { prefersBorder: true } } }]);
+        const other = await send(token, "resources/read", { uri: "ui://litt/other.html" });
+        expect(other.result).toBeUndefined();
+        expect(other.error?.message).toBe("That resource was not found.");
+    });
 
     it.each([
         ["2025-11-25", legacy],

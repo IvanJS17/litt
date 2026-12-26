@@ -8300,6 +8300,7 @@
         "create_split_documents": "Crear los documentos de una separación",
         "edit_document": "Editar un documento con cambios marcados",
         "list_document_changes": "Ver los cambios pendientes de un documento",
+        "review_document_changes": "Mostrar en un panel los cambios pendientes de un documento",
         "list_document_comments": "Ver los comentarios de un documento",
         "get_document_outline": "Ver el índice de un documento",
         "set_document_version_label": "Etiquetar una versión de un documento",

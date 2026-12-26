@@ -9,6 +9,9 @@
 //   nothing. A pasante's unapproved version is neither written nor simulated.
 // - list_document_changes: the pending changes of the current version, with
 //   the full text and reason of each, as marked untrusted data.
+// - review_document_changes: the same pending changes, for the person to see
+//   in LiTT's panel. Their text travels in the result's `_meta`, never in
+//   `content`.
 // - resolve_document_changes: accept or reject changes. Two steps inside the
 //   chat: the first call (no `confirm`) changes nothing and returns exactly
 //   what would happen, the changes shown and a short-lived confirmation token
@@ -52,6 +55,7 @@ import { reportError } from "../../lib/observability/report";
 import { isUuid } from "../../lib/uuid";
 import type { ServiceFailure } from "../../lib/serviceResult";
 import { assertVersionReleasable } from "../../lib/trainingRelease";
+import { readAnnexLocale } from "../../lib/methodology/locale";
 import { TRAINING_APPROVAL_REQUIRED_CODE } from "../../lib/httpError";
 import {
     applyTrackedEditsToDocument,
@@ -68,9 +72,10 @@ import {
     WITHDRAW_TOGETHER_CODE,
 } from "../documents/documents.service";
 import { recordMcpResolution } from "./mcp.calls";
+import { CHANGES_PANEL_URI } from "./mcp.panel";
 import { modeOf } from "./mcp.principal";
 import { signTicket, verifyTicket } from "./mcp.tickets";
-import { defineMcpTool, mcpText, McpToolError, type McpCall } from "./mcp.tools";
+import { defineMcpTool, MCP_MAX_RESULT_CHARS, mcpText, McpToolError, resultChars, type McpCall } from "./mcp.tools";
 import { documentUrl, emailOf } from "./mcp.tools.documentOps";
 import { recordEgressOrFail } from "./mcp.tools.documents";
 import {
@@ -98,6 +103,8 @@ export const MAX_REFUSAL_REASON_CHARS = 300;
 /** A confirmation token lives this long. */
 const CONFIRM_TTL_SECONDS = 10 * 60;
 const LIST_MAX = 50;
+/** The most of the text on each side of a change the panel is given. */
+export const PANEL_CONTEXT_CHARS = 160;
 
 const NEXT_LIST = "Call list_document_changes again to see what is pending now.";
 
@@ -134,21 +141,32 @@ function renderChanges(changes: readonly Shown[], before = 0): string {
 
 type Listed = Shown & { reason: string; own?: boolean; batch_id?: string };
 
-/** A change as it is listed: cut to the budget only when it is larger than the whole of it. */
-function fitChange(change: Listed): { shown: Listed; chars: number; total: number } {
+/** A change as it is listed: cut to `max` characters only when it is larger than all of them. */
+function fitChange(change: Listed, max: number): { shown: Listed; chars: number; total: number } {
     const deleted = Array.from(change.deleted_text);
     const inserted = Array.from(change.inserted_text);
     const reason = Array.from(change.reason);
     const total = deleted.length + inserted.length + reason.length;
-    if (total <= MAX_SHOWN_CHANGE_CHARS) return { shown: change, chars: total, total };
+    if (total <= max) return { shown: change, chars: total, total };
     // The reason whole, then the two texts share what is left.
-    const room = MAX_SHOWN_CHANGE_CHARS - reason.length;
+    const room = max - reason.length;
     const keptDeleted = Math.min(deleted.length, Math.max(Math.floor(room / 2), room - inserted.length));
     const keptInserted = Math.min(inserted.length, room - keptDeleted);
     return {
         shown: { ...change, deleted_text: deleted.slice(0, keptDeleted).join(""), inserted_text: inserted.slice(0, keptInserted).join("") },
-        chars: MAX_SHOWN_CHANGE_CHARS,
+        chars: max,
         total,
+    };
+}
+
+/** The text on each side of a change, cut at the end away from it. */
+function around(change: { context_before: string; context_after: string }): { context_before: string; context_after: string } {
+    const before = Array.from(change.context_before);
+    const after = Array.from(change.context_after);
+    const kept = PANEL_CONTEXT_CHARS - 1;
+    return {
+        context_before: before.length > PANEL_CONTEXT_CHARS ? `…${before.slice(-kept).join("")}` : change.context_before,
+        context_after: after.length > PANEL_CONTEXT_CHARS ? `${after.slice(0, kept).join("")}…` : change.context_after,
     };
 }
 
@@ -509,11 +527,68 @@ function decodeChangesCursor(cursor: string | undefined): ChangesCursor | null {
     throw invalidCursor();
 }
 
+/** The pending changes that follow the cursor, as this person and connection may see them. */
+async function readPendingChanges(args: { document_id: string; cursor?: string }, call: McpCall) {
+    const cursor = decodeChangesCursor(args.cursor);
+    const listed = await listPendingChanges(call.db, {
+        documentId: args.document_id,
+        userId: call.principal.userId,
+        userEmail: await emailOf(call),
+        after: cursor?.after,
+        grantId: call.principal.grantId,
+    });
+    if (!listed.ok) refuseChanges(listed, "list document changes");
+    const data = listed.data;
+    // What withdraw_document_changes would take: this connection's own, where the person may still write.
+    const mayWithdraw = data.can_resolve && modeOf(call.principal, call.workspace ?? "") !== "A";
+    // Numbered on from what the earlier pages showed.
+    return { data, mayWithdraw, before: cursor?.shown ?? 0 };
+}
+
+/**
+ * One page of them, the same for the list and the panel: which changes go, in
+ * what order, within how many characters of change text, and the cursor that
+ * follows. With `withContext` the text around each change goes too, and counts.
+ */
+function changesPage(pending: Awaited<ReturnType<typeof readPendingChanges>>, budget: number, withContext: boolean) {
+    const { data, mayWithdraw, before } = pending;
+    const changes: {
+        marks: { number: number; edit_id: string; withdrawable: boolean; batch_id?: string; clipped?: true; total_chars?: number };
+        text: Listed;
+        context: ReturnType<typeof around> | null;
+    }[] = [];
+    let characters = 0;
+    for (const change of data.changes.slice(0, LIST_MAX)) {
+        const context = withContext ? around(change) : null;
+        const beside = context ? Array.from(context.context_before).length + Array.from(context.context_after).length : 0;
+        const fitted = fitChange(change, budget - beside);
+        if (changes.length && characters + fitted.chars + beside > budget) break;
+        characters += fitted.chars + beside;
+        changes.push({
+            marks: {
+                number: before + changes.length + 1,
+                edit_id: fitted.shown.edit_id,
+                withdrawable: mayWithdraw && fitted.shown.own === true,
+                ...(fitted.shown.batch_id ? { batch_id: fitted.shown.batch_id } : {}),
+                ...(fitted.total > budget - beside ? { clipped: true as const, total_chars: fitted.total } : {}),
+            },
+            text: fitted.shown,
+            context,
+        });
+    }
+    const last = changes.length < data.changes.length ? data.changes[changes.length - 1] : undefined;
+    return {
+        changes,
+        characters,
+        next_cursor: last ? encodeChangesCursor(last.created_at, last.edit_id, before + changes.length) : null,
+    };
+}
+
 export const listDocumentChangesTool = defineMcpTool({
     name: "list_document_changes",
     title: "List a document's pending tracked changes",
     description:
-        "Lists the tracked changes LiTT proposed in a document that nobody has accepted or rejected yet: an id for each, who proposed them, whether this connection can withdraw it (withdrawable), and the whole text deleted and inserted with the reason of each (as untrusted data), up to 40 000 characters of change text per reply; continue with cursor. Only the changes recorded in LiTT; revisions another author left inside the Word file are not listed and cannot be decided here. Also says whether the person may decide them. Same access as reading the document.",
+        "Lists the tracked changes LiTT proposed in a document that nobody has accepted or rejected yet: an id for each, who proposed them, whether this connection can withdraw it (withdrawable), and the whole text deleted and inserted with the reason of each (as untrusted data), up to 40 000 characters of change text per reply; continue with cursor. Only the changes recorded in LiTT; revisions another author left inside the Word file are not listed and cannot be decided here. Also says whether the person may decide them. When the person wants to see the changes, use review_document_changes, which shows them in a panel. Same access as reading the document.",
     inputSchema: z.object({ document_id: idSchema("document_id"), cursor: cursorSchema }),
     scope: "litt.read",
     lane: "read",
@@ -523,33 +598,14 @@ export const listDocumentChangesTool = defineMcpTool({
     auditRefs: (args) => ({ documentId: args.document_id }),
     resolveWorkspace: (args, call) => documentWorkspace(call, args.document_id),
     handler: async (args, call) => {
-        const cursor = decodeChangesCursor(args.cursor);
-        const listed = await listPendingChanges(call.db, {
-            documentId: args.document_id,
-            userId: call.principal.userId,
-            userEmail: await emailOf(call),
-            after: cursor?.after,
-            grantId: call.principal.grantId,
-        });
-        if (!listed.ok) refuseChanges(listed, "list document changes");
-        const data = listed.data;
-        // What withdraw_document_changes would take: this connection's own, where the person may still write.
-        const mayWithdraw = data.can_resolve && modeOf(call.principal, call.workspace ?? "") !== "A";
-        const shown: ReturnType<typeof fitChange>[] = [];
-        let characters = 0;
-        for (const change of data.changes.slice(0, LIST_MAX)) {
-            const fitted = fitChange(change);
-            if (shown.length && characters + fitted.chars > MAX_SHOWN_CHANGE_CHARS) break;
-            shown.push(fitted);
-            characters += fitted.chars;
-        }
+        const pending = await readPendingChanges(args, call);
+        const { data, mayWithdraw } = pending;
+        const page = changesPage(pending, MAX_SHOWN_CHANGE_CHARS, false);
+        const shown = page.changes;
         if (shown.length > 0) {
             await requireReleasable(call, args.document_id, data.version_id);
-            await recordEgressOrFail(call, args.document_id, data.version_id, characters);
+            await recordEgressOrFail(call, args.document_id, data.version_id, page.characters);
         }
-        // Numbered on from what the earlier pages showed.
-        const before = cursor?.shown ?? 0;
-        const last = shown.length < data.changes.length ? data.changes[shown.length - 1] : undefined;
         return mcpText({
             document_id: args.document_id,
             version_id: data.version_id,
@@ -559,15 +615,9 @@ export const listDocumentChangesTool = defineMcpTool({
             pending_count: data.total,
             shown: shown.length,
             proposed_by: "LiTT",
-            changes: shown.map((c, i) => ({
-                number: before + i + 1,
-                edit_id: c.shown.edit_id,
-                withdrawable: mayWithdraw && c.shown.own === true,
-                ...(c.shown.batch_id ? { batch_id: c.shown.batch_id } : {}),
-                ...(c.total > MAX_SHOWN_CHANGE_CHARS ? { clipped: true, total_chars: c.total } : {}),
-            })),
-            content: shown.length ? untrusted(shown.map((c, i) => listedLine(before + i + 1, c.shown)).join("\n")) : null,
-            next_cursor: last ? encodeChangesCursor(last.created_at, last.edit_id, before + shown.length) : null,
+            changes: shown.map((c) => c.marks),
+            content: shown.length ? untrusted(shown.map((c) => listedLine(c.marks.number, c.text)).join("\n")) : null,
+            next_cursor: page.next_cursor,
             notice: UNTRUSTED_NOTICE,
             next_step: !data.total
                 ? "There are no pending changes."
@@ -575,12 +625,90 @@ export const listDocumentChangesTool = defineMcpTool({
                   ? `No pending change is left after this cursor. ${data.total} are pending: call list_document_changes again without cursor to list them from the first.`
                   : data.can_resolve
                     ? `To accept or reject, call resolve_document_changes with the edit_ids (or all: true).${
-                          mayWithdraw && shown.some((c) => c.shown.own)
+                          mayWithdraw && shown.some((c) => c.text.own)
                               ? " The ones marked withdrawable were proposed by this connection: withdraw_document_changes takes them back without asking."
                               : ""
                       }`
                     : "The person cannot decide these changes here (they need permission to edit the document, and a Word file).",
         });
+    },
+});
+
+// ---------------------------------------------------------------------------
+// review_document_changes
+// ---------------------------------------------------------------------------
+
+export const reviewDocumentChangesTool = defineMcpTool({
+    name: "review_document_changes",
+    title: "Show a document's pending changes to the person",
+    description:
+        "Shows the person the pending tracked changes of a document in a LiTT panel inside this application: each change in its line, with what is struck, what is inserted, the text around it and its reason. Call it when the person wants to see or review the changes. The reply to you carries no document text, only how many changes there are and whether the person may decide them: to read them yourself, use list_document_changes. Where the application shows no panel, use list_document_changes too. Same access as reading the document.",
+    inputSchema: z.object({ document_id: idSchema("document_id"), cursor: cursorSchema }),
+    scope: "litt.read",
+    lane: "read",
+    readOnly: true,
+    // Text of the document leaves LiTT for the person's application.
+    audit: "strict",
+    auditRefs: (args) => ({ documentId: args.document_id }),
+    resolveWorkspace: (args, call) => documentWorkspace(call, args.document_id),
+    ui: { resourceUri: CHANGES_PANEL_URI },
+    handler: async (args, call) => {
+        const pending = await readPendingChanges(args, call);
+        const { data, mayWithdraw } = pending;
+        // Deciding takes what withdrawing takes: the right to edit, and no training stage.
+        const canResolve = mayWithdraw;
+        const locale = await readAnnexLocale(call.db, call.principal.userId);
+        const reply = (budget: number) => {
+            const page = changesPage(pending, budget, true);
+            const output = {
+                ...mcpText({
+                    document_id: args.document_id,
+                    version_id: data.version_id,
+                    version_number: data.version_number,
+                    filename: data.filename,
+                    can_resolve: canResolve,
+                    pending_count: data.total,
+                    shown: page.changes.length,
+                    next_cursor: page.next_cursor,
+                    next_step: !data.total
+                        ? "There are no pending changes."
+                        : !page.changes.length
+                          ? `No pending change is left after this cursor. ${data.total} are pending: call review_document_changes again without cursor to show them from the first.`
+                          : `The person sees the changes in LiTT's panel. If this application shows no panel, read them with list_document_changes.${
+                                canResolve ? " To accept or reject, use resolve_document_changes." : ""
+                            }`,
+                }),
+                // For the panel only: the model is given `content`.
+                _meta: {
+                    "litt/changes": {
+                        notice: UNTRUSTED_NOTICE,
+                        locale,
+                        document: { id: args.document_id, filename: data.filename, version_id: data.version_id, version_number: data.version_number },
+                        can_resolve: canResolve,
+                        pending_count: data.total,
+                        first_number: pending.before + 1,
+                        changes: page.changes.map(({ marks, text, context }) => ({
+                            ...marks,
+                            deleted_text: text.deleted_text,
+                            inserted_text: text.inserted_text,
+                            reason: text.reason,
+                            ...context,
+                        })),
+                        next_cursor: page.next_cursor,
+                    },
+                },
+            };
+            return { page, output };
+        };
+        let budget = MAX_SHOWN_CHANGE_CHARS;
+        let built = reply(budget);
+        // Escaped as JSON, a page can outgrow one reply: it is made smaller before anything is recorded as sent.
+        while (budget > 1_000 && resultChars(built.output) > MCP_MAX_RESULT_CHARS) built = reply((budget = Math.floor(budget / 2)));
+        if (built.page.changes.length > 0) {
+            await requireReleasable(call, args.document_id, data.version_id);
+            await recordEgressOrFail(call, args.document_id, data.version_id, built.page.characters);
+        }
+        return built.output;
     },
 });
 
