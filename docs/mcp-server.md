@@ -672,8 +672,9 @@ the way the client's AI reads them. The panel shows; it does not accept or rejec
   what others delete does not), at most 160 characters a side, cut at the end away from the change with `…`.
   A tab or a line break inside the paragraph is kept; the panel paints a tab as a space.
   It is read in the isolated process from one download of the file, for this tool only. A change goes
-  without it when its marks are not all in one paragraph or none is left in the file, and every change does
-  when the file cannot be read or its body is past the editable size; the call does not fail. The context
+  without it when its marks are not all in one paragraph or none is left in the file, and when it inserts or
+  deletes a whole paragraph or a whole table row (its mark is on the paragraph or the row, not on words);
+  every change does when the file cannot be read or its body is past the editable size. The call does not fail. The context
   recorded with a change (`document_edits.context_before`, `context_after`: the words the proposal gave to
   place it) is never sent by this tool.
 * **`can_resolve`** is false for a person who may not edit the document, for a file that is not Word and
