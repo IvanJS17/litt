@@ -1374,10 +1374,10 @@ const revisionId = (node: XNode): string => String(elAttrs(node)["@_w:id"] ?? ""
 const isMarkerRun = (node: XNode): boolean =>
     elName(node) === "w:r" && elChildren(node).every((c) => !elName(c) || elName(c) === "w:rPr" || ZERO_WIDTH.has(elName(c)!));
 
-/** A position in one of the sequences `insertionIndex` reads. */
-type Spot = { lane: number; at: number };
 /** The positions of one sequence, from `from` up to `to` (not included), that are on an insertion. */
 type Span = { lane: number; from: number; to: number };
+/** Under this key, the positions of one id in one of the sequences `insertionIndex` reads. */
+const spotsKey = (lane: number, id: string): string => `${lane} ${id}`;
 
 function addTo<T>(map: Map<string, T[]>, key: string, value: T): void {
     const list = map.get(key);
@@ -1397,9 +1397,10 @@ function addTo<T>(map: Map<string, T[]>, key: string, value: T): void {
  */
 function insertionIndex(doc: XNode[], leaving: ReadonlySet<string>) {
     const lanes: string[][] = [[]];
-    const spots = new Map<string, Spot[]>();
+    // Each list is in ascending order: a sequence only grows at its end.
+    const spots = new Map<string, number[]>();
     const spans = new Map<string, Span[]>();
-    const place = (lane: number, id: string) => addTo(spots, id, { lane, at: lanes[lane].push(id) - 1 });
+    const place = (lane: number, id: string) => addTo(spots, spotsKey(lane, id), lanes[lane].push(id) - 1);
     const span = (id: string, lane: number, from: number, to: number) => {
         if (from < to) addTo(spans, id, { lane, from, to });
     };
@@ -1485,16 +1486,24 @@ function marksMadeOn(doc: XNode[], asked: ReadonlySet<string>, others: string[][
 /**
  * The marks of the other pending changes on whose insertions the accepted ones were made, and of those
  * under them: accepted first, a change would leave its words outside an insertion still to be decided.
- * Of two changes each made on the other, neither waits for the other.
+ * Of two changes each made on the other, neither waits for the other. A span is looked up among a
+ * change's positions, not compared with each of them.
  */
 function marksBeneath(doc: XNode[], asked: ReadonlySet<string>, others: string[][]): string[] {
     const { spots, spans } = insertionIndex(doc, new Set());
+    const within = (guest: string, { lane, from, to }: Span): boolean => {
+        const at = spots.get(spotsKey(lane, guest)) ?? [];
+        let low = 0;
+        let high = at.length;
+        while (low < high) {
+            const middle = (low + high) >> 1;
+            if (at[middle] < from) low = middle + 1;
+            else high = middle;
+        }
+        return low < at.length && at[low] < to;
+    };
     const holds = (hosts: string[], guests: string[]) =>
-        hosts.some((host) =>
-            spans.get(host)?.some(({ lane, from, to }) =>
-                guests.some((guest) => guest !== host && spots.get(guest)?.some((spot) => spot.lane === lane && spot.at >= from && spot.at < to)),
-            ),
-        );
+        hosts.some((host) => spans.get(host)?.some((span) => guests.some((guest) => guest !== host && within(guest, span))));
     const queue = [...asked].map((id) => [id]);
     let waiting = others;
     const beneath: string[] = [];
