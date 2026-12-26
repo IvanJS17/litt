@@ -268,6 +268,23 @@ describe("what counts as made on an insertion, in a file another editor saved", 
         expect(out.madeOnPendingIds).toEqual([]);
     });
 
+    it("leaves alone an insertion typed right after one that holds another change", async () => {
+        const bytes = await word(`<w:p>${sharedId}</w:p>`);
+
+        expect((await resolveTrackedChange(bytes, ["2"], "reject", [["4"]])).rejectedWithIds).toEqual([]);
+        expect((await resolveTrackedChange(bytes, ["4"], "accept", [["2"]])).madeOnPendingIds).toEqual([]);
+    });
+
+    it("does not take a change's place in the document for a place between the parts of an insertion elsewhere", async () => {
+        // The deletion is the second change of the document; the second of the three insertions that follow one
+        // another in the next paragraph is the one between two parts.
+        const elsewhere = `<w:p>${ins(5, run("Uno "))}${run("dos ")}${gone(6, deletedText)}</w:p>`;
+        const bytes = await word(`${elsewhere}<w:p>${ins(2, run("Alfa "))}${ins(3, run("Beta "))}${ins(2, run("Gamma"))}</w:p>`);
+
+        expect((await resolveTrackedChange(bytes, ["6"], "accept", [["2"], ["3"], ["5"]])).madeOnPendingIds).toEqual([]);
+        expect((await resolveTrackedChange(bytes, ["3"], "accept", [["2"], ["5"], ["6"]])).madeOnPendingIds).toEqual(["2"]);
+    });
+
     it("closes only changes that have a record: of another editor's change, what was outside the insertion stays", async () => {
         const deleted = `<w:del w:id="3" ${by}><w:r><w:delText xml:space="preserve">Beta</w:delText></w:r></w:del>`;
         const out = await resolveTrackedChange(await word(`<w:p>${ins(2, `${run("Alfa ")}${deleted}`)}${ins(4, run("Gamma"))}</w:p>`), ["2"], "reject");
