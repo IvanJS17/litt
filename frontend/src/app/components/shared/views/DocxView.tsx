@@ -10,7 +10,7 @@ import { downloadBlob } from "@/app/lib/downloadDocument";
 import { announceDocRevisionsResolved } from "@/app/lib/docxDecisionBus";
 import { documentVersionChanged } from "@/app/lib/documentVersionChanged";
 import { setViewerDirty, useHeadCause } from "@/app/lib/documentState";
-import { listDocumentVersions, type DocumentVersion } from "@/app/lib/mikeApi";
+import { getDocumentFileName, listDocumentVersions, type DocumentVersion } from "@/app/lib/mikeApi";
 import type { DocxCloseGuard, DocxMode, DocxSaveState, DocxSurface } from "./DocxRenderer.types";
 import type { CitationQuote } from "../types";
 import { WarningPopup } from "@/app/components/popups/WarningPopup";
@@ -288,20 +288,32 @@ function DocxViewContent(props: Props & { onVersionSaved?: (version: DocumentVer
             if (!hasUnsavedChanges()) announceDocRevisionsResolved({ documentId, ids, verb });
         });
     }, [canEdit, displayUrl, onChange, save, hasUnsavedChanges, documentId]);
-    const download = useCallback(async (providedBytes?: ArrayBuffer) => {
-        const surface = surfaceRef.current;
-        if (!surface?.exportDocx || downloading) return;
+    // The bytes on screen under the name the server gives the version on screen,
+    // both taken at the click. A standalone preview is no version of a document:
+    // it keeps its own name. So does any download whose name cannot be read:
+    // this is how a person keeps their work when the server fails.
+    const { versionOnScreen } = docxSave;
+    const deliver = useCallback(async (read: () => ArrayBuffer | Promise<ArrayBuffer>) => {
         setDownloading(true);
         setDownloadError(null);
         try {
-            const buffer = providedBytes ?? await surface.exportDocx();
-            downloadDocx(buffer, propsRef.current.filename);
+            const { displayUrl, documentId, filename } = propsRef.current;
+            const [buffer, name] = await Promise.all([
+                read(),
+                displayUrl ? filename : getDocumentFileName(documentId, versionOnScreen()).catch(() => filename),
+            ]);
+            downloadDocx(buffer, name);
         } catch {
             setDownloadError(t("shared.docxView.thisDocumentCouldNotBeDownloaded"));
         } finally {
             setDownloading(false);
         }
-    }, [downloading]);
+    }, [versionOnScreen, t]);
+    const download = useCallback(async (providedBytes?: ArrayBuffer) => {
+        const surface = surfaceRef.current;
+        if (!surface?.exportDocx || downloading) return;
+        await deliver(() => providedBytes ?? surface.exportDocx!());
+    }, [downloading, deliver]);
     useEffect(() => {
         if (readyKey !== renderKey || failedKey === renderKey) return;
         onDownloadReady?.(download);
@@ -419,7 +431,7 @@ function DocxViewContent(props: Props & { onVersionSaved?: (version: DocumentVer
                 message={t("shared.docxView.couldNotOpenMessage")}
                 primaryAction={{
                     label: t("shared.docxView.download"),
-                    onClick: () => { if (refusedBytes) downloadDocx(refusedBytes, props.filename); },
+                    onClick: () => { if (refusedBytes) void deliver(() => refusedBytes); },
                 }}
                 onClose={() => setDismissedKey(renderKey)}
             />

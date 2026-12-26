@@ -1087,10 +1087,9 @@ describe("direct upload sessions", () => {
     it.each([
         {
             name: "new document version",
-            run: (file: File) =>
-                uploadDocumentVersion("document-1", file, "renamed.pdf"),
+            run: (file: File) => uploadDocumentVersion("document-1", file),
             purpose: "document_version_create",
-            destination: { document_id: "document-1", filename: "renamed.pdf" },
+            destination: { document_id: "document-1" },
         },
         {
             name: "replacement document version",
@@ -1121,24 +1120,6 @@ describe("direct upload sessions", () => {
             expect(server.manifests[0]).toMatchObject({ purpose, destination });
         },
     );
-
-    it("renames the uploaded file when replacing a document version", async () => {
-        const server = installSuccessfulSessionServer();
-
-        await replaceDocumentVersionFile(
-            "document-1",
-            "version-1",
-            new File(["pdf"], "contract.pdf", {
-                type: "application/pdf",
-                lastModified: 123,
-            }),
-            "renamed.pdf",
-        );
-
-        expect(server.manifests[0].files[0]).toMatchObject({
-            filename: "renamed.pdf",
-        });
-    });
 
     it("reports per-file failures without session-wide completion", async () => {
         const manifests: Manifest[] = [];

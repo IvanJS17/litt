@@ -16,6 +16,10 @@ const { active, auth, docxToPdf, reportError } = vi.hoisted(() => ({
     reportError: vi.fn(),
 }));
 
+// Not about file names: the workspace uses the included convention.
+vi.mock("../../lib/downloadNamingStore", () => ({
+    resolveDownloadNaming: async () => ({ elements: ["document", "version"], separator: "_", date: "DDMMYYYY" }),
+}));
 vi.mock("../../lib/supabase", () => ({ createServerSupabase: vi.fn(() => ({})) }));
 vi.mock("../../middleware/auth", () => ({
     requireAuth: async (_req: unknown, res: { locals: Record<string, unknown> }, next: () => void) => {
@@ -31,7 +35,7 @@ vi.mock("../../middleware/auth", () => ({
 }));
 vi.mock("../../modules/documents/documents.access", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../modules/documents/documents.access")>()),
-    ensureDocumentAccess: async () => ({ ok: true }),
+    ensureDocumentAccess: async () => ({ ok: true, doc: { project_id: null, org_id: null } }),
 }));
 vi.mock("../../lib/documentVersions", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../lib/documentVersions")>()),

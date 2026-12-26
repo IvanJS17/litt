@@ -112,6 +112,7 @@ describe("the sections each role is offered", () => {
       "Audit",
       "Privacy and data",
       "Storage",
+      "File names",
     ]);
   });
 
@@ -129,6 +130,7 @@ describe("the sections each role is offered", () => {
       "Training",
       "Audit",
       "Storage",
+      "File names",
     ]);
   });
 

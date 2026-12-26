@@ -25,7 +25,8 @@ vi.mock("../../../../../lib/access", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../../lib/access")>()),
   ensureDocAccess: mocks.docAccess,
 }));
-vi.mock("../../../../../lib/documentVersions", () => ({
+vi.mock("../../../../../lib/documentVersions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../../lib/documentVersions")>()),
   loadActiveVersion: mocks.active,
   contentSha256: () => "hash",
 }));
@@ -94,6 +95,12 @@ const initial = () => [
   { table: "documents", data: { id: "doc" } },
   { table: "user_profiles", data: { display_name: "Author" } },
 ];
+// The name the document keeps (its current version's), read before anything is stored.
+const NAME_READS = [
+  { table: "documents", data: { current_version_id: "active" } },
+  { table: "document_versions", data: { filename: "Renamed.docx" } },
+];
+const beforeStoring = () => [...initial(), ...NAME_READS];
 // After activation the result says whether the version may leave
 // (lib/trainingRelease): one read, plus the approvals when it is sealed.
 const NOT_HELD = { training_author_user_id: null, training_stage: null };
@@ -126,8 +133,7 @@ function newVersionDb(
   const reachesRelease =
     !options.editsFail && !options.createFail && (options.activation ?? true) === true;
   const fake = scriptedDb([
-    ...initial(),
-    { table: "document_versions", data: { filename: "Renamed.docx" } },
+    ...beforeStoring(),
     // The version the edit was made from is read for its seal.
     { table: "document_versions", data: [{ id: "active", content_sha256: "h", ...(options.base ?? NOT_HELD) }] },
     ...(options.base
@@ -301,7 +307,7 @@ describe("assistant document-edit lifecycle", () => {
     );
     mocks.uploadFile.mockClear();
     mocks.room.mockRejectedValueOnce(new StorageQuotaExceededError());
-    const full = scriptedDb(initial());
+    const full = scriptedDb(beforeStoring());
     const rpc = vi.fn();
     expect(await run({ ...full.db, rpc } as unknown as Db)).toEqual({
       ok: false,
@@ -323,6 +329,13 @@ describe("assistant document-edit lifecycle", () => {
     await expect(run(fake.db)).resolves.toEqual({ ok: false, error: "Could not load document bytes." });
     expect(mocks.reportError).toHaveBeenCalledWith(cause, { tags: { component: "documents", operation: "documents.edit" } });
     expect(mocks.apply).not.toHaveBeenCalled();
+    expect(mocks.uploadFile).not.toHaveBeenCalled();
+    fake.done();
+  });
+
+  it("fails without storing anything when the document's name cannot be read", async () => {
+    const fake = scriptedDb([...initial(), { table: "documents", data: null, error: { message: "read failed" } }]);
+    await expect(run(fake.db)).rejects.toMatchObject({ message: "read failed" });
     expect(mocks.uploadFile).not.toHaveBeenCalled();
     fake.done();
   });
@@ -387,7 +400,7 @@ describe("assistant document-edit lifecycle", () => {
   it("never removes the reused version when its edits cannot be recorded", async () => {
     mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
     const fake = scriptedDb([
-      ...initial(),
+      ...beforeStoring(),
       { table: "documents", data: null },
       { table: "document_versions", op: "update", data: { id: "reused" } },
       { table: "document_edits", op: "insert", data: null, error: { message: "edit insert failed" } },
@@ -467,7 +480,7 @@ describe("assistant document-edit lifecycle", () => {
   it("never removes the reused version when a same-turn save loses its activation", async () => {
     mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
     const fake = scriptedDb([
-      ...initial(),
+      ...beforeStoring(),
       { table: "documents", data: null },
       { table: "document_versions", op: "update", data: { id: "reused" } },
       { table: "document_edits", op: "insert", data: [editRow] },
@@ -484,7 +497,7 @@ describe("assistant document-edit lifecycle", () => {
   it("reuses the same turn's version with immutable bytes and appends edits without allocating another version", async () => {
     mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
     const fake = scriptedDb([
-      ...initial(),
+      ...beforeStoring(),
       { table: "documents", data: null },
       { table: "document_versions", op: "update", data: { id: "reused" } },
       { table: "document_edits", op: "insert", data: [editRow] },
@@ -524,11 +537,10 @@ describe("assistant document-edit lifecycle", () => {
   it("writes a new version instead of rewriting a same-turn version that is sealed", async () => {
     mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
     const fake = scriptedDb([
-      ...initial(),
+      ...beforeStoring(),
       { table: "documents", data: null },
       { table: "document_versions", op: "update", data: null },
       { table: "document_versions", data: { training_stage: "pasante", storage_path: "same-turn" } },
-      { table: "document_versions", data: { filename: "Renamed.docx" } },
       // The new version keeps the seal of the sealed version it comes from,
       // whose training author is not the actor.
       { table: "document_versions", data: [{ training_author_user_id: "other-trainee", training_stage: "pasante" }] },
@@ -555,7 +567,7 @@ describe("assistant document-edit lifecycle", () => {
       mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
       mocks.room.mockResolvedValueOnce(undefined).mockRejectedValueOnce(second);
       const fake = scriptedDb([
-        ...initial(),
+        ...beforeStoring(),
         { table: "documents", data: null },
         { table: "document_versions", op: "update", data: null },
         { table: "document_versions", data: { training_stage: "pasante", storage_path: "same-turn" } },
@@ -594,7 +606,7 @@ describe("assistant document-edit lifecycle", () => {
   ])("asks only for what a rewrite of the reused version adds: %s", async (_label, oldSize, asked) => {
     mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn", size_bytes: oldSize });
     const fake = scriptedDb([
-      ...initial(),
+      ...beforeStoring(),
       { table: "documents", data: null },
       { table: "document_versions", op: "update", data: { id: "reused" } },
       { table: "document_edits", op: "insert", data: [editRow] },
@@ -605,7 +617,7 @@ describe("assistant document-edit lifecycle", () => {
     expect(mocks.room).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ purpose: "document_version_create" }), asked);
   });
   it("does not overwrite a superseded same-turn version", async () => {
-    const fake = scriptedDb(initial());
+    const fake = scriptedDb(beforeStoring());
     expect(
       await run(fake.db, {
         versionId: "gone",
@@ -618,7 +630,7 @@ describe("assistant document-edit lifecycle", () => {
   });
   it("retires only the new object when a concurrent edit wins publication", async () => {
     mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
-    const fake = scriptedDb([...initial(), { table: "documents", data: null }, { table: "document_versions", op: "update", data: null }, { table: "document_versions", data: { training_stage: null } }]);
+    const fake = scriptedDb([...beforeStoring(), { table: "documents", data: null }, { table: "document_versions", op: "update", data: null }, { table: "document_versions", data: { training_stage: null } }]);
     expect(await run(fake.db, { versionId: "reused", versionNumber: 7, storagePath: "same-turn" })).toMatchObject({ ok: false });
     const uploadedPath = mocks.uploadFile.mock.calls[0][0];
     expect(uploadedPath).not.toBe("same-turn");
@@ -628,7 +640,7 @@ describe("assistant document-edit lifecycle", () => {
 
   it("preserves the uploaded object when an update error leaves commit success unknown", async () => {
     mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
-    const fake = scriptedDb([...initial(), { table: "documents", data: null }, { table: "document_versions", op: "update", data: null, error: { message: "connection lost after commit" } }]);
+    const fake = scriptedDb([...beforeStoring(), { table: "documents", data: null }, { table: "document_versions", op: "update", data: null, error: { message: "connection lost after commit" } }]);
     expect(await run(fake.db, { versionId: "reused", versionNumber: 7, storagePath: "same-turn" })).toMatchObject({ ok: false });
     expect(mocks.uploadFile).toHaveBeenCalledOnce();
     expect(mocks.deleteFileBestEffort).not.toHaveBeenCalled();
@@ -695,8 +707,7 @@ describe("assistant document-edit lifecycle", () => {
       paragraphErrors: [{ index: 2, reason: "anchor not found" }],
     });
     const fake = scriptedDb([
-      ...initial(),
-      { table: "document_versions", data: { filename: "Renamed.docx" } },
+      ...beforeStoring(),
       { table: "document_versions", data: [{ id: "active", content_sha256: "h", ...NOT_HELD }] },
       { table: "documents", data: null },
       { table: "document_edits", op: "insert", data: [{ ...editRow, id: "e1", change_id: "para-0-1" }, { ...editRow, id: "e2", change_id: "para-1-1" }] },
@@ -753,7 +764,7 @@ describe("assistant document-edit lifecycle", () => {
 
   it("keeps naming the version from before the turn when later edits of the turn reuse the turn's version", async () => {
     mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
-    const fake = scriptedDb([...initial(), { table: "documents", data: null }, { table: "document_versions", op: "update", data: { id: "reused" } }, { table: "document_edits", op: "insert", data: [editRow] }, ...UNSEALED_RELEASE]);
+    const fake = scriptedDb([...beforeStoring(), { table: "documents", data: null }, { table: "document_versions", op: "update", data: { id: "reused" } }, { table: "document_edits", op: "insert", data: [editRow] }, ...UNSEALED_RELEASE]);
     const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
     const result = await run({ ...fake.db, rpc } as unknown as Db, { versionId: "reused", versionNumber: 7, storagePath: "same-turn", previousVersionId: "before-the-turn" } as never);
     expect(result).toMatchObject({ ok: true, version_id: "reused", previous_version_id: "before-the-turn" });
@@ -803,7 +814,7 @@ describe("assistant document-edit lifecycle", () => {
   ])("seals a reused same-turn version for %s only", async (_who, seal, sealed) => {
     mocks.active.mockResolvedValue({ id: "reused", filename: "Renamed.docx", storage_path: "same-turn" });
     const fake = scriptedDb([
-      ...initial(),
+      ...beforeStoring(),
       ...seal,
       { table: "document_versions", op: "update", data: { id: "reused" } },
       { table: "document_edits", op: "insert", data: [editRow] },

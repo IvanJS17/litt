@@ -15,8 +15,9 @@ matter.
   and records them again. Known limit; single use would need a nonce stored server-side. If a stored content hash is
   empty, the version id alone pins that file.
   Details and error codes: [mcp-server.md](mcp-server.md#exporting-chosen-documents-mcptoolsexportdocumentsts).
-- **Names.** The person may name each file (their firm's convention is theirs to say; LiTT stores none). LiTT checks
-  the name, adds the extension and numbers repeated names; it never changes a name silently.
+- **Names.** The person may name each file: LiTT checks the name, adds the extension and numbers repeated names; it
+  never changes an asked-for name silently. A file with no asked-for name is proposed under the workspace's
+  [file name convention](download-naming.md); a clean copy or a file with reasons adds its mark to that name.
 - **Same rule as the web's download.** Whoever may open a document may export it, except a pasante's draft a mentor
   has not approved: the export shares one check with the signed download link (`getDownloadUrl`).
 - **Bounded.** At most 5 MB per file and per reply (`DOCUMENT_EXPORT_MAX_BYTES`); a larger file is downloaded in LiTT.

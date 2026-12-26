@@ -2541,6 +2541,38 @@ export interface FirmProfileSettings {
     can_manage: boolean;
 }
 
+/**
+ * The file name convention (docs/download-naming.md): what names every file
+ * that leaves LiTT. The elements go in the listed order, `document` always
+ * among them.
+ */
+export type DownloadNamingElement =
+    | "matter_number"
+    | "matter_name"
+    | "document"
+    | "version"
+    | "date"
+    | "label"
+    | "initials";
+
+export interface DownloadNaming {
+    elements: DownloadNamingElement[];
+    separator: "_" | "-" | " ";
+    date: "DDMMYYYY" | "YYYY-MM-DD" | "YYYYMMDD" | "DD-MM-YYYY";
+}
+
+/**
+ * `GET`/`PUT /user/download-naming` and `/orgs/:orgId/download-naming`: the
+ * convention in force for that scope (its own, else the included one) and
+ * whether it is the scope's own. `PUT` takes `{ naming }`, where null restores
+ * the included one. `can_manage` only on the firm's.
+ */
+export interface DownloadNamingSettings {
+    naming: DownloadNaming;
+    custom: boolean;
+    can_manage?: boolean;
+}
+
 export interface SplitClassesSettings {
     classes: SplitClass[];
     custom: boolean;

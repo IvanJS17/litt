@@ -31,6 +31,10 @@ const database = {
   }),
 };
 
+// Not about file names: the workspace uses the included convention.
+vi.mock("../../lib/downloadNamingStore", () => ({
+    resolveDownloadNaming: async () => ({ elements: ["document", "version"], separator: "_", date: "DDMMYYYY" }),
+}));
 vi.mock("../../middleware/auth", () => ({
   requireMfaIfEnrolled: (_req: unknown, _res: unknown, next: () => void) => next(),
   requireAuth: (
@@ -114,7 +118,7 @@ describe("GET /single-documents/:documentId/file", () => {
     );
     expect(response.headers["content-disposition"]).toContain("inline");
     expect(response.headers["content-disposition"]).toContain(
-      "financials.xlsx",
+      "financials_V2.xlsx",
     );
     expect(response.headers["content-length"]).toBe("3");
     expect(mocks.loadActiveVersion).toHaveBeenCalledWith(
@@ -160,7 +164,7 @@ describe("GET /single-documents/:documentId/file", () => {
     expect(response.status).toBe(200);
     expect(response.headers["content-type"]).toBe("text/markdown; charset=utf-8");
     expect(response.headers["content-length"]).toBe(String(bytes.length));
-    expect(response.headers["content-disposition"]).toContain("notes.md");
+    expect(response.headers["content-disposition"]).toContain("notes_V3.md");
     expect(Buffer.compare(response.body as Buffer, bytes)).toBe(0);
   });
 

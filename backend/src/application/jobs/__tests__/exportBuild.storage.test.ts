@@ -4,6 +4,10 @@ import { setStorageAdapter, StorageOperationError } from "../../../lib/storage";
 import type { DbJob } from "../../../lib/dbq/types";
 import { createExportStorageFake } from "../../exports/__tests__/exportStorageFake";
 
+// Not about file names: the workspace uses the included convention.
+vi.mock("../../../lib/downloadNamingStore", () => ({
+    resolveDownloadNaming: async () => ({ elements: ["document", "version"], separator: "_", date: "DDMMYYYY" }),
+}));
 // The account state and address the job reads are covered in buildExport.account.test.ts.
 vi.mock("../../../lib/confirmedEmail", () => ({ currentConfirmedEmail: async () => "" }));
 vi.mock("../../../lib/access", async (importOriginal) => ({

@@ -31,7 +31,7 @@ changes; the labels say who.
 
 ```
 Ajustes (lo mío)
-  Mi cuenta ............... Cuenta · Seguridad · Privacidad y datos · Almacenamiento · Mi actividad
+  Mi cuenta ............... Cuenta · Seguridad · Privacidad y datos · Almacenamiento · Nombres de archivo · Mi actividad
   Mi forma de trabajar .... Personalización · Memoria · Apariencia · Asistente · Preferencias de modelos
   Mis llaves y servicios .. Mis llaves de IA · Búsqueda web · Lectura de escaneados · Conectores · Aplicaciones conectadas
   Mi formación ............ Mi formación (+ aprendices y Panel del mentor, dentro, si soy mentor)
@@ -41,7 +41,7 @@ Ajustes (lo mío)
 Ajustes del despacho · <nombre>
   Despacho ................ General · Miembros
   Llaves y servicios ...... Llaves del despacho · Lectura de escaneados · Modelos y búsqueda del despacho · WhatsApp      (propietario y administrador)
-  Formación y control ..... Formación · Auditoría (propietario y administrador) · Privacidad y datos (solo propietario) · Almacenamiento (propietario y administrador)
+  Formación y control ..... Formación · Auditoría (propietario y administrador) · Privacidad y datos (solo propietario) · Almacenamiento (propietario y administrador) · Nombres de archivo (propietario y administrador)
 ```
 
 | Tab | Home | Route | Offered to |
@@ -50,6 +50,7 @@ Ajustes del despacho · <nombre>
 | Seguridad | personal | `/settings/security` | everyone |
 | Privacidad y datos | personal | `/settings/privacy-data` | everyone, unless the firm lets members neither export nor delete (the opt-out «Verificar mis citas con TypeSafe» is shown to everyone, whatever the firm decides, but only where the deployment runs the check) |
 | Almacenamiento | personal | `/settings/storage` | everyone (how much of my personal storage space is in use: a meter, «X de Y en uso», and a notice from 80 %) |
+| Nombres de archivo | personal | `/settings/file-names` | everyone (how files are named when they leave my personal space; in a firm's space the page points to the firm's). [`download-naming.md`](download-naming.md) |
 | Mi actividad | personal | `/settings/my-activity` | everyone |
 | Personalización, Memoria, Apariencia (theme Light / Dark / Auto, text size) | personal | `/settings/personalisation`, `/memory`, `/appearance` | everyone |
 | Asistente | personal | `/settings/assistant` | everyone |
@@ -71,6 +72,7 @@ Ajustes del despacho · <nombre>
 | Auditoría | firm | `/organizations/:orgId/settings/audit` | owners and administrators |
 | Privacidad y datos | firm | `/organizations/:orgId/settings/privacy-data` | owners |
 | Almacenamiento | firm | `/organizations/:orgId/settings/storage` | owners and administrators (how much of the firm's shared storage space is in use; a member who opens the address is told the settings are not available) |
+| Nombres de archivo | firm | `/organizations/:orgId/settings/file-names` | owners and administrators (how files are named when they leave the firm's space; asks for the second factor when the account has one; each change is an event in the log). [`download-naming.md`](download-naming.md) |
 
 «Límite mensual por miembro» is part of the firm's «Llaves del despacho» tab (owners and administrators, once the firm has a key): each member's jobs this month on the firm's key and a limit in jobs that the owner or an administrator can set, change or remove (the owner's own limit only the owner). Zero stops the member's five kinds of job on the firm's key (generating one cell of a review again is a tabular run and counts); other work on that key is neither counted nor refused, and a job that fails before any model is called is normally not counted (the cases where it still counts are in `docs/followups.md`, «Monthly limit on the firm's key»). Removing the firm's last key keeps the limits: they apply again when a key is saved. No new tab.
 
@@ -82,8 +84,8 @@ Each tab has a Lucide `icon` in the map (`SettingsTabIconName`, drawn through
 
 | Home | Tab → icon |
 | --- | --- |
-| personal | Cuenta `UserRound` · Seguridad `ShieldCheck` · Privacidad y datos `FolderLock` · Almacenamiento `HardDrive` · Mi actividad `History` · Personalización `UserPen` · Memoria `Brain` · Apariencia `SunMoon` · Asistente `MessageSquareText` · Preferencias de modelos `Cpu` · Mis llaves de IA `KeyRound` · Búsqueda web `Globe` · Lectura de escaneados `ScanText` · Conectores `Plug` · Aplicaciones conectadas `Blocks` · Mi formación `GraduationCap` · Mis despachos `Building2` · Invitaciones a la beta `MailPlus` · Estadísticas de la beta `ChartColumn` |
-| firm | General `Building2` · Miembros `Users` · Llaves del despacho `KeyRound` · Lectura de escaneados `ScanText` · Modelos y búsqueda del despacho `Cpu` · Formación `GraduationCap` · Auditoría `ScrollText` · Privacidad y datos `FolderLock` · Almacenamiento `HardDrive` |
+| personal | Cuenta `UserRound` · Seguridad `ShieldCheck` · Privacidad y datos `FolderLock` · Almacenamiento `HardDrive` · Nombres de archivo `FileText` · Mi actividad `History` · Personalización `UserPen` · Memoria `Brain` · Apariencia `SunMoon` · Asistente `MessageSquareText` · Preferencias de modelos `Cpu` · Mis llaves de IA `KeyRound` · Búsqueda web `Globe` · Lectura de escaneados `ScanText` · Conectores `Plug` · Aplicaciones conectadas `Blocks` · Mi formación `GraduationCap` · Mis despachos `Building2` · Invitaciones a la beta `MailPlus` · Estadísticas de la beta `ChartColumn` |
+| firm | General `Building2` · Miembros `Users` · Llaves del despacho `KeyRound` · Lectura de escaneados `ScanText` · Modelos y búsqueda del despacho `Cpu` · Formación `GraduationCap` · Auditoría `ScrollText` · Privacidad y datos `FolderLock` · Almacenamiento `HardDrive` · Nombres de archivo `FileText` |
 
 ## Where each thing lives (no duplicates)
 
@@ -96,6 +98,7 @@ Each tab has a Lucide `icon` in the map (`SettingsTabIconName`, drawn through
 | The three «llaves propias» switches (AI, web search, scans) | Firm: Llaves del despacho | — |
 | Download and delete your data by function (projects, library, playbooks, skills, chats, tabular reviews, memory), and «Descargar todo» (one ZIP of what you can open today) | Personal: Privacidad y datos, in the workspace you are in. Sections of that tab, not new tabs. The firm's Privacidad y datos (owners) keeps its own deletes of chats, tabular reviews, matters and memory; nothing there or here deletes the firm's library, skills or playbooks (the firm's data is never deleted: a skill or playbook published to the whole firm stays when you «Borrar todo», and goes only one by one from its own page) | — |
 | «Verificar mis citas con TypeSafe» (opt-out of the citation check; what it stores shows as «Revisar esta cita» only for the low band) | Personal: Privacidad y datos, the first card. Not a firm setting: the check is the platform's, there is no key to save and the firm has no switch | — |
+| File name convention | Personal: Nombres de archivo (personal space only). Firm: Nombres de archivo | In a firm's space the personal page links to the firm's. |
 | Document types for splitting a case file | Personal: Lectura de escaneados (personal space only). Firm: Lectura de escaneados | In a firm's space the personal page links to the firm's list. |
 | Request counts of the firm's retainer matters (numbers only, owners and administrators) | Firm: General, below the request types (`RequestCountsSettings`). Not a new tab | — |
 | «Buena para formación» mark of each request type (read by every member, set by owners and administrators; asks for the second factor when the account has one) | Firm: General, in the request types list (`RequestTypesSettings`), not archived types only. Not a new tab | [`request-triage.md`](request-triage.md#the-training-route): only a marked type can be offered as a training route. |

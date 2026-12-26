@@ -9,11 +9,24 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## File names (2026-12-26)
+
+**Open:**
+
+- the upload of a new version still accepts `destination.filename` and does not read it, for the pages and Word
+  panes opened before the release that stopped sending it: remove it from the schema (`uploads.manifest.ts`) in the
+  release after that one;
+- «Descargar» on a Word or PowerPoint document open in the web reads the name with a `GET` of the file that it
+  cancels at the headers (the web gateway forwards no `HEAD`). Seen on one machine only, with a 12 MB file; not
+  measured over a real network. When the name cannot be read in 10 seconds the file leaves with its stored name;
+- «Renombrar» takes any ending of a dot and up to six letters or digits as an extension, so `Acuerdo v1.2` is stored
+  without `.docx` (as before this change), and the convention then adds the version before that dot
+  (`Acuerdo v1_V2.2`). The rename should take only a known file type as an extension.
+
 ## Connected apps (MCP v2, layer 2: export of chosen documents) (2026-12-25)
 
 **Open:**
 
-- the firm's file-naming convention is not a setting: the caller names each file, every time;
 - there is no signing order among the exported files (a later layer);
 - the confirmation is not single-use (10 minutes): a repeated call sends and records the same files again;
 - the token fixes the asked-for names, not the stored ones: a document renamed between the two steps leaves under

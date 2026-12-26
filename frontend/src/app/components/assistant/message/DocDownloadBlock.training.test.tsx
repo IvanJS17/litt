@@ -34,6 +34,14 @@ describe("DocDownloadBlock and the training lock (docs/training.md)", () => {
         expect(screen.queryByRole("button")).toBeNull();
     });
 
+    it("downloads under the name the server serves, not the card's", async () => {
+        const blob = new Blob(["x"]);
+        mocks.getTokenDownload.mockResolvedValueOnce({ blob, filename: "Contrato de servicios_V3.docx" });
+        render(<DocDownloadBlock filename="Contrato de servicios.docx" download_url="/download/t" />);
+        fireEvent.click(screen.getByRole("button", { name: "Download Contrato de servicios.docx" }));
+        await waitFor(() => expect(mocks.downloadBlob).toHaveBeenCalledWith(blob, "Contrato de servicios_V3.docx"));
+    });
+
     it("downloads a released document and reports a refusal through notifyError", async () => {
         const blob = new Blob(["x"]);
         mocks.getTokenDownload.mockResolvedValueOnce({ blob, filename: null });

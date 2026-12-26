@@ -50,6 +50,8 @@ import {
     saveOrgFirmProfileBody,
     getOrgSplitClasses,
     saveOrgSplitClassesList,
+    getOrgDownloadNaming,
+    saveOrgDownloadNamingConvention,
     saveOrgApiKey,
     setOrgApiKeyEnabled,
     setOrgManagedAccounts,
@@ -506,6 +508,36 @@ orgsRouter.put(
     requireOrgMutation,
     asyncRoute(async (req, res) => {
         const result = await saveOrgSplitClassesList(createServerSupabase(), {
+            actorId: res.locals.userId as string,
+            actorEmail: res.locals.userEmail as string | undefined,
+            orgId: req.params.orgId,
+            body: req.body,
+        });
+        if (!result.ok) return sendOrgFailure(res, result);
+        res.setHeader("Cache-Control", "private, no-store");
+        res.json(result.settings);
+    }),
+);
+
+// GET /orgs/:orgId/download-naming — the firm's file name convention (any
+// member); `custom` is false until an admin saves one.
+orgsRouter.get("/:orgId/download-naming", requireOrgAuth, asyncRoute(async (req, res) => {
+    const result = await getOrgDownloadNaming(createServerSupabase(), {
+        userId: res.locals.userId as string,
+        orgId: req.params.orgId,
+    });
+    if (!result.ok) return sendOrgFailure(res, result);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(result.settings);
+}));
+
+// PUT /orgs/:orgId/download-naming — body { naming: {...} } saves it,
+// { naming: null } restores the included one (owner or admin).
+orgsRouter.put(
+    "/:orgId/download-naming",
+    requireOrgMutation,
+    asyncRoute(async (req, res) => {
+        const result = await saveOrgDownloadNamingConvention(createServerSupabase(), {
             actorId: res.locals.userId as string,
             actorEmail: res.locals.userEmail as string | undefined,
             orgId: req.params.orgId,

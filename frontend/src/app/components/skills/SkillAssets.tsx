@@ -322,7 +322,7 @@ export const SkillAssets = forwardRef<
     if (!target) return;
     setBusyId(target.id);
     try {
-      const uploaded = await uploadDocumentVersion(target.id, file, file.name);
+      const uploaded = await uploadDocumentVersion(target.id, file);
       if (uploaded?.id) documentVersionChanged({ documentId: target.id, versionId: uploaded.id, versionNumber: uploaded.version_number, cause: "upload" });
       setViewingVersionId(null);
       await refreshVersionState(target.id);
@@ -704,14 +704,14 @@ export const SkillAssets = forwardRef<
           setViewingVersionId(result.current_version_id);
           await refreshVersionState(assetId);
         }}
-        onUploadNewVersion={async (asset, file, filename) => {
-          const uploaded = await uploadDocumentVersion(asset.id, file, filename);
+        onUploadNewVersion={async (asset, file) => {
+          const uploaded = await uploadDocumentVersion(asset.id, file);
           if (uploaded?.id) documentVersionChanged({ documentId: asset.id, versionId: uploaded.id, versionNumber: uploaded.version_number, cause: "upload" });
           setViewingVersionId(null);
           await refreshVersionState(asset.id);
         }}
-        onReplaceVersion={async (assetId, versionId, file, filename) => {
-          await replaceDocumentVersionFile(assetId, versionId, file, filename);
+        onReplaceVersion={async (assetId, versionId, file) => {
+          await replaceDocumentVersionFile(assetId, versionId, file);
           await refreshVersionState(assetId);
         }}
         onDelete={async (asset) => {

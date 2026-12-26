@@ -54,6 +54,7 @@ export type SettingsTabIconName =
     | "Building2"
     | "ChartColumn"
     | "Cpu"
+    | "FileText"
     | "FolderLock"
     | "Globe"
     | "GraduationCap"
@@ -183,6 +184,19 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         audience: "everyone",
         titleKey: "settings.map.tab.storage.title",
         helpKey: "settings.map.tab.storage.help",
+        audienceKeys: [
+            { icon: "user", key: "settings.signals.yourSpace" },
+        ],
+    },
+    {
+        id: "file-names",
+        home: "personal",
+        group: "account",
+        icon: "FileText",
+        path: "/settings/file-names",
+        audience: "everyone",
+        titleKey: "settings.map.tab.fileNames.title",
+        helpKey: "settings.map.tab.fileNames.help",
         audienceKeys: [
             { icon: "user", key: "settings.signals.yourSpace" },
         ],
@@ -518,6 +532,20 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
         audience: "firmAdmin",
         titleKey: "settings.map.firmTab.storage.title",
         helpKey: "settings.map.firmTab.storage.help",
+        audienceKeys: [
+            { icon: "firm", key: "settings.signals.firmWide" },
+            { icon: "lock", key: "settings.signals.onlyOwnersAdmins" },
+        ],
+    },
+    {
+        id: "file-names",
+        home: "firm",
+        group: "firmControl",
+        icon: "FileText",
+        path: `${FIRM_ROOT}/file-names`,
+        audience: "firmAdmin",
+        titleKey: "settings.map.firmTab.fileNames.title",
+        helpKey: "settings.map.firmTab.fileNames.help",
         audienceKeys: [
             { icon: "firm", key: "settings.signals.firmWide" },
             { icon: "lock", key: "settings.signals.onlyOwnersAdmins" },

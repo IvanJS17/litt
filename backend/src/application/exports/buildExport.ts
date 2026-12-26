@@ -14,7 +14,8 @@ import { accountErasureRequested, createDocumentAccessChecker } from "../../lib/
 import { currentConfirmedEmail } from "../../lib/confirmedEmail";
 import { selectInBatches } from "../../lib/batchedQuery";
 import { mapWithConcurrency } from "../../lib/concurrency";
-import { attachActiveVersionPaths, downloadFilenameForVersion } from "../../lib/documentVersions";
+import { attachActiveVersionPaths } from "../../lib/documentVersions";
+import { createDownloadNamer } from "../../lib/downloadNamer";
 import { createWriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -133,7 +134,6 @@ async function buildDocumentsZipExport(db: Db, job: ExportBuildRequest, userId: 
         storage_path?: string | null;
         filename?: string | null;
         active_version_number?: number | null;
-        source?: string | null;
         content_sha256?: string | null;
         training_stage?: SealStage;
     };
@@ -178,23 +178,23 @@ async function buildDocumentsZipExport(db: Db, job: ExportBuildRequest, userId: 
         const detail = zipExportLimitDetail(0, bytes);
         if (detail) throw new NonRetryableJobError(detail);
     };
-    for (const doc of readable) {
-        if (!doc.storage_path || !doc.current_version_id) continue;
-        const active = {
-            storage_path: doc.storage_path,
+    const withFile = readable.filter((doc) => doc.storage_path && doc.current_version_id);
+    const names = await createDownloadNamer(db, userId)(
+        withFile.map((doc) => ({
+            versionId: doc.current_version_id,
             filename: doc.filename ?? "Untitled document",
-            version_number: doc.active_version_number ?? null,
-            source: doc.source ?? null,
-        };
-        const filename = downloadFilenameForVersion(
-            active.filename,
-            active.version_number,
-            active.source === "assistant_edit",
-        );
+            versionNumber: doc.active_version_number,
+            projectId: doc.project_id,
+            orgId: doc.org_id,
+        })),
+    );
+    for (const [index, doc] of withFile.entries()) {
+        const storagePath = doc.storage_path!;
+        const filename = names[index]!;
         // A pasante's unapproved draft stays in LiTT (docs/training.md): it
         // is left out and named in OMITIDOS.txt. A failed check retries.
         const releasable = await assertVersionReleasable(db, {
-            id: doc.current_version_id,
+            id: doc.current_version_id!,
             training_stage: doc.training_stage ?? null,
             content_sha256: doc.content_sha256 ?? null,
         });
@@ -204,7 +204,7 @@ async function buildDocumentsZipExport(db: Db, job: ExportBuildRequest, userId: 
             omitted.push(filename);
             continue;
         }
-        const stored = await headFile(active.storage_path);
+        const stored = await headFile(storagePath);
         if (!stored)
             continue;
         recordedBytes += stored.size;
@@ -217,7 +217,7 @@ async function buildDocumentsZipExport(db: Db, job: ExportBuildRequest, userId: 
         const entry = Readable.from(
             (async function* () {
                 try {
-                    const stored = await openFileStream(active.storage_path);
+                    const stored = await openFileStream(storagePath);
                     sources.push(stored);
                     for await (const chunk of stored) {
                         streamedBytes += chunk.length;

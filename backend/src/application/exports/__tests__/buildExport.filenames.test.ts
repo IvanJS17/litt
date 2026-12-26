@@ -9,6 +9,10 @@ const { filenames, deniedIds } = vi.hoisted(() => ({
 }));
 let fake = createExportStorageFake(() => null);
 
+// Not about file names: the workspace uses the included convention.
+vi.mock("../../../lib/downloadNamingStore", () => ({
+    resolveDownloadNaming: async () => ({ elements: ["document", "version"], separator: "_", date: "DDMMYYYY" }),
+}));
 // Keep the queued ZIP builder real; replace its I/O and unrelated export paths.
 vi.mock("../../../lib/storage", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../lib/storage")>()),
@@ -111,7 +115,7 @@ describe("queued document ZIP filenames", () => {
             await buildExport(db as never, selectedJob);
             await expectArchive([
                 "Agreement (2).pdf", "Agreement.pdf", "Agreement (3).pdf",
-                "Agreement [Edited V3].pdf", "Agreement [Edited V3] (2).pdf",
+                "Agreement_V3.pdf", "Agreement_V3 (2).pdf",
                 "Untitled document", "Untitled document (2)",
             ], ids, attempt);
         }

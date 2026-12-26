@@ -81,6 +81,7 @@ type OrganizationSettingsSection =
   | "models-search"
   | "whatsapp"
   | "privacy-data"
+  | "file-names"
   | "training";
 
 export function OrganizationSettingsProvider({

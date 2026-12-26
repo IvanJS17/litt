@@ -4543,13 +4543,12 @@ export async function compareDocumentVersions(
 export async function uploadDocumentVersion(
     documentId: string,
     file: File,
-    filename?: string,
     options?: UploadRequestOptions<DocumentVersion>,
 ): Promise<DocumentVersion> {
     return firstUploadResult(
         await uploadFilesWithSession<DocumentVersion>({
             purpose: "document_version_create",
-            destination: { document_id: documentId, filename },
+            destination: { document_id: documentId },
             files: [{ file }],
             onProgress: options?.onProgress,
             signal: options?.signal,
@@ -4588,20 +4587,13 @@ export async function replaceDocumentVersionFile(
     documentId: string,
     versionId: string,
     file: File,
-    filename?: string,
     options?: UploadRequestOptions<DocumentVersion>,
 ): Promise<DocumentVersion> {
-    const uploadedFile = filename
-        ? new File([file], filename, {
-              type: file.type,
-              lastModified: file.lastModified,
-          })
-        : file;
     return firstUploadResult(
         await uploadFilesWithSession<DocumentVersion>({
             purpose: "document_version_replace",
             destination: { document_id: documentId, version_id: versionId },
-            files: [{ file: uploadedFile }],
+            files: [{ file }],
             onProgress: options?.onProgress,
             signal: options?.signal,
         }),
@@ -4611,17 +4603,13 @@ export async function replaceDocumentVersionFile(
 export async function copyDocumentVersionFromDocument(
     documentId: string,
     sourceDocumentId: string,
-    filename?: string,
 ): Promise<DocumentVersion> {
     return apiRequest<DocumentVersion>(
         "documents.directory", `/single-documents/${documentId}/versions/from-document`,
         {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                source_document_id: sourceDocumentId,
-                filename,
-            }),
+            body: JSON.stringify({ source_document_id: sourceDocumentId }),
         },
     );
 }
@@ -4890,6 +4878,25 @@ function documentFilePath(
 ): string {
     const qs = versionId ? `?version_id=${encodeURIComponent(versionId)}` : "";
     return `/single-documents/${encodeURIComponent(documentId)}/file${qs}`;
+}
+
+/**
+ * The name the server gives this version's file, read from the answer of
+ * `/file` without taking its bytes: for a screen that already holds them.
+ */
+export async function getDocumentFileName(
+    documentId: string,
+    versionId?: string | null,
+): Promise<string> {
+    const path = documentFilePath(documentId, versionId);
+    // A caller has a name to fall back to: a server that does not answer must
+    // not keep the person waiting for one.
+    const response = await apiFetch(`${API_BASE}${path}`, { cache: "no-store", signal: AbortSignal.timeout(10_000) }, "documents.directory");
+    if (!response.ok) throw await toApiError(response, path, "GET", "documents.directory");
+    await response.body?.cancel();
+    const filename = dispositionFilename(response.headers.get("content-disposition") ?? "");
+    if (!filename) throw new Error("The file came without a name");
+    return filename;
 }
 
 export function getDocumentFileUrl(
@@ -5295,6 +5302,38 @@ export async function saveOrgSplitClasses(
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ classes }),
+    });
+}
+
+/** The person's own file name convention (Settings > File names). */
+export async function getUserDownloadNaming(): Promise<import("@mike/contracts").DownloadNamingSettings> {
+    return apiRequest("settings.download_naming", "/user/download-naming");
+}
+
+/** Save the convention, or `null` to restore the included one. */
+export async function saveUserDownloadNaming(
+    naming: import("@mike/contracts").DownloadNaming | null,
+): Promise<import("@mike/contracts").DownloadNamingSettings> {
+    return apiRequest("settings.download_naming", "/user/download-naming", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ naming }),
+    });
+}
+
+/** The firm's convention; any member reads it, owners and admins save it. */
+export async function getOrgDownloadNaming(orgId: string): Promise<import("@mike/contracts").DownloadNamingSettings> {
+    return apiRequest("settings.download_naming", `/orgs/${encodeURIComponent(orgId)}/download-naming`);
+}
+
+export async function saveOrgDownloadNaming(
+    orgId: string,
+    naming: import("@mike/contracts").DownloadNaming | null,
+): Promise<import("@mike/contracts").DownloadNamingSettings> {
+    return apiRequest("settings.download_naming", `/orgs/${encodeURIComponent(orgId)}/download-naming`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ naming }),
     });
 }
 

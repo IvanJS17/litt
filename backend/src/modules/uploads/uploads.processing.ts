@@ -55,6 +55,7 @@ import {
   uploadFileFromPath,
   versionStorageKey,
 } from "../../lib/storage";
+import { currentDocumentName, keptFilename } from "../../lib/documentVersions";
 import { createServerSupabase, type Db } from "../../lib/supabase";
 import { ExtractionBusyError, ExtractionLimitError, withBackgroundExtraction } from "../../lib/extraction/isolated";
 import { isAllocationFailure } from "../../lib/extraction/limits";
@@ -851,9 +852,6 @@ async function processNewDocumentVersion(
 ) {
   const documentId = session.destination.document_id as string;
   const versionId = file.resource_id;
-  const requestedFilename =
-    (session.destination.filename as string | undefined)?.trim() ||
-    file.filename;
   const versionSlug = versionId.replace(/-/g, "");
   const sourcePath = versionStorageKey(
     session.user_id,
@@ -862,6 +860,8 @@ async function processNewDocumentVersion(
     file.filename,
   );
   await requireWritableDestination(db, session, file, holdsJob);
+  // Read before anything is stored: a failed read leaves no object behind.
+  const keptName = keptFilename(await currentDocumentName(db, documentId), file.file_type);
   await copyFile(file.sealed_storage_path, sourcePath);
   // An editor save, and a connected application's new version, name the
   // version they were made on.
@@ -895,7 +895,7 @@ async function processNewDocumentVersion(
       : "user_upload",
     ...(session.via_client_id ? { via_client_id: session.via_client_id } : {}),
 
-    filename: requestedFilename,
+    filename: keptName,
     file_type: file.file_type,
     size_bytes: artifact.size,
     page_count: pageCount,
@@ -1018,6 +1018,8 @@ async function processReplacementDocumentVersion(
   const textlessPageCount = pdfCounts?.textlessPageCount ?? null;
   await requireWritableDestination(db, session, file, holdsJob);
   await holdsJob?.();
+  // A version with no name of its own stays without one.
+  const keptName = current.filename ? keptFilename(current.filename as string, file.file_type) : current.filename;
   const written = await updateDocumentVersion(
     db,
     documentId,
@@ -1025,7 +1027,7 @@ async function processReplacementDocumentVersion(
     {
       storage_path: sourcePath,
       pdf_storage_path: pdfPath,
-      filename: file.filename,
+      filename: keptName,
       file_type: file.file_type,
       size_bytes: artifact.size,
       page_count: pageCount,
@@ -1055,7 +1057,7 @@ async function processReplacementDocumentVersion(
       storage_path: sourcePath,
       pdf_storage_path: pdfPath,
       source: "user_edit",
-      filename: file.filename,
+      filename: keptName,
       file_type: file.file_type,
       size_bytes: artifact.size,
       page_count: pageCount,
@@ -1152,7 +1154,6 @@ export async function processUploadFile(
             purpose: "document_version_create",
             destination: {
               document_id: session.destination.reference_id,
-              filename: file.filename,
             },
           },
           file,

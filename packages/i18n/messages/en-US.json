@@ -7807,6 +7807,11 @@
         "title": "Storage",
         "description": "How much of your storage space is in use.",
         "keywords": "storage|space|quota|limit|usage|capacity|disk|gb|full|files|documents|how much"
+      },
+      "fileNames": {
+        "title": "File names",
+        "description": "Choose how the documents you download from LiTT are named.",
+        "keywords": "file name|rename|download|naming convention|version|date"
       }
     },
     "security": {
@@ -8074,6 +8079,10 @@
         "connectedApps": {
           "title": "Connected apps",
           "help": "The AI apps, like Claude or ChatGPT, that you let into your LiTT account. See how to connect them, what they can do, and cut their access."
+        },
+        "fileNames": {
+          "title": "File names",
+          "help": "Choose how the documents you download from LiTT are named."
         }
       },
       "firmTab": {
@@ -8116,6 +8125,10 @@
         "whatsapp": {
           "title": "WhatsApp",
           "help": "Link the firm's WhatsApp number and assign its client groups to a matter."
+        },
+        "fileNames": {
+          "title": "File names",
+          "help": "Choose how the documents downloaded from the firm’s space are named."
         }
       },
       "personalBanner": "These settings are yours. Your firm’s are in <link>Firm settings →</link>",
@@ -8125,6 +8138,7 @@
       "firmSettingsButton": "Firm settings",
       "managedByFirmAdmin": "<b>Your firm manages this</b> when you work in {name}. Open it in <link>Firm settings → Scanned document reading</link>.",
       "managedByFirmMember": "<b>Your firm manages this</b> when you work in {name}. Ask an owner or administrator to change it.",
+      "fileNamesManagedByFirmAdmin": "<b>Your firm manages this</b> when you work in {name}. Open it in <link>Firm settings → File names</link>.",
       "keysManagedByFirmAdmin": "<b>Your firm manages this.</b> You work with the keys of {name}. Manage them in <link>Firm settings → Firm keys</link>.",
       "keysManagedByFirmMember": "<b>Your firm manages this.</b> You work with the keys of {name}. Ask an owner or administrator to change them."
     },
@@ -8346,6 +8360,70 @@
       "fullBodyPersonal": "New files can't be uploaded. Everything you have stays available. To free space, delete documents or earlier versions you no longer need.",
       "fullBodyFirm": "New files can't be uploaded in the firm. Everything stored stays available. To free space, delete documents or earlier versions the firm no longer needs.",
       "loadAction": "load the storage use"
+    },
+    "downloadNaming": {
+      "title": "File names",
+      "personalIntro": "This applies in your personal space. When you work in a firm, the names the firm chooses are used.",
+      "orgIntro": "It applies to everyone who works in this firm’s space.",
+      "appliesTo": "It applies to the documents you download, on their own or inside a zip, and to those a connected app takes out when you do not ask it for a name.",
+      "firstVersion": "Version 1 goes out without a number.",
+      "readOnly": "The firm’s owners and administrators choose its file names. If you need another format, ask one of them.",
+      "example": "Example",
+      "sample": {
+        "document": "Services agreement",
+        "matter": "Alpha",
+        "label": "Sent",
+        "author": "Ana Prueba"
+      },
+      "preset": {
+        "name": "Name",
+        "name_version": "Name and version",
+        "name_version_date": "Name, version and date",
+        "date_name_version": "Date, name and version",
+        "matter_name_version_date": "Matter, name, version and date",
+        "custom": "Custom"
+      },
+      "customHint": "Pick the parts and their order.",
+      "choose": "How the documents are named",
+      "order": "Parts of the name, in order",
+      "documentStays": "The document name always goes in the file name: it cannot be removed.",
+      "available": "Parts you can add",
+      "element": {
+        "matter_number": "Matter number",
+        "matter_name": "Matter name",
+        "document": "Document name",
+        "version": "Version",
+        "date": "Date",
+        "label": "Version label",
+        "initials": "Initials of who made the version"
+      },
+      "up": "Up",
+      "down": "Down",
+      "remove": "Remove",
+      "moveUp": "Move {name} up",
+      "moveDown": "Move {name} down",
+      "removeNamed": "Remove {name}",
+      "addNamed": "Add {name}",
+      "separator": "Separator",
+      "separatorHelp": "Goes between the parts of the name.",
+      "separatorName": {
+        "underscore": "Underscore ( _ )",
+        "hyphen": "Hyphen ( - )",
+        "space": "Space"
+      },
+      "dateFormat": "Date format",
+      "dateName": {
+        "dayMonthYear": "Day, month and year.",
+        "isoDashed": "Year, month and day, with hyphens.",
+        "isoCompact": "Year, month and day.",
+        "dayMonthYearDashed": "Day, month and year, with hyphens."
+      },
+      "restore": "Back to “{name}”",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "File names saved",
+      "couldNotLoad": "load the file names",
+      "couldNotSave": "save the file names"
     }
   },
   "shared": {

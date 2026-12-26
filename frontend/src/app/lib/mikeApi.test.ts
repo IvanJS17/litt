@@ -49,6 +49,10 @@ import {
     getDocumentSplitState,
     proposeDocumentSplit,
     createSplitDocuments,
+    getUserDownloadNaming,
+    saveUserDownloadNaming,
+    getOrgDownloadNaming,
+    saveOrgDownloadNaming,
     getUserSplitClasses,
     saveUserSplitClasses,
     getOrgSplitClasses,
@@ -114,6 +118,7 @@ import {
     getDocumentMedia,
     getDocumentFileUrl,
     getTokenDownload,
+    getDocumentFileName,
     getDocumentUrl,
     getConfiguredModels,
     getLibrary,
@@ -2812,6 +2817,23 @@ describe("query and payload defaults", () => {
         });
     });
 
+    it("getDocumentFileName reads the served name of a version without taking its bytes", async () => {
+        const cancel = vi.fn();
+        fetchMock.mockResolvedValueOnce(
+            new Response(new ReadableStream({ cancel }), {
+                headers: { "content-disposition": "inline; filename*=UTF-8''Contrato_V3.docx" },
+            }),
+        );
+        await expect(getDocumentFileName("d 1", "v 1")).resolves.toBe("Contrato_V3.docx");
+        expect(lastFetchCall().url).toBe("/api/single-documents/d%201/file?version_id=v%201");
+        expect(cancel).toHaveBeenCalled();
+
+        fetchMock.mockResolvedValueOnce(jsonResponse({ detail: "Document not found" }, { status: 404 }));
+        await expect(getDocumentFileName("d1")).rejects.toMatchObject({ status: 404 });
+        fetchMock.mockResolvedValueOnce(new Response(null));
+        await expect(getDocumentFileName("d1")).rejects.toThrow("The file came without a name");
+    });
+
     it("getDocumentUrl appends version_id only when a version is requested", async () => {
         fetchMock.mockImplementation(() =>
             Promise.resolve(
@@ -3734,6 +3756,30 @@ describe("thin endpoint wrappers", () => {
             body: { version_id: "v1", groups: [{ pages: [1, 2], name: "Poder", type: "Poder" }] },
         },
         {
+            name: "getUserDownloadNaming",
+            call: () => getUserDownloadNaming(),
+            url: "/user/download-naming",
+        },
+        {
+            name: "saveUserDownloadNaming",
+            call: () => saveUserDownloadNaming(null),
+            url: "/user/download-naming",
+            method: "PUT",
+            body: { naming: null },
+        },
+        {
+            name: "getOrgDownloadNaming",
+            call: () => getOrgDownloadNaming("o 1"),
+            url: "/orgs/o%201/download-naming",
+        },
+        {
+            name: "saveOrgDownloadNaming",
+            call: () => saveOrgDownloadNaming("o 1", { elements: ["document"], separator: "_", date: "DDMMYYYY" }),
+            url: "/orgs/o%201/download-naming",
+            method: "PUT",
+            body: { naming: { elements: ["document"], separator: "_", date: "DDMMYYYY" } },
+        },
+        {
             name: "getUserSplitClasses",
             call: () => getUserSplitClasses(),
             url: "/user/split-classes",
@@ -3780,11 +3826,10 @@ describe("thin endpoint wrappers", () => {
         },
         {
             name: "copyDocumentVersionFromDocument",
-            call: () =>
-                copyDocumentVersionFromDocument("d1", "src-1", "copy.pdf"),
+            call: () => copyDocumentVersionFromDocument("d1", "src-1"),
             url: "/single-documents/d1/versions/from-document",
             method: "POST",
-            body: { source_document_id: "src-1", filename: "copy.pdf" },
+            body: { source_document_id: "src-1" },
         },
         {
             // null clears the per-version name so the document name shows.

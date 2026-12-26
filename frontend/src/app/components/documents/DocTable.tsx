@@ -788,19 +788,19 @@ export function DocTable({
         return false;
     }
 
-    async function submitNewVersion(doc: Document, file: File, filename: string) {
+    async function submitNewVersion(doc: Document, file: File) {
         // Same tier as the server's POST /versions guard (content.edit).
         if (!requireCapability("content.edit", t("documents.table.actions.uploadNewVersion"), "editor"))
             return;
         try {
-            const uploaded = await uploadDocumentVersion(doc.id, file, filename);
+            const uploaded = await uploadDocumentVersion(doc.id, file);
             if (uploaded?.id) documentVersionChanged({ documentId: doc.id, versionId: uploaded.id, versionNumber: uploaded.version_number, cause: "upload" });
         } catch (e) {
             notifyError(e, {
                 action: t("documents.table.actions.uploadTheNewVersion"),
                 supportNote: `Document ${doc.filename}`,
                 onRetry: () => {
-                    void submitNewVersion(doc, file, filename);
+                    void submitNewVersion(doc, file);
                 },
             });
             return;
@@ -826,12 +826,12 @@ export function DocTable({
         }
     }
 
-    async function replaceVersionFile(docId: string, versionId: string, file: File, filename: string) {
+    async function replaceVersionFile(docId: string, versionId: string, file: File) {
         if (
             !requireDocOwnerForVersions(docId, t("documents.table.actions.replaceVersionFile"))
         )
             return;
-        await replaceDocumentVersionFile(docId, versionId, file, filename);
+        await replaceDocumentVersionFile(docId, versionId, file);
         const res = await refreshDocumentVersionState(docId);
         const replaced = res.versions.find((version) => version.id === versionId);
         if (replaced) {
@@ -2195,7 +2195,7 @@ export function DocTable({
             let landed = 0;
             try {
                 for (const file of supported) {
-                    const uploaded = await uploadDocumentVersion(doc.id, file, file.name);
+                    const uploaded = await uploadDocumentVersion(doc.id, file);
                     if (uploaded?.id) documentVersionChanged({ documentId: doc.id, versionId: uploaded.id, versionNumber: uploaded.version_number, cause: "upload" });
                     landed += 1;
                 }
@@ -2238,7 +2238,7 @@ export function DocTable({
         removeDocumentFromLocalState(sourceDoc.id);
         try {
             try {
-                const copied = await copyDocumentVersionFromDocument(targetDoc.id, sourceDoc.id, sourceDoc.filename);
+                const copied = await copyDocumentVersionFromDocument(targetDoc.id, sourceDoc.id);
                 if (copied?.id) documentVersionChanged({ documentId: targetDoc.id, versionId: copied.id, versionNumber: copied.version_number, cause: "upload" });
             } catch (err) {
                 restoreDocumentToLocalState(sourceDoc, sourceSnapshot);

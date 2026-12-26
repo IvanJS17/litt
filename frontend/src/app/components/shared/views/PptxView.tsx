@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useFetchDocxBytes } from "@/app/hooks/useFetchDocxBytes";
 import { downloadBlob } from "@/app/lib/downloadDocument";
+import { getDocumentFileName } from "@/app/lib/mikeApi";
 import { DocxRenderBoundary } from "./DocxRenderBoundary";
 import { PdfView } from "./PdfView";
 import { viewRoundingClass, type ViewRounding } from "./viewRounding";
@@ -83,9 +84,11 @@ function PptxViewContent({
 
     const tooLarge = !!bytes && bytes.byteLength > PPTX_MAX_VIEW_BYTES;
     const useRendition = !!error || tooLarge || (!!bytes && failedBytes === bytes);
+    // The name is the server's for this version, asked at the click; the stored
+    // one the view was opened with when it cannot be read.
     const download = useCallback(async () => {
-        if (bytes) downloadPptx(bytes, filename);
-    }, [bytes, filename]);
+        if (bytes) downloadPptx(bytes, await getDocumentFileName(documentId, versionId).catch(() => filename));
+    }, [bytes, documentId, versionId, filename]);
     // The viewer cannot change the deck, so its bytes are the file.
     useEffect(() => {
         if (!bytes || useRendition) return;

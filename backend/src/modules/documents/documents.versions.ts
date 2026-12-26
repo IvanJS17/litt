@@ -32,7 +32,7 @@ import { CONVERSION_WAIT_MS } from "../../lib/conversionLimits";
 import { withClaimBeforeRead } from "../../lib/extraction/largeFile";
 import { ExtractionBusyError } from "../../lib/extraction/limits";
 import { enqueueConversion } from "../../lib/queue/conversionQueue";
-import { loadActiveVersion } from "../../lib/documentVersions";
+import { currentDocumentName, keptFilename, loadActiveVersion } from "../../lib/documentVersions";
 import { creatorScopedAllowed } from "../../lib/access";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
 import {
@@ -189,7 +189,6 @@ export async function createVersionFromDocument(
     params: {
         documentId: string;
         sourceDocumentId: string;
-        requestedFilename: string | null;
         userId: string;
         userEmail: string | undefined;
     },
@@ -220,7 +219,6 @@ export async function createVersionFromDocument(
     const {
         documentId,
         sourceDocumentId,
-        requestedFilename,
         userId,
         userEmail,
     } = params;
@@ -297,13 +295,12 @@ export async function createVersionFromDocument(
         };
     const sourceType = active.file_type ?? "";
 
-    const filename =
-        requestedFilename && requestedFilename.trim()
-            ? requestedFilename.trim().slice(0, 200)
-            : active.filename?.trim() || "Untitled document";
-    const suffix = sourceType || documentSuffix(filename);
+    // The bytes come from the source; the document keeps its own name.
+    const sourceName = active.filename?.trim() || "Untitled document";
+    const suffix = sourceType || documentSuffix(sourceName);
+    const filename = keptFilename(await currentDocumentName(db, documentId), suffix);
     const versionSlug = crypto.randomUUID().replace(/-/g, "");
-    const key = versionStorageKey(userId, documentId, versionSlug, filename);
+    const key = versionStorageKey(userId, documentId, versionSlug, sourceName);
     let pdfStoragePath: string | null = null;
 
     let storedBytes: number;

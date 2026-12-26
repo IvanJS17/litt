@@ -18,7 +18,7 @@ import { isVersionHeld } from "../../lib/trainingRelease";
 import { contentSha256, loadActiveVersion } from "../../lib/documentVersions";
 import { ensureDocAccess } from "../../lib/access";
 import { can, DOCUMENT_EDIT_FORBIDDEN } from "../../lib/permissions";
-import { downloadFilenameForVersion, type Db } from "./documents.shared";
+import { type Db } from "./documents.shared";
 import { createDocumentVersion, type NewDocumentVersion } from "./documents.lifecycle";
 import { isVersionConflict } from "./documents.markdown";
 // devLog comes from lib/chat/types (a leaf file — importing the whole chat
@@ -219,11 +219,7 @@ async function resolveEditOnce(
             download_url: activeForResolved
                 ? buildDownloadUrl(
                       activeForResolved.storage_path,
-                      downloadFilenameForVersion(
-                          activeForResolved.filename,
-                          activeForResolved.version_number,
-                          activeForResolved.source === "assistant_edit",
-                      ),
+                      activeForResolved.filename?.trim() || "Untitled document.docx",
                   )
                 : null,
             // A pasante\'s unapproved version: the card hides its download link.
@@ -307,11 +303,7 @@ async function resolveEditOnce(
             version_id: doc.current_version_id,
             download_url: buildDownloadUrl(
                 latestPath,
-                downloadFilenameForVersion(
-                    active?.filename,
-                    active?.version_number ?? null,
-                    active?.source === "assistant_edit",
-                ),
+                active?.filename?.trim() || "Untitled document.docx",
             ),
             // A pasante\'s unapproved version: the card hides its download link.
             training_held: doc.current_version_id
@@ -344,7 +336,6 @@ async function resolveEditOnce(
     if (written === "retry") return "retry";
     if (!written.ok) return written.result;
     const resultVersionId = written.version.id;
-    const resultVersionNumber = written.version.version_number;
     const nextPath = written.storagePath;
 
     const { error: statusErr } = await db
@@ -376,11 +367,7 @@ async function resolveEditOnce(
         version_id: resultVersionId,
         download_url: buildDownloadUrl(
             nextPath,
-            downloadFilenameForVersion(
-                active?.filename,
-                resultVersionNumber,
-                active?.source === "assistant_edit",
-            ),
+            active.filename?.trim() || "Untitled document.docx",
         ),
         // A pasante\'s unapproved version: the card hides its download link.
         training_held: resultVersionId

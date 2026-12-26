@@ -7807,6 +7807,11 @@
         "title": "Almacenamiento",
         "description": "Cuánto de tu espacio de almacenamiento está en uso.",
         "keywords": "almacenamiento|espacio|cuota|límite|uso|capacidad|disco|gb|lleno|archivos|documentos|cuánto"
+      },
+      "fileNames": {
+        "title": "Nombres de archivo",
+        "description": "Elige cómo se llaman los documentos que descargas de LiTT.",
+        "keywords": "nombre de archivo|renombrar|descargar|convención|versión|fecha"
       }
     },
     "security": {
@@ -8074,6 +8079,10 @@
         "connectedApps": {
           "title": "Aplicaciones conectadas",
           "help": "Las apps de IA, como Claude o ChatGPT, a las que le diste acceso a tu cuenta de LiTT. Aquí ves cómo conectarlas, qué pueden hacer y puedes cortar el acceso."
+        },
+        "fileNames": {
+          "title": "Nombres de archivo",
+          "help": "Elige cómo se llaman los documentos que descargas de LiTT."
         }
       },
       "firmTab": {
@@ -8116,6 +8125,10 @@
         "whatsapp": {
           "title": "WhatsApp",
           "help": "Vincula el número de WhatsApp del despacho y asigna sus grupos de clientes a un asunto."
+        },
+        "fileNames": {
+          "title": "Nombres de archivo",
+          "help": "Elige cómo se llaman los documentos que se descargan del espacio del despacho."
         }
       },
       "personalBanner": "Estos ajustes son tuyos. Lo de tu despacho está en <link>Ajustes del despacho →</link>",
@@ -8125,6 +8138,7 @@
       "firmSettingsButton": "Ajustes del despacho",
       "managedByFirmAdmin": "<b>Lo administra tu despacho</b> cuando trabajas en {name}. Ábrelo en <link>Ajustes del despacho → Lectura de escaneados</link>.",
       "managedByFirmMember": "<b>Lo administra tu despacho</b> cuando trabajas en {name}. Pide a un propietario o administrador que lo cambie.",
+      "fileNamesManagedByFirmAdmin": "<b>Lo administra tu despacho</b> cuando trabajas en {name}. Ábrelo en <link>Ajustes del despacho → Nombres de archivo</link>.",
       "keysManagedByFirmAdmin": "<b>Lo administra tu despacho.</b> Trabajas con las llaves de {name}. Adminístralas en <link>Ajustes del despacho → Llaves del despacho</link>.",
       "keysManagedByFirmMember": "<b>Lo administra tu despacho.</b> Trabajas con las llaves de {name}. Pide a un propietario o administrador que las cambie."
     },
@@ -8346,6 +8360,70 @@
       "fullBodyPersonal": "No se pueden subir archivos nuevos. Todo lo que tienes sigue disponible. Para liberar espacio, borra los documentos o las versiones anteriores que ya no necesites.",
       "fullBodyFirm": "No se pueden subir archivos nuevos en el despacho. Todo lo guardado sigue disponible. Para liberar espacio, borra los documentos o las versiones anteriores que el despacho ya no necesite.",
       "loadAction": "cargar el uso del almacenamiento"
+    },
+    "downloadNaming": {
+      "title": "Nombres de archivo",
+      "personalIntro": "Esto vale en tu espacio personal. Cuando trabajas en un despacho, se usan los nombres que elija el despacho.",
+      "orgIntro": "Vale para todos los que trabajan en el espacio de este despacho.",
+      "appliesTo": "Aplica a los documentos que descargas, sueltos o dentro de un zip, y a los que saca una app conectada cuando no le pides un nombre.",
+      "firstVersion": "La versión 1 sale sin número.",
+      "readOnly": "Los nombres de archivo del despacho los eligen sus propietarios y administradores. Si necesitas otro formato, pídeselo a uno de ellos.",
+      "example": "Ejemplo",
+      "sample": {
+        "document": "Contrato de servicios",
+        "matter": "Alfa",
+        "label": "Enviado",
+        "author": "Ana Prueba"
+      },
+      "preset": {
+        "name": "Nombre",
+        "name_version": "Nombre y versión",
+        "name_version_date": "Nombre, versión y fecha",
+        "date_name_version": "Fecha, nombre y versión",
+        "matter_name_version_date": "Asunto, nombre, versión y fecha",
+        "custom": "Personalizada"
+      },
+      "customHint": "Elige tú las partes y su orden.",
+      "choose": "Cómo se llaman los documentos",
+      "order": "Partes del nombre, en orden",
+      "documentStays": "El nombre del documento siempre va en el nombre del archivo: no se puede quitar.",
+      "available": "Partes que puedes agregar",
+      "element": {
+        "matter_number": "Clave del asunto",
+        "matter_name": "Nombre del asunto",
+        "document": "Nombre del documento",
+        "version": "Versión",
+        "date": "Fecha",
+        "label": "Etiqueta de la versión",
+        "initials": "Iniciales de quien hizo la versión"
+      },
+      "up": "Subir",
+      "down": "Bajar",
+      "remove": "Quitar",
+      "moveUp": "Subir {name}",
+      "moveDown": "Bajar {name}",
+      "removeNamed": "Quitar {name}",
+      "addNamed": "Agregar {name}",
+      "separator": "Separador",
+      "separatorHelp": "Va entre las partes del nombre.",
+      "separatorName": {
+        "underscore": "Guion bajo ( _ )",
+        "hyphen": "Guion ( - )",
+        "space": "Espacio"
+      },
+      "dateFormat": "Formato de fecha",
+      "dateName": {
+        "dayMonthYear": "Día, mes y año.",
+        "isoDashed": "Año, mes y día, con guiones.",
+        "isoCompact": "Año, mes y día.",
+        "dayMonthYearDashed": "Día, mes y año, con guiones."
+      },
+      "restore": "Volver a «{name}»",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "saved": "Se guardaron los nombres de archivo",
+      "couldNotLoad": "cargar los nombres de archivo",
+      "couldNotSave": "guardar los nombres de archivo"
     }
   },
   "shared": {

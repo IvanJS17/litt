@@ -61,6 +61,11 @@ export {
     saveOrgSplitClassesList,
     type OrgSplitClasses,
 } from "./orgs.splitClasses";
+export {
+    getOrgDownloadNaming,
+    saveOrgDownloadNamingConvention,
+    type OrgDownloadNaming,
+} from "./orgs.downloadNaming";
 
 export {
     getOrgLogo,

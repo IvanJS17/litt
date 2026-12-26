@@ -145,6 +145,21 @@ describe("parseUploadSessionRequest", () => {
     expect(() => request({ source: "user_edit" })).toThrow(UploadSessionValidationError);
   });
 
+  it("still takes the file's own name on a new version, as a page opened before the name rule sends it", () => {
+    const parse = (filename: unknown) =>
+      parseUploadSessionRequest(
+        {
+          purpose: "document_version_create",
+          destination: { document_id: "33333333-3333-4333-8333-333333333333", filename },
+          files: documentRequest(1).files,
+        },
+        USER_ID,
+        SESSION_ID,
+      );
+    expect(() => parse("Otro nombre.docx")).not.toThrow();
+    expect(() => parse("")).toThrow(UploadSessionValidationError);
+  });
+
   it("keeps legacy skill asset batches compatible while reserving one resource per file", () => {
     const result = parseUploadSessionRequest(
       {

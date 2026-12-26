@@ -67,6 +67,10 @@ export {
     type ExportVariant,
 } from "./documents.download";
 
+// The names files leave with (docs/download-naming.md): a caller that takes
+// several documents in one request shares one namer across them.
+export { createDownloadNamer, type DownloadNamer } from "../../lib/downloadNamer";
+
 export {
     documentIdsOfVersions,
     listVersions,

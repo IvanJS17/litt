@@ -95,6 +95,15 @@ create table if not exists public.user_profiles (
       and jsonb_array_length(split_classes) between 1 and 19
       and octet_length(split_classes::text) <= 20000
     )),
+  -- LiTT: this person's own file name convention for what leaves LiTT from the
+  -- personal workspace ({elements, separator, date}), or NULL for the included
+  -- one (docs/download-naming.md). Validated by the server.
+  download_naming jsonb
+    constraint user_profiles_download_naming_check
+    check (download_naming is null or (
+      jsonb_typeof(download_naming) = 'object'
+      and octet_length(download_naming::text) <= 1000
+    )),
   -- Whether projects this user creates start with shared memory enabled. Any
   -- project owner can still turn a given project's memory on or off later.
   project_memory_default boolean not null default true,
@@ -510,6 +519,14 @@ create table if not exists public.organizations (
       jsonb_typeof(split_classes) = 'array'
       and jsonb_array_length(split_classes) between 1 and 19
       and octet_length(split_classes::text) <= 20000
+    )),
+  -- LiTT: the firm's file name convention (same shape as
+  -- user_profiles.download_naming), or NULL for the included one.
+  download_naming jsonb
+    constraint organizations_download_naming_check
+    check (download_naming is null or (
+      jsonb_typeof(download_naming) = 'object'
+      and octet_length(download_naming::text) <= 1000
     )),
   -- LiTT firm profile (docs/firm-profile.md): what the assistant is told about
   -- the firm in every chat of its workspace; NULL for none. Backend-written.
@@ -30773,5 +30790,6 @@ insert into public.schema_migrations (filename) values
   ('20261225_01_litt_version_number_all_sources.sql'),
   ('20261225_02_litt_document_edits_proposer.sql'),
   ('20261225_03_litt_document_edit_batch.sql'),
-  ('20261225_04_litt_document_batch_withdrawal.sql')
+  ('20261225_04_litt_document_batch_withdrawal.sql'),
+  ('20261226_01_litt_download_naming.sql')
 on conflict (filename) do nothing;

@@ -1084,7 +1084,7 @@ export async function uploadSkillAssetVersion(
   return firstUploadResult(
     await uploadSessionFiles<unknown>({
       purpose: "document_version_create",
-      destination: { document_id: assetId, filename: file.name },
+      destination: { document_id: assetId },
       files: [file],
       onProgress: options?.onProgress,
       signal: options?.signal,

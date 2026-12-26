@@ -1,6 +1,6 @@
 // The names of the files a connected application takes out of LiTT: the name a
-// person asked for, checked as they wrote it, or the name the file already has;
-// in both cases no two files of one list share a name.
+// person asked for, checked as they wrote it, or the one LiTT gives the file
+// (lib/downloadNaming.ts); in both cases no two files of one list share a name.
 //
 // An asked-for name is never corrected: the person confirms the names they will
 // get, so a name a computer cannot keep is refused with the rule it breaks.
@@ -14,6 +14,12 @@ export const MAX_EXPORT_FILENAME_CHARS = 200;
 // marks, zero-width spaces: a name must read on screen as it is written) and halves of a surrogate pair.
 const FORBIDDEN_CHARACTER = /[/\\:*?"<>|\p{Cc}\p{Cf}\p{Cs}]/u;
 const RESERVED_WINDOWS_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+/** The text without the characters a file name cannot contain. */
+export function withoutForbiddenCharacters(text: string): string {
+    // `split` cuts at every match, so the one rule serves the check and the removal.
+    return text.split(FORBIDDEN_CHARACTER).join("");
+}
 
 /** The asked-for name without surrounding spaces, or the rule it breaks. */
 export function checkAskedFilename(asked: string): { ok: true; name: string } | { ok: false; rule: string } {
@@ -37,7 +43,7 @@ export function checkAskedFilename(asked: string): { ok: true; name: string } | 
 export type ExportName = {
     /** The name asked for, already passed through `checkAskedFilename`. */
     asked?: string;
-    /** The name the file has without one (the stored version's, or the variant's). */
+    /** The name LiTT gives the file when none is asked for. */
     current: string;
     /** The type of the file that actually leaves. */
     fileType: string | null;

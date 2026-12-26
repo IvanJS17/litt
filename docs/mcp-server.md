@@ -271,7 +271,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `create_note_document` | `litt.write` | additive, strict audit | Creates a NEW Markdown document (`.md`, version 1, `source = 'mcp_client'`, with the connection's `client_id` in `via_client_id`) in a matter (its top level, or `folder_id`) from `title` (≤ 120 characters, becomes the file name; a taken name gets ` (2)`…) and `markdown` (≤ 100 000 characters, stored byte for byte). `createNoteDocument` in the documents module: same permission as opening an upload into the matter (edit rights; a viewer gets `forbidden`, anyone who cannot open the matter or whose connection does not cover it gets `not_found`); a pasante's note is sealed like any of their versions. Never changes or deletes a document. Returns `document_id`, `version_id`, `filename`, `matter_id` and `url` (the matter). The matter's index is rewritten after it ([organize-matter.md](organize-matter.md)). |
 | `update_note_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | Rewrites a note a connected application created, as a new version: `document_id`, `base_version_id`, `markdown` (the whole text, ≤ 100 000 characters). See «A living note». |
 | `get_upload_status` | `litt.read` | read-only | State of an upload; once a file is processed, its `document_id`, and `version_id` when it added a version. |
-| `request_document_upload` | `litt.write` | additive (`destructiveHint: false`), strict audit | Opens the web's upload session for one file and returns a one-time signed `PUT` URL: a new document (`matter_id`, `folder_id?`) or a new version of a document (`document_id` and `base_version_id`). |
+| `request_document_upload` | `litt.write` | additive (`destructiveHint: false`), strict audit | Opens the web's upload session for one file and returns a one-time signed `PUT` URL: a new document (`matter_id`, `folder_id?`) or a new version of a document (`document_id` and `base_version_id`). A new version keeps the document's name: of `filename` only the extension is taken. |
 | `complete_document_upload` | `litt.write` | additive, strict audit | After the `PUT`, asks LiTT to seal, verify and process the file, of either kind of upload. Safe to repeat. When an upload of new documents into a matter ends, the matter's index is rewritten ([organize-matter.md](organize-matter.md)). |
 | `set_document_version_label` | `litt.write` | additive (`destructiveHint: false`), idempotent, strict audit | Puts or removes (`label: null`) the one-line label of a version. No new version, no file changed. |
 | `find_playbooks` | `litt.read` | read-only | Ready playbooks the person can use in one workspace (drafts are left out), with `match_score` and `ambiguous`. Cursor pagination. |
@@ -1127,6 +1127,9 @@ rights (`forbidden`) and that the base is the current version (`document_version
 asked again when the version is written, under the document lock: a document that changed meanwhile ends the file in
 `document_changed` and writes nothing.
 
+The new version keeps the document's name: of the `filename` given only the extension is taken, as for an upload in
+the web ([file name convention](download-naming.md)). `filename` still decides whether the type is accepted.
+
 The version is an ordinary upload (`source = 'user_upload'`, any type a new version takes in the web app, sealed by the
 existing rules). In the uploads module `base_version_id` means a save of the web editor (`user_edit`, Word only) only
 when no connected application opened the session (`isEditorSave`). The application is the connection's `client_id`,
@@ -1161,7 +1164,8 @@ client's AI; what is new is the file, so it has its own confirmation and its own
   (unknown, not openable, in the Papelera, no file in storage), `mixed_workspace`, `no_version`,
   `training_approval_required`, `not_a_word_document`, `file_too_large`, `clean_copy_unreadable`,
   `document_version_conflict` (reasons asked for an older version), `invalid_filename`.
-* **File names** (`lib/exportFilename.ts`). Without `filename`, the name the web's download gives the file (a variant
+* **File names** (`lib/exportFilename.ts`). Without `filename`, the name the web's download gives the file, built by
+  the workspace's [file name convention](download-naming.md) (a variant
   has its own). With it, the name the person wants for that file: trimmed, 1 to 200 characters; refused, never
   corrected (`invalid_filename`), when it carries `/ \ : * ? " < > |`, a control character, an invisible one (such as
   a text-direction mark or a zero-width space) or half a surrogate pair,

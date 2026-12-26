@@ -21,7 +21,8 @@
 // margin (`with_reasons`) or as a clean copy (`clean`), and `audience` leaves
 // out the comments and reasons not meant for that reader. Those files are made
 // in memory by the documents module; with the defaults the stored file leaves
-// as it is. The caller may name each file (`lib/exportFilename.ts`).
+// as it is. The caller may name each file (`lib/exportFilename.ts`); one with
+// no name leaves with the workspace's convention (docs/download-naming.md).
 //
 // Loose files, never an archive: there is no matter or folder argument, so a
 // case file cannot leave as such. Who may take a file out is exactly who may
@@ -38,12 +39,14 @@ import { findPersonalWorkspaceDisabled } from "../../lib/managedAccounts";
 import { reportError } from "../../lib/observability/report";
 import type { ServiceFailure } from "../../lib/serviceResult";
 import {
+    createDownloadNamer,
     describeDocumentExport,
     DOCUMENT_EXPORT_MAX_BYTES,
     EXPORT_VARIANTS,
     locateDocumentExport,
     readDocumentExport,
     VERSION_CHANGED_CODE,
+    type DownloadNamer,
     type ExportVariant,
 } from "../documents/documents.service";
 import { recordMcpExport } from "./mcp.calls";
@@ -65,7 +68,7 @@ const exportedDocumentSchema = z.strictObject({
         .string()
         .max(1000)
         .optional()
-        .describe(`The name the person wants for THIS file, for example by their firm's naming convention: 1 to ${MAX_EXPORT_FILENAME_CHARS} characters. LiTT adds the extension of the file that leaves. Omit to keep the file's own name.`),
+        .describe(`The name the person wants for THIS file: 1 to ${MAX_EXPORT_FILENAME_CHARS} characters. LiTT adds the extension of the file that leaves. Omit to name it by the workspace's file name convention.`),
 });
 
 type Item = z.infer<typeof exportedDocumentSchema>;
@@ -109,7 +112,7 @@ function forDocument<T>(index: number, documentId: string, work: () => Promise<T
     });
 }
 
-type Wanted = { userId: string; userEmail: string | undefined; variant: ExportVariant; audience: CommentAudience };
+type Wanted = { userId: string; userEmail: string | undefined; variant: ExportVariant; audience: CommentAudience; namer: DownloadNamer };
 
 /** What the documents module is asked about one item: a document of the call's workspace, and which version. */
 async function askFor(call: McpCall, item: Item, wanted: Wanted) {
@@ -163,7 +166,7 @@ export const exportDocumentsTool = defineMcpTool({
     name: "export_documents",
     title: "Export documents' files",
     description:
-        `Takes the files of 1 to ${MAX_EXPORT_DOCUMENTS} chosen documents out of LiTT into this conversation, each in its own format (Word, PDF or other), with ONE confirmation, in TWO STEPS. Step 1: call it with documents (each a document_id, a version_id only if the person asked for a version other than the current one, and a filename only if the person wants that file named a certain way), WITHOUT confirm. Nothing is sent: it returns the list of files that would leave, with the final name of each, and a confirm token valid for 10 minutes. SHOW the person the whole list with those names and ask ONCE; only if they say yes, Step 2: call it again with the same arguments plus confirm, and the files come back in the result. Never pass confirm without asking. One reply carries at most ${MAX_MB} MB of files: the ones that did not fit are listed in not_sent; call again with the same documents and confirm plus only set to those ids (only also asks again for a file that did not reach the conversation). Loose files, never a zip; you choose documents one by one, all of one workspace: there is no way to export a matter or a folder. If one document of the list cannot leave, nothing does and it is named. A single file over ${MAX_MB} MB is downloaded in LiTT. Same access as downloading in LiTT: the person must be able to open each document, and a pasante's draft a mentor has not approved cannot leave. Every file that leaves is recorded (who, which document and version, the variant and audience, size and hash; never its name or content). Nothing is changed or deleted in LiTT. variant and audience apply to the whole list and, other than their defaults, take Word files only: variant "with_reasons" adds each pending change's reason as a margin comment (current version only); variant "clean" sends it with every change accepted and no comments; audience "client" leaves out the comments and reasons marked [Interno], and "counterparty" those marked [Interno] or [Cliente]. Step 1 says what each such file would carry. Use the narrower audience whenever the files are for someone outside the firm.`,
+        `Takes the files of 1 to ${MAX_EXPORT_DOCUMENTS} chosen documents out of LiTT into this conversation, each in its own format (Word, PDF or other), with ONE confirmation, in TWO STEPS. Step 1: call it with documents (each a document_id, a version_id only if the person asked for a version other than the current one, and a filename only if the person wants that file named a certain way: without one LiTT names it by the workspace's file name convention), WITHOUT confirm. Nothing is sent: it returns the list of files that would leave, with the final name of each, and a confirm token valid for 10 minutes. SHOW the person the whole list with those names and ask ONCE; only if they say yes, Step 2: call it again with the same arguments plus confirm, and the files come back in the result. Never pass confirm without asking. One reply carries at most ${MAX_MB} MB of files: the ones that did not fit are listed in not_sent; call again with the same documents and confirm plus only set to those ids (only also asks again for a file that did not reach the conversation). Loose files, never a zip; you choose documents one by one, all of one workspace: there is no way to export a matter or a folder. If one document of the list cannot leave, nothing does and it is named. A single file over ${MAX_MB} MB is downloaded in LiTT. Same access as downloading in LiTT: the person must be able to open each document, and a pasante's draft a mentor has not approved cannot leave. Every file that leaves is recorded (who, which document and version, the variant and audience, size and hash; never its name or content). Nothing is changed or deleted in LiTT. variant and audience apply to the whole list and, other than their defaults, take Word files only: variant "with_reasons" adds each pending change's reason as a margin comment (current version only); variant "clean" sends it with every change accepted and no comments; audience "client" leaves out the comments and reasons marked [Interno], and "counterparty" those marked [Interno] or [Cliente]. Step 1 says what each such file would carry. Use the narrower audience whenever the files are for someone outside the firm.`,
     inputSchema: z.strictObject({
         documents: z
             .array(exportedDocumentSchema)
@@ -218,7 +221,13 @@ export const exportDocumentsTool = defineMcpTool({
         if (unknown) throw new McpToolError("invalid_arguments", `only: ${unknown} is not one of documents.`);
         const variant = args.variant ?? "original";
         const audience = args.audience ?? "internal";
-        const wanted: Wanted = { userId: call.principal.userId, userEmail: await emailOf(call), variant, audience };
+        const wanted: Wanted = {
+            userId: call.principal.userId,
+            userEmail: await emailOf(call),
+            variant,
+            audience,
+            namer: createDownloadNamer(call.db, call.principal.userId),
+        };
         const finalNames = (files: readonly { filename: string; file_type: string | null }[]) =>
             finalExportFilenames(files.map((file, index) => ({ asked: askedNames[index], current: file.filename, fileType: file.file_type })));
         const listHash = sha256(canonical(documents));

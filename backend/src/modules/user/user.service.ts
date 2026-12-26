@@ -43,6 +43,7 @@ export {
 } from "./user.webSearch";
 
 export { getSplitClasses, saveSplitClasses } from "./user.splitClasses";
+export { getDownloadNaming, saveDownloadNaming } from "./user.downloadNaming";
 
 export {
     getSubagentRoutes,

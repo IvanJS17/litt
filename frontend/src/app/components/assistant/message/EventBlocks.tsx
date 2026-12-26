@@ -471,8 +471,10 @@ export function DocDownloadBlock({
         if (busy || isReloading || !href) return;
         setBusy(true);
         try {
-            const { blob } = await getTokenDownload(href);
-            downloadBlob(blob, filename);
+            const { blob, filename: served } = await getTokenDownload(href);
+            // The server names the file as it leaves; the card's name is only
+            // for a link that answers with none.
+            downloadBlob(blob, served ?? filename);
         } catch (error) {
             // A 409 training_approval_required arrives here as the server's
             // own Spanish sentence (docs/training.md).
