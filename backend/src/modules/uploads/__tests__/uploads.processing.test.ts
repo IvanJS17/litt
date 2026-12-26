@@ -1397,8 +1397,10 @@ describe("upload processing", () => {
       {
         ...baseSession,
         purpose: "document_version_create",
+        // A page opened before this rule still names the version: it is not read.
         destination: {
           document_id: "55555555-5555-4555-8555-555555555555",
+          filename: `Otro nombre.${fileType}`,
         },
       },
       { ...baseFile, filename: `Otro nombre.${fileType}`, file_type: fileType, expected_size_bytes: bytes.length },

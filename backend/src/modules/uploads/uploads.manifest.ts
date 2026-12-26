@@ -95,6 +95,11 @@ const requestSchema = z.discriminatedUnion("purpose", [
       destination: z
         .object({
           document_id: z.string().uuid(),
+          // Accepted and not read: a new version keeps the document's name
+          // (docs/download-naming.md). A page or a Word pane opened before
+          // that rule still sends the file's own name, and refusing it would
+          // refuse the save. Removed from the schema in the release after.
+          filename: z.string().trim().min(1).max(200).optional(),
           // The version the file was made on: the new version is refused (409)
           // if it is no longer the current one. From the web editor it is a
           // person's edit (`user_edit`, Word only); from a connected

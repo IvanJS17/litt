@@ -68,6 +68,7 @@ describe("OrganizationFileNames", () => {
     const user = userEvent.setup();
     render(<OrganizationFileNames />);
 
+    expect(screen.getByText("Only owners and admins can change this convention.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back to General" }));
     expect(mocks.push).toHaveBeenCalledWith("/organizations/org-1/settings");
   });

@@ -63,7 +63,9 @@ Three rules:
   the stored name.
 - **A file that comes into an existing document does not rename it.** A new version (an edit, an upload, or a copy of
   another document) keeps the name the document shows, its current version's, and a replaced file keeps that version's
-  name; in both the extension is that of the file that came. «Renombrar» changes a name.
+  name; in both the extension is that of the file that came. «Renombrar» changes a name. The upload of a new version
+  still accepts a name in its destination and does not read it: a page or a Word pane opened before this rule sends
+  one.
 
 The outputs are the inline view and raw file of a document, its signed download link, every `/download/<token>` link
 (chat cards, tracked changes, generated files, playbook reviews, including links written before), ZIP downloads
@@ -77,6 +79,10 @@ data only when the convention uses them.
 - A viewer that was opened on the current version, with no version chosen, names a download after the version that is
   current at the click, even if it has not loaded it yet.
 - A standalone preview (a playbook source, a catalog story) is no version of a document: it keeps its own name.
+- The extension is whatever follows the stored name's last dot. A document renamed to a name that ends in a dot and
+  letters or digits that are no file type (`Acuerdo v1.2`) was stored without its extension, and from version 2 on
+  leaves as `Acuerdo v1_V2.2`. The next version that comes in as a file (an upload or a copy) gets the extension back
+  (`Acuerdo v1.2.docx`); an edit made in LiTT keeps the name as it is.
 
 ## What it does not name
 

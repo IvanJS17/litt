@@ -30,7 +30,7 @@ export function OrganizationFileNames() {
       <EmptyState
         icon={<OrganizationSkeuoIcon />}
         title={t("settings.map.firmTab.fileNames.title")}
-        description={t("organizations.organizationProvidersSettings.onlyThisOrganizationsOwnersAndAdmins")}
+        description={t("settings.downloadNaming.readOnly")}
         action={
           <PillButtonUI
             tone="white"
