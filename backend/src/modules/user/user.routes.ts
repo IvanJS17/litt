@@ -94,6 +94,8 @@ import {
     saveResponseStyle,
     getSplitClasses,
     saveSplitClasses,
+    getDownloadNaming,
+    saveDownloadNaming,
     getWebSearchSettings,
     validateWebSearchPayload,
     saveWebSearchSettings,
@@ -482,6 +484,24 @@ userRouter.get("/split-classes", requireAuth, asyncRoute(async (_req, res) => {
 // saves the list (1 to 19 types), { classes: null } restores the built-in one.
 userRouter.put("/split-classes", requireAuth, asyncRoute(async (req, res) => {
     const result = await saveSplitClasses(createServerSupabase(), res.locals.userId as string, req.body);
+    if (!result.ok) return void sendServiceFailure(res, result);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(result.data);
+}));
+
+// GET /user/download-naming — the person's own file name convention
+// (Settings > File names); `custom` is false until they save one.
+userRouter.get("/download-naming", requireAuth, asyncRoute(async (_req, res) => {
+    const result = await getDownloadNaming(createServerSupabase(), res.locals.userId as string);
+    if (!result.ok) return void sendServiceFailure(res, result);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(result.data);
+}));
+
+// PUT /user/download-naming — body { naming: { elements, separator, date } }
+// saves it, { naming: null } restores the included one.
+userRouter.put("/download-naming", requireAuth, asyncRoute(async (req, res) => {
+    const result = await saveDownloadNaming(createServerSupabase(), res.locals.userId as string, req.body);
     if (!result.ok) return void sendServiceFailure(res, result);
     res.setHeader("Cache-Control", "private, no-store");
     res.json(result.data);
