@@ -66,7 +66,6 @@ Sections below that say a PR is pending or a test is flaky were written before t
 - the server cannot tell whether an application shows panels before it sends the panel's data;
 - a whole paragraph or a whole table row inserted or deleted shows without text around it;
 - the text around a change is read with the other pending proposals applied, as if they had been accepted;
-- tabs and line breaks of the paragraph are not in that text, as in the «final» view of `read_document`;
 - a change that only adds or removes spaces shows without marks (runs of spaces are joined when painted, as on the
   web's card).
 

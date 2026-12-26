@@ -16,6 +16,15 @@ const wordFile = (...paragraphs: string[]) =>
 
 const edit = (find: string, replace: string, before = "", after = "", over: Partial<EditInput> = {}): EditInput => ({ find, replace, context_before: before, context_after: after, ...over });
 
+/** A Word file whose body is one paragraph with this content, written by hand. */
+async function fileOfParagraph(content: string) {
+    const zip = await JSZip.loadAsync(await wordFile("x"));
+    zip.file("word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${content}</w:p></w:body></w:document>`);
+    return zip.generateAsync({ type: "nodebuffer" });
+}
+
+const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+
 /** The file with the edits as tracked changes, and the marks of each change. */
 async function propose(source: Buffer, edits: EditInput[]) {
     const done = await applyTrackedEdits(source, edits);
@@ -90,12 +99,19 @@ describe("the text around a change, read from the file", () => {
         expect(around).toEqual({ before: `…${points(before).slice(-19).join("")}`, after: `${points(after).slice(0, 19).join("")}…` });
     });
 
+    it("keeps a tab and a line break of the paragraph between the words they separate", async () => {
+        const bytes = await fileOfParagraph(
+            `${run("Primera.")}<w:r><w:tab/></w:r>${run("Objeto del ")}` +
+                `<w:del w:id="7" w:author="x"><w:r><w:delText>contrato</w:delText></w:r></w:del><w:ins w:id="8" w:author="x">${run("convenio")}</w:ins>` +
+                `${run(".")}<w:r><w:br/></w:r>${run("Alfa y Beta.")}`,
+        );
+
+        expect(await readAroundBytes(bytes, [["7", "8"]], 160)).toEqual([{ before: "Primera.\tObjeto del ", after: ".\nAlfa y Beta." }]);
+    });
+
     it("reads a paragraph of 8 000 pieces for 50 changes in time", async () => {
-        const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
         const pieces = Array.from({ length: 8000 }, (_, i) => (i % 160 === 80 ? `<w:ins w:id="${i}" w:author="x">${run("N ")}</w:ins>` : run("p ")));
-        const zip = await JSZip.loadAsync(await wordFile("x"));
-        zip.file("word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${pieces.join("")}</w:p></w:body></w:document>`);
-        const bytes = await zip.generateAsync({ type: "nodebuffer" });
+        const bytes = await fileOfParagraph(pieces.join(""));
         const marks = Array.from({ length: 50 }, (_, i) => [String(i * 160 + 80)]);
 
         const started = performance.now();

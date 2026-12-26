@@ -670,6 +670,7 @@ the way the client's AI reads them. The panel shows; it does not accept or rejec
 * **The text around a change** (`context_before`, `context_after`) is that of the paragraph where the
   change's marks are in the current file, read with every pending change applied (what others insert shows,
   what others delete does not), at most 160 characters a side, cut at the end away from the change with `…`.
+  A tab or a line break inside the paragraph is kept; the panel paints a tab as a space.
   It is read in the isolated process from one download of the file, for this tool only. A change goes
   without it when its marks are not all in one paragraph or none is left in the file, and every change does
   when the file cannot be read or its body is past the editable size; the call does not fail. The context
