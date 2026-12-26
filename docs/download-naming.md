@@ -55,11 +55,15 @@ the two to the same output.
 
 Three rules:
 
-- **The server names what leaves, as it leaves.** The web uses the served name; it never builds one or reuses an older one.
+- **The server names what leaves, as it leaves.** The web uses the served name; it never builds one or reuses an older
+  one. One exception: «Descargar» on an open Word or PowerPoint document uses the stored name the view was opened with
+  when the served one cannot be read (an error, or no answer in 10 seconds), so that a download never fails for want of
+  a name.
 - **Inside LiTT nothing takes that name.** A playbook that copies a saved document, as a source or to import it, keeps
   the stored name.
-- **A file that comes into an existing document does not rename it.** A new version keeps the previous version's name
-  and a replaced file keeps that version's name, with the extension of the file that came. «Renombrar» changes a name.
+- **A file that comes into an existing document does not rename it.** A new version (an edit, an upload, or a copy of
+  another document) keeps the name the document shows, its current version's, and a replaced file keeps that version's
+  name; in both the extension is that of the file that came. «Renombrar» changes a name.
 
 The outputs are the inline view and raw file of a document, its signed download link, every `/download/<token>` link
 (chat cards, tracked changes, generated files, playbook reviews, including links written before), ZIP downloads
@@ -73,8 +77,18 @@ data only when the convention uses them.
 - A viewer that was opened on the current version, with no version chosen, names a download after the version that is
   current at the click, even if it has not loaded it yet.
 - A standalone preview (a playbook source, a catalog story) is no version of a document: it keeps its own name.
-- The approved review report fetched from its own route (`GET …/review/approved-report`) or published to Drive keeps
-  the report's name.
+
+## What it does not name
+
+Files LiTT makes on request that are not a version of a document carry their own name, for example:
+
+- the retainer report (`reporte-iguala-<date>.docx`);
+- the PDF of a document summary;
+- the spreadsheet exported from a tabular review (`<review title>.xlsx`);
+- a zip itself (`documents.zip`); the documents inside it do follow the convention.
+
+The approved review report is also stored as a document version, but fetched from its own route
+(`GET …/review/approved-report`) it keeps its fixed name, `Informe de revision humana.docx`.
 
 ## API
 

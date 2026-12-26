@@ -8364,7 +8364,7 @@
       "title": "Nombres de archivo",
       "personalIntro": "Cómo se llaman los archivos que salen de tu espacio personal. En el espacio de un despacho se usa la convención del despacho.",
       "orgIntro": "Cómo se llaman los archivos que salen del espacio de este despacho, para todos los que trabajan ahí.",
-      "appliesTo": "Aplica a todo archivo que descargas de LiTT y a los que saca una app conectada cuando no le pides un nombre.",
+      "appliesTo": "Aplica a los documentos que descargas de LiTT, sueltos o en un zip, y a los que saca una app conectada cuando no le pides un nombre.",
       "firstVersion": "La versión 1 sale sin número.",
       "readOnly": "Solo los propietarios y administradores pueden cambiar esta convención.",
       "example": "Ejemplo",

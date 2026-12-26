@@ -8364,7 +8364,7 @@
       "title": "File names",
       "personalIntro": "How files are named when they leave your personal space. In a firm’s space, the firm’s convention is used.",
       "orgIntro": "How files are named when they leave this firm’s space, for everyone who works there.",
-      "appliesTo": "It applies to every file you download from LiTT and to those a connected app takes out when you do not ask it for a name.",
+      "appliesTo": "It applies to the documents you download from LiTT, on their own or in a zip, and to those a connected app takes out when you do not ask it for a name.",
       "firstVersion": "Version 1 goes out without a number.",
       "readOnly": "Only owners and admins can change this convention.",
       "example": "Example",
