@@ -347,13 +347,15 @@ export const editedVersionPath = (userId: string, documentId: string): string =>
  * and the file name convention adds it when the file leaves.
  */
 export async function inheritedFilename(db: Db, documentId: string): Promise<string> {
-  const { data: prevRow } = await db
+  const { data: prevRow, error } = await db
     .from("document_versions")
     .select("filename, created_at")
     .eq("document_id", documentId)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  // A name that could not be read must not rename the document.
+  if (error) throw error;
   return (prevRow?.filename as string | null)?.trim() || "Untitled document";
 }
 

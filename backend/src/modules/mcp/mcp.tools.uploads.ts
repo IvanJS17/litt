@@ -117,7 +117,7 @@ export const requestDocumentUpload = defineMcpTool({
         folder_id: idSchema("folder_id").optional().describe("Only with matter_id: a folder of the matter. Omit and the file lands in the matter's «Por clasificar» folder, where it waits to be filed (see propose_organization); nothing moves it from there without the person's confirmation."),
         document_id: idSchema("document_id").optional().describe("For a new version: the document. Give this or matter_id."),
         base_version_id: idSchema("base_version_id").optional().describe("Required with document_id: the version_id the file was worked on. Refused if the document has another current version."),
-        filename: z.string().trim().min(1).max(255).describe("Name with extension, e.g. contrato.docx."),
+        filename: z.string().trim().min(1).max(255).describe("Name with extension, e.g. contrato.docx. For a new version the document keeps its own name: only the extension of this one is taken."),
         size_bytes: z.number().int().positive().max(MAX_DOCUMENT_UPLOAD_BYTES).describe("Exact size of the file in bytes."),
     }),
     scope: "litt.write",

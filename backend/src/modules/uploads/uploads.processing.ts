@@ -1,5 +1,6 @@
 import {
   createDocumentVersion,
+  inheritedFilename,
   isUploadJobNotHeld,
   isVersionConflict,
   queueScanReadingOnUpload,
@@ -39,6 +40,8 @@ import {
 import { createPollFailureGate } from "../../lib/observability/pollFailureGate";
 import { asReportableError, withResponseStatus } from "../../lib/httpError";
 import {
+  ALLOWED_UPLOAD_TYPES,
+  documentSuffix,
   isMarkdownDocumentType,
   isMediaDocumentType,
   requiresLibreOfficeTextExtraction,
@@ -841,6 +844,16 @@ async function processCreatedDocument(
   };
 }
 
+/**
+ * The name a document keeps when other bytes come into it: its own, with the
+ * extension of the file that came. Renaming is an action of its own.
+ */
+function keptFilename(current: string, incomingType: string): string {
+  const suffix = documentSuffix(current);
+  const stem = ALLOWED_UPLOAD_TYPES.has(suffix) ? current.slice(0, -suffix.length - 1) : current;
+  return `${stem}.${incomingType}`;
+}
+
 async function processNewDocumentVersion(
   db: Db,
   session: UploadSessionRow,
@@ -851,9 +864,6 @@ async function processNewDocumentVersion(
 ) {
   const documentId = session.destination.document_id as string;
   const versionId = file.resource_id;
-  const requestedFilename =
-    (session.destination.filename as string | undefined)?.trim() ||
-    file.filename;
   const versionSlug = versionId.replace(/-/g, "");
   const sourcePath = versionStorageKey(
     session.user_id,
@@ -884,6 +894,7 @@ async function processNewDocumentVersion(
 
   await requireWritableDestination(db, session, file, holdsJob);
   await holdsJob?.();
+  const keptName = keptFilename(await inheritedFilename(db, documentId), file.file_type);
   const { data: version, error } = await createDocumentVersion(db, {
     authorship: { kind: "author", userId: session.user_id },
     id: versionId,
@@ -895,7 +906,7 @@ async function processNewDocumentVersion(
       : "user_upload",
     ...(session.via_client_id ? { via_client_id: session.via_client_id } : {}),
 
-    filename: requestedFilename,
+    filename: keptName,
     file_type: file.file_type,
     size_bytes: artifact.size,
     page_count: pageCount,
@@ -1018,6 +1029,8 @@ async function processReplacementDocumentVersion(
   const textlessPageCount = pdfCounts?.textlessPageCount ?? null;
   await requireWritableDestination(db, session, file, holdsJob);
   await holdsJob?.();
+  // A version with no name of its own stays without one.
+  const keptName = current.filename ? keptFilename(current.filename as string, file.file_type) : current.filename;
   const written = await updateDocumentVersion(
     db,
     documentId,
@@ -1025,7 +1038,7 @@ async function processReplacementDocumentVersion(
     {
       storage_path: sourcePath,
       pdf_storage_path: pdfPath,
-      filename: file.filename,
+      filename: keptName,
       file_type: file.file_type,
       size_bytes: artifact.size,
       page_count: pageCount,
@@ -1055,7 +1068,7 @@ async function processReplacementDocumentVersion(
       storage_path: sourcePath,
       pdf_storage_path: pdfPath,
       source: "user_edit",
-      filename: file.filename,
+      filename: keptName,
       file_type: file.file_type,
       size_bytes: artifact.size,
       page_count: pageCount,
@@ -1152,7 +1165,6 @@ export async function processUploadFile(
             purpose: "document_version_create",
             destination: {
               document_id: session.destination.reference_id,
-              filename: file.filename,
             },
           },
           file,

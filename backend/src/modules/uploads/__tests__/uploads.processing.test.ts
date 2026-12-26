@@ -1384,19 +1384,11 @@ describe("upload processing", () => {
     expect(mocks.copyFile).toHaveBeenCalledOnce();
   });
 
-  it("creates a new document version from the sealed object", async () => {
-    const createdVersion = {
-      id: baseFile.resource_id,
-      version_number: 3,
-      source: "user_upload",
-      filename: baseFile.filename,
-    };
+  it.each(["docx", "pdf"])("keeps the document's name on a new version, with the extension of the .%s that came", async (fileType) => {
+    const bytes = fileType === "docx" ? await minimalDocxBytes() : pdfBytes;
+    mocks.createFileReadStream.mockImplementation(() => Readable.from([bytes]));
     const db = fakeDb({
-      document_versions: [
-        { data: null, error: null },
-        { data: { version_number: 2 }, error: null },
-        { data: createdVersion, error: null },
-      ],
+      document_versions: [{ data: { filename: "Contrato.docx" }, error: null }],
     });
 
     const result = await processUploadFile(
@@ -1408,10 +1400,10 @@ describe("upload processing", () => {
           document_id: "55555555-5555-4555-8555-555555555555",
         },
       },
-      baseFile,
+      { ...baseFile, filename: `Otro nombre.${fileType}`, file_type: fileType, expected_size_bytes: bytes.length },
     );
 
-    expect(result).toMatchObject(createdVersion);
+    expect(result).toMatchObject({ id: baseFile.resource_id, filename: `Contrato.${fileType}` });
     expect(mocks.copyFile).toHaveBeenCalledWith(
       baseFile.sealed_storage_path,
       expect.stringContaining("55555555-5555-4555-8555-555555555555"),
@@ -1468,7 +1460,7 @@ describe("upload processing", () => {
 
     it("writes only a new version (RPC): no version row is updated, replaced or deleted, so the base keeps its file and SHA", async () => {
       mocks.createFileReadStream.mockImplementation(() => Readable.from([docxBytes]));
-      const db = scriptedDb([{ data: [notHeld] }, { data: { org_id: null, project_id: null } }]);
+      const db = scriptedDb([{ data: { filename: "Contrato.docx" } }, { data: [notHeld] }, { data: { org_id: null, project_id: null } }]);
       await processUploadFile(db as never, editSession, docxFile);
       expect(db.rpc).toHaveBeenCalledOnce();
       expect(db.calls.filter((call) => call.operation && call.operation !== "select")).toEqual([]);
@@ -1654,7 +1646,7 @@ describe("upload processing", () => {
     const officeBytes = fileType === "docx" ? await minimalDocxBytes() : Buffer.from("office bytes");
     mocks.createFileReadStream.mockImplementation(() => Readable.from([officeBytes]));
     const db = scriptedDb([
-      { data: { id: "v", storage_path: `old/source.${fileType}`, pdf_storage_path: "old/rendition.pdf", content_sha256: "a".repeat(64) } },
+      { data: { id: "v", filename: `Contrato.${fileType}`, storage_path: `old/source.${fileType}`, pdf_storage_path: "old/rendition.pdf", content_sha256: "a".repeat(64) } },
       { data: null },
       { data: { id: "v" } },
     ]);
@@ -1676,7 +1668,7 @@ describe("upload processing", () => {
       table: "document_versions", operation: "update",
       payload: expect.objectContaining({
         storage_path: expect.stringMatching(new RegExp(`/versions/[^/]+\\.${fileType}$`)),
-        filename: `edited.${fileType}`,
+        filename: `Contrato.${fileType}`,
         content_sha256: createHash("sha256").update(officeBytes).digest("hex"),
         pdf_storage_path: converts ? expect.stringContaining("converted-pdfs/") : null,
         page_count: null,

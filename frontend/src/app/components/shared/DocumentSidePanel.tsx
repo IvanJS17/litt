@@ -93,13 +93,11 @@ interface DocumentSidePanelProps {
     onUploadNewVersion: (
         doc: Document,
         file: File,
-        filename: string,
     ) => Promise<void>;
     onReplaceVersion: (
         docId: string,
         versionId: string,
         file: File,
-        filename: string,
     ) => Promise<void> | void;
     canDelete?: boolean;
     onOwnerOnlyAction?: (action: string) => void;
@@ -502,7 +500,7 @@ export function DocumentSidePanel({
         setUploadError(null);
         setUploading(true);
         try {
-            await onUploadNewVersion(doc, file, file.name);
+            await onUploadNewVersion(doc, file);
         } catch (err) {
             setUploadError(
                 reportFault(err, {
@@ -564,7 +562,6 @@ export function DocumentSidePanel({
                 documentId,
                 targetId,
                 replaceFile,
-                replaceFile.name,
             );
             setReplaceConfirmOpen(false);
             setReplaceTargetVersion(null);

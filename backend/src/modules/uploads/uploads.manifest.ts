@@ -95,7 +95,6 @@ const requestSchema = z.discriminatedUnion("purpose", [
       destination: z
         .object({
           document_id: z.string().uuid(),
-          filename: z.string().trim().min(1).max(200).optional(),
           // The version the file was made on: the new version is refused (409)
           // if it is no longer the current one. From the web editor it is a
           // person's edit (`user_edit`, Word only); from a connected

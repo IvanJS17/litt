@@ -4543,13 +4543,12 @@ export async function compareDocumentVersions(
 export async function uploadDocumentVersion(
     documentId: string,
     file: File,
-    filename?: string,
     options?: UploadRequestOptions<DocumentVersion>,
 ): Promise<DocumentVersion> {
     return firstUploadResult(
         await uploadFilesWithSession<DocumentVersion>({
             purpose: "document_version_create",
-            destination: { document_id: documentId, filename },
+            destination: { document_id: documentId },
             files: [{ file }],
             onProgress: options?.onProgress,
             signal: options?.signal,
@@ -4588,20 +4587,13 @@ export async function replaceDocumentVersionFile(
     documentId: string,
     versionId: string,
     file: File,
-    filename?: string,
     options?: UploadRequestOptions<DocumentVersion>,
 ): Promise<DocumentVersion> {
-    const uploadedFile = filename
-        ? new File([file], filename, {
-              type: file.type,
-              lastModified: file.lastModified,
-          })
-        : file;
     return firstUploadResult(
         await uploadFilesWithSession<DocumentVersion>({
             purpose: "document_version_replace",
             destination: { document_id: documentId, version_id: versionId },
-            files: [{ file: uploadedFile }],
+            files: [{ file }],
             onProgress: options?.onProgress,
             signal: options?.signal,
         }),
