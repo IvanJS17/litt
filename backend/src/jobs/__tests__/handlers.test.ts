@@ -130,6 +130,10 @@ vi.mock("../../lib/documentVersions", async (importOriginal) => {
             attachActiveVersionPaths(db, docs),
     };
 });
+// Not about file names: the workspace uses the included convention.
+vi.mock("../../lib/downloadNamingStore", () => ({
+    resolveDownloadNaming: async () => ({ elements: ["document", "version"], separator: "_", date: "DDMMYYYY" }),
+}));
 
 const uploadFile =
     vi.fn<
