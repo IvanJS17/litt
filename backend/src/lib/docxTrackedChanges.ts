@@ -323,6 +323,8 @@ export type ParagraphPiece = {
     ins: boolean;
     del: boolean;
     text: string;
+    /** The `w:id`s of the insertions and deletions it is under; only when asked for. */
+    ids?: string[];
 };
 
 /**
@@ -332,10 +334,10 @@ export type ParagraphPiece = {
  * anything else that wraps runs (a link, a content control, a field, a smart
  * tag, custom XML), is outside the body. Runs are not entered.
  */
-export function paragraphPieces(paraChildren: XNode[]): ParagraphPiece[] {
+export function paragraphPieces(paraChildren: XNode[], withIds = false): ParagraphPiece[] {
     const pieces: ParagraphPiece[] = [];
     type Wrapped = Exclude<ParagraphPiece["zone"], "body"> | null;
-    const walk = (nodes: XNode[], wrapped: Wrapped, ins: boolean, del: boolean, depth: number) => {
+    const walk = (nodes: XNode[], wrapped: Wrapped, ins: boolean, del: boolean, depth: number, ids: string[]) => {
         for (const node of nodes) {
             const name = elName(node);
             if (name === "w:r") {
@@ -344,17 +346,18 @@ export function paragraphPieces(paraChildren: XNode[]): ParagraphPiece[] {
                 for (const rk of elChildren(node)) {
                     const kind = elName(rk);
                     if (zone === "body" ? kind === (del ? "w:delText" : "w:t") : kind === "w:t" || kind === "w:delText")
-                        pieces.push({ zone, ins, del, text: getTextContent(rk) });
+                        pieces.push({ zone, ins, del, text: getTextContent(rk), ...(ids.length ? { ids } : {}) });
                 }
             } else if (name && name !== "mc:Fallback") {
                 // (mc:Fallback repeats what mc:Choice holds.)
                 const moved = name === "w:moveFrom" ? "movedFrom" : name === "w:moveTo" ? "movedTo" : null;
                 const tracked = name === "w:ins" || name === "w:del";
-                walk(elChildren(node), moved ?? (tracked ? wrapped : (wrapped ?? "enclosed")), ins || name === "w:ins", del || name === "w:del", depth + 1);
+                const id = withIds && tracked ? elAttrs(node)["@_w:id"] : undefined;
+                walk(elChildren(node), moved ?? (tracked ? wrapped : (wrapped ?? "enclosed")), ins || name === "w:ins", del || name === "w:del", depth + 1, id === undefined ? ids : [...ids, String(id)]);
             }
         }
     };
-    walk(paraChildren, null, false, false, 0);
+    walk(paraChildren, null, false, false, 0, []);
     return pieces;
 }
 

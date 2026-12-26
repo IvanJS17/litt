@@ -61,6 +61,7 @@ import {
     MAX_TEXT_EDITS,
     packEditResult,
     paragraphLine,
+    type AroundText,
     type DocxEditArgs,
     type DocxEditSummary,
     type ExportChange,
@@ -807,6 +808,68 @@ async function readParagraphs(input: Uint8Array, args: Extract<DocxEditArgs, { k
     return { ...summary, read };
 }
 
+/**
+ * The side of `text[start, end)` next to a change, at most `chars` characters,
+ * «…» where it was cut: the end of what comes before, the start of what comes
+ * after. Only a window of the text is split into characters, however long the
+ * paragraph is.
+ */
+function beside(text: string, start: number, end: number, chars: number, side: "before" | "after"): string {
+    const window = 2 * chars + 2;
+    const near = side === "before" ? text.slice(Math.max(start, end - window), end) : text.slice(start, Math.min(end, start + window));
+    const points = Array.from(near);
+    if (end - start <= window && points.length <= chars) return near;
+    return side === "before" ? `…${points.slice(1 - chars).join("")}` : `${points.slice(0, chars - 1).join("")}…`;
+}
+
+/**
+ * The text of its paragraph around each change, one walk of the body for all of
+ * them. A change is the pieces under a mark with one of its `w:id`s; its answer
+ * is what the paragraph reads before the first and after the last of them, with
+ * every change applied (as the «final» view reads). Null when no piece is the
+ * change's, or its pieces are in more than one paragraph.
+ */
+async function readAround(input: Uint8Array, args: Extract<DocxEditArgs, { kind: "around" }>): Promise<DocxEditSummary> {
+    const around: (AroundText | null)[] = args.changes.map(() => null);
+    const summary = { ...emptySummary("around"), around };
+    const { xml } = await readBody(input);
+    if (xml === null) return { ...summary, tooLarge: true };
+    const owners = new Map<string, number[]>();
+    args.changes.forEach((ids, change) => {
+        for (const id of ids) owners.set(id, [...(owners.get(id) ?? []), change]);
+    });
+    const seen = new Set<number>();
+    for (const { node } of bodyParagraphs(createParser().parse(xml) as XNode[]) ?? []) {
+        const pieces = paragraphPieces(elChildren(node), true);
+        // Where each change of this paragraph starts and ends, among its pieces.
+        const spans = new Map<number, { first: number; last: number }>();
+        pieces.forEach((piece, index) => {
+            for (const id of piece.ids ?? [])
+                for (const change of owners.get(id) ?? []) {
+                    const span = spans.get(change);
+                    if (span) span.last = index;
+                    else spans.set(change, { first: index, last: index });
+                }
+        });
+        if (!spans.size) continue;
+        // The paragraph as it reads, and where each piece begins in it.
+        let text = "";
+        const offsets = pieces.map((piece) => {
+            const offset = text.length;
+            if (piece.zone === "body" && !piece.del) text += piece.text;
+            return offset;
+        });
+        offsets.push(text.length);
+        for (const [change, { first, last }] of spans) {
+            around[change] = seen.has(change)
+                ? null
+                : { before: beside(text, 0, offsets[first], args.chars, "before"), after: beside(text, offsets[last + 1], text.length, args.chars, "after") };
+            seen.add(change);
+        }
+    }
+    return summary;
+}
+
 /** The op: runs only in the parser process. Returns the packed result (see packEditResult). */
 export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Promise<Uint8Array> {
     // The one XML rule for every kind of text (xmlText.ts), before the file is opened.
@@ -829,6 +892,7 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
         return packEditResult({ ...emptySummary("comments"), commentList: read.comments, commentListComplete: read.complete && read.placed }, new Uint8Array(0));
     }
     if (args.kind === "paragraphs") return packEditResult(await readParagraphs(bytes, args), new Uint8Array(0));
+    if (args.kind === "around") return packEditResult(await readAround(bytes, args), new Uint8Array(0));
     if (args.kind === "export") {
         const out = await exportFile(bytes, args);
         return packEditResult(out.summary, out.bytes);
