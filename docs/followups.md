@@ -93,7 +93,14 @@ on it» and «Accepting a change made on a pending insertion»):
 - an insertion typed right at the edge of another one does not depend on it (it is not closed with it, and
   accepting it does not wait): by its marks it cannot be told from an unrelated one;
 - when the insertion to decide first has no card on screen (a connected application or another conversation
-  proposed it), the person decides it in the document or through the connected application;
+  proposed it), the person decides it in the document or through the connected application; the card's sentence
+  does not say which change it is, though the answer carries its `edit_id`;
+- the sentence on a card whose accept was refused is of that action: after the page is loaded again the card is
+  pending, with no sentence;
+- of two changes each made on the other, the one that is a substitution with its deletion inside the other's
+  insertion still waits for it (only in a file another editor saved; accepting the other first works);
+- no test bounds the time of an accept against a pending insertion of tens of thousands of parts (measured: under
+  half a second over the same accept with no other pending change, on a file of 7.5 MB, near the size limit);
 - a decision taken inside the viewer (right-click) and one taken by the Word add-in do not go through these rules,
   of rejecting and of accepting;
 - rows left half done before the rule are not repaired (counted on 2026-12-25, after deploy `20261225h`: of 78

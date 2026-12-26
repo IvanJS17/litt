@@ -940,7 +940,8 @@ withdrawal over every document of a batch (see «Taking a whole batch back»).
   after it or together with it («Accepting a change made on a pending insertion», same document). Asked before it,
   the first step answers `decide_first`: the message names the changes to decide first (at most 20),
   `suggested_action` says to show them to the person and add their `edit_id`s to the call, or decide them first,
-  and no confirmation is given. `all: true` is never refused this way, and rejecting never is.
+  and no confirmation is given. The second step works the decision out again and answers the same, writing
+  nothing, if it comes to that. `all: true` is never refused this way, and rejecting never is.
 * **Tests.** `mcp.tools.documentChanges.test.ts` (the tools: confirmation, binding, expiry, stale version, roles,
   apprentice, annotations, audit), `documents.editResolution.test.ts` (the batch: one version, stale version,
   changes no longer pending or in the file, viewer, stranger), `documents.edits.test.ts` (the web accept: new
