@@ -141,20 +141,23 @@ function renderChanges(changes: readonly Shown[], before = 0): string {
 
 type Listed = Shown & { reason: string; own?: boolean; batch_id?: string; around?: { before: string; after: string } | null };
 
-/** A change as it is listed: cut to `max` characters only when it is larger than all of them. */
-function fitChange(change: Listed, max: number): { shown: Listed; chars: number; total: number } {
+/**
+ * A change as it is listed: cut to `max` characters only when it is larger than all of them.
+ * The reason always goes whole, so `chars`, what travels, can be more than a `max` smaller than it.
+ */
+export function fitChange(change: Listed, max: number): { shown: Listed; chars: number; total: number } {
     const deleted = Array.from(change.deleted_text);
     const inserted = Array.from(change.inserted_text);
     const reason = Array.from(change.reason);
     const total = deleted.length + inserted.length + reason.length;
     if (total <= max) return { shown: change, chars: total, total };
     // The reason whole, then the two texts share what is left.
-    const room = max - reason.length;
+    const room = Math.max(0, max - reason.length);
     const keptDeleted = Math.min(deleted.length, Math.max(Math.floor(room / 2), room - inserted.length));
     const keptInserted = Math.min(inserted.length, room - keptDeleted);
     return {
         shown: { ...change, deleted_text: deleted.slice(0, keptDeleted).join(""), inserted_text: inserted.slice(0, keptInserted).join("") },
-        chars: max,
+        chars: reason.length + keptDeleted + keptInserted,
         total,
     };
 }
@@ -226,12 +229,14 @@ export function refuseChanges(failure: ServiceFailure, operation: string): never
 }
 
 /** An accept that waits for another change: listing again does not help, deciding those does. */
-function refuseDecision(failure: ServiceFailure): never {
+function refuseDecision(failure: ServiceFailure & { edit_ids?: string[] }): never {
     if (failure.kind === "conflict" && failure.code === DECIDE_FIRST_CODE)
         throw new McpToolError(
             failure.code,
             failure.detail,
             "Show the person those changes too, then call again with their edit_ids added to accept them together, or decide them first.",
+            undefined,
+            { edit_ids: failure.edit_ids },
         );
     refuseChanges(failure, "resolve document changes");
 }
@@ -636,7 +641,7 @@ export const reviewDocumentChangesTool = defineMcpTool({
     name: "review_document_changes",
     title: "Show a document's pending changes to the person",
     description:
-        "Shows the person the pending tracked changes of a document in a LiTT panel inside this application: each change in its line, with what is struck, what is inserted, the text around it and its reason. Call it when the person wants to see or review the changes. The reply to you carries no document text, only how many changes there are and whether the person may decide them: to read them yourself, use list_document_changes. Where the application shows no panel, use list_document_changes too. Same access as reading the document.",
+        "Shows the person the pending tracked changes of a document in a LiTT panel inside this application: each change in its line, with what is struck, what is inserted, the text around it and its reason. Where the person may decide them, they can also accept and reject them there. Call it when the person wants to see, review or decide the changes. The reply to you carries no document text: the document, its version, counts, a cursor and what to do next. To read the changes yourself, use list_document_changes. Where the application shows no panel, list them with list_document_changes and decide them with resolve_document_changes. What is pending may have changed since it was shown, so list the changes again before working on them. Same access as reading the document.",
     inputSchema: z.object({ document_id: idSchema("document_id"), cursor: cursorSchema }),
     scope: "litt.read",
     lane: "read",
@@ -668,9 +673,9 @@ export const reviewDocumentChangesTool = defineMcpTool({
                         ? "There are no pending changes."
                         : !page.changes.length
                           ? `No pending change is left after this cursor. ${data.total} are pending: call review_document_changes again without cursor to show them from the first.`
-                          : `The person sees the changes in LiTT's panel. If this application shows no panel, read them with list_document_changes.${
-                                canResolve ? " To accept or reject, use resolve_document_changes." : ""
-                            }`,
+                          : `The person sees the changes in LiTT's panel${canResolve ? " and can accept or reject them there" : ""}. If this application shows no panel, read them with list_document_changes${
+                                canResolve ? " and decide them with resolve_document_changes" : ""
+                            }. What is pending may have changed since it was shown: list the changes again before working on them.`,
                 }),
                 // For the panel only: the model is given `content`.
                 _meta: {

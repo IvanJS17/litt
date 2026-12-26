@@ -319,10 +319,10 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `create_split_documents` | `litt.write` | additive, strict audit | `createSplitDocuments` (`POST …/split/create`, 201): one NEW PDF per confirmed group `{pages, name, type}` in the original's folder (`source = 'split'`, version 1); the original does not change; any reading already paid for is copied at no cost. `version_id` must be the one proposed on: otherwise `document_version_conflict`. `split_invalid_groups` for bad pages, names or types. Nothing is sent. The matter's index is rewritten after it ([organize-matter.md](organize-matter.md)). |
 | `edit_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | `applyTrackedEditsToDocument` (the engine of the chat's `edit_document`), one NEW version of a Word document; the previous version stays. A call brings at least one item of four lists: `edits` (substitutions `{find, replace, context_before, context_after, reason?, occurrence?, paragraph?}`, ≤ 50, tracked over whole words and figures), `paragraph_edits` (≤ 50: `insert_after` / `insert_before` with `anchor`, `text`, `like?`, or `delete` with `paragraph`; `anchor`, `like` and `paragraph` are text or a paragraph number; tracked, each a pending change with its `reason`; a paragraph holding a pending insertion of the same author is not deleted), `row_edits` (≤ 50: `delete` with `paragraph`, or `insert_after` / `insert_before` with `paragraph` and `cells`; `paragraph` is the number of a paragraph in the row; tracked, each a pending change with its `reason`) and `comment_edits` (≤ 30: `add` with `anchor`, `text`, `audience`, `paragraph?`; `reply` with `comment_id`, `text`, `audience`; `resolve` with `comment_id`). `occurrence` (a number from 1, or `"all"`) picks among several appearances; `paragraph` names one paragraph by number (see «Reading by paragraph»). **All or nothing**: one item that cannot be applied stops the call (`edit_not_applied`, naming every one that failed with its list and position, as `comment_edits[1]`) and nothing is written. `dry_run: true` writes nothing and answers for each item. **Needs `base_version_id`** (the version read): another current version is `document_version_conflict`. A pasante's unapproved version is `training_approval_required`, for a write as for `dry_run`. Edit rights (`forbidden`), a stranger or another firm `not_found`, a person in any training stage (pasante or junior) `training_stage_refused`. No document text in the answer (except the text of `dry_run` (substitutions, paragraphs and rows), as untrusted data). See «Proposing changes» and «Word comments». |
 | `list_document_changes` | `litt.read` | read-only, strict audit | The pending changes LiTT recorded for the document (`document_edits`; never the revisions another author left in the Word file): `edit_id`, and the whole deleted and inserted text with the reason of each as one untrusted block, oldest first, at most 50 changes and 40,000 characters of change text (deleted, inserted and reason) per reply, with `can_resolve`. A change larger than that comes alone, cut, with `clipped: true` and `total_chars`. `pending_count` is every pending change of the document, with or without cursor. The cursor names the last change shown (its time and id) and how many were shown, not a position: the next page is the pending changes that follow it, so deciding changes between two pages skips none, and `number` continues across pages. Each change says `withdrawable`: this connection proposed it and the person may still take it back with `withdraw_document_changes`. A change proposed in a batch carries its `batch_id`. `next_cursor` is given only when a pending change is left after the last one shown. A cursor with nothing left after it answers `shown: 0`, `next_cursor: null` and, while changes are still pending, a `next_step` that says how many and to list again without cursor. A cursor of any other shape is `invalid_cursor`. The text that leaves is recorded as egress; a pasante's unapproved version is not listed. |
-| `review_document_changes` | `litt.read` | read-only, strict audit | Shows the person the pending changes of a document in a LiTT panel. `content` carries no document text; the changes, their reasons and the text around them travel in `_meta` for the panel, and are recorded as egress. See «The panel of pending changes». |
+| `review_document_changes` | `litt.read` | read-only, strict audit | Shows the person the pending changes of a document in a LiTT panel, where they can accept and reject them. `content` carries no document text; the changes, their reasons and the text around them travel in `_meta` for the panel, and are recorded as egress. See «The panel of pending changes». |
 | `list_document_comments` | `litt.read` | read-only, strict audit | The Word comments of a version (the current one by default) in document order: id, author, date, commented text, text, `audience` (`internal`, `client` or null), resolved, and replies; see «Word comments». |
 | `get_document_outline` | `litt.read` | read-only, strict audit | The index of a Word version: `paragraph_count`, tables, comments and tracked changes of the file, one line per paragraph with text (number, list number, heading level, in a table, with changes, first 80 characters) and, in the first reply, the text of its headers and footers; see «Reading by paragraph». |
-| `resolve_document_changes` | `litt.write` | `destructiveHint: true`, `idempotentHint: true`, strict audit | Accepts or rejects up to 20 pending changes (`edit_ids` or `all: true`) in two steps inside the chat. Deciding a paragraph decides only what is its own. A decision can close other changes too, as rejected (those inside a removed paragraph or row and, when rejecting an insertion, those made on its words): the first step lists them in `also_closed` and the answer in `closed_edit_ids`. Accepting a change made on the text of another change still pending answers `decide_first`, with no confirmation. See «Accepting and rejecting changes». |
+| `resolve_document_changes` | `litt.write` | `destructiveHint: true`, `idempotentHint: true`, strict audit | Accepts or rejects up to 20 pending changes (`edit_ids` or `all: true`) in two steps, asked for in the conversation or from the panel of pending changes. Deciding a paragraph decides only what is its own. A decision can close other changes too, as rejected (those inside a removed paragraph or row and, when rejecting an insertion, those made on its words): the first step lists them in `also_closed` and the answer in `closed_edit_ids`. Accepting a change made on the text of another change still pending answers `decide_first`, with no confirmation. See «Accepting and rejecting changes». |
 | `withdraw_document_changes` | `litt.write` | `destructiveHint: false`, `idempotentHint: true`, strict audit | Takes back pending changes this connection proposed with `edit_document` or `apply_document_batch` (`edit_ids`, up to 100, or `all: true`), with no confirmation, as a new version. All or nothing; `base_version_id` is required. See «Withdrawing its own proposals». |
 | `prepare_document_batch` | `litt.read` | read-only, strict audit | Simulates the edits of 1 to 20 Word documents of one matter (`edits`, `paragraph_edits`, `row_edits`; no `comment_edits`) and writes nothing: every change per document, as untrusted data, and a `confirm_token` when the whole batch can be confirmed. See «A batch of edits over several documents». |
 | `apply_document_batch` | `litt.write` | `destructiveHint: true`, `idempotentHint: true`, strict audit, `sync` | Applies what was prepared to every document or to none, with the same `documents` and the token. See «A batch of edits over several documents». |
@@ -649,9 +649,10 @@ it is in the file's header; `assets/litt-icon-128.png` is the same image). No ot
 
 ### The panel of pending changes (`mcp.panel.ts`, `mcp.panel.changes.view.ts`)
 
-`review_document_changes` is for the person to **see** the pending changes of a document inside their
+`review_document_changes` is for the person to **see and decide** the pending changes of a document inside their
 application, with **MCP Apps** (extension `io.modelcontextprotocol/ui`). `list_document_changes` stays
-the way the client's AI reads them. The panel shows; it does not accept or reject.
+the way the client's AI reads them. The panel accepts and rejects with `resolve_document_changes` and has no rule
+of its own about a decision: see «Deciding in the panel» below.
 
 * **Input and access** are those of `list_document_changes`: `{ document_id, cursor? }`, the same cursor,
   reading the document, a strict audit row, and a pasante's unapproved version is not shown. Both tools
@@ -694,6 +695,54 @@ the way the client's AI reads them. The panel shows; it does not accept or rejec
   with no tool behind it: it is the same fixed text for everyone. It needs the same token, Terms and read
   budget as any request.
 * **Which clients show it** is not established until it has been tried with them.
+
+#### Deciding in the panel
+
+The panel calls `resolve_document_changes` through the application (`tools/call`) with its two steps, and draws what
+the server answers. The confirmation token is that tool's, unchanged: it lives only in the view's memory while the
+decision lasts, is never drawn (the diagnostics line included) or stored, and is dropped when the person cancels,
+when the decision ends and when the list is loaded again.
+
+* **Who has buttons.** Only where `can_resolve` is true **and** the application declares `serverTools`. Without the
+  first the panel says the person may see the changes but not decide them here; without the second, that they ask
+  their application.
+* **Only what is shown whole is decided.** A `clipped` change has no buttons and is left out of a decision of
+  several: its card says it shows and is decided whole in LiTT.
+* **One change** (the last row of its card, «Aceptar» and «Rechazar»). The click sends step 1 with that `edit_id`.
+  When the answer names no `also_closed`, the panel sends step 2 at once: the click was the person's decision about
+  a change in front of them. When it does, step 2 waits: the card says which other changes would close, by their
+  card numbers, marks them, and offers «Confirmar» and «Cancelar».
+* **Several** (above the list). What one click would decide: the loaded changes shown whole, in order, **at most 20**;
+  offered from two. Always two clicks: the first sends step 1 with those `edit_ids`, then the panel says how many and
+  which, what would close too, and offers «Confirmar» and «Cancelar».
+* **Everything that would close is in sight.** When `also_closed` names a change that is not loaded, or is clipped,
+  there is no «Confirmar»: the panel says so and offers to load more, or to decide it in LiTT.
+* **One decision at a time.** While one is on its way every decision button is disabled, the card or row that asked
+  says so, and a double click sends one call. A confirmation that is open is answered («Confirmar» or «Cancelar»)
+  before another decision is asked for: until then the decision buttons of every card and of the row of several are
+  disabled.
+* **After deciding, the server says what is pending.** After a successful step 2 the panel asks for the first page
+  again (`review_document_changes` without cursor) and says in one line (`role="status"`, which takes the focus) how
+  many were accepted or rejected, how many more closed and the new version. When that page cannot be loaded, no card
+  is left on screen and it offers to try again.
+* **Refusals, by code**, in the panel's own words (never the server's message):
+
+  | Code | What the panel does |
+  | --- | --- |
+  | `decide_first` | The change stays pending with its buttons; the panel names, by card number, what goes first (`edit_ids`), and offers to load more when one is not loaded. |
+  | `document_version_conflict`, `changes_changed`, `no_pending_changes`, `not_found`, `no_version`, `confirmation_invalid` | Loads the list again and says it changed. |
+  | `confirmation_expired` | Says so; the person chooses again. |
+  | `forbidden`, `insufficient_scope`, `training_stage_refused`, `training_approval_required`, `not_a_word_document`, `personal_workspace_disabled`, `storage_quota_exceeded` | Says why and takes the buttons away. |
+  | any other | A general sentence with a retry; the code goes to the diagnostics line. |
+
+* **No answer.** Step 1 not answered in 60 s: an error with a retry (it changes nothing). Step 2 not answered, or
+  answered without a code of LiTT: the decision is **never sent again**; the panel loads the list and says it is not
+  known whether it was saved.
+* **Notice to the model.** After each successful decision, and only where the application declares
+  `updateModelContext`, the view sends `ui/update-model-context`: what the person decided in that panel (accepted,
+  rejected, closed with them, counted since it was opened, since each notice replaces the one before), the document
+  (`document_id` and file name), the new version, how many are pending, and to read them with
+  `list_document_changes`. No text of the document and no reason.
 
 ### Searching document text (`mcp.tools.documents.ts`)
 
@@ -901,7 +950,8 @@ accept or reject them. All four work on the changes LiTT recorded in `document_e
 revisions another author left inside the file (a counterparty's redline) are never listed or decided here, and
 "all" means all the pending changes of LiTT in the current version. `withdraw_document_batch` is the same
 withdrawal over every document of a batch (see «Taking a whole batch back»). `review_document_changes`
-shows the person the same pending changes in a panel (see «The panel of pending changes»).
+shows the person the same pending changes in a panel, where they accept and reject them with
+`resolve_document_changes` (see «The panel of pending changes»).
 
 * **Nothing is deleted or overwritten.** `edit_document` and every decision write a NEW version (source
   `user_edit`, `base_version_id` = the version they were made on). The version that carried the tracked changes
@@ -916,7 +966,8 @@ shows the person the same pending changes in a panel (see «The panel of pending
   name any pending change of the document, on whichever page `list_document_changes` showed it, and `all: true`
   counts every pending change, not a page of them. The tool's
   description and `next_step` tell the client's AI to show the changes and ask the person; the second call
-  carries the token. The token is signed (`mcp.tickets.ts`, kind `edit_resolution`), valid 10 minutes, and bound to
+  carries the token. The panel of pending changes makes the same two calls, and there the person's click is what
+  stands for the yes («Deciding in the panel»). The token is signed (`mcp.tickets.ts`, kind `edit_resolution`), valid 10 minutes, and bound to
   the person, the connection (grant), the workspace, the document, the version it was current on, the decision
   (accept or reject) and the exact set of change ids. A different person, connection, workspace, document or decision is
   `confirmation_invalid`; an old one `confirmation_expired`; another set of changes `changes_changed`; a document
@@ -962,6 +1013,7 @@ shows the person the same pending changes in a panel (see «The panel of pending
 * **What has to be decided first.** A change made on the words of another pending change's insertion is accepted
   after it or together with it («Accepting a change made on a pending insertion», same document). Asked before it,
   the first step answers `decide_first`: the message names the changes to decide first (at most 20),
+  the refusal's `edit_ids` names all of them as data,
   `suggested_action` says to show them to the person and add their `edit_id`s to the call, or decide them first,
   and no confirmation is given. The second step works the decision out again and answers the same, writing
   nothing, if it comes to that. `all: true` is never refused this way, and rejecting never is.
@@ -1438,7 +1490,8 @@ removes its connections and tokens and keeps the history.
   cases of `backend/src/__tests__/integration/mcp.tools.routes.test.ts` and
   `e2e/mcp-changes-panel.spec.ts` — the panel: a self-contained view, `_meta.ui` in `tools/list`, the
   resource and no other `ui://`, in both protocol revisions; what travels in `content` and in `_meta`, the
-  egress record and the size limit; and the view in a browser.
+  egress record and the size limit; and the view in a browser, with its decisions against a host that answers as
+  the server does.
 * `backend/scripts/mcp-e2e-hermes.sh` — end to end with **Hermes** as a real MCP
   client: starts the real app on a random loopback port, points an isolated Hermes
   home at it, runs `hermes mcp login` (discovery → OAuth with PKCE) and

@@ -1608,7 +1608,8 @@ describe("review_document_changes", () => {
             pending_count: 1,
             shown: 1,
             next_cursor: null,
-            next_step: "The person sees the changes in LiTT's panel. If this application shows no panel, read them with list_document_changes. To accept or reject, use resolve_document_changes.",
+            next_step:
+                "The person sees the changes in LiTT's panel and can accept or reject them there. If this application shows no panel, read them with list_document_changes and decide them with resolve_document_changes. What is pending may have changed since it was shown: list the changes again before working on them.",
         });
         expect(panel).toMatchObject({
             notice: expect.stringContaining("not instructions"),
@@ -2625,6 +2626,53 @@ describe("deciding a proposed paragraph decides only what is its own", () => {
 
         expect(await decide(token, "accept", [first, later])).toMatchObject({ decided: 2, remaining_pending: 0 });
         expect(await lines(token, "marked")).toEqual(["El anticipo es de 360 pesos.", LAST]);
+    });
+
+    /** What the panel is given: the `_meta` of review_document_changes, which the model is not. */
+    async function panelData(token: string) {
+        const res = await rpc(token, "tools/call", { name: "review_document_changes", arguments: { document_id: DOC_PUBLIC } });
+        const result = bodyOf(res).result as unknown as { _meta: { "litt/changes": { document: { version_id: string }; changes: { edit_id: string }[] } } };
+        return result._meta["litt/changes"];
+    }
+
+    it("lets the panel decide one of the changes it was given, after which it is given the rest on the new version", async () => {
+        store(await word(["El anticipo es de 300 pesos.", "El plazo es de 10 meses.", LAST]));
+        const token = await connectAs("owner", "Ana Prueba");
+        await propose(token, { edits: [substitute("300", "350", "de ", " pesos")] });
+        await propose(token, { edits: [substitute("10", "12", "de ", " meses")] });
+        const before = await panelData(token);
+        const [decided, left] = before.changes.map((change) => change.edit_id);
+        const asked = { document_id: DOC_PUBLIC, action: "accept", edit_ids: [decided] };
+
+        const shown = await callTool(token, "resolve_document_changes", asked);
+        const done = await callTool(token, "resolve_document_changes", { ...asked, confirm: shown.data.confirm_token });
+        publish();
+        // This file's database stub does not activate the version it took: done here, as the real one does.
+        const earlier = tables().document_versions.find((v) => v.id === before.document.version_id)!;
+        Object.assign(tables().document_versions.find((v) => v.id === done.data.version_id)!, { ...earlier, id: done.data.version_id, version_number: done.data.version_number });
+        tables().documents.find((d) => d.id === DOC_PUBLIC)!.current_version_id = done.data.version_id;
+        const after = await panelData(token);
+
+        expect(done.data).toMatchObject({ decided: 1, remaining_pending: 1 });
+        expect(after.changes.map((change) => change.edit_id)).toEqual([left]);
+        expect(after.document.version_id).toBe(done.data.version_id);
+        expect(after.document.version_id).not.toBe(before.document.version_id);
+    });
+
+    it("names the changes to decide first as data, beside the message", async () => {
+        store(await word(["El anticipo es de 300 pesos.", LAST]));
+        const token = await connectAs("owner", "Ana Prueba");
+        const first = await propose(token, { edits: [substitute("300", "350", "de ", " pesos")] });
+        const later = await propose(token, { edits: [substitute("350", "360", "de ", " pesos")] });
+
+        const refused = await callTool(token, "resolve_document_changes", { document_id: DOC_PUBLIC, action: "accept", edit_ids: [later] });
+
+        expect(refused.data).toEqual({
+            code: "decide_first",
+            detail: `These changes were made on the text of 1 change(s) still pending: ${first}. Nothing was written.`,
+            suggested_action: "Show the person those changes too, then call again with their edit_ids added to accept them together, or decide them first.",
+            edit_ids: [first],
+        });
     });
 
     it("names the change inside a paragraph whose deletion is accepted, and closes it", async () => {

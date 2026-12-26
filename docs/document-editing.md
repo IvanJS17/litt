@@ -238,7 +238,8 @@ rejected text leaves with it.
 
 - the web card: the route's `closed_edit_ids`. The decided card says how many other changes were closed, each closed
   card reads as rejected and says why, and «Rechazar todo» does not ask about them again;
-- `resolve_document_changes`: the first step works the decision out without writing and lists them in
+- `resolve_document_changes` (asked for in a connected application's conversation, or by the person's click in the
+  panel of pending changes): the first step works the decision out without writing and lists them in
   `also_closed`, with their text; the confirmation is bound to that set, and the second step writes nothing when
   the decision would close a different one (`changes_changed`). Its answer names them in `closed_edit_ids`;
 - the withdrawals, which nobody confirms, close none of them unasked: `would_close_other_changes` when one is
@@ -272,8 +273,9 @@ words inside the insertion waits too.
 
 - the web card: 409 with the code `decide_first` and the `edit_ids` to decide first. The card says so and stays
   pending; «Aceptar todo» goes on with the other cards;
-- `resolve_document_changes`: the first step answers `decide_first`, naming them (at most 20), and gives no
-  confirmation; the second step works the decision out again and answers the same if it comes to that. `all: true`
+- `resolve_document_changes` (from the conversation or from the panel of pending changes, which points at the cards
+  to decide first): the first step answers `decide_first`, naming them (at most 20 in the message, all in
+  `edit_ids`), and gives no confirmation; the second step works the decision out again and answers the same if it comes to that. `all: true`
   and a change asked together with its insertion are not refused;
 - the withdrawals only reject.
 

@@ -394,10 +394,14 @@ export async function planResolution(db: Db, params: ResolutionRequest): Promise
         return failure("conflict", "Some of these changes are no longer in the document.", CHANGES_CHANGED_CODE);
     const decideFirst = changesToDecideFirst(others, step.madeOnPendingIds);
     if (decideFirst.length)
-        return failure(
-            "conflict",
-            `These changes were made on the text of ${decideFirst.length} change(s) still pending: ${namedChanges(decideFirst)}. Nothing was written.`,
-            DECIDE_FIRST_CODE,
+        // `edit_ids`: the changes to decide before these, as the web card's refusal carries them.
+        return Object.assign(
+            failure(
+                "conflict",
+                `These changes were made on the text of ${decideFirst.length} change(s) still pending: ${namedChanges(decideFirst)}. Nothing was written.`,
+                DECIDE_FIRST_CODE,
+            ),
+            { edit_ids: decideFirst },
         );
     const rejectedWith = new Set(step.rejectedWithIds);
     const removedIds = [...new Set([...(step.removedIds ?? []), ...rejectedWith, ...lost])];

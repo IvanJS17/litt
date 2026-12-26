@@ -52,8 +52,8 @@ Sections below that say a PR is pending or a test is flaky were written before t
 
 ## Pending-changes panel (MCP Apps) (2026-12-25)
 
-`review_document_changes` shows the pending changes of a document in a panel
-([`mcp-server.md`](mcp-server.md), «The panel of pending changes»).
+`review_document_changes` shows the pending changes of a document in a panel, where the person accepts and rejects
+them ([`mcp-server.md`](mcp-server.md), «The panel of pending changes»).
 
 **Limits:**
 
@@ -61,7 +61,15 @@ Sections below that say a PR is pending or a test is flaky were written before t
   retired panel test did render), nor in ChatGPT or on a phone;
 - not established: what each application admits besides calling tools (the panel's diagnostics line says what it
   declares);
-- the panel does not decide yet: accepting and rejecting is `resolve_document_changes`, in the conversation;
+- neither has it been seen deciding inside a real application;
+- not known: whether an application asks for its own confirmation when the panel calls a tool marked destructive
+  (both steps call it); one that takes more than 60 s to let the second step through leaves the panel saying it does
+  not know whether the decision was saved;
+- a clipped change is not decided in the panel;
+- «all» is up to 20 per click, and each click makes a version;
+- where the application does not take the notice to the model, its model does not know of a decision until it lists
+  the changes again;
+- withdrawing a proposal of the connection's own is not in the panel;
 - an application that gave `_meta` to its model would give it the changes' text, with its untrusted-data notice
   but outside `content`;
 - the server cannot tell whether an application shows panels before it sends the panel's data;

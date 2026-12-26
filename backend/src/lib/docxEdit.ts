@@ -15,6 +15,7 @@
 //   resolve   accept or reject single tracked changes by their w:id.
 //   cleanCopy every tracked change accepted; comments kept or removed.
 //   comments  the comments of the file as a list (docxNotes), nothing written.
+//   around    the text of its paragraph on each side of changes found by their w:id, nothing written.
 //   paragraphs  the paragraphs by number, in one view of the tracked changes, or the
 //             index of the document (with headers and footers), nothing written.
 //   export    the file that leaves LiTT: the comments its reader may not see removed, and the
