@@ -264,14 +264,17 @@ words inside the insertion waits too.
 - a change made on an insertion that has no record in LiTT (a counterparty's, made in Word): accepted as before;
 - a change inside a paragraph or a table row proposed as a whole: the mark of that paragraph or row does not count,
   since rejecting it removes everything in it;
-- two changes each made on the other (interleaved parts, only in a file another editor saved): neither waits.
+- two insertions each typed between the parts of the other (only in a file another editor saved): neither waits.
+  A substitution whose deletion sits inside the other's insertion waits all the same, even with its insertion
+  typed between that one's parts: the two marks of the accepted change are compared one by one.
 
 **What each path answers**, writing nothing:
 
 - the web card: 409 with the code `decide_first` and the `edit_ids` to decide first. The card says so and stays
   pending; «Aceptar todo» goes on with the other cards;
 - `resolve_document_changes`: the first step answers `decide_first`, naming them (at most 20), and gives no
-  confirmation. `all: true` and a change asked together with its insertion are not refused;
+  confirmation; the second step works the decision out again and answers the same if it comes to that. `all: true`
+  and a change asked together with its insertion are not refused;
 - the withdrawals only reject.
 
 The engine only reports (`madeOnPendingIds`, `marksBeneath` in `lib/docxTrackedChanges.ts`); the services refuse
