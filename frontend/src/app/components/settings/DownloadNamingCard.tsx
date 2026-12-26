@@ -12,6 +12,7 @@ import { SettingsDescription, SettingsLabel, SettingsMoreInfo } from "@/app/comp
 import { showToast } from "@/app/components/ui/toast";
 import {
   DEFAULT_DOWNLOAD_NAMING,
+  DEFAULT_NAMING_PRESET,
   NAMING_DATE_FORMATS,
   NAMING_ELEMENTS,
   NAMING_PRESETS,
@@ -27,8 +28,16 @@ import { notifyError } from "@/app/lib/userFacingError";
 /** The invented version the examples name: version 3, 26 December 2026. */
 const SAMPLE_INSTANT = "2026-12-26T18:00:00Z";
 
-const RADIO_CLASS =
-  "mt-0.5 h-4 w-4 shrink-0 accent-interactive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2";
+// The radio keeps the base focus outline: a ring offset paints its gap white on the dark theme.
+const RADIO_CLASS = "mt-0.5 h-4 w-4 shrink-0 accent-interactive";
+/** On a phone a row's action shows its icon alone, in a 32 px target; its accessible name says what it acts on. */
+const ROW_ACTION_CLASS = "max-sm:size-8 max-sm:px-0";
+/**
+ * «Save» goes off without leaving the tab order (`aria-disabled`, not `disabled`), so the focus stays on it after a
+ * save. These are the pill's own off-state classes, said for that attribute.
+ */
+const SAVE_CLASS =
+  "ml-auto aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:active:scale-100 aria-disabled:hover:bg-gray-950/88 dark:aria-disabled:hover:bg-primary";
 
 const SEPARATOR_KEYS = { "_": "underscore", "-": "hyphen", " ": "space" } as const;
 const DATE_KEYS = {
@@ -65,6 +74,14 @@ export function DownloadNamingCard({
   const loadRef = useRef(load);
   useEffect(() => {
     loadRef.current = load;
+  });
+  /** Where the focus goes after the next render, when the control that had it leaves the page or goes off. */
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    const next = focusNext.current;
+    if (!next) return;
+    focusNext.current = null;
+    document.getElementById(next)?.focus();
   });
 
   const apply = useCallback((next: DownloadNamingSettings) => {
@@ -106,7 +123,7 @@ export function DownloadNamingCard({
   };
 
   async function persist() {
-    if (!settings || saving) return;
+    if (!settings || saving || !changed) return;
     setSaving(true);
     try {
       apply(await save(sameNaming(draft, DEFAULT_DOWNLOAD_NAMING) ? null : draft));
@@ -124,6 +141,7 @@ export function DownloadNamingCard({
   const option = (value: string, name: string, example: string, checked: boolean, onChoose: () => void) => (
     <label key={value} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg px-2 py-2 hover:bg-interactive-soft">
       <input
+        id={`${id}-radio-${value}`}
         type="radio"
         name={`${id}-option`}
         value={value}
@@ -169,21 +187,21 @@ export function DownloadNamingCard({
                 <output
                   aria-live="polite"
                   aria-label={t("settings.downloadNaming.example")}
-                  className="block rounded-lg bg-surface-field px-3 py-2 text-sm text-gray-900 ring-1 ring-inset ring-gray-900/10 [overflow-wrap:anywhere]"
+                  className="block text-sm font-medium text-gray-900 [overflow-wrap:anywhere]"
                 >
                   {downloadName(draft, facts)}
                 </output>
               </div>
             </SettingsRow>
             <SettingsRow layout="stacked">
-              <div role="radiogroup" aria-label={title} className="-mx-2 min-w-0">
+              <div role="radiogroup" aria-label={t("settings.downloadNaming.choose")} className="-mx-2 min-w-0">
                 {NAMING_PRESETS.map((preset) =>
                   option(preset.id, t(`settings.downloadNaming.preset.${preset.id}`), downloadName(preset.naming, facts), chosen === preset.id, () => {
                     setDraft(preset.naming);
                     setCustom(false);
                   }),
                 )}
-                {option("custom", t("settings.downloadNaming.preset.custom"), chosen === "custom" ? downloadName(draft, facts) : "", chosen === "custom", () => setCustom(true))}
+                {option("custom", t("settings.downloadNaming.preset.custom"), chosen === "custom" ? downloadName(draft, facts) : t("settings.downloadNaming.customHint"), chosen === "custom", () => setCustom(true))}
               </div>
             </SettingsRow>
             {chosen === "custom" ? (
@@ -194,39 +212,54 @@ export function DownloadNamingCard({
                     <SettingsDescription>{t("settings.downloadNaming.documentStays")}</SettingsDescription>
                     <ol aria-labelledby={`${id}-order`} className="divide-y divide-gray-100">
                       {draft.elements.map((element, index) => (
-                        <li key={element} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
-                          <span className="min-w-0 text-sm text-gray-900">{elementName(element)}</span>
+                        <li key={element} className="flex items-center gap-3 py-2">
+                          <span className="min-w-0 flex-1 text-sm text-gray-900">{elementName(element)}</span>
                           {canManage ? (
                             <span className="ml-auto flex flex-wrap items-center gap-1">
                               <TextButtonUI
+                                id={`${id}-part-${element}-up`}
                                 size="sm"
                                 type="button"
+                                className={ROW_ACTION_CLASS}
                                 disabled={saving || index === 0}
                                 aria-label={t("settings.downloadNaming.moveUp", { name: elementName(element) })}
-                                onClick={() => setElements(moveElement(draft.elements, index, -1))}
+                                onClick={() => {
+                                  focusNext.current = `${id}-part-${element}-${index === 1 ? "down" : "up"}`;
+                                  setElements(moveElement(draft.elements, index, -1));
+                                }}
                               >
                                 <ArrowUp aria-hidden="true" className="h-3.5 w-3.5" />
-                                {t("settings.downloadNaming.up")}
+                                <span className="max-sm:sr-only">{t("settings.downloadNaming.up")}</span>
                               </TextButtonUI>
                               <TextButtonUI
+                                id={`${id}-part-${element}-down`}
                                 size="sm"
                                 type="button"
+                                className={ROW_ACTION_CLASS}
                                 disabled={saving || index === draft.elements.length - 1}
                                 aria-label={t("settings.downloadNaming.moveDown", { name: elementName(element) })}
-                                onClick={() => setElements(moveElement(draft.elements, index, 1))}
+                                onClick={() => {
+                                  focusNext.current = `${id}-part-${element}-${index + 2 === draft.elements.length ? "up" : "down"}`;
+                                  setElements(moveElement(draft.elements, index, 1));
+                                }}
                               >
                                 <ArrowDown aria-hidden="true" className="h-3.5 w-3.5" />
-                                {t("settings.downloadNaming.down")}
+                                <span className="max-sm:sr-only">{t("settings.downloadNaming.down")}</span>
                               </TextButtonUI>
                               <TextButtonUI
+                                id={`${id}-part-${element}-remove`}
                                 size="sm"
                                 type="button"
+                                className={ROW_ACTION_CLASS}
                                 disabled={saving || element === "document"}
                                 aria-label={t("settings.downloadNaming.removeNamed", { name: elementName(element) })}
-                                onClick={() => setElements(draft.elements.filter((other) => other !== element))}
+                                onClick={() => {
+                                  focusNext.current = `${id}-add-${element}`;
+                                  setElements(draft.elements.filter((other) => other !== element));
+                                }}
                               >
                                 <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-                                {t("settings.downloadNaming.remove")}
+                                <span className="max-sm:sr-only">{t("settings.downloadNaming.remove")}</span>
                               </TextButtonUI>
                             </span>
                           ) : null}
@@ -240,11 +273,16 @@ export function DownloadNamingCard({
                           {NAMING_ELEMENTS.filter((element) => !draft.elements.includes(element)).map((element) => (
                             <TextButtonUI
                               key={element}
+                              id={`${id}-add-${element}`}
                               size="sm"
                               type="button"
+                              className="max-sm:min-h-8"
                               disabled={saving}
                               aria-label={t("settings.downloadNaming.addNamed", { name: elementName(element) })}
-                              onClick={() => setElements([...draft.elements, element])}
+                              onClick={() => {
+                                focusNext.current = `${id}-part-${element}-up`;
+                                setElements([...draft.elements, element]);
+                              }}
                             >
                               <Plus aria-hidden="true" className="h-3.5 w-3.5" />
                               {elementName(element)}
@@ -289,21 +327,23 @@ export function DownloadNamingCard({
                   <TextButtonUI
                     size="sm"
                     type="button"
+                    className="max-sm:min-h-8"
                     disabled={saving || sameNaming(draft, DEFAULT_DOWNLOAD_NAMING)}
                     onClick={() => {
+                      focusNext.current = `${id}-radio-${DEFAULT_NAMING_PRESET.id}`;
                       setDraft(DEFAULT_DOWNLOAD_NAMING);
                       setCustom(false);
                     }}
                   >
                     <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
-                    {t("settings.downloadNaming.restore")}
+                    {t("settings.downloadNaming.restore", { name: t(`settings.downloadNaming.preset.${DEFAULT_NAMING_PRESET.id}`) })}
                   </TextButtonUI>
                   <PillButtonUI
                     type="button"
                     tone="black"
                     size="normal"
-                    className="ml-auto"
-                    disabled={!changed || saving}
+                    className={SAVE_CLASS}
+                    aria-disabled={!changed || saving || undefined}
                     aria-busy={saving}
                     onClick={() => void persist()}
                   >

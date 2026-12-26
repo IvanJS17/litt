@@ -22,8 +22,9 @@ export const NAMING_PRESETS = [
     { id: "matter_name_version_date", naming: preset(["matter_name", "document", "version", "date"]) },
 ] as const;
 
-/** The included convention: what a workspace that saved none uses. */
-export const DEFAULT_DOWNLOAD_NAMING: DownloadNaming = NAMING_PRESETS[1].naming;
+/** The included option: what a workspace that saved none uses. */
+export const DEFAULT_NAMING_PRESET = NAMING_PRESETS[1];
+export const DEFAULT_DOWNLOAD_NAMING: DownloadNaming = DEFAULT_NAMING_PRESET.naming;
 
 export const sameNaming = (a: DownloadNaming, b: DownloadNaming): boolean =>
     a.separator === b.separator && a.date === b.date && a.elements.join() === b.elements.join();

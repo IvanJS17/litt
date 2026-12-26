@@ -7809,8 +7809,8 @@
         "keywords": "almacenamiento|espacio|cuota|límite|uso|capacidad|disco|gb|lleno|archivos|documentos|cuánto"
       },
       "fileNames": {
-        "title": "Convención de nombres de archivo",
-        "description": "Elige cómo se llaman los archivos que descargas de tu espacio personal.",
+        "title": "Nombres de archivo",
+        "description": "Elige cómo se llaman los documentos que descargas de LiTT.",
         "keywords": "nombre de archivo|renombrar|descargar|convención|versión|fecha"
       }
     },
@@ -8082,7 +8082,7 @@
         },
         "fileNames": {
           "title": "Nombres de archivo",
-          "help": "Elige cómo se llaman los archivos que salen de LiTT."
+          "help": "Elige cómo se llaman los documentos que descargas de LiTT."
         }
       },
       "firmTab": {
@@ -8128,7 +8128,7 @@
         },
         "fileNames": {
           "title": "Nombres de archivo",
-          "help": "Elige cómo se llaman los archivos que salen del espacio del despacho."
+          "help": "Elige cómo se llaman los documentos que se descargan del espacio del despacho."
         }
       },
       "personalBanner": "Estos ajustes son tuyos. Lo de tu despacho está en <link>Ajustes del despacho →</link>",
@@ -8363,11 +8363,11 @@
     },
     "downloadNaming": {
       "title": "Nombres de archivo",
-      "personalIntro": "Cómo se llaman los archivos que salen de tu espacio personal. En el espacio de un despacho se usa la convención del despacho.",
-      "orgIntro": "Cómo se llaman los archivos que salen del espacio de este despacho, para todos los que trabajan ahí.",
-      "appliesTo": "Aplica a los documentos que descargas de LiTT, sueltos o en un zip, y a los que saca una app conectada cuando no le pides un nombre.",
+      "personalIntro": "Esto vale en tu espacio personal. Cuando trabajas en un despacho, se usan los nombres que elija el despacho.",
+      "orgIntro": "Vale para todos los que trabajan en el espacio de este despacho.",
+      "appliesTo": "Aplica a los documentos que descargas, sueltos o dentro de un zip, y a los que saca una app conectada cuando no le pides un nombre.",
       "firstVersion": "La versión 1 sale sin número.",
-      "readOnly": "Solo los propietarios y administradores pueden cambiar esta convención.",
+      "readOnly": "Los nombres de archivo del despacho los eligen sus propietarios y administradores. Si necesitas otro formato, pídeselo a uno de ellos.",
       "example": "Ejemplo",
       "sample": {
         "document": "Contrato de servicios",
@@ -8383,9 +8383,11 @@
         "matter_name_version_date": "Asunto, nombre, versión y fecha",
         "custom": "Personalizada"
       },
-      "order": "Elementos, en orden",
-      "documentStays": "El nombre del documento siempre forma parte del nombre del archivo: no se puede quitar.",
-      "available": "Elementos que puedes agregar",
+      "customHint": "Elige tú las partes y su orden.",
+      "choose": "Cómo se llaman los documentos",
+      "order": "Partes del nombre, en orden",
+      "documentStays": "El nombre del documento siempre va en el nombre del archivo: no se puede quitar.",
+      "available": "Partes que puedes agregar",
       "element": {
         "matter_number": "Clave del asunto",
         "matter_name": "Nombre del asunto",
@@ -8393,7 +8395,7 @@
         "version": "Versión",
         "date": "Fecha",
         "label": "Etiqueta de la versión",
-        "initials": "Iniciales de quien la hizo"
+        "initials": "Iniciales de quien hizo la versión"
       },
       "up": "Subir",
       "down": "Bajar",
@@ -8416,12 +8418,12 @@
         "isoCompact": "Año, mes y día.",
         "dayMonthYearDashed": "Día, mes y año, con guiones."
       },
-      "restore": "Restaurar la incluida",
+      "restore": "Volver a «{name}»",
       "save": "Guardar",
       "saving": "Guardando…",
-      "saved": "Se guardó la convención",
-      "couldNotLoad": "cargar la convención de nombres",
-      "couldNotSave": "guardar la convención de nombres"
+      "saved": "Se guardaron los nombres de archivo",
+      "couldNotLoad": "cargar los nombres de archivo",
+      "couldNotSave": "guardar los nombres de archivo"
     }
   },
   "shared": {

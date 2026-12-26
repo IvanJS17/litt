@@ -7809,8 +7809,8 @@
         "keywords": "storage|space|quota|limit|usage|capacity|disk|gb|full|files|documents|how much"
       },
       "fileNames": {
-        "title": "File name convention",
-        "description": "Choose how the files you download from your personal space are named.",
+        "title": "File names",
+        "description": "Choose how the documents you download from LiTT are named.",
         "keywords": "file name|rename|download|naming convention|version|date"
       }
     },
@@ -8082,7 +8082,7 @@
         },
         "fileNames": {
           "title": "File names",
-          "help": "Choose how the files that leave LiTT are named."
+          "help": "Choose how the documents you download from LiTT are named."
         }
       },
       "firmTab": {
@@ -8128,7 +8128,7 @@
         },
         "fileNames": {
           "title": "File names",
-          "help": "Choose how the files that leave the firm’s space are named."
+          "help": "Choose how the documents downloaded from the firm’s space are named."
         }
       },
       "personalBanner": "These settings are yours. Your firm’s are in <link>Firm settings →</link>",
@@ -8363,11 +8363,11 @@
     },
     "downloadNaming": {
       "title": "File names",
-      "personalIntro": "How files are named when they leave your personal space. In a firm’s space, the firm’s convention is used.",
-      "orgIntro": "How files are named when they leave this firm’s space, for everyone who works there.",
-      "appliesTo": "It applies to the documents you download from LiTT, on their own or in a zip, and to those a connected app takes out when you do not ask it for a name.",
+      "personalIntro": "This applies in your personal space. When you work in a firm, the names the firm chooses are used.",
+      "orgIntro": "It applies to everyone who works in this firm’s space.",
+      "appliesTo": "It applies to the documents you download, on their own or inside a zip, and to those a connected app takes out when you do not ask it for a name.",
       "firstVersion": "Version 1 goes out without a number.",
-      "readOnly": "Only owners and admins can change this convention.",
+      "readOnly": "The firm’s owners and administrators choose its file names. If you need another format, ask one of them.",
       "example": "Example",
       "sample": {
         "document": "Services agreement",
@@ -8383,9 +8383,11 @@
         "matter_name_version_date": "Matter, name, version and date",
         "custom": "Custom"
       },
-      "order": "Elements, in order",
-      "documentStays": "The document name is always part of the file name: it cannot be removed.",
-      "available": "Elements you can add",
+      "customHint": "Pick the parts and their order.",
+      "choose": "How the documents are named",
+      "order": "Parts of the name, in order",
+      "documentStays": "The document name always goes in the file name: it cannot be removed.",
+      "available": "Parts you can add",
       "element": {
         "matter_number": "Matter number",
         "matter_name": "Matter name",
@@ -8393,7 +8395,7 @@
         "version": "Version",
         "date": "Date",
         "label": "Version label",
-        "initials": "Author’s initials"
+        "initials": "Initials of who made the version"
       },
       "up": "Up",
       "down": "Down",
@@ -8416,12 +8418,12 @@
         "isoCompact": "Year, month and day.",
         "dayMonthYearDashed": "Day, month and year, with hyphens."
       },
-      "restore": "Restore the included one",
+      "restore": "Back to “{name}”",
       "save": "Save",
       "saving": "Saving…",
-      "saved": "Convention saved",
-      "couldNotLoad": "load the file name convention",
-      "couldNotSave": "save the file name convention"
+      "saved": "File names saved",
+      "couldNotLoad": "load the file names",
+      "couldNotSave": "save the file names"
     }
   },
   "shared": {
