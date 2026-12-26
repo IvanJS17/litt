@@ -91,6 +91,17 @@ test("shows each change in its line, with its reason, and reports its height", a
     await expect(first.getByText("Importe acordado")).toBeVisible();
     await expect(second.locator("del")).toHaveCount(0);
     await expect(second.locator("ins")).toHaveText("o por correo");
+    // The reason comes before its change, to read and on screen.
+    for (const card of [first, second]) {
+        const reasonFirst = await card.evaluate((item) => {
+            const [reason, line] = [item.querySelector(".reason")!, item.querySelector(".line")!];
+            return {
+                read: (reason.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+                seen: reason.getBoundingClientRect().bottom <= line.getBoundingClientRect().top,
+            };
+        });
+        expect(reasonFirst).toEqual({ read: true, seen: true });
+    }
     await expect.poll(async () => (await hostLog(page)).heights.at(-1) ?? 0).toBeGreaterThan(0);
 });
 

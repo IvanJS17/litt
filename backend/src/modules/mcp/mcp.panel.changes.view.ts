@@ -19,9 +19,9 @@ export const CHANGES_PANEL_HTML = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LiTT</title>
 <style>
-:root{color-scheme:light dark;--lt-bg:#ecece6;--lt-sheet:#fbfbf9;--lt-field:#f4f4f0;--lt-text:#151a26;--lt-muted:#5d6169;--lt-line:#d9d9d5;--lt-focus:#965900;--lt-del:#e7000b;--lt-ins:#008236}
-:root[data-theme="dark"]{--lt-bg:#151a26;--lt-sheet:#1b202c;--lt-field:#2a2f3a;--lt-text:#ecece6;--lt-muted:#9b9d9f;--lt-line:#353a45;--lt-focus:#ffb21e;--lt-del:#ff8a8c;--lt-ins:#4ade80}
-@media (prefers-color-scheme:dark){:root:not([data-theme]){--lt-bg:#151a26;--lt-sheet:#1b202c;--lt-field:#2a2f3a;--lt-text:#ecece6;--lt-muted:#9b9d9f;--lt-line:#353a45;--lt-focus:#ffb21e;--lt-del:#ff8a8c;--lt-ins:#4ade80}}
+:root{color-scheme:light dark;--lt-bg:#ecece6;--lt-sheet:#fbfbf9;--lt-field:#f4f4f0;--lt-text:#151a26;--lt-muted:#5d6169;--lt-line:#d9d9d5;--lt-focus:#965900;--lt-del:#c10007;--lt-ins:#016630}
+:root[data-theme="dark"]{--lt-bg:#151a26;--lt-sheet:#1b202c;--lt-field:#2a2f3a;--lt-text:#ecece6;--lt-muted:#9b9d9f;--lt-line:#353a45;--lt-focus:#ffb21e;--lt-del:#fca5a5;--lt-ins:#6ee7b7}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--lt-bg:#151a26;--lt-sheet:#1b202c;--lt-field:#2a2f3a;--lt-text:#ecece6;--lt-muted:#9b9d9f;--lt-line:#353a45;--lt-focus:#ffb21e;--lt-del:#fca5a5;--lt-ins:#6ee7b7}}
 *{box-sizing:border-box}
 html{margin:0;padding:0;overflow:auto}
 body{margin:0;padding:12px;display:flow-root;background:var(--color-background-primary,var(--lt-bg));color:var(--color-text-primary,var(--lt-text));font-family:var(--font-sans,Inter,system-ui,sans-serif);font-size:var(--font-text-md-size,14px);line-height:1.5;overflow-wrap:anywhere}
@@ -32,14 +32,15 @@ h1{font-family:Newsreader,Georgia,serif;font-size:var(--font-heading-md-size,18p
 .note{margin:0 0 10px}
 ul{list-style:none}
 .card{margin:0 0 8px;padding:8px;border-radius:var(--border-radius-xl,12px);border:1px solid var(--color-border-tertiary,var(--lt-line));background:var(--color-background-secondary,var(--lt-sheet))}
-.number{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;margin:0 0 6px;padding:0 4px;border-radius:999px;background:var(--color-background-tertiary,var(--lt-field));color:var(--color-text-secondary,var(--lt-muted));font-size:11px;font-weight:var(--font-weight-medium,500);line-height:1}
-.line{padding:8px 12px;border-radius:var(--border-radius-md,6px);background:var(--color-background-tertiary,var(--lt-field));white-space:pre-wrap;line-height:1.65}
+li.card{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}
+.number{display:inline-flex;flex:none;align-items:center;justify-content:center;min-width:18px;height:18px;margin:2px 0 0;padding:0 4px;border-radius:999px;box-shadow:inset 0 0 0 1px currentColor;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 40%,transparent);color:var(--color-text-secondary,var(--lt-muted));font-size:11px;font-weight:var(--font-weight-medium,500);line-height:1}
+.line{flex:0 0 100%;margin:0;padding:8px 12px;border-radius:var(--border-radius-md,6px);background:var(--color-background-tertiary,var(--lt-field));white-space:pre-line;line-height:1.65}
 .context{color:var(--color-text-secondary,var(--lt-muted))}
 del{color:var(--lt-del);text-decoration:line-through}
 ins{color:var(--lt-ins);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 del+ins{margin-left:.3em}
-.reason{margin:6px 4px 0;font-family:Newsreader,Georgia,serif;font-size:14px;color:var(--color-text-secondary,var(--lt-muted))}
-.clipped{margin:6px 4px 0}
+.reason{flex:1 1 0;min-width:0;margin:0;font-family:Newsreader,Georgia,serif;font-size:14px;color:var(--color-text-secondary,var(--lt-muted))}
+.clipped{flex:0 0 100%;margin:0}
 .foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0 0}
 button{font:inherit;font-size:var(--font-text-sm-size,13px);cursor:pointer;padding:4px 14px;color:inherit;background:var(--color-background-secondary,var(--lt-sheet));border:1px solid var(--color-border-primary,var(--lt-line));border-radius:999px}
 button:disabled{cursor:default;opacity:.55}
@@ -235,18 +236,18 @@ function card(change, status, t) {
   number.setAttribute("aria-hidden", "true");
   item.appendChild(number);
   item.appendChild(el("span", "sr", fill(t.change, { n: change.number })));
-  var line = el("p", "line");
-  if (change.context_before) line.appendChild(el("span", "context", change.context_before));
-  if (change.deleted_text) line.appendChild(el("del", "", change.deleted_text));
-  if (change.inserted_text) line.appendChild(el("ins", "", change.inserted_text));
-  if (change.context_after) line.appendChild(el("span", "context", change.context_after));
-  item.appendChild(line);
   if (change.reason) {
     var reason = el("p", "reason");
     reason.appendChild(el("span", "sr", t.reason));
     reason.appendChild(document.createTextNode(change.reason));
     item.appendChild(reason);
   }
+  var line = el("p", "line");
+  if (change.context_before) line.appendChild(el("span", "context", change.context_before));
+  if (change.deleted_text) line.appendChild(el("del", "", change.deleted_text));
+  if (change.inserted_text) line.appendChild(el("ins", "", change.inserted_text));
+  if (change.context_after) line.appendChild(el("span", "context", change.context_after));
+  item.appendChild(line);
   if (change.clipped) item.appendChild(el("p", "clipped muted", t.clipped));
   return item;
 }
