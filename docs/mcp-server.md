@@ -718,7 +718,9 @@ when the decision ends and when the list is loaded again.
 * **Everything that would close is in sight.** When `also_closed` names a change that is not loaded, or is clipped,
   there is no «Confirmar»: the panel says so and offers to load more, or to decide it in LiTT.
 * **One decision at a time.** While one is on its way every decision button is disabled, the card or row that asked
-  says so, and a double click sends one call.
+  says so, and a double click sends one call. A confirmation that is open is answered («Confirmar» or «Cancelar»)
+  before another decision is asked for: until then the decision buttons of every card and of the row of several are
+  disabled.
 * **After deciding, the server says what is pending.** After a successful step 2 the panel asks for the first page
   again (`review_document_changes` without cursor) and says in one line (`role="status"`, which takes the focus) how
   many were accepted or rejected, how many more closed and the new version. When that page cannot be loaded, no card

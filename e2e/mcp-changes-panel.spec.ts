@@ -242,7 +242,7 @@ test("accepts one change with one click, then shows the list the server gives an
     await view.getByRole("button", { name: "Aceptar cambio 1" }).click();
 
     const status = view.locator("#status");
-    await expect(status).toHaveText("Aceptaste 1 cambio. Versión nueva: 5.");
+    await expect(status).toHaveText("Aceptaste 1 cambio. Se guardó como versión 5.");
     await expect(status).toHaveAttribute("role", "status");
     await expect(status).toBeFocused();
     await expect(view.getByRole("listitem")).toHaveCount(1);
@@ -265,24 +265,50 @@ test("asks again before a rejection that would close other changes, and names an
 
     await view.getByRole("button", { name: "Rechazar cambio 1" }).click();
 
-    await expect(first.getByText("Esta decisión también cerraría, como rechazado, el cambio 2.")).toBeFocused();
-    await expect(second.getByText("También se cerraría")).toBeVisible();
+    await expect(first.getByText("Con esto, el cambio 2 también quedará rechazado.")).toBeFocused();
+    await expect(second.getByText("También quedaría rechazado")).toBeVisible();
     await expect(second).toHaveClass("card also");
     await expect(first).toHaveClass("card");
     expect((await hostLog(page)).calls).toEqual([ask("reject", ["edit-1"])]);
 
     await first.getByRole("button", { name: "Cancelar" }).click();
 
-    await expect(view.getByText("También se cerraría")).toHaveCount(0);
+    await expect(view.getByText("También quedaría rechazado")).toHaveCount(0);
     await expect(view.getByRole("button", { name: "Aceptar cambio 1" })).toBeFocused();
     expect((await hostLog(page)).calls).toEqual([ask("reject", ["edit-1"])]);
 
     await view.getByRole("button", { name: "Rechazar cambio 1" }).click();
     await first.getByRole("button", { name: "Confirmar" }).click();
 
-    await expect(view.locator("#status")).toHaveText("Rechazaste 1 cambio. Se cerró 1 cambio más como rechazado. Versión nueva: 5.");
+    await expect(view.locator("#status")).toHaveText("Rechazaste 1 cambio. Se cerró 1 cambio más como rechazado. Se guardó como versión 5.");
     await expect(view.getByText("No hay cambios pendientes.")).toBeVisible();
     expect((await hostLog(page)).calls).toEqual([ask("reject", ["edit-1"]), ask("reject", ["edit-1"]), ask("reject", ["edit-1"], PERMIT), reload]);
+});
+
+test("takes no other decision while a confirmation is open, until it is confirmed or cancelled", async ({ page }) => {
+    const view = await show(page, result([change(1), change(2), change(3)]), [plan("reject", ["edit-1"], [{ number: 2, edit_id: "edit-2" }])]);
+    const first = view.getByRole("listitem").nth(0);
+    const others = [
+        view.getByRole("button", { name: "Aceptar cambio 3" }),
+        view.getByRole("button", { name: /^Aceptar estos 3/ }),
+        view.getByRole("button", { name: /^Rechazar estos 3/ }),
+    ];
+    const question = first.getByText("Con esto, el cambio 2 también quedará rechazado.");
+
+    await view.getByRole("button", { name: "Rechazar cambio 1" }).click();
+    await expect(question).toBeVisible();
+
+    for (const other of others) {
+        await expect(other).toBeDisabled();
+        await other.click({ force: true });
+    }
+    await expect(question).toBeVisible();
+    await expect(first.getByRole("button", { name: "Confirmar" })).toBeEnabled();
+    expect((await hostLog(page)).calls).toEqual([ask("reject", ["edit-1"])]);
+
+    await first.getByRole("button", { name: "Cancelar" }).click();
+
+    for (const other of others) await expect(other).toBeEnabled();
 });
 
 test("offers no confirmation while a change that would close is not on screen, and offers to load it", async ({ page }) => {
@@ -294,14 +320,17 @@ test("offers no confirmation while a change that would close is not on screen, a
 
     await view.getByRole("button", { name: "Rechazar cambio 1" }).click();
 
-    await expect(first.getByText("Esta decisión cerraría cambios que aún no se ven aquí.")).toBeVisible();
+    await expect(first.getByText("Con esto también se rechazarían cambios que todavía no aparecen aquí.")).toBeVisible();
     await expect(view.getByRole("button", { name: "Confirmar" })).toHaveCount(0);
+    // One button to load more, the one of the question: the foot keeps only the count.
+    await expect(view.getByRole("button", { name: "Cargar más" })).toHaveCount(1);
+    await expect(view.getByText("2 de 3")).toBeVisible();
 
     await first.getByRole("button", { name: "Cargar más" }).click();
 
-    await expect(first.getByText("Esta decisión también cerraría, como rechazado, el cambio 3.")).toBeVisible();
+    await expect(first.getByText("Con esto, el cambio 3 también quedará rechazado.")).toBeVisible();
     await expect(first.getByRole("button", { name: "Confirmar" })).toBeVisible();
-    await expect(view.getByRole("listitem").nth(2).getByText("También se cerraría")).toBeVisible();
+    await expect(view.getByRole("listitem").nth(2).getByText("También quedaría rechazado")).toBeVisible();
 });
 
 test("offers no confirmation when a change that would close is not shown whole", async ({ page }) => {
@@ -321,7 +350,7 @@ test("says which change goes first, and leaves the one asked for pending with it
 
     await view.getByRole("button", { name: "Aceptar cambio 2" }).click();
 
-    await expect(second.getByText("Antes hay que decidir el cambio 1: lo que pides aceptar se hizo sobre su texto.")).toBeFocused();
+    await expect(second.getByText("Primero decide el cambio 1: este cambio se hizo sobre su texto.")).toBeFocused();
     await expect(second.getByRole("button", { name: "Aceptar cambio 2" })).toBeEnabled();
     await expect(second.getByRole("button", { name: "Rechazar cambio 2" })).toBeEnabled();
     await expect(view.getByText("A sentence of the server")).toHaveCount(0);
@@ -333,17 +362,17 @@ test("decides up to twenty changes shown whole, in order, after a second click",
     const changes = Array.from({ length: 23 }, (_, index) => ({ ...change(index + 1), ...(index === 2 ? { clipped: true } : {}) }));
     const ids = changes.filter((c) => c.number !== 3).slice(0, 20).map((c) => c.edit_id);
     const view = await show(page, result(changes), [plan("accept", ids), decided("accept", 20, { remaining_pending: 3 }), later([change(1)])]);
-    await expect(view.getByRole("listitem").nth(2).getByText("Se ve y se decide completo en LiTT.")).toBeVisible();
+    await expect(view.getByRole("listitem").nth(2).getByText("Revísalo y decídelo en LiTT.")).toBeVisible();
     await expect(view.getByRole("listitem").nth(2).getByRole("button")).toHaveCount(0);
 
     await view.getByRole("button", { name: "Aceptar estos 20" }).click();
 
-    await expect(view.getByText("Vas a aceptar 20 cambios: 1, 2 y del 4 al 21.")).toBeFocused();
+    await expect(view.getByText("Vas a aceptar los cambios 1, 2 y del 4 al 21.")).toBeFocused();
     expect((await hostLog(page)).calls).toEqual([ask("accept", ids)]);
 
     await view.getByRole("button", { name: "Confirmar" }).click();
 
-    await expect(view.locator("#status")).toHaveText("Aceptaste 20 cambios. Versión nueva: 5.");
+    await expect(view.locator("#status")).toHaveText("Aceptaste 20 cambios. Se guardó como versión 5.");
     expect((await hostLog(page)).calls).toEqual([ask("accept", ids), ask("accept", ids, PERMIT), reload]);
 });
 
@@ -374,7 +403,7 @@ test("gives no button to a person who may not decide, and says so", async ({ pag
 test("gives no button where the application cannot call tools, and says what to do", async ({ page }) => {
     const view = await show(page, result([change(1), change(2)]), [], {});
 
-    await expect(view.getByText("Para aceptar o rechazar, pídeselo a tu aplicación.")).toBeVisible();
+    await expect(view.getByText("Para aceptar o rechazar, pídelo en la conversación.")).toBeVisible();
     await expect(view.getByRole("listitem")).toHaveCount(2);
     await expect(view.getByRole("button")).toHaveCount(0);
 });
@@ -421,7 +450,7 @@ test("never sends a decision again when it gets no answer: it loads the list and
     expect((await hostLog(page)).calls).toHaveLength(2);
     await page.clock.fastForward(2_000);
 
-    await expect(view.locator("#status")).toHaveText("No se supo si se guardó tu decisión. La lista ya está al día.");
+    await expect(view.locator("#status")).toHaveText("No se pudo confirmar si se guardó tu decisión. La lista ya está al día.");
     expect((await hostLog(page)).calls).toEqual([ask("accept", ["edit-1"]), ask("accept", ["edit-1"], PERMIT), reload]);
 });
 

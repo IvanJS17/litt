@@ -48,15 +48,15 @@ del+ins{margin-left:.3em}
 .actions{display:flex;flex:0 0 100%;flex-wrap:wrap;align-items:center;gap:8px}
 .bar{margin:0 0 10px}
 .say{flex:0 0 100%;margin:0}
-li.card.also{border:2px dashed var(--color-text-primary,var(--lt-text))}
+li.card.also{padding:7px;border:2px dashed var(--color-text-primary,var(--lt-text))}
 .tag{flex:0 0 100%;margin:0;font-size:12px;font-weight:var(--font-weight-medium,500)}
 .status{margin:0 0 10px}
 .status:empty{margin:0}
 .foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0 0}
 button{font:inherit;font-size:var(--font-text-sm-size,13px);cursor:pointer;padding:4px 14px;color:inherit;background:var(--color-background-secondary,var(--lt-sheet));border:1px solid var(--color-border-primary,var(--lt-line));border-radius:999px}
 button.primary{color:var(--color-text-inverse,var(--lt-bg));background:var(--color-background-inverse,var(--lt-text));border-color:var(--color-background-inverse,var(--lt-text))}
-button:disabled{cursor:default;opacity:.55}
-button.running:disabled{opacity:.8}
+button:disabled{cursor:default;opacity:1;color:var(--color-text-secondary,var(--lt-muted));background:transparent;border-color:var(--color-border-tertiary,var(--lt-line))}
+button.running:disabled{cursor:progress;opacity:1;color:var(--color-text-inverse,var(--lt-bg));background:var(--color-background-inverse,var(--lt-text));border-color:var(--color-background-inverse,var(--lt-text))}
 button:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--color-ring-primary,var(--lt-focus));outline-offset:2px}
 details{margin:12px 0 0}
 summary{cursor:pointer}
@@ -113,15 +113,15 @@ var TEXT = {
     pendingOne: "1 cambio pendiente",
     pending: "{n} cambios pendientes",
     none: "No hay cambios pendientes.",
-    noneLeft: "No quedan cambios después de este punto. Pide a tu aplicación verlos desde el principio.",
+    noneLeft: "No quedan cambios después de este punto. Pide en la conversación verlos desde el principio.",
     viewOnly: "Puedes ver estos cambios, pero no decidirlos aquí.",
     change: "Cambio {n}",
     reason: "Motivo: ",
-    clipped: "Este cambio es más largo. Se ve completo en LiTT.",
+    clipped: "Este cambio no cabe completo aquí. Se ve entero en LiTT.",
     count: "{n} de {m}",
     more: "Cargar más",
     loadingMore: "Cargando…",
-    askMore: "Para ver los demás, pídeselos a tu aplicación.",
+    askMore: "Para ver los demás, pídelos en la conversación.",
     moreFailed: "No se pudieron cargar más cambios.",
     retry: "Reintentar",
     accept: "Aceptar",
@@ -137,25 +137,25 @@ var TEXT = {
     acceptMany: "Aceptar estos {n}",
     rejectMany: "Rechazar estos {n}",
     manyName: "{label}: cambios {list}",
-    willAccept: "Vas a aceptar {n} cambios: {list}.",
-    willReject: "Vas a rechazar {n} cambios: {list}.",
-    askToDecide: "Para aceptar o rechazar, pídeselo a tu aplicación.",
-    clippedDecide: "Este cambio es más largo. Se ve y se decide completo en LiTT.",
-    alsoOne: "Esta decisión también cerraría, como rechazado, el cambio {list}.",
-    alsoMany: "Esta decisión también cerraría, como rechazados, los cambios {list}.",
-    alsoTag: "También se cerraría",
-    alsoUnseen: "Esta decisión cerraría cambios que aún no se ven aquí.",
+    willAccept: "Vas a aceptar los cambios {list}.",
+    willReject: "Vas a rechazar los cambios {list}.",
+    askToDecide: "Para aceptar o rechazar, pídelo en la conversación.",
+    clippedDecide: "Este cambio no cabe completo aquí. Revísalo y decídelo en LiTT.",
+    alsoOne: "Con esto, el cambio {list} también quedará rechazado.",
+    alsoMany: "Con esto, los cambios {list} también quedarán rechazados.",
+    alsoTag: "También quedaría rechazado",
+    alsoUnseen: "Con esto también se rechazarían cambios que todavía no aparecen aquí.",
     decideInLitt: "Decídelo en LiTT.",
-    waitsOne: "Antes hay que decidir el cambio {list}: lo que pides aceptar se hizo sobre su texto.",
-    waitsMany: "Antes hay que decidir los cambios {list}: lo que pides aceptar se hizo sobre su texto.",
-    waitsUnseen: "Antes hay que decidir un cambio que aún no se ve aquí.",
-    waitsClipped: "Lo que va primero es más largo de lo que se ve aquí: decídelo en LiTT.",
-    expired: "El permiso venció y no se guardó nada. Vuelve a elegir.",
-    silent: "La aplicación no contestó. No se guardó nada.",
+    waitsOne: "Primero decide el cambio {list}: este cambio se hizo sobre su texto.",
+    waitsMany: "Primero decide los cambios {list}: este cambio se hizo sobre su texto.",
+    waitsUnseen: "Primero hay que decidir un cambio que todavía no aparece aquí.",
+    waitsClipped: "El cambio que va primero no cabe completo aquí: decídelo en LiTT.",
+    expired: "La confirmación caducó y no se guardó nada. Vuelve a decidir.",
+    silent: "No hubo respuesta. No se guardó nada.",
     refused: "No se pudo completar la decisión.",
     changed: "La lista cambió. Tu decisión no se aplicó.",
     moved: "El documento cambió.",
-    unknownOutcome: "No se supo si se guardó tu decisión.",
+    unknownOutcome: "No se pudo confirmar si se guardó tu decisión.",
     upToDate: "La lista ya está al día.",
     reloadFailed: "No se pudo volver a cargar la lista.",
     acceptedOne: "Aceptaste 1 cambio.",
@@ -164,7 +164,7 @@ var TEXT = {
     rejected: "Rechazaste {n} cambios.",
     closedOne: "Se cerró 1 cambio más como rechazado.",
     closed: "Se cerraron {n} cambios más como rechazados.",
-    newVersion: "Versión nueva: {n}.",
+    newVersion: "Se guardó como versión {n}.",
     cannot: {
       forbidden: "No tienes permiso para decidir cambios en este asunto.",
       insufficient_scope: "Esta conexión no tiene permiso para decidir cambios.",
@@ -300,6 +300,8 @@ var state = {
   lastCode: "",
   // What takes the focus after the next render
   focus: null,
+  // A decision drew its own button to load more in this render: the foot draws none
+  zoneMore: false,
   // What the person decided in this panel, for the notice to the model
   totals: { accepted: 0, rejected: 0, closed: 0 }
 };
@@ -396,6 +398,11 @@ function isBusy() {
   return state.reloading || (!!d && (d.stage === "planning" || d.stage === "writing"));
 }
 
+// No other decision is asked for while one is on its way or a confirmation waits for its answer.
+function decisionsHeld() {
+  return isBusy() || (!!state.decision && state.decision.stage === "confirm");
+}
+
 function canDecide() {
   return !!state.data.can_resolve && !!state.capabilities.serverTools && !state.denied && !state.stale;
 }
@@ -451,6 +458,7 @@ function sentence(content, focus) {
 
 // "asked" is true for the button a decision shows: the focus then returns to what the decision says.
 function loadMoreButton(t, asked) {
+  if (asked) state.zoneMore = true;
   var label = state.more === "loading" ? t.loadingMore : state.more === "failed" ? t.retry : t.more;
   return button(label, function () { loadMore(asked); }, { disabled: state.more === "loading" || isBusy() });
 }
@@ -520,7 +528,7 @@ function decisionZone(className, where, ids, t) {
     var name = running
       ? null
       : many ? fill(t.manyName, { label: label, list: listed(numbersOf(ids), t) }) : fill(accepting ? t.acceptName : t.rejectName, { n: number });
-    var control = button(label, function () { decide(action, ids, where); }, { primary: accepting, name: name, disabled: isBusy(), focus: action + ":" + where });
+    var control = button(label, function () { decide(action, ids, where); }, { primary: accepting && !many, name: name, disabled: decisionsHeld(), focus: action + ":" + where });
     if (running) control.classList.add("running");
     zone.appendChild(control);
   });
@@ -570,7 +578,7 @@ function footer(t) {
     problem.setAttribute("role", "status");
     foot.appendChild(problem);
   }
-  foot.appendChild(loadMoreButton(t));
+  if (!state.zoneMore) foot.appendChild(loadMoreButton(t));
   return foot;
 }
 
@@ -597,6 +605,7 @@ function renderView(t) {
   var status = document.getElementById("status");
   head.textContent = "";
   body.textContent = "";
+  state.zoneMore = false;
   var said = state.phase === "ready" ? statusText(t) : "";
   // Written only when it changes: the same words again would be announced again.
   if (status.textContent !== said) status.textContent = said;
@@ -758,7 +767,7 @@ function answerOf(error, result) {
 
 // Step 1: it changes nothing and says what the decision would do.
 function decide(action, ids, where) {
-  if (isBusy()) return;
+  if (decisionsHeld()) return;
   var d = { action: action, ids: ids.slice(), where: where, stage: "planning", also: [], document: state.data.document };
   state.decision = d;
   state.status = null;
