@@ -180,7 +180,7 @@ not Word's: the prompt tells the model to update those.
 
 A paragraph proposed as inserted or deleted is a **container**: it is decided by the id of its paragraph
 mark, and deciding it decides only what is its own (`resolveContainer`, `lib/docxTrackedChanges.ts`). Both
-decision routes (the web card, `documents.edits.ts`, and the batch of the connected tools,
+decision routes (the web card, `documents.edits.ts`, and the connected tools' decisions and withdrawals,
 `documents.editResolution.ts`) give the resolver the ids of the document's other pending changes, one list per change
 (`del_w_id` / `ins_w_id` of each `pending` row that is not being decided).
 

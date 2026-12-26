@@ -83,8 +83,8 @@ Sections below that say a PR is pending or a test is flaky were written before t
 
 ## Rejecting an insertion that has changes made on it (2026-12-25)
 
-**Open** (the rule is in [document-editing.md](document-editing.md), «Rejecting an insertion that has changes made
-on it»):
+**Open** (the rules are in [document-editing.md](document-editing.md), «Rejecting an insertion that has changes made
+on it» and «Accepting a change made on a pending insertion»):
 
 - a document where a change made on a still pending insertion was already accepted is not repaired: its words read
   as text of their own and stay if the insertion is rejected;

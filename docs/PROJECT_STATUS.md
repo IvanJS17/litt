@@ -37,8 +37,10 @@
   shared proxy answer as before; `/`, `/login`, `/privacidad`, `/terminos`, `/help` and the Word manifest answer
   200, and so do `og.png` and one picture of the start page. Not checked: any signed-in flow, and a rejection
   from the web card or from a real connected application.
-- **Merged and not deployed:** nothing that runs in production; the change that updates this file touches
-  documents only.
+- **Merged and not deployed:** #703, a change made on the words of a still pending insertion is accepted after that
+  insertion or together with it: accepted first, the web card and `resolve_document_changes` refuse it, write
+  nothing and say which change to decide first (`decide_first`)
+  ([`document-editing.md`](document-editing.md), «Accepting a change made on a pending insertion»). No migration.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
