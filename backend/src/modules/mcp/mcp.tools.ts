@@ -59,6 +59,8 @@ export class McpToolError extends Error {
         readonly suggestedAction?: string,
         /** A refusal that is only about timing: the same call may work later. */
         readonly retry?: { retryAfterSeconds: number },
+        /** `edit_ids`: the changes the refusal is about, for a panel to point at without reading the message. */
+        readonly data?: { edit_ids?: readonly string[] },
     ) {
         super(message);
         this.name = "McpToolError";
@@ -180,6 +182,7 @@ export function failureOutput(
     detail: string,
     suggestedAction?: string,
     retry?: { retryAfterSeconds: number },
+    data?: McpToolError["data"],
 ): McpToolOutput {
     return {
         isError: true,
@@ -191,6 +194,7 @@ export function failureOutput(
                     detail,
                     ...(suggestedAction ? { suggested_action: suggestedAction } : {}),
                     ...(retry ? { retryable: true, retry_after_seconds: retry.retryAfterSeconds } : {}),
+                    ...data,
                 }),
             },
         ],
@@ -331,7 +335,7 @@ async function runToolInPrincipal(tool: AnyMcpTool, principal: McpPrincipal, arg
         }
         if (error instanceof McpToolError) {
             await finish("error", error.code);
-            return failureOutput(error.code, error.message, error.suggestedAction, error.retry);
+            return failureOutput(error.code, error.message, error.suggestedAction, error.retry, error.data);
         }
         reportError(error, { tags: { component: "mcp", operation: "mcp.tool" }, extra: { tool: tool.name } });
         await finish("error", "internal_error");

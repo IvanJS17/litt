@@ -59,6 +59,7 @@ vi.mock("../../../lib/trainingRelease", () => ({
 }));
 
 import { MCP_TOOLS } from "../mcp.catalog";
+import { fitChange } from "../mcp.tools.documentChanges";
 import { registerMcpTools, runMcpTool, type AnyMcpTool } from "../mcp.tools";
 import { signTicket } from "../mcp.tickets";
 import type { McpPrincipal } from "../mcp.principal";
@@ -500,6 +501,18 @@ describe("who may", () => {
         expect(registered).toContain("review_document_changes");
         expect(registered).not.toContain("edit_document");
         expect(registered).not.toContain("resolve_document_changes");
+    });
+});
+
+describe("a change cut to a budget", () => {
+    it("never cuts by a negative remainder, and never counts less than what travels, when the budget is under the reason", () => {
+        const change = { edit_id: E1, deleted_text: "trescientos", inserted_text: "quinientos", reason: "Importe acordado" };
+
+        const fitted = fitChange(change, change.reason.length - 6);
+
+        expect(fitted.shown).toEqual({ ...change, deleted_text: "", inserted_text: "" });
+        expect(fitted.chars).toBe(change.reason.length);
+        expect(fitted.total).toBe("trescientos".length + "quinientos".length + change.reason.length);
     });
 });
 

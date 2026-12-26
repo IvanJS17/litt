@@ -233,9 +233,9 @@ export interface DocxEditSummary {
     /** cleanCopy: how many tracked changes and comments the copy lost. */
     accepted?: number;
     commentsRemoved?: number;
-    /** comments: the list, and whether it is all of them. */
     /** «around»: one entry per change asked about, null where there is none to give. */
     around?: (AroundText | null)[];
+    /** comments: the list, and whether it is all of them. */
     commentList?: DocxComment[];
     commentListComplete?: boolean;
     /** export: what the file that was made carries. */
