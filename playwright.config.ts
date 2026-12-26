@@ -10,6 +10,7 @@ const SYNTHETIC_SPECS = [
     /auth-layout\.spec\.ts/,
     /i18n-request-locale\.spec\.ts/,
     /landing\.spec\.ts/,
+    /mcp-changes-panel\.spec\.ts/,
     /lote2-acabado\.spec\.ts/,
     /tabular-chat-lifecycle\.spec\.ts/,
     /settings-search-latency\.spec\.ts/,
