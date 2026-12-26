@@ -5298,6 +5298,38 @@ export async function saveOrgSplitClasses(
     });
 }
 
+/** The person's own file name convention (Settings > File names). */
+export async function getUserDownloadNaming(): Promise<import("@mike/contracts").DownloadNamingSettings> {
+    return apiRequest("settings.download_naming", "/user/download-naming");
+}
+
+/** Save the convention, or `null` to restore the included one. */
+export async function saveUserDownloadNaming(
+    naming: import("@mike/contracts").DownloadNaming | null,
+): Promise<import("@mike/contracts").DownloadNamingSettings> {
+    return apiRequest("settings.download_naming", "/user/download-naming", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ naming }),
+    });
+}
+
+/** The firm's convention; any member reads it, owners and admins save it. */
+export async function getOrgDownloadNaming(orgId: string): Promise<import("@mike/contracts").DownloadNamingSettings> {
+    return apiRequest("settings.download_naming", `/orgs/${encodeURIComponent(orgId)}/download-naming`);
+}
+
+export async function saveOrgDownloadNaming(
+    orgId: string,
+    naming: import("@mike/contracts").DownloadNaming | null,
+): Promise<import("@mike/contracts").DownloadNamingSettings> {
+    return apiRequest("settings.download_naming", `/orgs/${encodeURIComponent(orgId)}/download-naming`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ naming }),
+    });
+}
+
 // ---------------------------------------------------------------------------
 // Chat
 // ---------------------------------------------------------------------------

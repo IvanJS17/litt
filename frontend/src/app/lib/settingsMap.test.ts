@@ -124,11 +124,11 @@ describe("every tab has a home, a group, a name and a help text", () => {
         for (const tab of SETTINGS_TABS) {
             expect(SETTINGS_TAB_ICONS[tab.icon], `${tab.home}/${tab.id}`).toBeDefined();
         }
-        for (const id of ["scan-reading", "training", "privacy-data", "storage"]) {
+        for (const id of ["scan-reading", "training", "privacy-data", "storage", "file-names"]) {
             expect(firmTab(id).icon).toBe(personalTab(id).icon);
         }
-        expect(SETTINGS_TABS.filter((tab) => tab.home === "personal")).toHaveLength(19);
-        expect(SETTINGS_TABS.filter((tab) => tab.home === "firm")).toHaveLength(10);
+        expect(SETTINGS_TABS.filter((tab) => tab.home === "personal")).toHaveLength(20);
+        expect(SETTINGS_TABS.filter((tab) => tab.home === "firm")).toHaveLength(11);
     });
 
     it("has each id once per home", () => {
@@ -241,6 +241,7 @@ describe("what reads the map", () => {
             "training",
             "audit",
             "storage",
+            "file-names",
         ]);
         expect(ids("firm", "owner")).toContain("privacy-data");
         expect(ids("personal", null)).not.toContain("beta-stats");

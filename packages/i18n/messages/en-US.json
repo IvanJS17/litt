@@ -7807,6 +7807,11 @@
         "title": "Storage",
         "description": "How much of your storage space is in use.",
         "keywords": "storage|space|quota|limit|usage|capacity|disk|gb|full|files|documents|how much"
+      },
+      "fileNames": {
+        "title": "File name convention",
+        "description": "Choose how the files you download from your personal space are named.",
+        "keywords": "file name|rename|download|naming convention|version|date"
       }
     },
     "security": {
@@ -8074,6 +8079,10 @@
         "connectedApps": {
           "title": "Connected apps",
           "help": "The AI apps, like Claude or ChatGPT, that you let into your LiTT account. See how to connect them, what they can do, and cut their access."
+        },
+        "fileNames": {
+          "title": "File names",
+          "help": "Choose how the files that leave LiTT are named."
         }
       },
       "firmTab": {
@@ -8116,6 +8125,10 @@
         "whatsapp": {
           "title": "WhatsApp",
           "help": "Link the firm's WhatsApp number and assign its client groups to a matter."
+        },
+        "fileNames": {
+          "title": "File names",
+          "help": "Choose how the files that leave the firm’s space are named."
         }
       },
       "personalBanner": "These settings are yours. Your firm’s are in <link>Firm settings →</link>",
@@ -8346,6 +8359,68 @@
       "fullBodyPersonal": "New files can't be uploaded. Everything you have stays available. To free space, delete documents or earlier versions you no longer need.",
       "fullBodyFirm": "New files can't be uploaded in the firm. Everything stored stays available. To free space, delete documents or earlier versions the firm no longer needs.",
       "loadAction": "load the storage use"
+    },
+    "downloadNaming": {
+      "title": "File names",
+      "personalIntro": "How files are named when they leave your personal space. In a firm’s space, the firm’s convention is used.",
+      "orgIntro": "How files are named when they leave this firm’s space, for everyone who works there.",
+      "appliesTo": "It applies to every file you download from LiTT and to those a connected app takes out when you do not ask it for a name.",
+      "firstVersion": "Version 1 goes out without a number.",
+      "readOnly": "Only owners and admins can change this convention.",
+      "example": "Example",
+      "sample": {
+        "document": "Services agreement",
+        "matter": "Alpha",
+        "label": "Sent",
+        "author": "Ana Prueba"
+      },
+      "preset": {
+        "name": "Name",
+        "name_version": "Name and version",
+        "name_version_date": "Name, version and date",
+        "date_name_version": "Date, name and version",
+        "matter_name_version_date": "Matter, name, version and date",
+        "custom": "Custom"
+      },
+      "order": "Elements, in order",
+      "documentStays": "The document name is always part of the file name: it cannot be removed.",
+      "available": "Elements you can add",
+      "element": {
+        "matter_number": "Matter number",
+        "matter_name": "Matter name",
+        "document": "Document name",
+        "version": "Version",
+        "date": "Date",
+        "label": "Version label",
+        "initials": "Author’s initials"
+      },
+      "up": "Up",
+      "down": "Down",
+      "remove": "Remove",
+      "moveUp": "Move {name} up",
+      "moveDown": "Move {name} down",
+      "removeNamed": "Remove {name}",
+      "addNamed": "Add {name}",
+      "separator": "Separator",
+      "separatorHelp": "Goes between the parts of the name.",
+      "separatorName": {
+        "underscore": "Underscore ( _ )",
+        "hyphen": "Hyphen ( - )",
+        "space": "Space"
+      },
+      "dateFormat": "Date format",
+      "dateName": {
+        "dayMonthYear": "Day, month and year.",
+        "isoDashed": "Year, month and day, with hyphens.",
+        "isoCompact": "Year, month and day.",
+        "dayMonthYearDashed": "Day, month and year, with hyphens."
+      },
+      "restore": "Restore the included one",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Convention saved",
+      "couldNotLoad": "load the file name convention",
+      "couldNotSave": "save the file name convention"
     }
   },
   "shared": {

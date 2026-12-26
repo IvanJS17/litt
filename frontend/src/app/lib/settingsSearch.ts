@@ -300,6 +300,15 @@ function buildEntries(t: Translate): SettingsSearchEntry[] {
             href: "/settings/scan-reading",
         },
         {
+            id: "file-names",
+            tabId: "file-names",
+            tab: t("settings.map.tab.fileNames.title"),
+            title: t("settings.searchIndex.fileNames.title"),
+            description: t("settings.searchIndex.fileNames.description"),
+            keywords: keywordList(t("settings.searchIndex.fileNames.keywords")),
+            href: "/settings/file-names",
+        },
+        {
             id: "split-classes",
             tabId: "scan-reading",
             tab: t("settings.map.tab.scanReading.title"),

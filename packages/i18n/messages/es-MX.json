@@ -7807,6 +7807,11 @@
         "title": "Almacenamiento",
         "description": "Cuánto de tu espacio de almacenamiento está en uso.",
         "keywords": "almacenamiento|espacio|cuota|límite|uso|capacidad|disco|gb|lleno|archivos|documentos|cuánto"
+      },
+      "fileNames": {
+        "title": "Convención de nombres de archivo",
+        "description": "Elige cómo se llaman los archivos que descargas de tu espacio personal.",
+        "keywords": "nombre de archivo|renombrar|descargar|convención|versión|fecha"
       }
     },
     "security": {
@@ -8074,6 +8079,10 @@
         "connectedApps": {
           "title": "Aplicaciones conectadas",
           "help": "Las apps de IA, como Claude o ChatGPT, a las que le diste acceso a tu cuenta de LiTT. Aquí ves cómo conectarlas, qué pueden hacer y puedes cortar el acceso."
+        },
+        "fileNames": {
+          "title": "Nombres de archivo",
+          "help": "Elige cómo se llaman los archivos que salen de LiTT."
         }
       },
       "firmTab": {
@@ -8116,6 +8125,10 @@
         "whatsapp": {
           "title": "WhatsApp",
           "help": "Vincula el número de WhatsApp del despacho y asigna sus grupos de clientes a un asunto."
+        },
+        "fileNames": {
+          "title": "Nombres de archivo",
+          "help": "Elige cómo se llaman los archivos que salen del espacio del despacho."
         }
       },
       "personalBanner": "Estos ajustes son tuyos. Lo de tu despacho está en <link>Ajustes del despacho →</link>",
@@ -8346,6 +8359,68 @@
       "fullBodyPersonal": "No se pueden subir archivos nuevos. Todo lo que tienes sigue disponible. Para liberar espacio, borra los documentos o las versiones anteriores que ya no necesites.",
       "fullBodyFirm": "No se pueden subir archivos nuevos en el despacho. Todo lo guardado sigue disponible. Para liberar espacio, borra los documentos o las versiones anteriores que el despacho ya no necesite.",
       "loadAction": "cargar el uso del almacenamiento"
+    },
+    "downloadNaming": {
+      "title": "Nombres de archivo",
+      "personalIntro": "Cómo se llaman los archivos que salen de tu espacio personal. En el espacio de un despacho se usa la convención del despacho.",
+      "orgIntro": "Cómo se llaman los archivos que salen del espacio de este despacho, para todos los que trabajan ahí.",
+      "appliesTo": "Aplica a todo archivo que descargas de LiTT y a los que saca una app conectada cuando no le pides un nombre.",
+      "firstVersion": "La versión 1 sale sin número.",
+      "readOnly": "Solo los propietarios y administradores pueden cambiar esta convención.",
+      "example": "Ejemplo",
+      "sample": {
+        "document": "Contrato de servicios",
+        "matter": "Alfa",
+        "label": "Enviado",
+        "author": "Ana Prueba"
+      },
+      "preset": {
+        "name": "Nombre",
+        "name_version": "Nombre y versión",
+        "name_version_date": "Nombre, versión y fecha",
+        "date_name_version": "Fecha, nombre y versión",
+        "matter_name_version_date": "Asunto, nombre, versión y fecha",
+        "custom": "Personalizada"
+      },
+      "order": "Elementos, en orden",
+      "documentStays": "El nombre del documento siempre forma parte del nombre del archivo: no se puede quitar.",
+      "available": "Elementos que puedes agregar",
+      "element": {
+        "matter_number": "Clave del asunto",
+        "matter_name": "Nombre del asunto",
+        "document": "Nombre del documento",
+        "version": "Versión",
+        "date": "Fecha",
+        "label": "Etiqueta de la versión",
+        "initials": "Iniciales de quien la hizo"
+      },
+      "up": "Subir",
+      "down": "Bajar",
+      "remove": "Quitar",
+      "moveUp": "Subir {name}",
+      "moveDown": "Bajar {name}",
+      "removeNamed": "Quitar {name}",
+      "addNamed": "Agregar {name}",
+      "separator": "Separador",
+      "separatorHelp": "Va entre las partes del nombre.",
+      "separatorName": {
+        "underscore": "Guion bajo ( _ )",
+        "hyphen": "Guion ( - )",
+        "space": "Espacio"
+      },
+      "dateFormat": "Formato de fecha",
+      "dateName": {
+        "dayMonthYear": "Día, mes y año.",
+        "isoDashed": "Año, mes y día, con guiones.",
+        "isoCompact": "Año, mes y día.",
+        "dayMonthYearDashed": "Día, mes y año, con guiones."
+      },
+      "restore": "Restaurar la incluida",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "saved": "Se guardó la convención",
+      "couldNotLoad": "cargar la convención de nombres",
+      "couldNotSave": "guardar la convención de nombres"
     }
   },
   "shared": {
