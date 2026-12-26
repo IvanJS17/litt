@@ -64,9 +64,9 @@ Sections below that say a PR is pending or a test is flaky were written before t
 - an application that gave `_meta` to its model would give it the changes' text, with its untrusted-data notice
   but outside `content`;
 - the server cannot tell whether an application shows panels before it sends the panel's data;
-- the text around a change is the text recorded with it, which is the words the proposal gave to place the
-  change. The panel should show the text read from the document's own paragraph, so that the person never takes
-  other words for the document's.
+- a whole paragraph or a whole table row inserted or deleted shows without text around it;
+- the text around a change is read with the other pending proposals applied, as if they had been accepted;
+- tabs and line breaks of the paragraph are not in that text, as in the «final» view of `read_document`.
 
 ## Connected apps (MCP v2, layer 2: withdrawing its own proposals) (2026-12-25)
 

@@ -666,8 +666,15 @@ the way the client's AI reads them. The panel shows; it does not accept or rejec
   language in LiTT, `es-MX` or `en-US`); `document`; `can_resolve`; `pending_count`; `first_number`;
   `changes` (`number`, `edit_id`, `deleted_text`, `inserted_text`, `reason`, `context_before`,
   `context_after`, `withdrawable`, and `batch_id`, `clipped`, `total_chars` where they apply); and
-  `next_cursor`. `context_before` and `context_after` are the text recorded with the change, at most 160
-  characters each, cut at the end away from it.
+  `next_cursor`.
+* **The text around a change** (`context_before`, `context_after`) is that of the paragraph where the
+  change's marks are in the current file, read with every pending change applied (what others insert shows,
+  what others delete does not), at most 160 characters a side, cut at the end away from the change with `…`.
+  It is read in the isolated process from one download of the file, for this tool only. A change goes
+  without it when its marks are not all in one paragraph or none is left in the file, and every change does
+  when the file cannot be read or its body is past the editable size; the call does not fail. The context
+  recorded with a change (`document_edits.context_before`, `context_after`: the words the proposal gave to
+  place it) is never sent by this tool.
 * **`can_resolve`** is false for a person who may not edit the document, for a file that is not Word and
   in a workspace where the person is in a training stage.
 * **Egress** is recorded before the reply, as for the list: every character of deleted and inserted text,
