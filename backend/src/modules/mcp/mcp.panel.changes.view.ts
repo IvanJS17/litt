@@ -1,5 +1,9 @@
 // The view of review_document_changes (mcp.panel.ts): the pending changes of a
-// document, each in its line. One self-contained HTML document: the client
+// document, each in its line, which the person can accept and reject. It has no
+// rule of its own about a decision: it asks for one with the two steps of
+// resolve_document_changes and draws what the server answers. The confirmation
+// token lives in memory while that decision lasts and is never drawn.
+// One self-contained HTML document: the client
 // renders it in a sandboxed iframe whose default CSP allows no network, so
 // everything is inline. The build is `tsc`, which copies no other file type:
 // hence a string in a module (no backtick and no "${" inside it).
@@ -41,10 +45,19 @@ ins{color:var(--lt-ins);text-decoration:underline;text-decoration-thickness:1px;
 del+ins{margin-left:.3em}
 .reason{flex:1 1 0;min-width:0;margin:0;font-family:Newsreader,Georgia,serif;font-size:14px;color:var(--color-text-secondary,var(--lt-muted))}
 .clipped{flex:0 0 100%;margin:0}
+.actions{display:flex;flex:0 0 100%;flex-wrap:wrap;align-items:center;gap:8px}
+.bar{margin:0 0 10px}
+.say{flex:0 0 100%;margin:0}
+li.card.also{border:2px dashed var(--color-text-primary,var(--lt-text))}
+.tag{flex:0 0 100%;margin:0;font-size:12px;font-weight:var(--font-weight-medium,500)}
+.status{margin:0 0 10px}
+.status:empty{margin:0}
 .foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0 0}
 button{font:inherit;font-size:var(--font-text-sm-size,13px);cursor:pointer;padding:4px 14px;color:inherit;background:var(--color-background-secondary,var(--lt-sheet));border:1px solid var(--color-border-primary,var(--lt-line));border-radius:999px}
+button.primary{color:var(--color-text-inverse,var(--lt-bg));background:var(--color-background-inverse,var(--lt-text));border-color:var(--color-background-inverse,var(--lt-text))}
 button:disabled{cursor:default;opacity:.55}
-button:focus-visible,summary:focus-visible{outline:2px solid var(--color-ring-primary,var(--lt-focus));outline-offset:2px}
+button.running:disabled{opacity:.8}
+button:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--color-ring-primary,var(--lt-focus));outline-offset:2px}
 details{margin:12px 0 0}
 summary{cursor:pointer}
 dt{margin:6px 0 0}
@@ -53,7 +66,7 @@ dd{color:var(--color-text-primary,var(--lt-text))}
 </style>
 </head>
 <body>
-<main id="view"></main>
+<main><div id="head"></div><p id="status" class="status" role="status" tabindex="-1"></p><div id="body"></div></main>
 <details class="muted">
 <summary id="diag-title"></summary>
 <dl id="diag"></dl>
@@ -64,8 +77,31 @@ dd{color:var(--color-text-primary,var(--lt-text))}
 
 var PROTOCOL_VERSION = "2026-01-26";
 var TOOL = "review_document_changes";
+var DECIDE_TOOL = "resolve_document_changes";
 var DATA_KEY = "litt/changes";
 var CALL_TIMEOUT_MS = 60000;
+// The most changes one decision of several asks for (the server's own limit).
+var MANY_MAX = 20;
+// What a call that was not answered in time comes back with.
+var TIMED_OUT = {};
+// What a refusal of resolve_document_changes means here, by its code. Any other code is shown as a general failure.
+var REFUSALS = {
+  decide_first: "waits",
+  document_version_conflict: "changed",
+  changes_changed: "changed",
+  no_pending_changes: "changed",
+  not_found: "changed",
+  no_version: "changed",
+  confirmation_invalid: "changed",
+  confirmation_expired: "expired",
+  forbidden: "cannot",
+  insufficient_scope: "cannot",
+  training_stage_refused: "cannot",
+  training_approval_required: "cannot",
+  not_a_word_document: "cannot",
+  personal_workspace_disabled: "cannot",
+  storage_quota_exceeded: "cannot"
+};
 
 var TEXT = {
   "es-MX": {
@@ -88,6 +124,59 @@ var TEXT = {
     askMore: "Para ver los demás, pídeselos a tu aplicación.",
     moreFailed: "No se pudieron cargar más cambios.",
     retry: "Reintentar",
+    accept: "Aceptar",
+    reject: "Rechazar",
+    accepting: "Aceptando…",
+    rejecting: "Rechazando…",
+    confirm: "Confirmar",
+    cancel: "Cancelar",
+    acceptName: "Aceptar cambio {n}",
+    rejectName: "Rechazar cambio {n}",
+    confirmName: "Confirmar: {what}",
+    cancelName: "Cancelar: {what}",
+    acceptMany: "Aceptar estos {n}",
+    rejectMany: "Rechazar estos {n}",
+    manyName: "{label}: cambios {list}",
+    willAccept: "Vas a aceptar {n} cambios: {list}.",
+    willReject: "Vas a rechazar {n} cambios: {list}.",
+    askToDecide: "Para aceptar o rechazar, pídeselo a tu aplicación.",
+    clippedDecide: "Este cambio es más largo. Se ve y se decide completo en LiTT.",
+    alsoOne: "Esta decisión también cerraría, como rechazado, el cambio {list}.",
+    alsoMany: "Esta decisión también cerraría, como rechazados, los cambios {list}.",
+    alsoTag: "También se cerraría",
+    alsoUnseen: "Esta decisión cerraría cambios que aún no se ven aquí.",
+    decideInLitt: "Decídelo en LiTT.",
+    waitsOne: "Antes hay que decidir el cambio {list}: lo que pides aceptar se hizo sobre su texto.",
+    waitsMany: "Antes hay que decidir los cambios {list}: lo que pides aceptar se hizo sobre su texto.",
+    waitsUnseen: "Antes hay que decidir un cambio que aún no se ve aquí.",
+    waitsClipped: "Lo que va primero es más largo de lo que se ve aquí: decídelo en LiTT.",
+    expired: "El permiso venció y no se guardó nada. Vuelve a elegir.",
+    silent: "La aplicación no contestó. No se guardó nada.",
+    refused: "No se pudo completar la decisión.",
+    changed: "La lista cambió. Tu decisión no se aplicó.",
+    moved: "El documento cambió.",
+    unknownOutcome: "No se supo si se guardó tu decisión.",
+    upToDate: "La lista ya está al día.",
+    reloadFailed: "No se pudo volver a cargar la lista.",
+    acceptedOne: "Aceptaste 1 cambio.",
+    accepted: "Aceptaste {n} cambios.",
+    rejectedOne: "Rechazaste 1 cambio.",
+    rejected: "Rechazaste {n} cambios.",
+    closedOne: "Se cerró 1 cambio más como rechazado.",
+    closed: "Se cerraron {n} cambios más como rechazados.",
+    newVersion: "Versión nueva: {n}.",
+    cannot: {
+      forbidden: "No tienes permiso para decidir cambios en este asunto.",
+      insufficient_scope: "Esta conexión no tiene permiso para decidir cambios.",
+      training_stage_refused: "En este espacio, tu etapa de formación no permite decidir cambios desde una aplicación.",
+      training_approval_required: "Esta versión espera la aprobación de un mentor.",
+      not_a_word_document: "Aquí solo se deciden los cambios de un documento de Word.",
+      personal_workspace_disabled: "Tu espacio personal está desactivado.",
+      storage_quota_exceeded: "No queda espacio de almacenamiento para guardar una versión nueva."
+    },
+    range: "del {a} al {b}",
+    and: " y ",
+    lastCode: "Último código de error",
     diagnostics: "Diagnóstico",
     app: "Aplicación y versión",
     theme: "Tema",
@@ -119,6 +208,59 @@ var TEXT = {
     askMore: "To see the rest, ask your application for them.",
     moreFailed: "More changes could not be loaded.",
     retry: "Retry",
+    accept: "Accept",
+    reject: "Reject",
+    accepting: "Accepting…",
+    rejecting: "Rejecting…",
+    confirm: "Confirm",
+    cancel: "Cancel",
+    acceptName: "Accept change {n}",
+    rejectName: "Reject change {n}",
+    confirmName: "Confirm: {what}",
+    cancelName: "Cancel: {what}",
+    acceptMany: "Accept these {n}",
+    rejectMany: "Reject these {n}",
+    manyName: "{label}: changes {list}",
+    willAccept: "You are about to accept {n} changes: {list}.",
+    willReject: "You are about to reject {n} changes: {list}.",
+    askToDecide: "To accept or reject, ask your application.",
+    clippedDecide: "This change is longer. It shows whole and is decided in LiTT.",
+    alsoOne: "This decision would also close change {list}, as rejected.",
+    alsoMany: "This decision would also close changes {list}, as rejected.",
+    alsoTag: "Would also close",
+    alsoUnseen: "This decision would close changes that are not shown here yet.",
+    decideInLitt: "Decide it in LiTT.",
+    waitsOne: "Change {list} has to be decided first: what you asked to accept was made on its text.",
+    waitsMany: "Changes {list} have to be decided first: what you asked to accept was made on their text.",
+    waitsUnseen: "A change that is not shown here yet has to be decided first.",
+    waitsClipped: "What goes first is longer than what shows here: decide it in LiTT.",
+    expired: "The permission expired and nothing was saved. Choose again.",
+    silent: "The application did not answer. Nothing was saved.",
+    refused: "The decision could not be completed.",
+    changed: "The list changed. Your decision was not applied.",
+    moved: "The document changed.",
+    unknownOutcome: "It is not known whether your decision was saved.",
+    upToDate: "The list is up to date.",
+    reloadFailed: "The list could not be loaded again.",
+    acceptedOne: "You accepted 1 change.",
+    accepted: "You accepted {n} changes.",
+    rejectedOne: "You rejected 1 change.",
+    rejected: "You rejected {n} changes.",
+    closedOne: "1 more change was closed as rejected.",
+    closed: "{n} more changes were closed as rejected.",
+    newVersion: "New version: {n}.",
+    cannot: {
+      forbidden: "You don't have permission to decide on changes in this matter.",
+      insufficient_scope: "This connection does not have the permission to decide changes.",
+      training_stage_refused: "In this workspace your training stage does not allow deciding changes from an application.",
+      training_approval_required: "This version is waiting for a mentor's approval.",
+      not_a_word_document: "Only the changes of a Word document can be decided here.",
+      personal_workspace_disabled: "Your personal workspace is turned off.",
+      storage_quota_exceeded: "There is no storage space left to save a new version."
+    },
+    range: "{a} to {b}",
+    and: " and ",
+    lastCode: "Last error code",
     diagnostics: "Diagnostics",
     app: "Application and version",
     theme: "Theme",
@@ -144,7 +286,22 @@ var state = {
   data: null,
   changes: [],
   // The next page: "idle", "loading" or "failed"
-  more: "idle"
+  more: "idle",
+  // The one decision in hand, or null: { action, ids, where (a change's id or "bar"),
+  // stage ("planning", "confirm", "writing" or "note"), token, also, note }
+  decision: null,
+  // What the line under the heading says happened, or null
+  status: null,
+  // The code by which the person cannot decide here, or ""
+  denied: "",
+  // The list could not be loaded again after something changed it
+  stale: false,
+  reloading: false,
+  lastCode: "",
+  // What takes the focus after the next render
+  focus: null,
+  // What the person decided in this panel, for the notice to the model
+  totals: { accepted: 0, rejected: 0, closed: 0 }
 };
 
 var nextId = 1;
@@ -164,7 +321,7 @@ function request(method, params, done, timeoutMs) {
   var id = nextId++;
   var timer = timeoutMs ? setTimeout(function () {
     delete pending[id];
-    done({}, null);
+    done(TIMED_OUT, null);
   }, timeoutMs) : null;
   pending[id] = function (error, result) {
     if (timer) clearTimeout(timer);
@@ -217,15 +374,157 @@ function changesOf(result) {
   return isObject(data) && isObject(data.document) && Array.isArray(data.changes) ? data : null;
 }
 
-// The sentence of a refusal LiTT wrote ({ code, detail } as the text of content), or "".
-function refusalOf(result) {
-  if (!result || !result.isError || !Array.isArray(result.content)) return "";
+// The JSON a tool of LiTT writes as the text of content, or null.
+function bodyOf(result) {
+  if (!result || !Array.isArray(result.content)) return null;
   try {
     var parsed = JSON.parse(result.content[0].text);
-    return typeof parsed.code === "string" && typeof parsed.detail === "string" ? parsed.detail.slice(0, 300) : "";
+    return isObject(parsed) ? parsed : null;
   } catch (ignored) {
-    return "";
+    return null;
   }
+}
+
+// The sentence of a refusal LiTT wrote ({ code, detail }), or "".
+function refusalOf(result) {
+  var parsed = result && result.isError ? bodyOf(result) : null;
+  return parsed && typeof parsed.code === "string" && typeof parsed.detail === "string" ? parsed.detail.slice(0, 300) : "";
+}
+
+function isBusy() {
+  var d = state.decision;
+  return state.reloading || (!!d && (d.stage === "planning" || d.stage === "writing"));
+}
+
+function canDecide() {
+  return !!state.data.can_resolve && !!state.capabilities.serverTools && !state.denied && !state.stale;
+}
+
+function changeById(id) {
+  return state.changes.filter(function (change) { return change.edit_id === id; })[0] || null;
+}
+
+// What a decision of several would ask for: what is loaded and shown whole, in order.
+function decidable() {
+  return state.changes.filter(function (change) { return !change.clipped; }).slice(0, MANY_MAX);
+}
+
+// The card numbers of those changes that are loaded, in order.
+function numbersOf(ids) {
+  return ids.map(changeById).filter(Boolean).map(function (change) { return change.number; }).sort(function (a, b) { return a - b; });
+}
+
+// "1, 3 and from 5 to 8": every number that is meant, with its runs shortened.
+function listed(numbers, t) {
+  var parts = [];
+  for (var i = 0; i < numbers.length; i++) {
+    var end = i;
+    while (end + 1 < numbers.length && numbers[end + 1] === numbers[end] + 1) end++;
+    if (end - i < 2) parts.push(String(numbers[i]));
+    else {
+      parts.push(fill(t.range, { a: numbers[i], b: numbers[end] }));
+      i = end;
+    }
+  }
+  var last = parts.pop();
+  return parts.length ? parts.join(", ") + t.and + last : last;
+}
+
+function button(label, onClick, options) {
+  var node = el("button", options.primary ? "primary" : "", label);
+  node.type = "button";
+  if (options.name) node.setAttribute("aria-label", options.name);
+  if (options.focus) node.setAttribute("data-focus", options.focus);
+  node.disabled = !!options.disabled;
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+function sentence(content, focus) {
+  var node = el("p", "say", content);
+  if (focus) {
+    node.tabIndex = -1;
+    node.setAttribute("data-focus", focus);
+  }
+  return node;
+}
+
+// "asked" is true for the button a decision shows: the focus then returns to what the decision says.
+function loadMoreButton(t, asked) {
+  var label = state.more === "loading" ? t.loadingMore : state.more === "failed" ? t.retry : t.more;
+  return button(label, function () { loadMore(asked); }, { disabled: state.more === "loading" || isBusy() });
+}
+
+// The confirmation of a decision, or why there is none: everything it closes has to be in sight.
+function confirmation(zone, d, t, what) {
+  var unseen = d.also.filter(function (id) { return !changeById(id) || changeById(id).clipped; });
+  if (d.where === "bar") {
+    var numbers = numbersOf(d.ids);
+    zone.appendChild(sentence(fill(d.action === "accept" ? t.willAccept : t.willReject, { n: d.ids.length, list: listed(numbers, t) }), "say"));
+  }
+  if (unseen.length) {
+    zone.appendChild(sentence(t.alsoUnseen, d.where === "bar" ? null : "say"));
+    var more = !!state.data.next_cursor && !unseen.some(changeById);
+    if (more) zone.appendChild(loadMoreButton(t, true));
+    else zone.appendChild(sentence(t.decideInLitt));
+  } else {
+    if (d.also.length) {
+      var also = numbersOf(d.also);
+      zone.appendChild(sentence(fill(also.length === 1 ? t.alsoOne : t.alsoMany, { list: listed(also, t) }), d.where === "bar" ? null : "say"));
+    }
+    zone.appendChild(button(t.confirm, function () { write(d); }, { primary: true, name: fill(t.confirmName, { what: what }), disabled: isBusy() }));
+  }
+  zone.appendChild(button(t.cancel, function () { cancel(d); }, { name: fill(t.cancelName, { what: what }), disabled: isBusy() }));
+}
+
+// Why a decision did not go through, with what can be done about it.
+function note(zone, d, t) {
+  if (d.note.kind === "waits") {
+    var numbers = numbersOf(d.note.ids);
+    var unseen = d.note.ids.length === 0 || d.note.ids.some(function (id) { return !changeById(id); });
+    if (numbers.length) zone.appendChild(sentence(fill(numbers.length === 1 ? t.waitsOne : t.waitsMany, { list: listed(numbers, t) }), "say"));
+    if (unseen) {
+      zone.appendChild(sentence(t.waitsUnseen, numbers.length ? null : "say"));
+      if (state.data.next_cursor) zone.appendChild(loadMoreButton(t, true));
+      else zone.appendChild(sentence(t.decideInLitt));
+    }
+    if (d.note.ids.some(function (id) { return changeById(id) && changeById(id).clipped; })) zone.appendChild(sentence(t.waitsClipped));
+    return;
+  }
+  zone.appendChild(sentence(d.note.kind === "expired" ? t.expired : d.note.kind === "silent" ? t.silent : t.refused, "say"));
+  if (d.note.kind !== "expired") zone.appendChild(button(t.retry, function () { decide(d.action, d.ids, d.where); }, { disabled: isBusy() }));
+}
+
+// The last row of a card, or the row above the list: where a decision is asked for, confirmed and explained.
+function decisionZone(className, where, ids, t) {
+  var d = state.decision && state.decision.where === where ? state.decision : null;
+  var many = where === "bar";
+  var number = many ? null : changeById(where).number;
+  var zone = el("div", className);
+  zone.tabIndex = -1;
+  zone.setAttribute("data-focus", "zone:" + where);
+  if (d && (d.stage === "planning" || d.stage === "writing")) zone.setAttribute("aria-busy", "true");
+  if (d && d.stage === "confirm") {
+    var what = fill(d.action === "accept" ? (many ? t.acceptMany : t.acceptName) : (many ? t.rejectMany : t.rejectName), { n: many ? d.ids.length : number });
+    confirmation(zone, d, t, what);
+    return zone;
+  }
+  if (d && d.stage === "note") note(zone, d, t);
+  if (many && ids.length < 2) return zone;
+  ["accept", "reject"].forEach(function (action) {
+    var accepting = action === "accept";
+    var running = !!d && d.action === action && (d.stage === "planning" || d.stage === "writing");
+    var label = running
+      ? (accepting ? t.accepting : t.rejecting)
+      : many ? fill(accepting ? t.acceptMany : t.rejectMany, { n: ids.length }) : accepting ? t.accept : t.reject;
+    var name = running
+      ? null
+      : many ? fill(t.manyName, { label: label, list: listed(numbersOf(ids), t) }) : fill(accepting ? t.acceptName : t.rejectName, { n: number });
+    var control = button(label, function () { decide(action, ids, where); }, { primary: accepting, name: name, disabled: isBusy(), focus: action + ":" + where });
+    if (running) control.classList.add("running");
+    zone.appendChild(control);
+  });
+  return zone;
 }
 
 // One change in its line. "status" is "pending" for every change the panel is given.
@@ -248,7 +547,12 @@ function card(change, status, t) {
   if (change.inserted_text) line.appendChild(el("ins", "", change.inserted_text));
   if (change.context_after) line.appendChild(el("span", "context", change.context_after));
   item.appendChild(line);
-  if (change.clipped) item.appendChild(el("p", "clipped muted", t.clipped));
+  if (state.decision && state.decision.also.indexOf(change.edit_id) !== -1) {
+    item.className = "card also";
+    item.appendChild(el("p", "tag", t.alsoTag));
+  }
+  if (change.clipped) item.appendChild(el("p", "clipped muted", state.data.can_resolve ? t.clippedDecide : t.clipped));
+  else if (canDecide()) item.appendChild(decisionZone("actions", change.edit_id, [change.edit_id], t));
   return item;
 }
 
@@ -266,19 +570,38 @@ function footer(t) {
     problem.setAttribute("role", "status");
     foot.appendChild(problem);
   }
-  var button = el("button", "", state.more === "loading" ? t.loadingMore : state.more === "failed" ? t.retry : t.more);
-  button.type = "button";
-  button.disabled = state.more === "loading";
-  button.addEventListener("click", loadMore);
-  foot.appendChild(button);
+  foot.appendChild(loadMoreButton(t));
   return foot;
 }
 
+function statusText(t) {
+  var status = state.status;
+  if (state.denied) return t.cannot[state.denied];
+  if (!status) return "";
+  if (status.key === "done") {
+    var accepted = status.action === "accept";
+    var parts = [
+      status.decided === 1 ? (accepted ? t.acceptedOne : t.rejectedOne) : fill(accepted ? t.accepted : t.rejected, { n: status.decided })
+    ];
+    if (status.closed) parts.push(status.closed === 1 ? t.closedOne : fill(t.closed, { n: status.closed }));
+    parts.push(fill(t.newVersion, { n: status.version }));
+    return parts.join(" ");
+  }
+  var said = status.key === "changed" ? t.changed : status.key === "moved" ? t.moved : t.unknownOutcome;
+  return state.stale ? said : said + " " + t.upToDate;
+}
+
 function renderView(t) {
-  var view = document.getElementById("view");
-  view.textContent = "";
+  var head = document.getElementById("head");
+  var body = document.getElementById("body");
+  var status = document.getElementById("status");
+  head.textContent = "";
+  body.textContent = "";
+  var said = state.phase === "ready" ? statusText(t) : "";
+  // Written only when it changes: the same words again would be announced again.
+  if (status.textContent !== said) status.textContent = said;
   if (state.phase === "loading") {
-    view.appendChild(el("p", "muted", t.loading));
+    body.appendChild(el("p", "muted", t.loading));
     return;
   }
   if (state.phase === "failed") {
@@ -286,29 +609,42 @@ function renderView(t) {
     alert.setAttribute("role", "alert");
     alert.appendChild(el("p", "", t[state.failure.key]));
     if (state.failure.detail) alert.appendChild(el("p", "muted", state.failure.detail));
-    view.appendChild(alert);
+    body.appendChild(alert);
     return;
   }
   var data = state.data;
-  var head = el("header", "head");
-  head.appendChild(el("h1", "", data.document.filename));
+  var heading = el("header", "head");
+  heading.appendChild(el("h1", "", data.document.filename));
   var line = [fill(t.version, { n: data.document.version_number })];
   if (data.pending_count) line.push(data.pending_count === 1 ? t.pendingOne : fill(t.pending, { n: data.pending_count }));
-  head.appendChild(el("p", "muted", line.join(" · ")));
-  view.appendChild(head);
-  if (!data.pending_count) {
-    view.appendChild(el("p", "", t.none));
+  heading.appendChild(el("p", "muted", line.join(" · ")));
+  head.appendChild(heading);
+  if (state.stale) {
+    var problem = el("div", "card");
+    problem.setAttribute("role", "alert");
+    problem.appendChild(el("p", "", t.reloadFailed));
+    problem.appendChild(button(t.retry, function () { reload(state.status); }, { disabled: state.reloading }));
+    body.appendChild(problem);
     return;
   }
-  if (!data.can_resolve) view.appendChild(el("p", "note muted", t.viewOnly));
-  if (!state.changes.length) {
-    view.appendChild(el("p", "", t.noneLeft));
+  if (!data.pending_count) {
+    body.appendChild(el("p", "", t.none));
     return;
+  }
+  if (!data.can_resolve) body.appendChild(el("p", "note muted", t.viewOnly));
+  else if (!state.capabilities.serverTools) body.appendChild(el("p", "note muted", t.askToDecide));
+  if (!state.changes.length) {
+    body.appendChild(el("p", "", t.noneLeft));
+    return;
+  }
+  if (canDecide()) {
+    var ids = decidable().map(function (change) { return change.edit_id; });
+    if (ids.length > 1 || (state.decision && state.decision.where === "bar")) body.appendChild(decisionZone("actions bar", "bar", ids, t));
   }
   var list = el("ul");
   state.changes.forEach(function (change) { list.appendChild(card(change, "pending", t)); });
-  view.appendChild(list);
-  view.appendChild(footer(t));
+  body.appendChild(list);
+  body.appendChild(footer(t));
 }
 
 function declared() {
@@ -328,7 +664,8 @@ function renderDiagnostics(t) {
     ["mode", t.mode, context.displayMode || t.unknown],
     ["size", t.size, context.containerDimensions ? JSON.stringify(context.containerDimensions) : t.unknown],
     ["capabilities", t.capabilities, declared() || t.nothing],
-    ["channels", t.channels, state.channels.join(", ") || t.nothing]
+    ["channels", t.channels, state.channels.join(", ") || t.nothing],
+    ["code", t.lastCode, state.lastCode || t.nothing]
   ];
   var list = document.getElementById("diag");
   list.textContent = "";
@@ -340,15 +677,26 @@ function renderDiagnostics(t) {
   });
 }
 
+function applyFocus() {
+  var wanted = state.focus;
+  state.focus = null;
+  if (!wanted) return;
+  var target = wanted === "status"
+    ? document.getElementById("status")
+    : Array.prototype.filter.call(document.querySelectorAll("[data-focus]"), function (node) { return node.getAttribute("data-focus") === wanted; })[0];
+  if (target) target.focus();
+}
+
 function render() {
   var t = words();
   document.documentElement.lang = t === TEXT["en-US"] ? "en" : "es";
   renderView(t);
   renderDiagnostics(t);
+  applyFocus();
   reportSize();
 }
 
-function loadMore() {
+function loadMore(asked) {
   if (state.more === "loading") return;
   var data = state.data;
   state.more = "loading";
@@ -357,15 +705,139 @@ function loadMore() {
     // Another result replaced the data meanwhile: this page is not its continuation.
     if (state.data !== data) return;
     var page = error ? null : changesOf(result);
-    if (page) {
+    if (!page) {
+      state.more = "failed";
+    } else if (page.document.version_id !== data.document.version_id) {
+      // The page is of another version: what is on screen is no longer the list.
+      return reload({ key: "moved" });
+    } else {
       state.data = page;
       state.changes = state.changes.concat(page.changes);
       state.more = "idle";
-    } else {
-      state.more = "failed";
+      if (asked && state.decision) state.focus = "say";
     }
     render();
   });
+}
+
+// The first page again: after anything that changed the list, the server says what is pending.
+function reload(status) {
+  // A copy, so that a page asked for before this and still on its way is dropped.
+  var data = state.data = Object.assign({}, state.data);
+  state.more = "idle";
+  // A confirmation or a note of the list that goes is dropped with it; one being written stays said.
+  if (state.decision && (state.decision.stage === "confirm" || state.decision.stage === "note")) state.decision = null;
+  state.reloading = true;
+  render();
+  callTool(TOOL, { document_id: data.document.id }, function (error, result) {
+    if (state.data !== data) return;
+    var page = error ? null : changesOf(result);
+    state.reloading = false;
+    state.decision = null;
+    state.status = status;
+    state.stale = !page;
+    if (page) {
+      state.data = page;
+      state.changes = page.changes.slice();
+      state.more = "idle";
+    }
+    state.focus = "status";
+    render();
+  });
+}
+
+// What one step answered: what it wrote, the code by which it refused, or neither.
+function answerOf(error, result) {
+  if (error === TIMED_OUT) return { silent: true };
+  if (error) return { rpc: String(error.code).slice(0, 20) };
+  var body = bodyOf(result);
+  if (body && !result.isError) return { body: body };
+  if (body && typeof body.code === "string") return { code: body.code.slice(0, 80), ids: Array.isArray(body.edit_ids) ? body.edit_ids : [] };
+  return {};
+}
+
+// Step 1: it changes nothing and says what the decision would do.
+function decide(action, ids, where) {
+  if (isBusy()) return;
+  var d = { action: action, ids: ids.slice(), where: where, stage: "planning", also: [], document: state.data.document };
+  state.decision = d;
+  state.status = null;
+  state.focus = "zone:" + where;
+  render();
+  callTool(DECIDE_TOOL, { document_id: d.document.id, action: action, edit_ids: d.ids }, function (error, result) {
+    if (state.decision !== d) return;
+    var answer = answerOf(error, result);
+    var body = answer.body;
+    if (!body || body.confirmation_required !== true || typeof body.confirm_token !== "string") return refused(d, answer);
+    d.token = body.confirm_token;
+    d.also = Array.isArray(body.also_closed) ? body.also_closed.map(function (change) { return change.edit_id; }) : [];
+    // One change in sight that closes nothing else: the click was the person's decision.
+    if (where !== "bar" && !d.also.length) return write(d);
+    d.stage = "confirm";
+    state.focus = "say";
+    render();
+  });
+}
+
+// Step 2: the same arguments and the token. Sent once: without an answer it is never sent again.
+function write(d) {
+  // The token is dropped as it is sent, so a second click has nothing to send.
+  if (state.decision !== d || state.reloading || !d.token) return;
+  var args = { document_id: d.document.id, action: d.action, edit_ids: d.ids, confirm: d.token };
+  delete d.token;
+  d.stage = "writing";
+  state.focus = "zone:" + d.where;
+  render();
+  callTool(DECIDE_TOOL, args, function (error, result) {
+    var answer = answerOf(error, result);
+    var done = answer.body && typeof answer.body.decided === "number" ? answer.body : null;
+    var closed = done && Array.isArray(done.closed_edit_ids) ? done.closed_edit_ids.length : 0;
+    if (done) tellModel(d, done, closed);
+    if (state.decision !== d) return;
+    if (done) return reload({ key: "done", action: d.action, decided: done.decided, closed: closed, version: done.version_number });
+    if (answer.code) return refused(d, answer);
+    reload({ key: "unknown" });
+  });
+}
+
+function refused(d, answer) {
+  state.lastCode = answer.code || (answer.rpc ? "rpc " + answer.rpc : "");
+  var kind = answer.silent ? "silent" : Object.prototype.hasOwnProperty.call(REFUSALS, answer.code) ? REFUSALS[answer.code] : "other";
+  delete d.token;
+  d.also = [];
+  if (kind === "changed") return reload({ key: "changed" });
+  if (kind === "cannot") {
+    state.decision = null;
+    state.denied = answer.code;
+    state.focus = "status";
+  } else {
+    d.stage = "note";
+    d.note = { kind: kind, ids: answer.ids || [] };
+    state.focus = "say";
+  }
+  render();
+}
+
+function cancel(d) {
+  if (state.decision !== d) return;
+  delete d.token;
+  state.decision = null;
+  state.focus = "accept:" + d.where;
+  render();
+}
+
+// For the model's next turn, where the application takes it: what the person did, never the text of
+// the document. Each notice replaces the one before it, so it counts everything decided in this panel.
+function tellModel(d, done, closed) {
+  state.totals[d.action === "accept" ? "accepted" : "rejected"] += done.decided;
+  state.totals.closed += closed;
+  if (!state.capabilities.updateModelContext) return;
+  var notice = "In LiTT's panel the person has decided tracked changes of a document: accepted " + state.totals.accepted +
+    ", rejected " + state.totals.rejected + ", and " + state.totals.closed + " other change(s) were closed as rejected with those decisions. " +
+    "document_id: " + d.document.id + ", file name: " + JSON.stringify(String(d.document.filename).slice(0, 200)) + ". " +
+    "New version: " + done.version_number + ". Changes still pending: " + done.remaining_pending + ". " +
+    "To read them, call list_document_changes.";
+  request("ui/update-model-context", { content: [{ type: "text", text: notice }] }, function () {});
 }
 
 function fail(key, detail) {
@@ -373,6 +845,7 @@ function fail(key, detail) {
   state.failure = { key: key, detail: detail || "" };
   state.data = null;
   state.changes = [];
+  state.decision = null;
 }
 
 function onToolResult(result) {
@@ -383,6 +856,11 @@ function onToolResult(result) {
   state.data = data;
   state.changes = data.changes.slice();
   state.more = "idle";
+  state.decision = null;
+  state.status = null;
+  state.denied = "";
+  state.stale = false;
+  state.reloading = false;
 }
 
 function onNotification(method, params) {
@@ -425,6 +903,7 @@ window.addEventListener("message", function (event) {
   var hasId = message.id !== undefined && message.id !== null;
   if (typeof message.method === "string") {
     if (!hasId) return onNotification(message.method, isObject(message.params) ? message.params : {});
+    if (message.method === "ui/resource-teardown") state.decision = null;
     if (message.method === "ping" || message.method === "ui/resource-teardown") return post({ id: message.id, result: {} });
     return post({ id: message.id, error: { code: -32601, message: "Method not found" } });
   }
