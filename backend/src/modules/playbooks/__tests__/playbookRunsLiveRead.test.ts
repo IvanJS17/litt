@@ -101,4 +101,24 @@ describe("playbook run lists for a reader who can no longer open a document", ()
     await expect(listAllPlaybookRuns(reader, broken, { workspace: "personal" })).rejects.toThrow();
     await expect(listPlaybookRuns(reader, "book", broken)).rejects.toThrow();
   });
+
+  // The same rule as a chat's cards: the row a file from outside renumbered or closed wins over the stored run.
+  it("brings a stored change to its row: the new numbers, and gone", async () => {
+    const { db, tables } = world();
+    const edit = (edit_id: string) => ({ kind: "edit", edit_id, status: "pending", del_w_id: "3", w_ids: ["3", "4"] });
+    tables.playbook_runs[0].findings_json = [
+      { id: "f1", status: "issue", edit: edit("renumbered") },
+      { id: "f2", status: "issue", edit: edit("closed") },
+    ];
+    tables.document_edits = [
+      { id: "renumbered", status: "pending", del_w_id: "43", ins_w_id: null },
+      { id: "closed", status: "gone", del_w_id: "3", ins_w_id: null },
+    ];
+    const runs = await listPlaybookRuns(reader, "book", db, "owner@example.com");
+    const cards = runs.find((entry) => entry.id === "open")!.findings.map((finding) => finding.edit);
+    expect(cards).toEqual([
+      { kind: "edit", edit_id: "renumbered", status: "pending", del_w_id: "43" },
+      { ...edit("closed"), status: "gone" },
+    ]);
+  });
 });

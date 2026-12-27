@@ -172,6 +172,8 @@ export { handleDocumentCleanup } from "./documents.cleanupJobs";
 export { askRoomForBatch, copyDocumentVersionFiles, sourceContentSha256, sourceStoredBytes } from "./documents.copyFiles";
 export { captureInlineDocumentCleanup, completeInlineDocumentCleanup } from "./documents.cleanupJobs";
 export { createDocumentVersions, activateDocumentVersion, updateDocumentVersion } from "./documents.lifecycle";
+export { writeOverPendingChanges, isPendingChangesMoved } from "./documents.outsideFile";
+export type { ChangesCounts, OutsideFile, PendingChangesAsRead } from "./documents.outsideFile";
 export type { VersionAuthorship } from "./documents.lifecycle";
 export { approveTrainingVersion } from "./documents.trainingApproval";
 export { getDocumentAuthorship } from "./documents.authorship";

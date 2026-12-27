@@ -2,6 +2,7 @@
 // individual edit in the active DOCX.
 
 import { randomUUID } from "node:crypto";
+import type { EditCardMarks } from "@mike/contracts";
 import { downloadFile, uploadFile, deleteFileBestEffort, versionStorageKey } from "../../lib/storage";
 import {
     requireStorageRoom,
@@ -42,15 +43,19 @@ export type ChangeMarks = {
 export const wIdsOf = (row: Omit<ChangeMarks, "id">): string[] =>
     [row.del_w_id, row.ins_w_id].filter((v): v is string => typeof v === "string" && v.length > 0);
 
+/** The document's pending changes, each with the numbers of its marks. A failed read throws. */
+function pendingChanges(db: Db, documentId: string): Promise<ChangeMarks[]> {
+    return selectAllByKey<ChangeMarks>("pending changes", () =>
+        db.from("document_edits").select("id, del_w_id, ins_w_id, origin_grant_id").eq("document_id", documentId).eq("status", "pending"),
+    );
+}
+
 /**
  * The document's pending changes that are not being decided. The file is resolved with their ids, so
  * deciding a paragraph does not take their marks as its own.
  */
 export async function otherPendingChanges(db: Db, documentId: string, decidedEditIds: readonly string[]): Promise<ChangeMarks[]> {
-    const rows = await selectAllByKey<ChangeMarks>("other pending changes", () =>
-        db.from("document_edits").select("id, del_w_id, ins_w_id, origin_grant_id").eq("document_id", documentId).eq("status", "pending"),
-    );
-    return rows.filter((row) => !decidedEditIds.includes(row.id));
+    return (await pendingChanges(db, documentId)).filter((row) => !decidedEditIds.includes(row.id));
 }
 
 /**
@@ -137,6 +142,25 @@ const VERSION_CONFLICT = {
     detail: "This document changed. Reopen the latest version and try again.",
 } as const;
 
+/** What the caller listed is not what the change is now: nothing was written. */
+export const CHANGES_CHANGED_CODE = "changes_changed";
+
+const OTHER_MARKS = {
+    ok: false,
+    status: 409,
+    code: CHANGES_CHANGED_CODE,
+    detail: "This change's marks are no longer the ones this decision was made on. Read the change again.",
+} as const;
+
+/** Whether the row's marks are other than the ones a card had; never for a decision that names none. */
+const namesOtherMarks = (row: { del_w_id?: string | null; ins_w_id?: string | null }, cardMarks?: EditCardMarks): boolean =>
+    !!cardMarks &&
+    ((row.del_w_id || null) !== (cardMarks.del_w_id || null) || (row.ins_w_id || null) !== (cardMarks.ins_w_id || null));
+
+/**
+ * `cardMarks`: only a decision taken in the document itself names them, because the card it is recorded on
+ * was found by those numbers. A click on a card's button decides the change the person is reading, by its id.
+ */
 export async function resolveEdit(
     mode: "accept" | "reject",
     documentId: string,
@@ -145,12 +169,13 @@ export async function resolveEdit(
     userEmail: string | undefined,
     db: Db,
     via: ResolveVia = "web",
+    cardMarks?: EditCardMarks,
 ): Promise<ResolveEditResult> {
     // Another card may have won the byte swap. Re-read the edit and bytes,
     // but only redo a change that still exists: a competing accept/reject
     // can remove it before its separate status write becomes visible.
     for (let attempt = 1; attempt <= RESOLVE_ATTEMPTS; attempt++) {
-        const result = await resolveEditOnce(mode, documentId, editId, userId, userEmail, db, attempt > 1, via);
+        const result = await resolveEditOnce(mode, documentId, editId, userId, userEmail, db, attempt > 1, via, cardMarks);
         if (result !== "retry") return result;
         if (attempt < RESOLVE_ATTEMPTS) {
             await new Promise((resolve) =>
@@ -170,6 +195,7 @@ async function resolveEditOnce(
     db: Db,
     retrying: boolean,
     via: ResolveVia,
+    cardMarks: EditCardMarks | undefined,
 ): Promise<ResolveEditResult | "retry"> {
     devLog(`[edit-resolution] incoming ${mode}`, {
         userId,
@@ -210,6 +236,7 @@ async function resolveEditOnce(
             devLog(`[edit-resolution] doc access denied for resolved edit`);
             return { ok: false, detail: "Document not found" };
         }
+        if (namesOtherMarks(edit, cardMarks)) return OTHER_MARKS;
         const activeForResolved = await loadActiveVersion(documentId, db);
         const payload = {
             ok: true,
@@ -246,6 +273,8 @@ async function resolveEditOnce(
     if (!access.ok) return { ok: false, detail: "Document not found" };
     if (!can(access.projectRole, "content.edit"))
         return { ok: false, status: 403, detail: DOCUMENT_EDIT_FORBIDDEN };
+    // Before the file or anything else is read: these numbers belong to another file.
+    if (namesOtherMarks(edit, cardMarks)) return OTHER_MARKS;
 
     const active = await loadActiveVersion(documentId, db);
     const latestPath = active?.storage_path ?? null;
@@ -255,8 +284,14 @@ async function resolveEditOnce(
     });
     if (!active || !latestPath) return { ok: false, detail: "No file to edit" };
 
+    // Read after the version. A file from outside that became current since the change was read gave its
+    // marks other numbers, or closed it (documents.outsideFile.ts): the decision starts over with what
+    // the change is now, never with the numbers of another file.
+    const pending = await pendingChanges(db, documentId);
+    const asNow = pending.find((row) => row.id === editId);
+    if (!asNow || (asNow.del_w_id ?? null) !== (edit.del_w_id ?? null) || (asNow.ins_w_id ?? null) !== (edit.ins_w_id ?? null)) return "retry";
     const wIds = wIdsOf(edit);
-    const others = await otherPendingChanges(db, documentId, [editId]);
+    const others = pending.filter((row) => row.id !== editId);
     const resolved = await withLargeFileTurn(active.size_bytes, async () => {
         const raw = await downloadFile(latestPath);
         devLog(`[edit-resolution] downloaded bytes`, {

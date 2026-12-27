@@ -104,6 +104,7 @@ import {
 } from "@/app/hooks/useComposerInset";
 import { useTranslations } from "next-intl";
 import { useChatReviewRefs } from "@/app/hooks/useChatReviewRefs";
+import { useChatEditCardsReader } from "@/app/hooks/useChatEditCardsReader";
 
 interface Props {
     chatId?: string | null;
@@ -324,6 +325,7 @@ export function AssistantChatColumn({
         message?: string;
     } | null>(null);
     const reviewRefsOf = useChatReviewRefs(chatId, messages, isResponseLoading);
+    useChatEditCardsReader(chatId);
     const [renameOpen, setRenameOpen] = useState(false);
     const [leaveChatId, setLeaveChatId] = useState<string | null>(null);
     const [renaming, setRenaming] = useState(false);

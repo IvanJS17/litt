@@ -92,7 +92,9 @@ function arrange() {
 const read = [
   { table: "document_edits", data: PENDING_EDIT },
   { table: "documents", data: DOC },
-  // The document's other pending changes, whose marks the file is resolved around.
+  // The document's pending changes, read by key until an empty page: the one being decided, as it is
+  // now, and the others, whose marks the file is resolved around.
+  { table: "document_edits", data: [PENDING_EDIT] },
   { table: "document_edits", data: [] },
 ] as const;
 // The new version: the seal is read from the version it is made on and from
@@ -195,7 +197,7 @@ describe("resolving a tracked edit", () => {
     const fake = scriptedDb([
       ...read.slice(0, 2),
       // The other pending changes, read by key until an empty page: one made on the insertion, one not.
-      { table: "document_edits", data: [{ id: "edit-2", del_w_id: "w-del-2", ins_w_id: "w-ins-2" }, { id: "edit-3", del_w_id: null, ins_w_id: "w-ins-3" }] },
+      { table: "document_edits", data: [PENDING_EDIT, { id: "edit-2", del_w_id: "w-del-2", ins_w_id: "w-ins-2" }, { id: "edit-3", del_w_id: null, ins_w_id: "w-ins-3" }] },
       { table: "document_edits", data: [] },
       ...newVersion(),
       { table: "document_edits", op: "update" },
@@ -222,7 +224,7 @@ describe("resolving a tracked edit", () => {
     docx.resolveTrackedChange.mockResolvedValue({ bytes: new Uint8Array([9]), found: true, madeOnPendingIds });
     const fake = scriptedDb([
       ...read.slice(0, 2),
-      { table: "document_edits", data: [{ id: "edit-2", del_w_id: "w-del-2", ins_w_id: "w-ins-2" }, { id: "edit-3", del_w_id: null, ins_w_id: "w-ins-3" }] },
+      { table: "document_edits", data: [PENDING_EDIT, { id: "edit-2", del_w_id: "w-del-2", ins_w_id: "w-ins-2" }, { id: "edit-3", del_w_id: null, ins_w_id: "w-ins-3" }] },
       { table: "document_edits", data: [] },
     ]);
 
@@ -304,6 +306,68 @@ describe("resolving a tracked edit", () => {
       .toMatchObject({ ok: false, status: 409 });
     expect(storage.uploadFile).toHaveBeenCalledOnce();
     expect(storage.deleteFileBestEffort).toHaveBeenCalledWith(storage.uploadFile.mock.calls[0][0], "edit-resolution-conflict");
+    expect(fake.calls.some(call => call.table === "document_edits" && call.op === "update")).toBe(false);
+    fake.done();
+  });
+
+  it("starts over with the numbers the change has now when a file from outside became current after it was read", async () => {
+    arrange();
+    const renumbered = { ...PENDING_EDIT, del_w_id: "7", ins_w_id: "8" };
+    const fake = scriptedDb([
+      // The change is read; by the time the file and the pending changes are, another file is current
+      // and the change has the numbers of its marks there.
+      { table: "document_edits", data: PENDING_EDIT },
+      { table: "documents", data: DOC },
+      { table: "document_edits", data: [renumbered] },
+      { table: "document_edits", data: [] },
+      // From the start.
+      { table: "document_edits", data: renumbered },
+      { table: "documents", data: DOC },
+      { table: "document_edits", data: [renumbered] },
+      { table: "document_edits", data: [] },
+      ...newVersion(),
+      ...recorded,
+    ]);
+    expect((await run(fake.db)).ok).toBe(true);
+    // The file was never asked for the numbers of the file before it.
+    expect(docx.resolveTrackedChange.mock.calls.map((call) => call[1])).toEqual([["7", "8"]]);
+    fake.done();
+  });
+
+  // Protects: a decision taken in the document, found on a card drawn before another file became current, is
+  // never applied to the change the card names when the row's marks are other ones.
+  it("refuses a decision whose card had other numbers than the row, reading and writing nothing else; with the row's it records it", async () => {
+    arrange();
+    const stale = scriptedDb([
+      { table: "document_edits", data: PENDING_EDIT },
+      { table: "documents", data: DOC },
+    ]);
+    expect(await resolveEdit("accept", "doc-1", "edit-1", "user-1", undefined, stale.db, "web", { del_w_id: "w-del", ins_w_id: "w-old" }))
+      .toMatchObject({ ok: false, status: 409, code: "changes_changed" });
+    expect(storage.downloadFile).not.toHaveBeenCalled();
+    expect(storage.uploadFile).not.toHaveBeenCalled();
+    expect(stale.calls.some((call) => call.op !== "select")).toBe(false);
+    stale.done();
+
+    const same = scriptedDb([...read, ...newVersion(), ...recorded]);
+    expect(await resolveEdit("accept", "doc-1", "edit-1", "user-1", undefined, same.db, "web", { del_w_id: "w-del", ins_w_id: "w-ins" }))
+      .toMatchObject({ ok: true, body: { version_id: "v2" } });
+    same.done();
+  });
+
+  it("answers what was recorded when the change was closed after it was read", async () => {
+    arrange();
+    const fake = scriptedDb([
+      { table: "document_edits", data: PENDING_EDIT },
+      { table: "documents", data: DOC },
+      // No longer among the pending ones.
+      { table: "document_edits", data: [] },
+      { table: "document_edits", data: { ...PENDING_EDIT, status: "gone" } },
+      { table: "documents", data: DOC },
+      { table: "documents", data: null },
+    ]);
+    expect(await run(fake.db)).toMatchObject({ ok: true, body: { already_resolved: true, status: "gone" } });
+    expect(docx.resolveTrackedChange).not.toHaveBeenCalled();
     expect(fake.calls.some(call => call.table === "document_edits" && call.op === "update")).toBe(false);
     fake.done();
   });

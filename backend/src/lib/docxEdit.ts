@@ -19,6 +19,8 @@
 //   around    the text of its paragraph on each side of changes found by their w:id, nothing written.
 //   paragraphs  the paragraphs by number, in one view of the tracked changes, or the
 //             index of the document (with headers and footers), nothing written.
+//   refind    the pending changes of the current file looked for in the one that replaces it
+//             (docxRefind): their new w:ids, or closed; nothing written.
 //   export    the file that leaves LiTT: the comments its reader may not see removed, and the
 //             reasons of the pending changes added as comments next to them.
 //
@@ -75,12 +77,15 @@ import {
     type ParagraphView,
     type ReadParagraph,
     type RowEditInput,
+    unpackComparePair,
 } from "./docxEditInput";
 import { inspectDocx, MAX_PART_BYTES, otherTrackedMarks, type OtherTrackedMarks } from "./docxInventory";
 import { readDocxComments } from "./docxNotes";
 import { validateDocxPackage } from "./docxpackagevalidation";
 import { finishInsertedParagraphs, paragraphRevisionIds, type InsertedParagraphJob } from "./docxParagraphEdits";
+import { refindPendingChanges } from "./docxRefind";
 import { stripInvalidXmlChars } from "./xmlText";
+import { isAllocationFailure } from "./extraction/limits";
 import { addCommentTokens, finishCommentTexts, paragraphOwnText, threadRoot, type CommentJob } from "./docxCommentEdits";
 
 // ---- inside the parser process ----
@@ -889,6 +894,27 @@ async function readOtherMarks(input: Uint8Array, ownMarkIds: string[]): Promise<
     return otherTrackedMarks(xml, own);
 }
 
+/**
+ * The pending changes of the file that was current looked for in the one that replaces it. A new file
+ * that is not a Word file, and a body past the editable size in either, are answered for the whole call.
+ */
+async function refind(input: ArrayBuffer, args: Extract<DocxEditArgs, { kind: "refind" }>): Promise<DocxEditSummary> {
+    const summary = emptySummary("refind");
+    const { original, modified } = unpackComparePair(input);
+    const previous = (await readBody(original)).xml;
+    let next: string | null;
+    try {
+        next = (await readBody(modified)).xml;
+    } catch (error) {
+        // Not being able to hold the file says nothing about the file.
+        if (isAllocationFailure(error)) throw error;
+        return { ...summary, unreadable: true };
+    }
+    if (previous === null || next === null) return { ...summary, tooLarge: true };
+    const refound = refindPendingChanges(previous, next, args.changes);
+    return refound ? { ...summary, refound } : { ...summary, unreadable: true };
+}
+
 /** The op: runs only in the parser process. Returns the packed result (see packEditResult). */
 export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Promise<Uint8Array> {
     // The one XML rule for every kind of text (xmlText.ts), before the file is opened.
@@ -913,6 +939,7 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
     }
     if (args.kind === "paragraphs") return packEditResult(await readParagraphs(bytes, args), new Uint8Array(0));
     if (args.kind === "around") return packEditResult(await readAround(bytes, args), new Uint8Array(0));
+    if (args.kind === "refind") return packEditResult(await refind(input, args), new Uint8Array(0));
     if (args.kind === "export") {
         const out = await exportFile(bytes, args);
         return packEditResult(out.summary, out.bytes);

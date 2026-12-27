@@ -282,6 +282,82 @@ words inside the insertion waits too.
 The engine only reports (`madeOnPendingIds`, `marksBeneath` in `lib/docxTrackedChanges.ts`); the services refuse
 (`documents.edits.ts`, `documents.editResolution.ts`).
 
+## A file another program saved
+
+**The rule.** When a file that LiTT's change engine did not write becomes the current version of a document with
+changes still to decide, LiTT looks for each of them again in that file. The one it finds stays pending, with the
+numbers its marks have there. The one it does not find is closed, **counted neither as accepted nor as rejected**.
+Both are written in the transaction that makes the file current: there is no current file with pending changes
+that carry another file's numbers.
+
+Another program may give every tracked mark a new `w:id`, so each change is looked for by what it is (the kind of
+mark, its author, its words and, between two alike, the text around them), as the file that was current until then
+has it (`lib/docxRefind.ts`, in the parser process: rule 5). One function of the documents module does it
+(`documents.outsideFile.ts`); a document with no change to decide costs one read, and no file is downloaded or
+opened.
+
+| What happens | Code | Looked for in |
+|---|---|---|
+| A new version is uploaded (the web, a connected application, a skill's file) | `processNewDocumentVersion` | the uploaded file. **Not the web editor's save** |
+| The file of a version is replaced | `processReplacementDocumentVersion` | the uploaded file, only when that version is the current one; a sealed version gets a new version instead, with the same answer |
+| «Save as new version» from another document | `createVersionFromDocument` | the copy |
+| The current version is deleted | `deleteVersion` | the version that becomes current, compared with the deleted one |
+
+LiTT's own writers do not look: proposed changes, decisions, withdrawals and batches are the engine's, «Volver a la
+versión anterior» closes the changes of the reply it undoes as rejected, and after a web editor save the person's
+decision is recorded on its own (the file is saved first).
+
+**A decision made meanwhile.** A decision reads the current file before the numbers of the change it decides: the
+web card reads the document's pending changes after the file and starts over when the change is no longer pending or
+its marks have other numbers, and a connection names the version it listed. The version a decision writes names the
+one it was made on. So a decision made while a file from outside becomes current starts over or is refused, and is
+never made in that file with the numbers the marks had in the one before.
+
+**What is written** (`…_over_pending_changes`, migration `20261227_01_litt_pending_changes_after_outside_file.sql`).
+A change found takes its new `del_w_id` / `ins_w_id`; its `version_id` stays. A closed one has
+`status = 'gone'`, `resolved_at`, `resolved_version_id` = the version that became current, and no `resolved_by` or
+`resolved_via`. It is not listed or counted as pending and cannot be decided or withdrawn (the web card answers
+`already_resolved` with `gone`, a connection `changes_changed`), and it does not stop the withdrawal of a batch.
+The cards stored with messages and playbook runs read their row when loaded: the status, `gone` included, and the
+new numbers. The database refuses the whole write when the current version, its file or the pending changes are no
+longer what was read; everything is read and searched again, three times in all, and then an upload ends as
+`document_changed`. When the document had changes to decide, the upload's result (`get_upload_status`), «save as new
+version» and the deletion say how many were found (`changes_found`) and closed (`changes_gone`).
+
+**What the person sees.** A closed change's card says why, offers no decision and counts with the resolved ones,
+also for a person who clicks on a card the server had already closed (what the click painted on the document is
+undone). After an upload, a replaced file, a copy from another document or the deletion of the current version,
+the web says once how many pending changes are still in the file and how many were closed
+(`lib/fileFromOutside.ts`); a notice that reports closed changes stays until it is closed. The cards on screen are
+read again, with the chat or the playbook runs that drew them, so none needs the page loaded again
+(`lib/serverEditCards.ts`; the web editor's save and another person's upload do not prompt that read).
+
+**A decision made in the document** (right-click) is recorded on the card whose marks have the numbers decided,
+and a card drawn before a file from outside has the numbers of another file. So that decision, never a click on a
+card's button, sends the numbers its card had (`card_marks`). The server answers 409 `changes_changed`, before it
+reads the file or writes anything, when the change has other ones. On that answer, or when the change turns out
+to be closed already (it keeps its numbers), the web reads the cards again and looks for the marks once more,
+one time. It does the same once, per page, when no card on screen has the numbers decided: those may be what an
+earlier file from outside made old, and the decision would otherwise be lost while its card still offers a decision.
+If no card has them then either, nothing is recorded, as before.
+
+**All are closed** when either file is not a Word file, or the new one is too large or cannot be read as one. **One
+is closed although its words may still be in the file** when several alike cannot be told apart, its mark is now
+in pieces under different numbers, only half of a substitution is left, an inserted paragraph lost its paragraph
+mark, or the mark now has another author.
+
+**Nothing is closed and the file does not become current** when the search itself fails (a file that cannot be
+read, the reader out of memory or busy): an upload is retried, and the web route answers as for any other failure
+(503 when the reader is busy).
+
+**Known limits.**
+
+- Not measured with a file saved by Microsoft Word.
+- The web editor's save does not look.
+- The changes are read just before the write: with none to decide at that moment the file is written without
+  searching, and one recorded in that same instant is not looked for.
+- An upload processed again after its version was already written says neither count.
+
 ## Table rows
 
 A connected application deletes a row, or inserts one next to it, with `edit_document.row_edits`:
@@ -592,8 +668,8 @@ counted).
 host is not asked a second time, because the notice already asked); if the tab does not move the
 discard is taken back and saving keeps working.
 
-A decision that meets a change already decided (`already_resolved` with another status than asked)
-does not just flip: the card says «Este cambio ya se había rechazado o retirado antes (por ejemplo,
+A decision that meets a change already decided (`already_resolved` with another status than asked;
+`gone` is not a decision, see «A file another program saved») does not just flip: the card says «Este cambio ya se había rechazado o retirado antes (por ejemplo,
 al volver a la versión anterior); tu decisión no se aplicó.»
 
 The viewer's notice when a save meets a newer version says «Hay una versión más reciente de este

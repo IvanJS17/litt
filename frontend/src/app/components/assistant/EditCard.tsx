@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { EditCardUI } from "@mike/ui";
 import { resolveEdit, useClosureNote } from "./editResolution";
-import type { EditAnnotation } from "../shared/types";
+import type { ClosedEditStatus, EditAnnotation } from "../shared/types";
+import { cardAsServerHas, useServerCards } from "@/app/lib/serverEditCards";
 import { RESPONSE_GLASS_SURFACE } from "./message/messageStyles";
 import { docxEditElements } from "../shared/views/docxRevisionElements";
 import { shownChange } from "@/app/lib/editWidening";
@@ -137,7 +138,7 @@ interface Props {
      * internal state — used so bulk-resolved edits flip their per-card
      * UI the moment the bulk handler calls onResolved.
      */
-    resolvedStatus?: "accepted" | "rejected";
+    resolvedStatus?: ClosedEditStatus;
     /** The turn that made this change was undone («Volver a la versión anterior»): shown as «Retirado», disabled. */
     withdrawn?: boolean;
     /**
@@ -163,7 +164,7 @@ interface Props {
     onResolved?: (args: {
         editId: string;
         documentId: string;
-        status: "accepted" | "rejected";
+        status: ClosedEditStatus;
         versionId: string | null;
         downloadUrl: string | null;
         /** The new version is a pasante's unapproved draft (docs/training.md). */
@@ -188,7 +189,7 @@ interface Props {
  * message with Accept / Reject / View controls.
  */
 export function EditCard({
-    annotation,
+    annotation: loaded,
     canEdit = true,
     readOnlyNote = false,
     changeNumber,
@@ -202,21 +203,23 @@ export function EditCard({
     onError,
 }: Props) {
     const t = useTranslations();
+    // The change as the server last gave it, which can be newer than what the screen loaded.
+    const annotation = cardAsServerHas(loaded, useServerCards());
     const [busyAction, setBusyAction] = useState<
         "accept" | "reject" | null
     >(null);
     const busy = busyAction !== null;
     // A decision the server did not take is said on the card, calmly (never red, never silent).
     const [failure, setFailure] = useState<(DecisionFailure & { verb: "accept" | "reject" }) | null>(null);
-    const [localStatus, setLocalStatus] = useState<
-        "pending" | "accepted" | "rejected"
-    >(annotation.status);
+    const [localStatus, setLocalStatus] = useState<EditAnnotation["status"]>(annotation.status);
     // Another card's decision may have closed this change, or this one's may have closed others.
     const closure = useClosureNote(annotation.edit_id);
     const closedWithAnother = closure !== undefined && "closedWithAnother" in closure;
     // External override (from a bulk resolve) takes precedence over the
     // card's own click-driven state.
-    const status = withdrawn ? "withdrawn" : (resolvedStatus ?? (closedWithAnother ? "rejected" : localStatus));
+    // A change the server closed was decided by nobody, whatever else the screen holds about it.
+    const gone = annotation.status === "gone" || resolvedStatus === "gone";
+    const status = gone ? "gone" : withdrawn ? "withdrawn" : (resolvedStatus ?? (closedWithAnother ? "rejected" : localStatus));
     // A decision that met a change already decided says why it did not apply, never just flips.
     const [already, setAlready] = useState<"accepted" | "rejected" | null>(null);
 
@@ -252,7 +255,9 @@ export function EditCard({
                 },
             });
             setLocalStatus(nextStatus);
-            if (alreadyResolved && nextStatus !== (verb === "accept" ? "accepted" : "rejected")) setAlready(nextStatus);
+            // Nothing was written for a closed change: what the click painted on the document is undone.
+            if (nextStatus === "gone") revert?.();
+            else if (alreadyResolved && nextStatus !== (verb === "accept" ? "accepted" : "rejected")) setAlready(nextStatus);
         } catch (e) {
             console.error("EditCard resolve failed", e);
             setFailure({ ...describeDecisionFailure(e), verb });
@@ -277,7 +282,9 @@ export function EditCard({
 
     const message = failure
         ? `${t(failure.verb === "accept" ? "assistant.editCard.couldntSaveAcceptReverted" : "assistant.editCard.couldntSaveRejectReverted")} ${failure.message}`
-        : !canEdit && readOnlyNote
+        : gone
+          ? t("assistant.editCard.notFoundNote")
+          : !canEdit && readOnlyNote
           ? t("assistant.editCardsSection.readOnlyNote")
           : withdrawn
             ? t("assistant.editCard.withdrawnNote")

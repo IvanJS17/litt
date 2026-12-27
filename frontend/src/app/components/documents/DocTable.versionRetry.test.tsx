@@ -151,3 +151,34 @@ describe("DocTable version upload Retry", () => {
         expect(sent).toEqual(["A.pdf", "B.pdf", "B.pdf"]);
     });
 });
+
+describe("DocTable: what happened to the pending changes after an upload", () => {
+    beforeEach(() => {
+        clearToasts();
+        api.uploadDocumentVersion.mockReset();
+        api.listDocumentVersions.mockReset().mockResolvedValue({ versions: [], current_version_id: null });
+    });
+    afterEach(clearToasts);
+
+    const drop = () => dropFilesOnRow("doc-1", [new File(["v2"], "Alfa.docx")]);
+
+    // Protects: the person learns what LiTT found and closed, and only when the server says it looked.
+    it("says it once with both counts, and says nothing when the answer brings none", async () => {
+        api.uploadDocumentVersion.mockResolvedValueOnce({ id: "v2" });
+        const { unmount } = render(<Harness documents={[makeDoc("doc-1", "Alfa.docx")]} />);
+        drop();
+        await waitFor(() => expect(api.listDocumentVersions).toHaveBeenCalledTimes(1));
+        expect(screen.queryByText(/pending change/)).toBeNull();
+        unmount();
+
+        api.uploadDocumentVersion.mockResolvedValueOnce({ id: "v3", changes_found: 2, changes_gone: 1 });
+        render(<Harness documents={[makeDoc("doc-1", "Alfa.docx")]} />);
+        drop();
+        const sentence =
+            "Of the 3 pending changes, LiTT found 2 in this file and closed 1 that it can no longer find as it proposed it. It was neither accepted nor rejected.";
+        // The notice's card; the announcement for screen readers repeats it in a span.
+        await screen.findAllByText(sentence, { selector: "div" });
+        expect(screen.getAllByText(/pending changes/, { selector: "div" })).toHaveLength(1);
+        expect(screen.getByText(sentence, { selector: "div" })).toBeInTheDocument();
+    });
+});

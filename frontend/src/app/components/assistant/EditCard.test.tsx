@@ -131,8 +131,8 @@ describe("EditCard: a decision that closes other changes", () => {
         resolveDocumentEdit.mockResolvedValue({ ok: true, version_id: "version-2", download_url: "/download/2", closed_edit_ids });
 
     /** Cards that keep their statuses where their screens do: one state, fed by every `onResolved`. */
-    function Cards({ ids, onResolved }: { ids: string[]; onResolved?: (args: { editId: string; status: "accepted" | "rejected" }) => void }) {
-        const [statuses, setStatuses] = useState<Record<string, "accepted" | "rejected">>({});
+    function Cards({ ids, onResolved }: { ids: string[]; onResolved?: (args: { editId: string; status: "accepted" | "rejected" | "gone" }) => void }) {
+        const [statuses, setStatuses] = useState<Record<string, "accepted" | "rejected" | "gone">>({});
         return ids.map((id) => (
             <EditCard
                 key={id}

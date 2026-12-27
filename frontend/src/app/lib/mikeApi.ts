@@ -18,6 +18,7 @@ import type {
     PlatformInvitation,
     PlatformStats,
     DocumentMedia,
+    EditCardMarks,
 } from "@mike/contracts";
 export type {
     PlatformMe,
@@ -39,6 +40,7 @@ export type {
  */
 
 import { isPanelDocument } from "@/app/components/shared/types";
+import { editCardsOf, noteServerCards } from "@/app/lib/serverEditCards";
 import { authenticatedFetch } from "@/app/lib/authEvents";
 import { noticeStorageAlmostFull } from "@/app/lib/storageSpaceNotice";
 import { notifyTabularReviewsChanged } from "@/app/lib/tabularReviewChanges";
@@ -87,6 +89,7 @@ import type {
     Citation,
     ContentVisibility,
     Document,
+    ClosedEditStatus,
     EditAnnotation,
     Folder,
     LibraryFolder,
@@ -4472,6 +4475,9 @@ export interface DocumentVersion {
     training_can_approve?: boolean;
     /** Whether the caller may read its estimated authorship (the server's own rule). */
     training_authorship?: boolean;
+    /** Only in the answer of an upload, a replacement or a copy onto a document with changes to decide. */
+    changes_found?: number;
+    changes_gone?: number;
 }
 
 /**
@@ -4662,9 +4668,11 @@ export async function deleteDocumentVersion(
 ): Promise<{
     deleted_version_id: string;
     current_version_id: string | null;
+    changes_found?: number;
+    changes_gone?: number;
 }> {
     return withStepUp(() =>
-        apiRequest<{ deleted_version_id: string; current_version_id: string | null }>(
+        apiRequest<{ deleted_version_id: string; current_version_id: string | null; changes_found?: number; changes_gone?: number }>(
             "documents.directory",
             `/single-documents/${documentId}/versions/${versionId}`,
             { method: "DELETE" },
@@ -4830,7 +4838,7 @@ export async function removeDocument(document: { id: string; project_id: string 
 interface DocumentEditResolution {
     ok: boolean;
     already_resolved?: boolean;
-    status?: "accepted" | "rejected";
+    status?: ClosedEditStatus;
     version_id: string | null;
     download_url: string | null;
     /** The resulting version may not leave LiTT yet (docs/training.md). */
@@ -4844,10 +4852,14 @@ export async function resolveDocumentEdit(
     documentId: string,
     editId: string,
     verb: "accept" | "reject",
+    /** Only for a decision taken in the document itself: the numbers the card it was found on had. */
+    cardMarks?: EditCardMarks,
 ): Promise<DocumentEditResolution> {
     return apiRequest<DocumentEditResolution>(
         "documents.directory", `/single-documents/${encodeURIComponent(documentId)}/edits/${encodeURIComponent(editId)}/${verb}`,
-        { method: "POST" },
+        cardMarks
+            ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ card_marks: cardMarks }) }
+            : { method: "POST" },
     );
 }
 
@@ -5430,6 +5442,7 @@ export async function getChat(chatId: string): Promise<ChatDetailOut> {
                 : {}),
         };
     });
+    noteServerCards(messages.flatMap((message) => editCardsOf(message.events)));
     return {
         // Fold the caller's served standing into the row so consumers gate
         // with roleFrom(chat) exactly as list surfaces do. Dropping these
@@ -7304,8 +7317,16 @@ export async function reviewDocumentWithPlaybook(
 export async function listPlaybookRuns(
     playbookId: string,
 ): Promise<PlaybookRun[]> {
-    return apiRequest("playbooks.review", `/playbooks/${encodeURIComponent(playbookId)}/runs`);
+    const runs = await apiRequest<PlaybookRun[]>("playbooks.review", `/playbooks/${encodeURIComponent(playbookId)}/runs`);
+    noteServerCards(runEditCards(runs));
+    return runs;
 }
+
+/** The tracked-change cards of some playbook runs; none when the answer is not a list of them. */
+export const runEditCards = (runs: PlaybookRun[]): EditAnnotation[] =>
+    Array.isArray(runs)
+        ? runs.flatMap((run) => run.findings?.flatMap((finding) => (finding.edit ? [finding.edit] : [])) ?? [])
+        : [];
 
 /** A run listed across playbooks, named after the playbook it reviewed. */
 export type PlaybookRunListItem = PlaybookRun & { playbookName: string };

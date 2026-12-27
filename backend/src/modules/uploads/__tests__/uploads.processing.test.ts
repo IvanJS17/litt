@@ -288,6 +288,8 @@ function scriptedDb(results: QueryResult[]) {
       return next();
     }
     then(resolve: (result: QueryResult) => unknown) {
+      // No change LiTT proposed is still to decide (documents.outsideFile): not one of the scripted answers.
+      if (this.call.table === "document_edits") return Promise.resolve({ data: [], error: null }).then(resolve);
       return next().then(resolve);
     }
   }

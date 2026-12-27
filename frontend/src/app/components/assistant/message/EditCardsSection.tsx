@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { EditCardsSectionUI, PillButtonUI } from "@mike/ui";
 import { RESPONSE_GLASS_SURFACE } from "./messageStyles";
 import { resolveEdit } from "../editResolution";
-import type { EditAnnotation } from "../../shared/types";
+import type { ClosedEditStatus, EditAnnotation } from "../../shared/types";
 import { applyOptimisticResolution } from "../EditCard";
 import { describeDecisionFailure, type DecisionFailure } from "@/app/lib/decisionFailure";
 import { useTranslations } from "next-intl";
@@ -36,7 +36,7 @@ function BulkEditActions({
     onResolved?: (args: {
         editId: string;
         documentId: string;
-        status: "accepted" | "rejected";
+        status: ClosedEditStatus;
         versionId: string | null;
         downloadUrl: string | null;
         /** The new version is a pasante's unapproved draft (docs/training.md). */
@@ -93,12 +93,14 @@ function BulkEditActions({
                     );
                 }
                 try {
-                    await resolveEdit(annotation, verb, {
+                    const status = await resolveEdit(annotation, verb, {
                         onResolved: (args) => {
                             if (args.closedWithAnother) closed.add(args.editId);
                             onResolved?.(args);
                         },
                     });
+                    // Nothing was written for a change the server had closed.
+                    if (status === "gone") revert?.();
                 } catch (e) {
                     console.error("[BulkEditActions] resolve failed", e);
                     try {
@@ -199,7 +201,7 @@ export function EditCardsSection({
     onResolved?: (args: {
         editId: string;
         documentId: string;
-        status: "accepted" | "rejected";
+        status: ClosedEditStatus;
         versionId: string | null;
         downloadUrl: string | null;
         /** The new version is a pasante's unapproved draft (docs/training.md). */

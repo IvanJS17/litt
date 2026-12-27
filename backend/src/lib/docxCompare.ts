@@ -5,28 +5,14 @@
 // time and memory bound; it reads its .wasm from node_modules and never opens
 // a network connection.
 //
-// The op takes ONE buffer, so the two files travel together: a 4-byte
-// big-endian length of the original, the original, then the modified file.
+// The op takes ONE buffer, so the two files travel together (`packComparePair`).
+
+import { unpackComparePair } from "./docxEditInput";
+
+export { packComparePair } from "./docxEditInput";
 
 /** The name tracked changes carry. A fixed name, not the person's: the file may leave the account. */
 export const COMPARE_AUTHOR = "LiTT";
-
-export function packComparePair(original: ArrayBuffer, modified: ArrayBuffer): ArrayBuffer {
-    // Written straight into the buffer that is returned: a Buffer and a slice of it would be two copies of the pair.
-    const packed = new ArrayBuffer(4 + original.byteLength + modified.byteLength);
-    const out = Buffer.from(packed);
-    out.writeUInt32BE(original.byteLength, 0);
-    out.set(new Uint8Array(original), 4);
-    out.set(new Uint8Array(modified), 4 + original.byteLength);
-    return packed;
-}
-
-function unpackComparePair(packed: ArrayBuffer): { original: Uint8Array; modified: Uint8Array } {
-    const view = new Uint8Array(packed);
-    const length = Buffer.from(packed, 0, 4).readUInt32BE(0);
-    if (length > view.byteLength - 4) throw new Error("compare input is malformed");
-    return { original: view.subarray(4, 4 + length), modified: view.subarray(4 + length) };
-}
 
 // docxodus is ES-module only; a real dynamic import() (kept by module Node16) loads it from CommonJS.
 const importEngine = () => import("docxodus/core");

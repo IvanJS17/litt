@@ -301,8 +301,15 @@ export type EditAnnotation = {
   display_deleted?: string;
   display_inserted?: string;
   reason?: string;
-  status: "pending" | "accepted" | "rejected";
+  /** "gone": not found in a file from outside that became current; closed, decided by nobody. */
+  status: "pending" | "accepted" | "rejected" | "gone";
 };
+
+/**
+ * The numbers of a change's marks as a card had them. A decision taken in the document itself sends them
+ * (`card_marks` of the accept and reject routes), so it is never recorded on a change they no longer name.
+ */
+export type EditCardMarks = { del_w_id: string | null; ins_w_id: string | null };
 
 export type McpToolEvent = {
   type: "mcp_tool_call";

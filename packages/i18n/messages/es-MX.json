@@ -326,7 +326,8 @@
       "alsoClosed": "{count, plural, one {También se cerró # cambio hecho sobre ese texto.} other {También se cerraron # cambios hechos sobre ese texto.}}",
       "closedWithAnother": "Se cerró con otro cambio: el texto sobre el que estaba hecho ya no está en el documento.",
       "replacedWith": "reemplazado por",
-      "withdrawnNote": "Este cambio se retiró al volver a la versión anterior."
+      "withdrawnNote": "Este cambio se retiró al volver a la versión anterior.",
+      "notFoundNote": "LiTT ya no encuentra este cambio, tal como lo propuso, en el archivo que quedó como versión actual. Se cerró sin aceptarlo ni rechazarlo."
     },
     "editCardsSection": {
       "acceptAll": "Aceptar todo",
@@ -1892,6 +1893,11 @@
       "type": "Tipo",
       "untitled": "Documento",
       "waiting": "Esperando la propuesta de LandingAI. Puede tardar hasta un minuto."
+    },
+    "pendingChanges": {
+      "allFound": "{count, plural, one {El cambio pendiente sigue en este archivo.} other {Los # cambios pendientes siguen en este archivo.}}",
+      "noneFound": "{count, plural, one {LiTT ya no encuentra en este archivo el cambio pendiente y lo cerró, sin aceptarlo ni rechazarlo.} other {LiTT ya no encuentra en este archivo ninguno de los # cambios pendientes y los cerró, sin aceptarlos ni rechazarlos.}}",
+      "someFound": "De los {total} cambios pendientes, LiTT encontró {found} en este archivo y {gone, plural, one {cerró # que ya no encuentra como lo propuso. No se aceptó ni se rechazó.} other {cerró # que ya no encuentra como los propuso. No se aceptaron ni se rechazaron.}}"
     }
   },
   "donna": {
@@ -2494,7 +2500,8 @@
       "trainee_owns_iguala_team": "Primero cambia el Responsable del equipo de su iguala (Editar detalles › Es iguala › Editar equipo).",
       "trainee_carries_asunto": "Primero pasa sus asuntos a otra persona (Editar detalles › Quién lleva el asunto).",
       "trainee_is_mentor": "Esta persona es mentora: primero asigna a sus pasantes otro mentor.",
-      "mentor_is_trainee": "Una persona en formación no puede ser mentora."
+      "mentor_is_trainee": "Una persona en formación no puede ser mentora.",
+      "changes_changed": "Este cambio se modificó desde que lo cargaste. Vuelve a cargar la página."
     },
     "couldnt": "No fue posible {action}",
     "couldntTryAgain": "No fue posible {action}. Inténtalo de nuevo.",

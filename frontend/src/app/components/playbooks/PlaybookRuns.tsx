@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -11,7 +12,7 @@ import {
 import { Eye, Loader2, Plus, X } from "lucide-react";
 import { EditCard } from "@/app/components/assistant/EditCard";
 import { FileTypeIcon } from "@/app/components/shared/FileTypeIcon";
-import type { EditAnnotation } from "@/app/components/shared/types";
+import type { ClosedEditStatus, EditAnnotation } from "@/app/components/shared/types";
 import { docxRevisionElements } from "@/app/components/shared/views/docxRevisionElements";
 import { DocxView } from "@/app/components/shared/views/DocxView";
 import { PdfView } from "@/app/components/shared/views/PdfView";
@@ -23,6 +24,7 @@ import {
 } from "@/app/components/ui/liquid-surface";
 import {
   listPlaybookRuns,
+  runEditCards,
   type PlaybookFinding,
   type PlaybookRun,
 } from "@/app/lib/mikeApi";
@@ -32,6 +34,7 @@ import {
   setViewedPlaybookRun,
 } from "@/app/lib/playbookRunActivity";
 import { diffWords } from "@/app/lib/textDiff";
+import { useEditCardsReader } from "@/app/lib/serverEditCards";
 import { modelDisplayName } from "@mike/client";
 import { PillButtonUI, TextButtonUI, TextSlabUI } from "@mike/ui";
 import { ModalSegmentedToggle } from "@/app/components/modals/ModalSegmentedToggle";
@@ -177,6 +180,9 @@ export function PlaybookRuns({
     if (initialRunId) setSelectedId(initialRunId);
   }
 
+  // The cards of these runs can be read again after a file from outside (lib/fileFromOutside).
+  useEditCardsReader(useCallback(async () => runEditCards(await listPlaybookRuns(playbookId)), [playbookId]));
+
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
@@ -247,7 +253,7 @@ export function PlaybookRuns({
   // The findings view, kept while moving between runs.
   const [issuesOnly, setIssuesOnly] = useState(false);
   const [resolved, setResolved] = useState<
-    Record<string, "accepted" | "rejected">
+    Record<string, ClosedEditStatus>
   >({});
 
   /** Scrolls the reviewed document to a tracked change, if it is shown. */
@@ -562,9 +568,9 @@ export function PlaybookRuns({
 }
 
 type EditHandlers = {
-  resolved: Record<string, "accepted" | "rejected">;
+  resolved: Record<string, ClosedEditStatus>;
   onViewEdit: (annotation: EditAnnotation) => void;
-  onEditResolved: (editId: string, status: "accepted" | "rejected") => void;
+  onEditResolved: (editId: string, status: ClosedEditStatus) => void;
 };
 
 /** What was reviewed, how, and when: at the top of a run's results. */
