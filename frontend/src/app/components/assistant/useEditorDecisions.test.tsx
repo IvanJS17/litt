@@ -1,6 +1,7 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { announceDocRevisionsResolved } from "@/app/lib/docxDecisionBus";
+import { resetServerCards, useEditCardsReader, type EditCardsReader } from "@/app/lib/serverEditCards";
 import type { EditAnnotation } from "../shared/types";
 import { useEditorDecisions } from "./useEditorDecisions";
 
@@ -41,7 +42,7 @@ it("records a decision taken in the document on the card of that change, through
     ]} />);
     await decide({ documentId: "d1", ids: ["1001"], verb: "reject" });
     expect(resolveDocumentEdit).toHaveBeenCalledTimes(1);
-    expect(resolveDocumentEdit).toHaveBeenCalledWith("d1", "e1", "reject");
+    expect(resolveDocumentEdit).toHaveBeenCalledWith("d1", "e1", "reject", { del_w_id: null, ins_w_id: "1002" });
     expect(h.onResolved).toHaveBeenCalledWith(expect.objectContaining({ editId: "e1", documentId: "d1", status: "rejected", versionId: "v2" }));
     // The document already shows it: no spinner to start, no optimistic change to repaint, no error.
     expect(h.onResolveStart).not.toHaveBeenCalled();
@@ -54,7 +55,7 @@ it("finds the card by the mark's id alone, and ignores a decision that is none o
     await decide({ documentId: "d1", ids: ["77"], verb: "accept" });
     expect(resolveDocumentEdit).not.toHaveBeenCalled();
     await decide({ documentId: "d1", ids: ["1002", "1001"], verb: "accept" });
-    expect(resolveDocumentEdit).toHaveBeenCalledWith("d1", "e1", "accept");
+    expect(resolveDocumentEdit).toHaveBeenCalledWith("d1", "e1", "accept", { del_w_id: null, ins_w_id: "1002" });
 });
 
 it("records one decision once, even when the same answer is on screen twice", async () => {
@@ -84,4 +85,55 @@ it("stops listening when the answer leaves the screen", async () => {
     unmount();
     await decide({ documentId: "d1", ids: ["1002"], verb: "accept" });
     expect(resolveDocumentEdit).not.toHaveBeenCalled();
+});
+
+function Screen({ read }: { read: EditCardsReader }) {
+    useEditCardsReader(read);
+    return null;
+}
+const answered = (editId: string, insW: string) => ["d1", editId, "reject", { del_w_id: null, ins_w_id: insW }];
+
+// Protects: a decision made in the document is never recorded on a card only because it had that number before a
+// file from outside became current; it is looked for again in what the server has now, one time.
+it("after «your numbers are old», reads the cards again and records on the one that matches now, not on the old match", async () => {
+    resetServerCards();
+    const stale = edit({ edit_id: "stale", ins_w_id: "5" });
+    const other = edit({ edit_id: "other", ins_w_id: "9" });
+    const read = vi.fn().mockResolvedValue([{ ...stale, ins_w_id: "7" }, { ...other, ins_w_id: "5" }]);
+    const changed = Object.assign(new Error("changed"), { code: "changes_changed" });
+    resolveDocumentEdit.mockRejectedValueOnce(changed);
+    const h = handlers();
+    render(<><Screen read={read} /><Probe h={h} pending={[stale, other]} /></>);
+    await decide({ documentId: "d1", ids: ["5"], verb: "reject" });
+    await waitFor(() => expect(h.onResolved).toHaveBeenCalledTimes(1));
+    expect(resolveDocumentEdit.mock.calls).toEqual([answered("stale", "5"), answered("other", "5")]);
+    expect(h.onResolved).toHaveBeenCalledWith(expect.objectContaining({ editId: "other", status: "rejected" }));
+    expect(read).toHaveBeenCalledTimes(1);
+
+    // One more round only: refused again, it stays quiet.
+    cleanup();
+    resetServerCards();
+    resolveDocumentEdit.mockReset();
+    resolveDocumentEdit.mockRejectedValue(changed);
+    read.mockClear();
+    render(<><Screen read={read} /><Probe h={handlers()} pending={[stale]} /></>);
+    await decide({ documentId: "d1", ids: ["5"], verb: "reject" });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(resolveDocumentEdit.mock.calls).toEqual([answered("stale", "5"), answered("other", "5")]);
+    expect(read).toHaveBeenCalledTimes(1);
+});
+
+// Protects: a closed change keeps the numbers it had, so the old card passes the comparison; the mark was another's.
+it("does the same when the card it matched turns out to be closed already", async () => {
+    resetServerCards();
+    const closed = edit({ edit_id: "closed", ins_w_id: "5" });
+    const other = edit({ edit_id: "other", ins_w_id: "9" });
+    const read = vi.fn().mockResolvedValue([{ ...closed, status: "gone" }, { ...other, ins_w_id: "5" }]);
+    resolveDocumentEdit.mockResolvedValueOnce({ ok: true, already_resolved: true, status: "gone", version_id: "v2", download_url: null });
+    const h = handlers();
+    render(<><Screen read={read} /><Probe h={h} pending={[closed, other]} /></>);
+    await decide({ documentId: "d1", ids: ["5"], verb: "reject" });
+    await waitFor(() => expect(h.onResolved).toHaveBeenCalledTimes(2));
+    expect(resolveDocumentEdit.mock.calls).toEqual([answered("closed", "5"), answered("other", "5")]);
+    expect(h.onResolved.mock.calls.map(([args]) => [args.editId, args.status])).toEqual([["closed", "gone"], ["other", "rejected"]]);
 });

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { EditCardMarks } from "@mike/contracts";
 import { resolveDocumentEdit } from "@/app/lib/mikeApi";
 import { noteServerCards } from "@/app/lib/serverEditCards";
 import type { ClosedEditStatus, EditAnnotation } from "../shared/types";
@@ -46,14 +47,21 @@ export function useClosureNote(editId: string): ClosureNote | undefined {
  *
  * When the decision was taken in the document the file has already lost the
  * change, so the server only records who decided and how (the same row, the
- * same permission, no new version).
+ * same permission, no new version). That caller names `cardMarks`, the numbers
+ * its card had, and the server refuses when the change has other ones.
  */
 export async function resolveEdit(
     annotation: EditAnnotation,
     verb: "accept" | "reject",
     handlers: EditResolutionHandlers,
+    cardMarks?: EditCardMarks,
 ): Promise<ClosedEditStatus> {
-    const data = await resolveDocumentEdit(annotation.document_id, annotation.edit_id, verb);
+    const data = await resolveDocumentEdit(
+        annotation.document_id,
+        annotation.edit_id,
+        verb,
+        ...(cardMarks ? ([cardMarks] as const) : []),
+    );
     const status = data.status ?? (verb === "accept" ? "accepted" : "rejected");
     // A change the server had closed is shown closed wherever its card is drawn.
     if (status === "gone") noteServerCards([{ ...annotation, status }]);

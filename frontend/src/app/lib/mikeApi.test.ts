@@ -3696,6 +3696,13 @@ describe("thin endpoint wrappers", () => {
             method: "POST",
         },
         {
+            name: "resolveDocumentEdit of a decision taken in the document",
+            call: () => resolveDocumentEdit("d1", "e1", "reject", { del_w_id: null, ins_w_id: "7" }),
+            url: "/single-documents/d1/edits/e1/reject",
+            method: "POST",
+            body: { card_marks: { del_w_id: null, ins_w_id: "7" } },
+        },
+        {
             name: "listDocumentVersions",
             call: () => listDocumentVersions("d1"),
             url: "/single-documents/d1/versions",

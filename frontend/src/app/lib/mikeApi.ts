@@ -18,6 +18,7 @@ import type {
     PlatformInvitation,
     PlatformStats,
     DocumentMedia,
+    EditCardMarks,
 } from "@mike/contracts";
 export type {
     PlatformMe,
@@ -4851,10 +4852,14 @@ export async function resolveDocumentEdit(
     documentId: string,
     editId: string,
     verb: "accept" | "reject",
+    /** Only for a decision taken in the document itself: the numbers the card it was found on had. */
+    cardMarks?: EditCardMarks,
 ): Promise<DocumentEditResolution> {
     return apiRequest<DocumentEditResolution>(
         "documents.directory", `/single-documents/${encodeURIComponent(documentId)}/edits/${encodeURIComponent(editId)}/${verb}`,
-        { method: "POST" },
+        cardMarks
+            ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ card_marks: cardMarks }) }
+            : { method: "POST" },
     );
 }
 

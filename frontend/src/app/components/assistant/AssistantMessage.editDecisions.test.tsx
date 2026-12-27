@@ -106,7 +106,7 @@ describe("AssistantMessage: one truth of the version after a decision", () => {
             await Promise.resolve();
         });
         await waitFor(() => expect(onDocumentVersionRestored).toHaveBeenCalledWith("d1", { id: "v3", version_number: 3 }));
-        expect(mocks.resolve).toHaveBeenCalledWith("d1", "e1", "accept");
+        expect(mocks.resolve).toHaveBeenCalledWith("d1", "e1", "accept", { del_w_id: "21", ins_w_id: "11" });
     });
 
     it("when the viewer cannot be moved, the card says the decision was saved and to reopen the document (gray, no alert)", async () => {
