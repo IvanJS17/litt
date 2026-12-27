@@ -335,7 +335,8 @@ describe("deciding several changes at once", () => {
     const card = scriptedDb([
       { table: "document_edits", data: { ...ROWS[0], document_id: "doc-1", change_id: "c1" } },
       { table: "documents", data: DOC },
-      ...pending(inside),
+      // The card's own change is among the pending ones it reads after the version.
+      ...pending(ROWS[0], inside),
       ...newVersion(),
       { table: "document_edits", op: "update" },
       down,

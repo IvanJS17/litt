@@ -42,15 +42,19 @@ export type ChangeMarks = {
 export const wIdsOf = (row: Omit<ChangeMarks, "id">): string[] =>
     [row.del_w_id, row.ins_w_id].filter((v): v is string => typeof v === "string" && v.length > 0);
 
+/** The document's pending changes, each with the numbers of its marks. A failed read throws. */
+function pendingChanges(db: Db, documentId: string): Promise<ChangeMarks[]> {
+    return selectAllByKey<ChangeMarks>("pending changes", () =>
+        db.from("document_edits").select("id, del_w_id, ins_w_id, origin_grant_id").eq("document_id", documentId).eq("status", "pending"),
+    );
+}
+
 /**
  * The document's pending changes that are not being decided. The file is resolved with their ids, so
  * deciding a paragraph does not take their marks as its own.
  */
 export async function otherPendingChanges(db: Db, documentId: string, decidedEditIds: readonly string[]): Promise<ChangeMarks[]> {
-    const rows = await selectAllByKey<ChangeMarks>("other pending changes", () =>
-        db.from("document_edits").select("id, del_w_id, ins_w_id, origin_grant_id").eq("document_id", documentId).eq("status", "pending"),
-    );
-    return rows.filter((row) => !decidedEditIds.includes(row.id));
+    return (await pendingChanges(db, documentId)).filter((row) => !decidedEditIds.includes(row.id));
 }
 
 /**
@@ -255,8 +259,14 @@ async function resolveEditOnce(
     });
     if (!active || !latestPath) return { ok: false, detail: "No file to edit" };
 
+    // Read after the version. A file from outside that became current since the change was read gave its
+    // marks other numbers, or closed it (documents.outsideFile.ts): the decision starts over with what
+    // the change is now, never with the numbers of another file.
+    const pending = await pendingChanges(db, documentId);
+    const asNow = pending.find((row) => row.id === editId);
+    if (!asNow || (asNow.del_w_id ?? null) !== (edit.del_w_id ?? null) || (asNow.ins_w_id ?? null) !== (edit.ins_w_id ?? null)) return "retry";
     const wIds = wIdsOf(edit);
-    const others = await otherPendingChanges(db, documentId, [editId]);
+    const others = pending.filter((row) => row.id !== editId);
     const resolved = await withLargeFileTurn(active.size_bytes, async () => {
         const raw = await downloadFile(latestPath);
         devLog(`[edit-resolution] downloaded bytes`, {

@@ -307,6 +307,12 @@ LiTT's own writers do not look: proposed changes, decisions, withdrawals and bat
 versión anterior» closes the changes of the reply it undoes as rejected, and after a web editor save the person's
 decision is recorded on its own (the file is saved first).
 
+**A decision made meanwhile.** A decision reads the current file before the numbers of the change it decides: the
+web card reads the document's pending changes after the file and starts over when the change is no longer pending or
+its marks have other numbers, and a connection names the version it listed. The version a decision writes names the
+one it was made on. So a decision made while a file from outside becomes current starts over or is refused, and is
+never made in that file with the numbers the marks had in the one before.
+
 **What is written** (`…_over_pending_changes`, migration `20261227_01_litt_pending_changes_after_outside_file.sql`).
 A change found takes its new `del_w_id` / `ins_w_id`; its `version_id` stays. A closed one has
 `status = 'gone'`, `resolved_at`, `resolved_version_id` = the version that became current, and no `resolved_by` or
