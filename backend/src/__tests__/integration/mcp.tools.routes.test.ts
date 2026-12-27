@@ -112,7 +112,7 @@ import {
     type PersonName,
 } from "../helpers/mcpToolsWorld";
 import { signTicket } from "../../modules/mcp/mcp.tickets";
-import { deleteFileBestEffort } from "../../lib/storage";
+import { deleteFileBestEffort, downloadFile } from "../../lib/storage";
 
 const ISSUER = "https://mcp.test.example";
 const RESOURCE = `${ISSUER}/mcp`;
@@ -472,6 +472,37 @@ describe("check_documents", () => {
 
         expect(done.ok, done.raw).toBe(true);
         expect((await extractDocxBodyText(written())).split("\n")).toEqual([...lines.slice(0, 3), "Domicilio: Calle Beta 1"]);
+    });
+
+    it("counts the tracked changes LiTT did not propose, names their authors only inside the block and opens the file once", async () => {
+        signing();
+        // A paragraph the other side reworded, and the paragraph LiTT then proposes to add: the engine gives the
+        // mark of that paragraph and the words inside it different ids.
+        const zip = await JSZip.loadAsync(await word(["Comparece la Parte A.", "Firmas."]));
+        const theirs = (tag: string, id: number, date: string, text: string) =>
+            `<w:${tag} w:id="${id}" w:author="Parte B" w:date="${date}"><w:r><w:${tag === "del" ? "delText" : "t"}>${text}</w:${tag === "del" ? "delText" : "t"}></w:r></w:${tag}>`;
+        const xml = await zip.file("word/document.xml")!.async("string");
+        zip.file("word/document.xml", xml.replace("<w:body>", `<w:body><w:p>${theirs("ins", 1, "2026-03-05T10:00:00Z", "tres meses")}${theirs("del", 2, "2026-03-06T10:00:00Z", "un mes")}</w:p>`));
+        store(await zip.generateAsync({ type: "nodebuffer" }));
+        as("owner");
+        const token = await connect();
+        const proposed = await callTool(token, "edit_document", { ...onPublic, paragraph_edits: [{ op: "insert_after", anchor: "Firmas.", text: "Anexo Alfa.", reason: "Falta" }] });
+        expect(proposed.ok, proposed.raw).toBe(true);
+        h.bytes.set("p/1", written());
+        vi.mocked(downloadFile).mockClear();
+
+        const out = await callTool(token, "check_documents", { matter_id: PROJECT_PUBLIC, document_ids: [DOC_PUBLIC] });
+
+        const [{ fragments, ...rest }] = out.data.documents as [{ fragments: string; pending_changes: number; other_tracked_changes: object }];
+        expect(rest).toMatchObject({ pending_changes: 1 });
+        expect(rest.other_tracked_changes).toEqual({ insertions: 1, deletions: 1 });
+        expect((JSON.parse(unwrapUntrusted(fragments)) as { tracked_change_authors: unknown }).tracked_change_authors).toEqual([
+            { author: "Parte B", marks: 2, latest: "2026-03-06" },
+        ]);
+        expect(JSON.stringify({ ...out.data, documents: [rest] })).not.toContain("Parte B");
+        expect(out.raw).not.toContain("tres meses");
+        expect(out.data.tracked_changes_notice).toContain("1 of the documents here has tracked changes LiTT did not propose.");
+        expect(vi.mocked(downloadFile).mock.calls).toEqual([["p/1"]]);
     });
 });
 
@@ -1287,7 +1318,7 @@ describe("list_document_changes", () => {
 // ---------------------------------------------------------------------------
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"';
-type FileComment = { id: number; on: string; runs: string[]; replyTo?: number };
+type FileComment = { id: number; on: string; runs: string[]; replyTo?: number; author?: string; date?: string; done?: boolean };
 
 /** A whole Word package: its paragraphs (those in `numbered` as list items), and comments as Word writes them (threads included). */
 async function word(paragraphs: string[], comments: FileComment[] = [], numbered: string[] = []) {
@@ -1312,8 +1343,8 @@ async function word(paragraphs: string[], comments: FileComment[] = [], numbered
     if (numbered.length)
         zip.file("word/numbering.xml", `<?xml version="1.0"?><w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`);
     if (comments.length) {
-        zip.file("word/comments.xml", `<?xml version="1.0"?><w:comments ${W}>${comments.map((c) => `<w:comment w:id="${c.id}" w:author="Revisora Prueba" w:date="2026-03-04T10:00:00Z"><w:p w14:paraId="${paraId(c.id)}">${c.runs.map((r) => `<w:r><w:t xml:space="preserve">${r}</w:t></w:r>`).join("")}</w:p></w:comment>`).join("")}</w:comments>`);
-        zip.file("word/commentsExtended.xml", `<?xml version="1.0"?><w15:commentsEx ${W}>${comments.map((c) => `<w15:commentEx w15:paraId="${paraId(c.id)}"${c.replyTo === undefined ? "" : ` w15:paraIdParent="${paraId(c.replyTo)}"`} w15:done="0"/>`).join("")}</w15:commentsEx>`);
+        zip.file("word/comments.xml", `<?xml version="1.0"?><w:comments ${W}>${comments.map((c) => `<w:comment w:id="${c.id}" w:author="${c.author ?? "Revisora Prueba"}" w:date="${c.date ?? "2026-03-04T10:00:00Z"}"><w:p w14:paraId="${paraId(c.id)}">${c.runs.map((r) => `<w:r><w:t xml:space="preserve">${r}</w:t></w:r>`).join("")}</w:p></w:comment>`).join("")}</w:comments>`);
+        zip.file("word/commentsExtended.xml", `<?xml version="1.0"?><w15:commentsEx ${W}>${comments.map((c) => `<w15:commentEx w15:paraId="${paraId(c.id)}"${c.replyTo === undefined ? "" : ` w15:paraIdParent="${paraId(c.replyTo)}"`} w15:done="${c.done ? 1 : 0}"/>`).join("")}</w15:commentsEx>`);
     }
     return zip.generateAsync({ type: "nodebuffer" });
 }
@@ -1494,6 +1525,93 @@ describe("list_document_comments", () => {
         as("narrow");
         const other = await connect({ workspaces: [ORG2] });
         expect((await callTool(other, "list_document_comments", { document_id: DOC_PUBLIC })).code).toBe("not_found");
+    });
+
+    const CLAUSE = ["La Parte A paga en diez días.", "La renta es fija.", "Se acompaña un anexo."] as const;
+    const RETURNED = "cccccccc-0000-4000-8000-000000000009";
+    const sent = () =>
+        word([...CLAUSE], [
+            { id: 0, on: CLAUSE[0], runs: ["Confirmar el plazo."] },
+            { id: 1, on: CLAUSE[1], runs: ["Revisar la renta."], author: "Ana Prueba" },
+            { id: 2, on: CLAUSE[2], runs: ["Falta el anexo."], author: "Ana Prueba" },
+            { id: 5, on: CLAUSE[1], runs: ["Fijar la fecha."], author: "Ana Prueba", date: "2026-03-04T10:15:42Z" },
+        ]);
+    /** The file as it came back, saved with other numbers for the comments it already had. */
+    const returned = () =>
+        word([...CLAUSE], [
+            { id: 1, on: CLAUSE[0], runs: ["Confirmar  el plazo."] },
+            { id: 3, on: CLAUSE[0], runs: ["Proponemos quince."], author: "Parte B", date: "2026-03-09T09:00:00Z", replyTo: 1 },
+            { id: 2, on: CLAUSE[1], runs: ["Revisar la renta."], author: "Ana Prueba", done: true },
+            { id: 0, on: CLAUSE[2], runs: ["Pedimos otro anexo."], author: "Parte B", date: "2026-03-09T09:00:00Z" },
+            // The words, author and day of a comment that is gone, written at another hour: not the same one.
+            { id: 4, on: CLAUSE[2], runs: ["Falta el anexo."], author: "Ana Prueba", date: "2026-03-04T17:00:00Z" },
+            // Word keeps the time to the minute: the same one.
+            { id: 5, on: CLAUSE[1], runs: ["Fijar la fecha."], author: "Ana Prueba", date: "2026-03-04T10:15:00Z" },
+        ]);
+    /** The sent file is version 1 of the public document and the returned one its current version 2. */
+    async function sentAndReturned() {
+        store(await sent());
+        laterVersion({ storage_path: "p/1b" });
+        h.bytes.set("p/1b", await returned());
+    }
+    const since = (token: string, more: object = {}) => callTool(token, "list_document_comments", { document_id: DOC_PUBLIC, since_version_id: VERSION_PUBLIC, ...more });
+
+    it("says which comments are new since a version and counts what changed, whatever numbers the file gives them", async () => {
+        await sentAndReturned();
+        as("owner");
+        const token = await connect();
+
+        const out = await since(token);
+
+        expect(out.ok, out.raw).toBe(true);
+        expect(out.data.comments.map((c: { id: string; reply_to: string | null; new: boolean; resolved: boolean }) => [c.id, c.reply_to, c.new, c.resolved])).toEqual([
+            ["1", null, false, false],
+            ["3", "1", true, false],
+            ["2", null, false, true],
+            ["5", null, false, false],
+            ["0", null, true, false],
+            ["4", null, true, false],
+        ]);
+        expect(out.data.since).toEqual({ version_id: VERSION_PUBLIC, version_number: 1, new_threads: 2, new_replies: 1, resolved_since: 1, gone: 1 });
+        // Of the earlier version only counts leave, and what is recorded is the listed one.
+        expect(unwrapUntrusted(out.data.content)).not.toContain("[2] Ana Prueba, 2026-03-04, on «Se acompaña un anexo.»");
+        expect(audits().filter((row) => row.action === "mcp.client_ai_egress")).toMatchObject([{ detail: { version_id: RETURNED } }]);
+
+        // A page continues the comparison it started; a cursor of a list without it does not.
+        const cursor = (s?: string) => Buffer.from(JSON.stringify({ o: 3, v: RETURNED, s }), "utf8").toString("base64url");
+        const page = await callTool(token, "list_document_comments", { document_id: DOC_PUBLIC, cursor: cursor(VERSION_PUBLIC) });
+        expect(page.data.comments.map((c: { new: boolean }) => c.new)).toEqual([false, true, true]);
+        expect((await since(token, { cursor: cursor() })).code).toBe("invalid_cursor");
+    });
+
+    it("refuses to compare with a version held for approval, and finds no other document's version to compare with", async () => {
+        await sentAndReturned();
+        as("owner");
+        const token = await connect();
+
+        const elsewhere = await since(token, { since_version_id: VERSION_PRIVATE });
+        const nowhere = await since(token, { since_version_id: "cccccccc-0000-4000-8000-0000000000ff" });
+        tables().document_versions.find((v) => v.id === VERSION_PUBLIC)!.training_stage = "pasante";
+        const held = await since(token);
+
+        expect(elsewhere.data).toEqual(nowhere.data);
+        expect(elsewhere.code).toBe("not_found");
+        expect(held.code).toBe("training_approval_required");
+        expect(held.raw).not.toContain("Confirmar");
+        expect(sentActions()).toEqual([]);
+    });
+
+    it("lists the comments without saying which are new when the earlier version cannot be opened", async () => {
+        await sentAndReturned();
+        h.bytes.delete("p/1");
+        as("owner");
+        const token = await connect();
+
+        const out = await since(token);
+
+        expect(out.data.since).toEqual({ compared: false, reason: "no_file" });
+        expect(out.data.comments).toHaveLength(6);
+        expect(out.data.comments.filter((c: object) => "new" in c)).toEqual([]);
     });
 });
 
@@ -2492,6 +2610,68 @@ describe("uploading a new version through the connection", () => {
         as("editor");
         expect((await newVersion(await connect(), DOC_HELD, VERSION_HELD)).code).toBe("training_approval_required");
         expect(tables().upload_sessions).toHaveLength(0);
+    });
+
+    it("creates the version with the label given at the upload, and opens none for a bad label or a label with matter_id", async () => {
+        as("editor");
+        const token = await connect();
+        const pdf = Buffer.from("%PDF-1.7\n");
+        const labelled = (version_label: string, target: object = { document_id: DOC_PUBLIC, base_version_id: VERSION_PUBLIC }) =>
+            callTool(token, "request_document_upload", { ...target, version_label, filename: "escrito.pdf", size_bytes: pdf.length });
+
+        for (const bad of [" Devuelta por la Parte B", "Devuelta\npor la Parte B"]) {
+            const refused = await labelled(bad);
+            expect(refused.ok, bad).toBe(false);
+            expect(refused.data.detail).toContain("A label is one line");
+        }
+        expect((await labelled("Parte B", { matter_id: PROJECT_PUBLIC })).code).toBe("invalid_arguments");
+        expect(tables().upload_sessions ?? []).toHaveLength(0);
+
+        const opened = await labelled("Devuelta por la Parte B");
+        const file = tables().upload_session_files[0];
+        h.stored.set(String(file.staging_storage_path), { size: pdf.length, contentType: "application/pdf" });
+        h.bytes.set(String(file.sealed_storage_path), pdf);
+        const sessionId = opened.data.upload_session_id as string;
+        expect((await callTool(token, "complete_document_upload", { upload_session_id: sessionId })).ok).toBe(true);
+        tables().upload_processing_jobs = [{ id: "job-1", session_id: sessionId, file_id: file.id, attempts: 1, status: "running", locked_by: "worker-1" }];
+        await processUploadJob(h.state!.db as Db, "job-1", "worker-1");
+
+        expect(tables().document_versions.find((v) => v.id === file.resource_id)).toMatchObject({ label: "Devuelta por la Parte B" });
+        const status = await callTool(token, "get_upload_status", { upload_session_id: sessionId });
+        expect(status.data.files[0]).toMatchObject({ version_id: file.resource_id, version_label: "Devuelta por la Parte B" });
+    });
+
+    it("opens no upload over changes still to decide until the caller says to go on, and then says how many they are", async () => {
+        as("editor");
+        const token = await connect();
+        const none = await newVersion(token, DOC_PUBLIC, VERSION_PUBLIC);
+        expect(none.ok, none.raw).toBe(true);
+        expect(Object.keys(none.data).filter((key) => key.startsWith("pending"))).toEqual([]);
+
+        tables().upload_sessions = [];
+        tables().upload_session_files = [];
+        tables().document_edits = [
+            { id: "e1", document_id: DOC_PUBLIC, status: "pending" },
+            { id: "e2", document_id: DOC_PUBLIC, status: "pending" },
+            { id: "e3", document_id: DOC_PUBLIC, status: "accepted" },
+            { id: "e4", document_id: DOC_PRIVATE, status: "pending" },
+        ];
+        const refused = await newVersion(token, DOC_PUBLIC, VERSION_PUBLIC);
+
+        expect(refused).toMatchObject({ ok: false, code: "changes_still_to_decide" });
+        expect(refused.raw).toContain("This document has 2 change(s) LiTT proposed that are still to decide.");
+        expect(refused.raw).toContain("No upload was opened.");
+        expect(tables().upload_sessions).toHaveLength(0);
+
+        const over = await callTool(token, "request_document_upload", { ...onPublic, over_pending_changes: true, filename: "escrito.pdf", size_bytes: 10 });
+
+        expect(over.ok, over.raw).toBe(true);
+        expect(over.data).toMatchObject({
+            pending_changes: 2,
+            pending_changes_notice:
+                "This upload goes over 2 change(s) LiTT proposed that are still to decide. In the new file LiTT may not find them, or may take another mark for one of them: do not decide them through LiTT there.",
+        });
+        expect(tables().upload_sessions).toHaveLength(1);
     });
 
     it("the application is the server's to say: a connection's upload records it, a web upload never does, and a manifest cannot name it", async () => {

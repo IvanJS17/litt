@@ -81,6 +81,8 @@ export {
     renameVersion,
     setVersionLabel,
     MAX_VERSION_LABEL_CHARS,
+    VERSION_LABEL_RULE,
+    isVersionLabel,
     deleteVersion,
     restorePreviousVersion,
 } from "./documents.versions";
@@ -89,10 +91,11 @@ export {
     resolveEdit,
 } from "./documents.edits";
 
-export { listDocumentComments, type ListedComment } from "./documents.comments";
+export { listDocumentComments, type CommentsSince, type ListedComment } from "./documents.comments";
 export { readDocumentParagraphs } from "./documents.paragraphs";
 
 export {
+    countPendingChanges,
     isChangeInstant,
     listPendingChanges,
     planResolution,

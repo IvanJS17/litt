@@ -139,4 +139,22 @@ maybeDescribe("version writes for an upload job", () => {
         expect(row?.storage_path).toBe("k/1b");
         await setJob({ status: "running", locked_by: "w1" });
     });
+
+    it("creates a version with its label, which a retry under another label does not change", async () => {
+        const id = randomUUID();
+        const labelled = (label: string) =>
+            db.rpc("create_document_version_for_upload_job", {
+                p_job_id: jobId,
+                p_worker_id: "w1",
+                p_document_id: documentId,
+                p_version: { id, storage_path: "k/label", source: "user_upload", filename: "a.pdf", label },
+                p_activate: true,
+            });
+        const first = await labelled("Devuelta por la Parte B");
+        expect(first.error).toBeNull();
+        expect(first.data).toMatchObject({ id, label: "Devuelta por la Parte B" });
+        const retry = await labelled("Parte A");
+        expect(retry.error).toBeNull();
+        expect(retry.data).toMatchObject({ id, label: "Devuelta por la Parte B" });
+    });
 });

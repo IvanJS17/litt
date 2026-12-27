@@ -149,6 +149,27 @@ export async function countPendingChanges(db: Db, documentIds: Iterable<string>)
     return counts;
 }
 
+/**
+ * The pending changes of each of several documents, as the `w:id`s of the marks
+ * of each one (`wIdsOf`, what listPendingChanges and a decision look for in the
+ * file). Trusted internal read, as countPendingChanges. A failed read throws.
+ */
+export async function readPendingChangeIds(db: Db, documentIds: Iterable<string>): Promise<Map<string, string[][]>> {
+    type Row = { id: string; document_id: string; del_w_id: string | null; ins_w_id: string | null };
+    const rows = await selectInBatches<Row>("pending change ids", documentIds, (batch) =>
+        selectAllByKey<Row>("pending change ids", () =>
+            db.from("document_edits").select("id, document_id, del_w_id, ins_w_id").in("document_id", batch).eq(...UNDECIDED),
+        ),
+    );
+    const changes = new Map<string, string[][]>();
+    for (const row of rows) {
+        const list = changes.get(row.document_id) ?? [];
+        changes.set(row.document_id, list);
+        list.push(wIdsOf(row));
+    }
+    return changes;
+}
+
 /** The pending changes of a document with the `w:id`s that mark them in the file, for an export with their reasons. */
 export async function readPendingChangeMarks(db: Db, documentId: string): Promise<ExportChange[]> {
     type Row = { id: string; ins_w_id: string | null; del_w_id: string | null; inserted_text: string | null; deleted_text: string | null; reason: string | null };

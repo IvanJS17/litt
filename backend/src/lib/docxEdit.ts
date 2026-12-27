@@ -14,7 +14,8 @@
 //   comment   native Word comments by the assistant (docxCommentEdits: plain text, «Name (LiTT)»).
 //   resolve   accept or reject single tracked changes by their w:id.
 //   cleanCopy every tracked change accepted; comments kept or removed.
-//   comments  the comments of the file as a list (docxNotes), nothing written.
+//   comments  the comments of the file as a list (docxNotes) and, asked with the ids of the pending changes,
+//             a count of the other tracked changes (docxInventory), nothing written.
 //   around    the text of its paragraph on each side of changes found by their w:id, nothing written.
 //   paragraphs  the paragraphs by number, in one view of the tracked changes, or the
 //             index of the document (with headers and footers), nothing written.
@@ -75,7 +76,7 @@ import {
     type ReadParagraph,
     type RowEditInput,
 } from "./docxEditInput";
-import { inspectDocx, MAX_PART_BYTES } from "./docxInventory";
+import { inspectDocx, MAX_PART_BYTES, otherTrackedMarks, type OtherTrackedMarks } from "./docxInventory";
 import { readDocxComments } from "./docxNotes";
 import { validateDocxPackage } from "./docxpackagevalidation";
 import { finishInsertedParagraphs, paragraphRevisionIds, type InsertedParagraphJob } from "./docxParagraphEdits";
@@ -871,6 +872,23 @@ async function readAround(input: Uint8Array, args: Extract<DocxEditArgs, { kind:
     return summary;
 }
 
+/**
+ * The tracked changes of the body that no pending change marks; null when the
+ * body is past the editable size. A pending change is known by its `w:id`s, and
+ * one that is a whole paragraph or row by that of its mark, which stands for
+ * the marks inside it of the same kind and author (`paragraphRevisionIds`).
+ */
+async function readOtherMarks(input: Uint8Array, ownMarkIds: string[]): Promise<OtherTrackedMarks | null> {
+    const entry = getZipEntry(await JSZip.loadAsync(input), "word/document.xml");
+    // A package without a body has no tracked changes to count.
+    const xml = entry ? await readZipTextBounded(entry, MAX_EDITABLE_DOCUMENT_XML_BYTES) : "";
+    if (xml === null) return null;
+    const own = new Set(ownMarkIds);
+    if (ownMarkIds.length)
+        for (const ids of Object.values(await paragraphRevisionIds(input, ownMarkIds))) for (const id of ids) own.add(id);
+    return otherTrackedMarks(xml, own);
+}
+
 /** The op: runs only in the parser process. Returns the packed result (see packEditResult). */
 export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Promise<Uint8Array> {
     // The one XML rule for every kind of text (xmlText.ts), before the file is opened.
@@ -890,7 +908,8 @@ export async function runDocxEdit(input: ArrayBuffer, rawArgs: DocxEditArgs): Pr
     }
     if (args.kind === "comments") {
         const read = await readDocxComments(Buffer.from(bytes));
-        return packEditResult({ ...emptySummary("comments"), commentList: read.comments, commentListComplete: read.complete && read.placed }, new Uint8Array(0));
+        const otherMarks = args.ownMarkIds ? await readOtherMarks(bytes, args.ownMarkIds) : undefined;
+        return packEditResult({ ...emptySummary("comments"), commentList: read.comments, commentListComplete: read.complete && read.placed, otherMarks }, new Uint8Array(0));
     }
     if (args.kind === "paragraphs") return packEditResult(await readParagraphs(bytes, args), new Uint8Array(0));
     if (args.kind === "around") return packEditResult(await readAround(bytes, args), new Uint8Array(0));

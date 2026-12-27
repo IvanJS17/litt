@@ -55,6 +55,8 @@ export type NewDocumentVersion = {
   content_sha256?: string | null;
   /** The connected application this version's file or text arrived through. */
   via_client_id?: string | null;
+  /** The label the version is created with (the caller holds it to `isVersionLabel`). */
+  label?: string | null;
   /** A user edit: the version it was made on. The RPC refuses it if it is no longer current. */
   base_version_id?: string | null;
 };

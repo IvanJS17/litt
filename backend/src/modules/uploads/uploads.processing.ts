@@ -868,6 +868,7 @@ async function processNewDocumentVersion(
   const baseVersionId = session.destination.base_version_id as
     | string
     | undefined;
+  const label = session.destination.version_label as string | undefined;
   const pdfPath = await buildPdfRendition({
     sourceFilePath: artifact.filePath,
     workingDirectory: artifact.directory,
@@ -902,6 +903,7 @@ async function processNewDocumentVersion(
     textless_page_count: textlessPageCount,
     content_sha256: artifact.sha256,
     ...(baseVersionId ? { base_version_id: baseVersionId } : {}),
+    ...(label ? { label } : {}),
   }, ...forJob(job));
   requireJobHeld(error);
   // The document moved on while the upload was processed: the RPC refused the

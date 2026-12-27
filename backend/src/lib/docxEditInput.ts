@@ -5,6 +5,7 @@
 
 import type { UiLocale } from "@mike/contracts";
 import { COMMENT_AUDIENCES, commentMarkOf, type CommentAudience } from "./docxAudience";
+import type { OtherTrackedMarks } from "./docxInventory";
 import type { DocxComment } from "./docxNotes";
 import type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
 import { xmlTextProblem } from "./xmlText";
@@ -163,8 +164,11 @@ export type DocxEditArgs =
     /** `otherPending`: the ids of each of the document's pending changes that are not being decided, one list per change. */
     | { kind: "resolve"; changeIds: string[]; mode: "accept" | "reject"; otherPending?: string[][] }
     | { kind: "cleanCopy"; comments: "keep" | "remove" }
-    /** The comments of the file, as a list. */
-    | { kind: "comments" }
+    /**
+     * The comments of the file, as a list. With `ownMarkIds`, the `w:id`s of the document's pending changes, the
+     * tracked changes of the body that are not theirs are counted too.
+     */
+    | { kind: "comments"; ownMarkIds?: string[] }
     /** The text around changes, each named by the `w:id`s of its marks, at most `chars` characters a side; nothing written. */
     | { kind: "around"; changes: string[][]; chars: number }
     /** The paragraphs of the file, by number, nothing written. */
@@ -238,6 +242,8 @@ export interface DocxEditSummary {
     /** comments: the list, and whether it is all of them. */
     commentList?: DocxComment[];
     commentListComplete?: boolean;
+    /** comments, asked with `ownMarkIds`: the other tracked changes; null when the body is past the editable size. */
+    otherMarks?: OtherTrackedMarks | null;
     /** export: what the file that was made carries. */
     exported?: ExportCounts;
     /** paragraphs: what was read. */

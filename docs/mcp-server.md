@@ -265,7 +265,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `find_matters` | `litt.read` | read-only | Lists or searches matters in one workspace (default: the connection's), newest activity first, with `match_score` and `ambiguous` when a query is given. Cursor pagination. |
 | `get_matter` | `litt.read` | read-only | One matter: details, role, folders, document count (the matter's index is not counted, as in `list_matter_tree`), `index` (`document_id`, `up_to_date`), participants (display name and role only, no addresses). |
 | `get_matter_brief` | `litt.read` | read-only, strict audit | The brief to start working on a matter: the state of each document (100 per page), what changed since the person's previous brief, the file name convention and which tool serves what comes next. No document text. See «The matter's brief». |
-| `check_documents` | `litt.read` | read-only, strict audit | What is left to fill in, decide or read in a matter's documents (20 per call): markers, bracketed text, dates, pending changes, open comments, held drafts, unread text and company names written in more than one way. Fragments of the documents, as untrusted data, with an egress record each. See «What is left in a matter's documents». |
+| `check_documents` | `litt.read` | read-only, strict audit | What is left to fill in, decide or read in a matter's documents (20 per call): markers, bracketed text, dates, pending changes, open comments, tracked changes LiTT did not propose (counted), held drafts, unread text and company names written in more than one way. Fragments of the documents, as untrusted data, with an egress record each. See «What is left in a matter's documents». |
 | `list_matter_documents` | `litt.read` | read-only | Documents and sub-folders of one folder level, with current version, status, `has_scan_pages`, `training_held`. Cursor pagination. |
 | `search_documents` | `litt.read` | read-only, strict audit | Literal search of 1 to 5 phrases in the stored text of a matter (all of it or some folders), one document or the person's library; located excerpts (version id and character offsets), grouped by phrase. See «Searching document text». |
 | `read_document` | `litt.read` | read-only, strict audit | A window of a version's stored text (`offset`, `limit_chars` ≤ 60 000, default 30 000) with `next_offset` and `total_chars`. With `view` (`final`, `original`, `marked`), `from_paragraph` or `to_paragraph`, a Word version by numbered paragraph; see «Reading by paragraph». |
@@ -274,7 +274,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `create_note_document` | `litt.write` | additive, strict audit | Creates a NEW Markdown document (`.md`, version 1, `source = 'mcp_client'`, with the connection's `client_id` in `via_client_id`) in a matter (its top level, or `folder_id`) from `title` (≤ 120 characters, becomes the file name; a taken name gets ` (2)`…) and `markdown` (≤ 100 000 characters, stored byte for byte). `createNoteDocument` in the documents module: same permission as opening an upload into the matter (edit rights; a viewer gets `forbidden`, anyone who cannot open the matter or whose connection does not cover it gets `not_found`); a pasante's note is sealed like any of their versions. Never changes or deletes a document. Returns `document_id`, `version_id`, `filename`, `matter_id` and `url` (the matter). The matter's index is rewritten after it ([organize-matter.md](organize-matter.md)). |
 | `update_note_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | Rewrites a note a connected application created, as a new version: `document_id`, `base_version_id`, `markdown` (the whole text, ≤ 100 000 characters). See «A living note». |
 | `get_upload_status` | `litt.read` | read-only | State of an upload; once a file is processed, its `document_id`, and `version_id` when it added a version. |
-| `request_document_upload` | `litt.write` | additive (`destructiveHint: false`), strict audit | Opens the web's upload session for one file and returns a one-time signed `PUT` URL: a new document (`matter_id`, `folder_id?`) or a new version of a document (`document_id` and `base_version_id`). A new version keeps the document's name: of `filename` only the extension is taken. |
+| `request_document_upload` | `litt.write` | additive (`destructiveHint: false`), strict audit | Opens the web's upload session for one file and returns a one-time signed `PUT` URL: a new document (`matter_id`, `folder_id?`) or a new version of a document (`document_id` and `base_version_id`, `version_label?`). A new version keeps the document's name: of `filename` only the extension is taken. Over changes LiTT proposed that are still to decide it opens nothing (`changes_still_to_decide`) unless `over_pending_changes` is true. |
 | `complete_document_upload` | `litt.write` | additive, strict audit | After the `PUT`, asks LiTT to seal, verify and process the file, of either kind of upload. Safe to repeat. When an upload of new documents into a matter ends, the matter's index is rewritten ([organize-matter.md](organize-matter.md)). |
 | `set_document_version_label` | `litt.write` | additive (`destructiveHint: false`), idempotent, strict audit | Puts or removes (`label: null`) the one-line label of a version. No new version, no file changed. |
 | `find_playbooks` | `litt.read` | read-only | Ready playbooks the person can use in one workspace (drafts are left out), with `match_score` and `ambiguous`. Cursor pagination. |
@@ -323,7 +323,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `edit_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | `applyTrackedEditsToDocument` (the engine of the chat's `edit_document`), one NEW version of a Word document; the previous version stays. A call brings at least one item of four lists: `edits` (substitutions `{find, replace, context_before, context_after, reason?, occurrence?, paragraph?}`, ≤ 50, tracked over whole words and figures), `paragraph_edits` (≤ 50: `insert_after` / `insert_before` with `anchor`, `text`, `like?`, or `delete` with `paragraph`; `anchor`, `like` and `paragraph` are text or a paragraph number; tracked, each a pending change with its `reason`; a paragraph holding a pending insertion of the same author is not deleted), `row_edits` (≤ 50: `delete` with `paragraph`, or `insert_after` / `insert_before` with `paragraph` and `cells`; `paragraph` is the number of a paragraph in the row; tracked, each a pending change with its `reason`) and `comment_edits` (≤ 30: `add` with `anchor`, `text`, `audience`, `paragraph?`; `reply` with `comment_id`, `text`, `audience`; `resolve` with `comment_id`). `occurrence` (a number from 1, or `"all"`) picks among several appearances; `paragraph` names one paragraph by number (see «Reading by paragraph»). **All or nothing**: one item that cannot be applied stops the call (`edit_not_applied`, naming every one that failed with its list and position, as `comment_edits[1]`) and nothing is written. `dry_run: true` writes nothing and answers for each item. **Needs `base_version_id`** (the version read): another current version is `document_version_conflict`. A pasante's unapproved version is `training_approval_required`, for a write as for `dry_run`. Edit rights (`forbidden`), a stranger or another firm `not_found`, a person in any training stage (pasante or junior) `training_stage_refused`. No document text in the answer (except the text of `dry_run` (substitutions, paragraphs and rows), as untrusted data). See «Proposing changes» and «Word comments». |
 | `list_document_changes` | `litt.read` | read-only, strict audit | The pending changes LiTT recorded for the document (`document_edits`; never the revisions another author left in the Word file): `edit_id`, and the whole deleted and inserted text with the reason of each as one untrusted block, oldest first, at most 50 changes and 40,000 characters of change text (deleted, inserted and reason) per reply, with `can_resolve`. A change larger than that comes alone, cut, with `clipped: true` and `total_chars`. `pending_count` is every pending change of the document, with or without cursor. The cursor names the last change shown (its time and id) and how many were shown, not a position: the next page is the pending changes that follow it, so deciding changes between two pages skips none, and `number` continues across pages. Each change says `withdrawable`: this connection proposed it and the person may still take it back with `withdraw_document_changes`. A change proposed in a batch carries its `batch_id`. `next_cursor` is given only when a pending change is left after the last one shown. A cursor with nothing left after it answers `shown: 0`, `next_cursor: null` and, while changes are still pending, a `next_step` that says how many and to list again without cursor. A cursor of any other shape is `invalid_cursor`. The text that leaves is recorded as egress; a pasante's unapproved version is not listed. |
 | `review_document_changes` | `litt.read` | read-only, strict audit | Shows the person the pending changes of a document in a LiTT panel, where they can accept and reject them. `content` carries no document text; the changes, their reasons and the text around them travel in `_meta` for the panel, and are recorded as egress. See «The panel of pending changes». |
-| `list_document_comments` | `litt.read` | read-only, strict audit | The Word comments of a version (the current one by default) in document order: id, author, date, commented text, text, `audience` (`internal`, `client` or null), resolved, and replies; see «Word comments». |
+| `list_document_comments` | `litt.read` | read-only, strict audit | The Word comments of a version (the current one by default) in document order: id, author, date, commented text, text, `audience` (`internal`, `client` or null), resolved, and replies; with `since_version_id`, which of them are new since that version and counts of what changed; see «Word comments». |
 | `get_document_outline` | `litt.read` | read-only, strict audit | The index of a Word version: `paragraph_count`, tables, comments and tracked changes of the file, one line per paragraph with text (number, list number, heading level, in a table, with changes, first 80 characters) and, in the first reply, the text of its headers and footers; see «Reading by paragraph». |
 | `resolve_document_changes` | `litt.write` | `destructiveHint: true`, `idempotentHint: true`, strict audit | Accepts or rejects up to 20 pending changes (`edit_ids` or `all: true`) in two steps, asked for in the conversation or from the panel of pending changes. Deciding a paragraph decides only what is its own. A decision can close other changes too, as rejected (those inside a removed paragraph or row and, when rejecting an insertion, those made on its words): the first step lists them in `also_closed` and the answer in `closed_edit_ids`. Accepting a change made on the text of another change still pending answers `decide_first`, with no confirmation. See «Accepting and rejecting changes». |
 | `withdraw_document_changes` | `litt.write` | `destructiveHint: false`, `idempotentHint: true`, strict audit | Takes back pending changes this connection proposed with `edit_document` or `apply_document_batch` (`edit_ids`, up to 100, or `all: true`), with no confirmation, as a new version. All or nothing; `base_version_id` is required. See «Withdrawing its own proposals». |
@@ -899,6 +899,20 @@ the client does not ask on its own account either.
   replied to; `resolved` is that of each entry. Every word a person wrote, names included, comes in one untrusted block of at most 40,000 characters
   (and 100 comments) per reply, continued with a cursor bound to the version. What leaves is recorded as egress
   first. A pasante's unapproved version is not listed.
+* **New since a version.** With `since_version_id`, another live version of the same document (one that is not, the
+  listed one included, is answered as a version that does not exist), each comment says `new: true` or `false` and
+  `since` is `{ version_id, version_number, new_threads, new_replies, resolved_since, gone }`: the threads and replies
+  that were not in that version, the threads that were open there and are resolved here, and how many comments of that
+  version are not in this one. Two comments are the same when they have the same author, date and time to the minute,
+  and words (white space read as the reader reads it); a reply also has to hang from the same comment. To the minute,
+  because Word keeps no seconds in the date of a comment when it saves. Never by the comment's number in the file,
+  which Word may give anew. Identical comments are paired one to one, in order. Nothing of the
+  earlier version is answered but counts, and what leaves is recorded for the listed version. That version passes the
+  same rule for held drafts as the listed one, and a held one refuses the call. Both files are opened in the isolated
+  parser, one after the other, each in its turn. When the earlier one cannot be opened, the list comes without `new`
+  and `since` is `{ compared: false, reason }` (`busy`, `too_large`, `not_a_word_document`, `no_file`, `unreadable`);
+  when one of the two was not read whole, `since.incomplete` is true. The cursor carries `since_version_id`, so a
+  next page compares with the same version, and a cursor given with another one is refused.
 
 ### Reading by paragraph (`mcp.tools.documents.ts`, `mcp.tools.documentOutline.ts`)
 
@@ -1134,6 +1148,21 @@ asked again when the version is written, under the document lock: a document tha
 The new version keeps the document's name: of the `filename` given only the extension is taken, as for an upload in
 the web ([file name convention](download-naming.md)). `filename` still decides whether the type is accepted.
 
+`version_label` (only with `document_id`; with `matter_id` it is `invalid_arguments`) is the label of the new version.
+It follows the rule of `set_document_version_label`, checked by the upload manifest before a session opens, travels in
+the session's destination and is written by `create_document_version` with the version; a retry of the processing
+finds the version already there and changes nothing. `complete_document_upload` and `get_upload_status` give it beside
+the `version_id` (the label the upload gave, whatever was set afterwards).
+
+With `document_id`, when the document has changes LiTT proposed that are still to decide, no session is opened and the
+answer is `changes_still_to_decide`, which says how many they are: LiTT knows those changes by the numbers the current
+file gives their marks, and a file saved in another program numbers its marks anew, so once that file is the current
+version LiTT may not find them or may take another mark for one of them. The application asks the person: the changes
+are decided or withdrawn first, or the upload is asked again with `over_pending_changes: true`. The answer then carries
+`pending_changes: <n>` and `pending_changes_notice`, LiTT's own sentence, and the changes stay as they are: they are
+not to be decided through LiTT in the new file. The count is read before a session opens, so a refusal leaves none
+behind to hold the document's next upload.
+
 The version is an ordinary upload (`source = 'user_upload'`, any type a new version takes in the web app, sealed by the
 existing rules). In the uploads module `base_version_id` means a save of the web editor (`user_edit`, Word only) only
 when no connected application opened the session (`isEditorSave`). The application is the connection's `client_id`,
@@ -1150,6 +1179,25 @@ any version that is not deleted.
 e-mail address; null when not recorded or the account is gone; recorded for authored versions, not for copies) and
 `via_app` (the name the application is registered with; «a connected application» once the registration was removed;
 null when the version did not come through one). Versions older than migration `20261224_02` have all three empty.
+
+### What the other side sent back
+
+A document that was sent to the other side and came back worked on in Word, from a connected application:
+
+1. When the document has changes LiTT proposed that are still to decide, `request_document_upload` opens nothing and
+   says how many they are (`changes_still_to_decide`): a file saved in another program numbers its marks anew, and LiTT
+   knows its changes by those numbers. The person chooses: decide or withdraw them first (`resolve_document_changes`,
+   `withdraw_document_changes`), which makes a new version, or upload over them (`over_pending_changes: true`).
+2. `request_document_upload` with `document_id`, `base_version_id` (the current version: after step 1 that changed
+   anything it is no longer the one that was sent) and `version_label` (for example «Devuelta por la Parte B»), the `PUT`, and `complete_document_upload`;
+   `get_upload_status` gives the new `version_id`. `set_document_version_label` changes the label afterwards.
+3. `list_document_comments` with `since_version_id` set to the version that was sent: which comments are new, which
+   threads were resolved and how many comments are gone.
+4. `check_documents` says how many tracked changes of the returned file LiTT did not propose, and by whom;
+   `review_document_changes` shows the person LiTT's own changes still to decide.
+
+What it does not do: list the other side's tracked changes or show their text, accept or reject them, count
+formatting changes, or compare the text of the two versions.
 
 ### Exporting chosen documents (`mcp.tools.exportDocuments.ts`)
 
@@ -1345,7 +1393,23 @@ a piece of text is in one class only. A letter or a digit is what Unicode calls 
   words stay with `list_document_comments`), `training_held`, `text` (`searched`, `not_ready`, `failed`, `too_long`,
   `no_version`) and `textless_pages`. Comments are read one file after another; when the reader is busy, or the file
   is too large to open, the document says `comments.not_read` (`busy` or `too_large`), the rest of it is given and
-  the call goes on. Any other failure to read them fails the call, naming the document.
+  the call goes on. A file that was not read whole says `comments.not_all_read: true`, and `comments.authors_not_shown`
+  counts the authors of open threads its list leaves out. Any other failure to read the comments fails the call: a
+  refusal names the document; an internal failure is answered as a generic error, and when it is the reading of the
+  file that failed, the server's report of it carries the document's id.
+* **Tracked changes LiTT did not propose.** Each Word file says `other_tracked_changes: { insertions, deletions }`,
+  both 0 when there are none. It counts the tracked insertions and deletions of the body (headers, footers and notes
+  are not read) as Word keeps them, so one change a person sees may be several marks; the origin of a move is a
+  deletion and its destination an insertion, and formatting changes are not counted. A mark is LiTT's when it is one a
+  pending change of that document is known by: its `w:id` (`ins_w_id`, `del_w_id`), and for a whole paragraph or row
+  the marks inside it of the same kind and author. A change LiTT no longer holds as pending is not one, and a file
+  another program saved may have given its marks other numbers ([followups.md](followups.md)). Their authors are
+  inside the document's block as `tracked_change_authors: [{ author, marks, latest }]` (at most 10;
+  `other_tracked_changes.authors_not_shown` counts the rest); the text they insert or delete is not given. The marks
+  are read in the same opening of the file as its comments; when it could not be opened, or its body is too large to
+  read them, `other_tracked_changes.not_read` says `busy` or `too_large`. When a document answered has some,
+  `tracked_changes_notice` says how many do, that they are counted and not listed, and that the connection cannot
+  accept or reject them.
 * **Held drafts.** A pasante's unapproved version (`lib/trainingRelease`, the rule of `read_document`) gives its id,
   name, version and `training_held: true`: none of its text, counts, comments or names, and no egress record.
 * **Filling a marker.** Each appearance carries `context_before` and `context_after`: up to 40 characters of its own
@@ -1372,21 +1436,22 @@ a piece of text is in one class only. A letter or a digit is what Unicode calls 
 * **Bounds.** A stored text over 1,000,000 characters is not searched (`text: too_long`, with its length), and one call
   searches at most 3,000,000: the documents after that are left for the next. Per document, at most 30 distinct
   markers, 10 appearances with context per marker and 60 per document, 40 distinct bracketed texts, 40 dates (10
-  written forms of each), 40 unreadable dates and 10 comment authors; of names, 30 groups and 6 forms per group. What a
+  written forms of each), 40 unreadable dates, 10 comment authors and 10 authors of tracked changes; of names, 30 groups and 6 forms per group. What a
   list leaves out is counted (`distinct_not_shown`, `occurrences_without_context`, `not_shown`…).
 * **Reply size.** Whole documents are left out from the last one back until the reply fits (100,000 characters); the
   first is always answered, with the lists halved while it alone does not fit. What was not answered is asked again:
   `documents_not_answered` with `document_ids`, else `next_cursor`.
 * **What leaves.** The fragments of a document are one marked block of untrusted data holding JSON (the same token in
   the whole reply); the company names are one more. Outside them are ids, numbers, states, file names and LiTT's words.
-  Each answered document with fragments gets an `mcp.client_ai_egress` row (version, characters of its block and of its
+  Each answered document with text in the reply (its own block, or a written name of it in the block of company names,
+  also when it has no block of its own) gets an `mcp.client_ai_egress` row (version, characters of its block and of its
   written names) before the reply; if one cannot be written, nothing is returned. The call itself is strict.
 * **Next steps** are a fixed table: markers or bracketed text in a Word file → `prepare_document_batch`,
   `edit_document`; pending changes → `review_document_changes`; open comments → `list_document_comments`; anything
   found → `read_document`.
-* **It does not look at** dates written out in words, month and year without a day or dates in English; the text of
-  comments or of pending changes; a date between brackets that holds no letter (it is a bracketed number);
-  tracked changes LiTT did not propose; signature blocks, deadlines, or whether amounts
+* **It does not look at** dates whose day or year is written out in words, month and year without a day or dates in English; the text of
+  comments or of pending changes; a date between brackets that holds no letter (it is a bracketed number); the text
+  of tracked changes LiTT did not propose, and their formatting changes (they are only counted); signature blocks, deadlines, or whether amounts
   and definitions agree; text of an image (pages without text are only counted). A filled field of a PDF form is stored
   between brackets and is listed as bracketed text, and so is the line LiTT writes for a picture or a recording it did
   not read.

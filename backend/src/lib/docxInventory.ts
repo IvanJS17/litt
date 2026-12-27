@@ -4,7 +4,9 @@
 // document and not a generic one.
 
 import JSZip from "jszip";
-import { scanXmlElements } from "./xmlScan";
+import { dayOf, shownAuthor } from "./docxNotes";
+import { decodeXml } from "./officeText";
+import { scanXmlElements, xmlAttribute } from "./xmlScan";
 
 export type DocxInventory = {
     comments: number;
@@ -51,6 +53,44 @@ async function readPart(zip: JSZip, name: string): Promise<string> {
     const declared = (entry as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize;
     if (typeof declared === "number" && declared > MAX_PART_BYTES) return "";
     return entry.async("string");
+}
+
+/** The most distinct authors of tracked changes that are named; the rest are only counted. */
+export const MAX_MARK_AUTHORS = 50;
+
+/** Tracked insertions and deletions of a body that are not LiTT's, and by whom. */
+export type OtherTrackedMarks = {
+    insertions: number;
+    deletions: number;
+    /** In the order they first appear; `latest` is the day of the latest mark of each. */
+    authors: { author: string; marks: number; latest: string | null }[];
+    authorsTotal: number;
+};
+
+/**
+ * The tracked changes of a document.xml as `inspectDocx` counts them (marks as
+ * Word keeps them; the origin of a move is a deletion, its destination an
+ * insertion), less those of `ownIds`: an insertion or a deletion with one of
+ * these `w:id`s, which is how a change LiTT decides is named. A move is never
+ * one of them.
+ */
+export function otherTrackedMarks(documentXml: string, ownIds: ReadonlySet<string>): OtherTrackedMarks {
+    let insertions = 0;
+    let deletions = 0;
+    const authors = new Map<string, { author: string; marks: number; latest: string | null }>();
+    for (const { name, attrs } of scanXmlElements(documentXml, [], ["w:ins", "w:moveTo", "w:del", "w:moveFrom"])) {
+        if ((name === "w:ins" || name === "w:del") && ownIds.has(xmlAttribute(attrs, "w:id") ?? "")) continue;
+        if (name === "w:ins" || name === "w:moveTo") insertions++;
+        else deletions++;
+        const author = shownAuthor(decodeXml(xmlAttribute(attrs, "w:author") ?? ""));
+        const entry = authors.get(author) ?? { author, marks: 0, latest: null };
+        authors.set(author, entry);
+        entry.marks++;
+        const written = xmlAttribute(attrs, "w:date");
+        const day = written ? dayOf(written) : null;
+        if (day && (entry.latest === null || day > entry.latest)) entry.latest = day;
+    }
+    return { insertions, deletions, authors: Array.from(authors.values()).slice(0, MAX_MARK_AUTHORS), authorsTotal: authors.size };
 }
 
 export async function inspectDocx(bytes: ArrayBuffer | Buffer): Promise<DocxInventory> {
