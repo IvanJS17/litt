@@ -4872,12 +4872,25 @@ export async function getDocumentUrl(
     return apiRequest("documents.directory", `/single-documents/${documentId}/url${qs}`);
 }
 
+/**
+ * Why `/file` is asked for when the person keeps the file: the server records a
+ * download for these (`file`: the stored file is saved; `viewer`: a view saves
+ * what it has on screen). A view that only shows the file sends neither.
+ */
+type FileDownload = "file" | "viewer";
+
 function documentFilePath(
     documentId: string,
     versionId?: string | null,
+    download?: FileDownload,
 ): string {
-    const qs = versionId ? `?version_id=${encodeURIComponent(versionId)}` : "";
-    return `/single-documents/${encodeURIComponent(documentId)}/file${qs}`;
+    const query = [
+        versionId ? `version_id=${encodeURIComponent(versionId)}` : "",
+        download ? `download=${download}` : "",
+    ]
+        .filter(Boolean)
+        .join("&");
+    return `/single-documents/${encodeURIComponent(documentId)}/file${query ? `?${query}` : ""}`;
 }
 
 /**
@@ -4888,7 +4901,7 @@ export async function getDocumentFileName(
     documentId: string,
     versionId?: string | null,
 ): Promise<string> {
-    const path = documentFilePath(documentId, versionId);
+    const path = documentFilePath(documentId, versionId, "viewer");
     // A caller has a name to fall back to: a server that does not answer must
     // not keep the person waiting for one.
     const response = await apiFetch(`${API_BASE}${path}`, { cache: "no-store", signal: AbortSignal.timeout(10_000) }, "documents.directory");
@@ -4909,8 +4922,10 @@ export function getDocumentFileUrl(
 export async function getDocumentFile(
     documentId: string,
     versionId?: string | null,
+    /** "file" when the bytes are saved to the person's device; a view omits it. */
+    download?: "file",
 ): Promise<{ blob: Blob; filename: string | null }> {
-    return apiBlobRequest("documents.directory", documentFilePath(documentId, versionId));
+    return apiBlobRequest("documents.directory", documentFilePath(documentId, versionId, download));
 }
 
 /**

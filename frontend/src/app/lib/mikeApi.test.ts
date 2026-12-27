@@ -2776,6 +2776,11 @@ describe("query and payload defaults", () => {
         );
         expect(selected.filename).toBeNull();
         expect(await selected.blob.text()).toBe("selected");
+
+        // Asked for to be kept, it says so.
+        fetchMock.mockResolvedValueOnce(new Response("kept"));
+        await getDocumentFile("d1", null, "file");
+        expect(lastFetchCall().url).toBe("/api/single-documents/d1/file?download=file");
     });
 
     it("getDocumentMedia asks for the reading of a picture or voice note, of the current or a chosen version", async () => {
@@ -2825,7 +2830,7 @@ describe("query and payload defaults", () => {
             }),
         );
         await expect(getDocumentFileName("d 1", "v 1")).resolves.toBe("Contrato_V3.docx");
-        expect(lastFetchCall().url).toBe("/api/single-documents/d%201/file?version_id=v%201");
+        expect(lastFetchCall().url).toBe("/api/single-documents/d%201/file?version_id=v%201&download=viewer");
         expect(cancel).toHaveBeenCalled();
 
         fetchMock.mockResolvedValueOnce(jsonResponse({ detail: "Document not found" }, { status: 404 }));
