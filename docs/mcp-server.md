@@ -236,7 +236,8 @@ person, client, workspace, mode, outcome (`ok`, `error`, `denied`,
 `rate_limited`), error code and latency. It has no column for arguments or
 results, so no document text, key or token can reach it; refusals (scope, rate,
 workspace, revalidation) are recorded as well. A tool declared `audit: "strict"`
-(it writes, spends or takes document text out) first writes an `audit_events`
+(it writes, spends or takes document text out; `get_matter_brief` does none of
+the three and is strict because its row is what the next brief counts from) first writes an `audit_events`
 row with `surface = 'mcp'` and does not run if that insert fails. The row is
 filed under the workspace the call runs in and names a matter, a document or a
 conversation only when the person may open it, the connection covers its
@@ -263,6 +264,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `list_workspaces` | `litt.read` | read-only | The workspaces of the connection with name, the person's role and mode. |
 | `find_matters` | `litt.read` | read-only | Lists or searches matters in one workspace (default: the connection's), newest activity first, with `match_score` and `ambiguous` when a query is given. Cursor pagination. |
 | `get_matter` | `litt.read` | read-only | One matter: details, role, folders, document count (the matter's index is not counted, as in `list_matter_tree`), `index` (`document_id`, `up_to_date`), participants (display name and role only, no addresses). |
+| `get_matter_brief` | `litt.read` | read-only, strict audit | The brief to start working on a matter: the state of each document (100 per page), what changed since the person's previous brief, the file name convention and which tool serves what comes next. No document text. See «The matter's brief». |
 | `list_matter_documents` | `litt.read` | read-only | Documents and sub-folders of one folder level, with current version, status, `has_scan_pages`, `training_held`. Cursor pagination. |
 | `search_documents` | `litt.read` | read-only, strict audit | Literal search of 1 to 5 phrases in the stored text of a matter (all of it or some folders), one document or the person's library; located excerpts (version id and character offsets), grouped by phrase. See «Searching document text». |
 | `read_document` | `litt.read` | read-only, strict audit | A window of a version's stored text (`offset`, `limit_chars` ≤ 60 000, default 30 000) with `next_offset` and `total_chars`. With `view` (`final`, `original`, `marked`), `from_paragraph` or `to_paragraph`, a Word version by numbered paragraph; see «Reading by paragraph». |
@@ -593,7 +595,8 @@ with a real Claude). No base64 upload yet.
 **Audit.** Each call writes `mcp_tool_calls` (no arguments, no content). Tools that
 take document text out (`read_document`, `get_document_outline`, `search_documents`) or add content (the
 upload tools, `set_document_version_label`, `create_matter`, `create_note_document`, `update_note_document`) also write `audit_events` (`surface = 'mcp'`, with the matter or
-document id the call was authorised to act on, never a name or text) before running. `create_matter` writes a second row,
+document id the call was authorised to act on, never a name or text) before running; so does `get_matter_brief`,
+with the matter. `create_matter` writes a second row,
 `mcp.create_matter.created`, with the new matter's id (best effort: the matter already exists). Document text additionally
 writes `mcp.client_ai_egress` (document, version, characters, client) before it is
 returned; if that cannot be written the text is not returned.
@@ -1268,6 +1271,42 @@ matter. The full description, the ledger and the index are in [organize-matter.m
   `organizePlan.test.ts` (plan, apply, ledger, undo, index, landing folder), `organizeTools.test.ts` (chat),
   `mcp.catalog.test.ts` (classification, no delete tool, no bulk download).
 
+### The matter's brief (`get_matter_brief`)
+
+One call to start working on a matter (`matter_id`, `since?`, `cursor?`). Who can open the matter can ask for it;
+anyone else, or a connection that does not cover its workspace, gets `not_found`. It carries names, counts, dates
+and states, never document text, the text of a change or a comment. One function assembles it
+(`projects/projects.brief.ts`); the state of the documents comes from the documents module in batches
+(`documents.states.ts`), and a failed read fails the brief. It writes nothing but its audit row.
+
+* **Since.** Without `since`, the instant is the person's previous brief of that matter, through any connection: the
+  strict `mcp.get_matter_brief` rows of `audit_events` for that person and matter, the one before the row of the call
+  being answered. With none, `since.source` is `first_brief`, `changed_since` is null and no document has new
+  versions. A given `since` rules (`source: given`): a date and time in ISO 8601 with its zone
+  (`2026-12-20T00:00:00-06:00`), not in the future; anything else is `invalid_arguments`, refused before the audit
+  row. The first page decides the instant and `next_cursor` carries it, so later pages count from the same one (a
+  `since` sent along with a cursor does not move it).
+* **What changed** (`changed_since`, first page): documents added, live versions created, changes proposed, changes
+  decided (`changes_accepted`, `changes_rejected`; rejected includes those LiTT closed itself), documents moved by
+  the assistant or a connected application (the dated ledger of [organize-matter.md](organize-matter.md)) and
+  documents moved to the Papelera. All but the last count the documents the brief lists.
+* **Each document**: `current_version` (id, number, label, date), `pending_changes` (those
+  `review_document_changes` would show), `training_held`, `text` (`ready`, `not_ready` or `failed`, the rule of the
+  stored text readers) and `new_versions`. Of a held draft it says what `list_matter_documents` says and no more:
+  `current_version` is id and number only, `pending_changes`, `text` and `new_versions` are null, and its versions
+  and changes are not counted anywhere. The index LiTT writes and what is archived or in the Papelera are not listed.
+  Order and page size are those of `list_matter_tree`. `totals` are the sums of these states over the whole matter.
+* **File names** (`file_names`): elements, separator, date format, `custom` (the workspace saved its own) and
+  `belongs_to` (`firm` or `person`), for the workspace of the matter, decided as the download namer decides it
+  ([download-naming.md](download-naming.md)).
+* **Next steps** are a fixed table of condition, tool and sentence (`review_document_changes` when changes are
+  pending; always `search_documents`, `get_document_outline`, `read_document`, `export_documents`), and `warnings`
+  count the documents whose text is not ready and the held drafts. Neither says anything about the matter itself.
+* **It does not look at** what LiTT keeps no date for: a document moved in LiTT, a version's label changed, Word
+  comments (a comment the assistant or an application writes arrives as a new version, which is counted), an earlier
+  version brought back, a document restored from the Papelera, a document moved into the matter from elsewhere
+  (its creation date is the original one).
+
 ### Second factor, answered by the connection (`mcp.mfaGate.ts`)
 
 The web guards some routes with `requireMfaIfEnrolled` (AGENTS rule 1): a person with a second factor enrolled must
@@ -1475,7 +1514,7 @@ removes its connections and tokens and keeps the history.
   that does not cover the firm), managed accounts and Personal, validation, size caps, strict
   audit and fail-closed, sanitized failures, cleanup, and the write lane; for a rewrite, the new version, a stale base
   and which documents may be rewritten (`modules/documents/__tests__/documents.note.test.ts` has the first-version rule).
-* `backend/src/__tests__/integration/mcp.tools.donna.routes.test.ts` — the Donna tools through `/mcp`: the matrix against the web routes (owner, editor, viewer, apprentice, firm admin without membership, outsider, workspace not in the grant, private matter non-member), a non-retainer matter, caps, «Hoy», confirmed-only profile, egress and audit; and the request card with the five tools that write (second factor, training, stale version, what the card leaves out, a held round, the confirmation to add a person, pending analysis). 92 tools in all (`mcp.catalog.test.ts`).
+* `backend/src/__tests__/integration/mcp.tools.donna.routes.test.ts` — the Donna tools through `/mcp`: the matrix against the web routes (owner, editor, viewer, apprentice, firm admin without membership, outsider, workspace not in the grant, private matter non-member), a non-retainer matter, caps, «Hoy», confirmed-only profile, egress and audit; and the request card with the five tools that write (second factor, training, stale version, what the card leaves out, a held round, the confirmation to add a person, pending analysis). 93 tools in all (`mcp.catalog.test.ts`).
 * `backend/src/__tests__/integration/mcp.tools.skillsDocuments.routes.test.ts` — the layer 2a tools through `/mcp`: the parity matrices against `GET /skills`, `GET /quick-actions` and the compare and convert routes (owner, editor, viewer, admin, apprentice, outsider, a connection that does not cover the firm), private matter, scopes, apprentice rules, compare across matters, 409 for a retained pasante version, strict audit and fail-closed, write lane (429), sanitized errors. The model, the tabular lease and the isolated parser are stood in for at the seams the web routes use.
 * `backend/src/__tests__/integration/mcp.tools.defaultKey.routes.test.ts` — which key each model-running tool uses in a firm workspace (firm key only; own key and firm key; own key only; personal keys off) and in the personal workspace, with real key rows; a named reference wins, no key refuses, a firm's key does not run another firm's document, and documents of another workspace are refused. `modules/mcp/__tests__/mcp.defaultKey.test.ts` fails when a registered tool has no key class in its table, when the table names a tool that is not registered, or when a tool file passes a reference without the helper.
 * `backend/src/modules/mcp/__tests__/mcp.toolkit.test.ts` — cursors, text

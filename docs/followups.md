@@ -9,6 +9,19 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Connected apps (MCP v2, layer 4: the matter's brief) (2026-12-26)
+
+**Open:**
+
+- «the previous brief» is the newest earlier call recorded for the person and the matter: the call for a later page
+  counts, and so does one that was recorded and then failed on a read (give `since` to count from an older date);
+  two briefs asked at the same instant can count from each other;
+- moves made in LiTT, version labels, Word comments, going back to an earlier version and restoring from the
+  Papelera carry no date, so the brief cannot count them;
+- the first page lists every folder of the matter, as `list_matter_tree` does: a matter with very many folders or
+  very long names could pass the reply limit (`result_too_large`);
+- not verified with a real client.
+
 ## File names (2026-12-26)
 
 **Open:**
