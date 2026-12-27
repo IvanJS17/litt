@@ -39,6 +39,9 @@ Sections below that say a PR is pending or a test is flaky were written before t
   is not looked for, and an upload processed again after its version was written says neither count;
 - a change LiTT closed because it could not find it in a file from outside stays closed when that version is
   deleted and the one before it becomes current again, like a change accepted or rejected in a deleted version;
+- a decision taken in the document whose marks the stored change does not have either is not recorded, and its card
+  still offers a decision; recording it would need the search to run again after the web editor's save, which the
+  next design of that save has to answer;
 - a decision made on a card in the instant a file replaces the current version under the same version is written
   on the file before it: a version's base names the version, not its file;
 - not verified with a real client nor with a file saved by Microsoft Word.

@@ -337,7 +337,9 @@ and a card drawn before a file from outside has the numbers of another file. So 
 card's button, sends the numbers its card had (`card_marks`). The server answers 409 `changes_changed`, before it
 reads the file or writes anything, when the change has other ones. On that answer, or when the change turns out
 to be closed already (it keeps its numbers), the web reads the cards again and looks for the marks once more,
-one time; with no card matching it records nothing, as before.
+one time. It does the same once, per page, when no card on screen has the numbers decided: those may be what an
+earlier file from outside made old, and the decision would otherwise be lost while its card still offers a decision.
+If no card has them then either, nothing is recorded, as before.
 
 **All are closed** when either file is not a Word file, or the new one is too large or cannot be read as one. **One
 is closed although its words may still be in the file** when several alike cannot be told apart, its mark is now
