@@ -23,7 +23,7 @@ export const CHECK_MAX_CALL_CHARS = 3_000_000;
 
 export type CommentsCheck =
     | { read: true; open_threads: number; authors: { author: string; open: number; latest: string | null }[]; incomplete: boolean }
-    | { read: false; reason: "busy" };
+    | { read: false; reason: "busy" | "too_large" };
 
 export type DocumentCheck = {
     document_id: string;
@@ -130,8 +130,10 @@ async function checkDocument(
     if (fileType === "docx") {
         const listed = await listDocumentComments(db, { ...actor, documentId: row.id, versionId });
         if (listed.ok) comments = openThreads(listed.data.comments, listed.data.truncated);
-        // Too busy to open the file now: said of this document. Anything else is never answered as «no comments».
+        // Too busy to open the file now, or a file too large to open here: said of this document, whose text is still
+        // searched. Anything else is never answered as «no comments».
         else if (listed.kind === "unavailable") comments = { read: false, reason: "busy" };
+        else if (listed.kind === "validation" && listed.code === "file_too_large") comments = { read: false, reason: "too_large" };
         else if (listed.kind === "error") return listed;
         else return { ...listed, detail: `Document ${row.id}: ${listed.detail}` };
     }

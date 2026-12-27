@@ -1343,9 +1343,9 @@ a piece of text is in one class only. A letter or a digit is what Unicode calls 
 * **From LiTT's records and the file:** `pending_changes` (the changes `review_document_changes` would show), open
   comment threads of a `.docx` file (how many, and per author of the thread how many and the date of the latest one opened; their
   words stay with `list_document_comments`), `training_held`, `text` (`searched`, `not_ready`, `failed`, `too_long`,
-  `no_version`) and `textless_pages`. Comments are read one file after another; when the reader is busy the document
-  says `comments.not_read: busy` and the call goes on. Any other failure to read them fails the call (a file too large
-  to open is `file_too_large`, naming the document).
+  `no_version`) and `textless_pages`. Comments are read one file after another; when the reader is busy, or the file
+  is too large to open, the document says `comments.not_read` (`busy` or `too_large`), the rest of it is given and
+  the call goes on. Any other failure to read them fails the call, naming the document.
 * **Held drafts.** A pasante's unapproved version (`lib/trainingRelease`, the rule of `read_document`) gives its id,
   name, version and `training_held: true`: none of its text, counts, comments or names, and no egress record.
 * **Filling a marker.** Each appearance carries `context_before` and `context_after`: up to 40 characters of its own

@@ -2,12 +2,20 @@ import JSZip from "jszip";
 import { describe, expect, it, vi } from "vitest";
 import { buildWorld, DOC_PUBLIC, PEOPLE, VERSION_PUBLIC } from "../../../__tests__/helpers/mcpToolsWorld";
 
-const h = vi.hoisted(() => ({ bytes: new Map<string, Buffer>() }));
+const h = vi.hoisted(() => ({ bytes: new Map<string, Buffer>(), turn: null as Error | null }));
+// The turn to open a file is refused with `h.turn` when a test sets it.
+vi.mock("../../../lib/extraction/largeFile", async (original) => {
+    const real = await original<typeof import("../../../lib/extraction/largeFile")>();
+    const withLargeFileTurn = ((...args: Parameters<typeof real.withLargeFileTurn>) =>
+        h.turn ? Promise.reject(h.turn) : real.withLargeFileTurn(...args)) as typeof real.withLargeFileTurn;
+    return { ...real, withLargeFileTurn };
+});
 vi.mock("../../../lib/storage", async (original) => ({
     ...(await original<typeof import("../../../lib/storage")>()),
     downloadFile: vi.fn(async (path: string) => h.bytes.get(path) ?? null),
 }));
 
+import { ExtractionBusyError, ExtractionLimitError } from "../../../lib/extraction/isolated";
 import { checkDocuments } from "../documents.service";
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
@@ -75,5 +83,28 @@ describe("checkDocuments", () => {
         // The page mark LiTT writes is no bracketed text.
         expect(pdf).toMatchObject({ text: "searched", textless_pages: 2, comments: null, findings: { placeholder_occurrences: 1, bracketed_texts_distinct: 0 } });
         expect(unready).toMatchObject({ text: "not_ready", findings: null, comments: null, pending_changes: 0 });
+    });
+
+    it("says why the comments of a Word file were not read, and still gives what its text holds", async () => {
+        const world = buildWorld();
+        world.tables.document_version_texts.find((t) => t.version_id === VERSION_PUBLIC)!.text_content = "Renta: [•] pesos.";
+        const check = async (turn: Error) => {
+            h.turn = turn;
+            try {
+                return await checkDocuments(world.db, {
+                    userId: PEOPLE.owner.id,
+                    userEmail: PEOPLE.owner.email,
+                    documents: [{ id: DOC_PUBLIC, current_version_id: VERSION_PUBLIC }],
+                });
+            } finally {
+                h.turn = null;
+            }
+        };
+
+        const busy = await check(new ExtractionBusyError());
+        const tooLarge = await check(new ExtractionLimitError("file"));
+
+        expect(busy).toMatchObject({ ok: true, data: [{ comments: { read: false, reason: "busy" }, findings: { placeholder_occurrences: 1 } }] });
+        expect(tooLarge).toMatchObject({ ok: true, data: [{ comments: { read: false, reason: "too_large" }, findings: { placeholder_occurrences: 1 } }] });
     });
 });

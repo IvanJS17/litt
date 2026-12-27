@@ -17,8 +17,6 @@ Sections below that say a PR is pending or a test is flaky were written before t
 - company names are compared within one reply (20 documents at most): a matter with more should be compared whole;
 - a capitalised word right before a company name should not be read as part of it;
 - a date filled in between brackets should be listed among the dates;
-- a Word file too large to open for its comments should be said of that document alone, as a busy reader is, instead
-  of failing the call;
 - the filled fields of a PDF form and the line written for an unread picture or recording should not be listed as
   bracketed text;
 - a marker in a footnote or an endnote should say which note, and a stored Word body holding one of the headings of
