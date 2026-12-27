@@ -319,6 +319,7 @@ function decodeBriefCursor(cursor: string): { offset: number; since: BriefSince 
 
 /** What serves what comes next: a tool, when to name it and why. It says nothing about the matter itself. */
 export const MATTER_BRIEF_NEXT_STEPS: readonly { tool: string; why: string; when: (totals: BriefTotals) => boolean }[] = [
+    { tool: "check_documents", why: "See what is left to fill in, decide or read in the documents.", when: () => true },
     { tool: "review_document_changes", why: "Show the person a document's changes that are still to decide.", when: (totals) => totals.pending_changes > 0 },
     { tool: "search_documents", why: "Find a phrase in the matter's documents.", when: () => true },
     { tool: "get_document_outline", why: "See the index of a Word document before reading it.", when: () => true },

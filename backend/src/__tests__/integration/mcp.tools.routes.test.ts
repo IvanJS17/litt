@@ -87,6 +87,7 @@ import { loadEngine } from "../../lib/docxCompare";
 import { applyTrackedEdits, bodyParagraphs, createParser, elChildren, elName, extractDocxBodyText, extractTrackedChangeIds, type XNode } from "../../lib/docxTrackedChanges";
 import { applyTrackedEdits as applyWordEdits } from "../../lib/docxEditClient";
 import { readDocxComments } from "../../lib/docxNotes";
+import { extractDocumentText } from "../../lib/extraction/documentText";
 import { getMatterTree } from "../../modules/projects/projects.service";
 import { applyTrackedEditsToDocument as applyAssistantEdits } from "../../modules/documents/documents.service";
 import { processUploadJob } from "../../modules/uploads/uploads.processing";
@@ -408,6 +409,69 @@ describe("get_matter_brief", () => {
         const second = await brief({ since: "2026-02-01T00:00:00Z", cursor: first.data.next_cursor });
         expect(second.data.since).toEqual(first.data.since);
         expect(second.data.since).toEqual({ source: "given", at: "2026-01-01T00:00:00.000Z" });
+    });
+});
+
+describe("check_documents", () => {
+    it("is offered, leaves a strict row with the matter and a record of each document's fragments, and checks only documents of a matter the person can open", async () => {
+        store(await word(["Comparece [•] en su carácter."]));
+        tables().document_version_texts.find((t) => t.version_id === VERSION_PUBLIC)!.text_content = "Comparece [•] en su carácter.";
+        as("owner");
+        const token = await connect({ scopes: ["litt.read"] });
+        expect((bodyOf(await rpc(token, "tools/list")).result!.tools ?? []).map((t) => t.name)).toContain("check_documents");
+        const sent = () => audits().filter((row) => row.action === "mcp.client_ai_egress") as { document_id: string; detail: { characters: number; version_id: string } }[];
+
+        const out = await callTool(token, "check_documents", { matter_id: PROJECT_PUBLIC });
+
+        expect(out.ok, out.raw).toBe(true);
+        expect(audits().filter((row) => row.action === "mcp.check_documents")).toMatchObject([{ user_id: PEOPLE.owner.id, project_id: PROJECT_PUBLIC, surface: "mcp" }]);
+        const answered = out.data.documents as { document_id: string; fragments?: string }[];
+        expect(answered.map((d) => d.document_id)).toEqual([DOC_HELD, DOC_PUBLIC]);
+        expect(sent().map((row) => [row.document_id, row.detail.version_id, row.detail.characters])).toEqual([
+            [DOC_PUBLIC, VERSION_PUBLIC, unwrapUntrusted(answered[1].fragments!).length],
+        ]);
+
+        const other = await callTool(token, "check_documents", { matter_id: PROJECT_PUBLIC, document_ids: [DOC_PUBLIC, DOC_PRIVATE] });
+        expect(other).toMatchObject({ ok: false, code: "document_not_in_matter", data: { detail: expect.stringContaining(`document_ids[1] (${DOC_PRIVATE})`) } });
+        expect(sent()).toHaveLength(1);
+
+        as("outsider");
+        const stranger = await connect({ workspaces: [ORG2], scopes: ["litt.read"] });
+        expect(await callTool(stranger, "check_documents", { matter_id: PROJECT_PUBLIC })).toMatchObject({ ok: false, code: "not_found" });
+    });
+
+    it("gives coordinates of one appearance of a repeated marker that the edit engine changes there and nowhere else", async () => {
+        signing();
+        const lines = ["[•] pesos mensuales", "Renta: [•] pesos mensuales", "Domicilio: [•]", "Domicilio: [•]"];
+        const bytes = await word(lines, [{ id: 0, on: lines[0], runs: ["Confirmar [•]."] }]);
+        store(bytes);
+        // The stored text as LiTT makes it from this file, its list of comments included.
+        tables().document_version_texts.find((t) => t.version_id === VERSION_PUBLIC)!.text_content = (await extractDocumentText(new Uint8Array(bytes).buffer, "docx")).text;
+        as("owner");
+        const token = await connect();
+
+        const out = await callTool(token, "check_documents", { matter_id: PROJECT_PUBLIC, document_ids: [DOC_PUBLIC] });
+        const marker = (JSON.parse(unwrapUntrusted(out.data.documents[0].fragments)) as { placeholders: { text: string; at: { context_before: string; context_after: string; occurrence?: number; of?: number }[] }[] }).placeholders[0];
+        // At the start of a line there is no context before: the engine counts the other line with these words too.
+        expect(marker.at.map((a) => [a.context_before, a.occurrence, a.of])).toEqual([
+            ["", 1, 2],
+            ["Renta: ", undefined, undefined],
+            ["Domicilio: ", 1, 2],
+            ["Domicilio: ", 2, 2],
+        ]);
+        const edit = (at: number) => {
+            const { of: _of, ...coordinates } = marker.at[at]!;
+            return { find: marker.text, replace: "Calle Beta 1", ...coordinates };
+        };
+        const prepare = (edits: object[]) => callTool(token, "prepare_document_batch", { documents: [{ ...onPublic, edits }] });
+        expect((await prepare([edit(0)])).data.change_count).toBe(1);
+        const seen = await prepare([edit(3)]);
+        expect(seen.data.change_count, seen.raw).toBe(1);
+
+        const done = await callTool(token, "apply_document_batch", { documents: [{ ...onPublic, edits: [edit(3)] }], confirm: seen.data.confirm_token });
+
+        expect(done.ok, done.raw).toBe(true);
+        expect((await extractDocxBodyText(written())).split("\n")).toEqual([...lines.slice(0, 3), "Domicilio: Calle Beta 1"]);
     });
 });
 

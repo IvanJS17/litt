@@ -9,6 +9,23 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Connected apps (MCP v2, layer 4: what is left in a matter's documents) (2026-12-26)
+
+**Open:**
+
+- a marker's appearance should carry its paragraph number, once a stored text says which extraction made it;
+- company names are compared within one reply (20 documents at most): a matter with more should be compared whole;
+- a capitalised word right before a company name should not be read as part of it;
+- a date filled in between brackets should be listed among the dates;
+- a Word file too large to open for its comments should be said of that document alone, as a busy reader is, instead
+  of failing the call;
+- the filled fields of a PDF form and the line written for an unread picture or recording should not be listed as
+  bracketed text;
+- a marker in a footnote or an endnote should say which note, and a stored Word body holding one of the headings of
+  LiTT's notes section should still be searched whole;
+- the files are opened for comments of every document checked, also of those the size of the reply then leaves out;
+- not verified with a real client.
+
 ## Connected apps (MCP v2, layer 4: the matter's brief) (2026-12-26)
 
 **Open:**

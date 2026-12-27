@@ -8253,6 +8253,7 @@
         "find_matters": "Search matters",
         "get_matter": "Open a matter",
         "get_matter_brief": "See a matter's brief",
+        "check_documents": "See what is left in a matter's documents",
         "create_matter": "Create a matter",
         "list_matter_documents": "See a matter's documents",
         "search_documents": "Search documents",
