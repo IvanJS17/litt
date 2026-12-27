@@ -4,7 +4,7 @@
 > not the project roadmap or source of truth. Dated history up to 2026-11-19 (deploy `20261119c`) is in
 > [`PROJECT_STATUS_HISTORY.md`](PROJECT_STATUS_HISTORY.md).
 
-**Last reconciled:** 2026-12-26<br>
+**Last reconciled:** 2026-12-27<br>
 **Repository:** `IvanJS17/litt` (standalone since 2026-10-23; previously the GitHub fork `IvanJS17/mike`)<br>
 **Upstream:** `Open-Legal-Products/mike` (fetch-only; pin and intake in [`UPSTREAM_POLICY.md`](UPSTREAM_POLICY.md))
 
@@ -13,27 +13,28 @@
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
 - **Deploy:** `20261227b`, tag `prod-20261227b`, commit `4c21eb768` (full SHA
   `4c21eb768861293c59bdd2a3e9765367dce75116`, the merge of #716), deployed on 2026-12-27, with no migration (395
-  migrations, the ones of `20261226f`). It carries three pull requests. From #714: when a file another program saved
-  becomes the current version of a Word document — uploaded, put in the place of the current one, copied from another
-  document, or the one that comes back when the current version is deleted — LiTT looks in it again for every change
-  still to decide, keeps the ones it finds with the numbers their marks have there, and closes the ones it cannot find
-  without counting them as accepted or rejected; the card of a closed change says why and offers no decision, the
-  conversation says how many stayed and how many were closed, and a decision taken in the document itself names the
-  numbers its card had. From #715, that decision no longer writes over a change one of those files closed. From #716,
-  `get_matter_timeline`: what happened in a matter between two instants, for connected applications, with names, dates
-  and counts and no document text ([`document-editing.md`](document-editing.md), «A file another program saved»;
-  [`mcp-server.md`](mcp-server.md), «The matter's timeline»). The catalog of connected-apps tools has 95.
+  migrations, the ones of `20261227a`). It carries two pull requests. From #715: a decision a person takes in the
+  document itself no longer writes over a change one of those files closed. From #716, `get_matter_timeline`: what
+  happened in a matter between two instants, for connected applications, with names, dates and counts and no document
+  text ([`mcp-server.md`](mcp-server.md), «The matter's timeline»). The catalog of connected-apps tools has 95.
   Like every build since `20261225b`, the frontend image was built with the start page's pictures from the private
   repository (`--build-context portada-arte`), checked against `frontend/landing/arte.sha256`
-  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261227a` (`3b065ff62`, #714), whose
-  images are kept on the server for a rollback; a database backup was taken just before (13:19 UTC of the 27th).
+  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261227a` (`3b065ff62`, #714), which
+  brought: the search of the pending changes in a file another program writes — when a file another program writes becomes the current version of a document — put
+  there, uploaded, copied from another document, or the one that comes back when the current version is deleted —
+  LiTT looks in it again for every change still pending, keeps the ones it finds with the numbers they have there and
+  closes the ones it cannot find, decided by nobody; the card of a closed change says why and offers no decision, the
+  web says in a notice how many stayed and how many were closed, and a decision taken in the document names the
+  numbers its card had ([`document-editing.md`](document-editing.md), «A file another program saved»). Its images are
+  kept on the server for a rollback; a database backup was taken just before (13:24 UTC of the 27th).
   Checked after the deploy: the public health address (`/api/health`), the server's release file and the backend's
   start line give that commit, and the services of the stack that have a health check were healthy (`litt-whatsapp`
   and `litt-rest` have none, so no health was read for them). No error line and no 500 in the backend's log since its
   start; 395 migrations are applied and none was new; the constraint on a change's status carries the closed state;
-  the three functions that write a version over pending changes exist and only the server may run them; the catalog
-  read in the image has 95 tools, `get_matter_timeline` among them, and no name twice; and the matter's changes still
-  to decide are counted, with none closed by a file from outside at that moment.
+  the three functions that write a version over pending changes exist (that only the server may run them was read in
+  the deploy of `20261227a`); the catalog read in the image has 95 tools, `get_matter_timeline` among them, and no name
+  twice; and the matter's changes still to decide are counted, with none closed by a file from outside at that moment.
+  Not checked: any signed-in flow, and `get_matter_timeline` asked by a real connected application.
 - **Merged and not deployed:** nothing. Every merged pull request is in production.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
@@ -180,7 +181,7 @@
     caller says to go on, the comments new since a version, and the tracked changes LiTT did not propose, counted.
   - `20261227a` (`3b065ff62`, 2026-12-27, with a migration): #714, the pending changes of a document when a file
     another program saved becomes its current version: LiTT finds them again or closes them, decided by nobody, and
-    says so on the card and in the conversation.
+    says so on the card and in a notice.
   - `20261227b` (`4c21eb768`, 2026-12-27): #715, a decision taken in the document never writes over a change one of
     those files closed; and #716, `get_matter_timeline`, the matter's timeline for connected applications.
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
@@ -412,7 +413,8 @@
   open items). After `20261130a`: the health endpoint reported that commit, there were no backend errors, and the
   other domains of the shared proxy were unchanged. The conversion of a synthetic `.docx` inside the container was
   last run after `20261127a`.
-- **Migrations:** 393 files in `backend/migrations` on `main` (the last is `20261226_01_litt_download_naming.sql`; how many are applied in production: see the server, the ledger table; this file no longer carries it). At `20261201d`: 307 files, 307 applied. `20261201d` carried none. `20261201c` applied
+- **Migrations:** 395 files in `backend/migrations` on `main` (the last is
+  `20261227_01_litt_pending_changes_after_outside_file.sql`; how many are applied in production: see the server, the ledger table; this file no longer carries it). At `20261201d`: 307 files, 307 applied. `20261201d` carried none. `20261201c` applied
   `20261201_01_litt_firm_key_member_limit.sql` (306 before, 307 after). `20261201b` carried none (306 before and
   after). `20261201a` applied `20261130_01_litt_activation_checks_base.sql` and
   `20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql` (304 before). `20261128f` applied
@@ -440,7 +442,7 @@
 | Current Terms required by the server | on | Since `20261128a` (#370): a signed-in request or a connected-application tool call, prompt or resource read from a person who has not accepted the current version is refused (its handshake and tool list still answer), except the routes listed in `backend/src/lib/termsGate.ts`. [`backend-architecture.md`](backend-architecture.md) |
 | Firm profile, settings map, managed accounts, text size, Light/Dark/Auto theme | on | [`firm-profile.md`](firm-profile.md), [`settings-map.md`](settings-map.md), [`managed-accounts.md`](managed-accounts.md), [`design-system.md`](design-system.md) |
 | Notion and Airtable connectors (per person and per workspace) | on | Suggested one-click MCP presets. No firm-shared connector. [`connectors.md`](connectors.md) |
-| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). MCP v2 layer 0 since `20261224c` (#673), layer 1a since `20261224d` (#676), layer 1b since `20261224e` (#678), layer 1c since `20261224f` (#680), layer 1d since `20261224h` (#682) and a retainer's requests since `20261224i` (#684), 86 tools; the two temporary tools of the panel test since `20261224l` (#689), 88 tools; `update_note_document` since `20261225c` (#694), 89 tools; `withdraw_document_changes` since `20261225d` (#696), 90 tools; `prepare_document_batch` and `apply_document_batch` since `20261225e` (#697), 92 tools; `withdraw_document_batch` since `20261225f` (#698), 93 tools; `export_documents` in place of `export_document` since `20261225g` (#699), still 93 tools; `review_document_changes` and its panel in place of the two tools of the panel test since `20261225j` (#705), 92 tools; accepting and rejecting changes from that panel since `20261226a` (#707), still 92 tools; `get_matter_brief` since `20261226d` (#711), 93 tools; `check_documents` since `20261226e` (#712): 94 tools in production. Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
+| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). MCP v2 layer 0 since `20261224c` (#673), layer 1a since `20261224d` (#676), layer 1b since `20261224e` (#678), layer 1c since `20261224f` (#680), layer 1d since `20261224h` (#682) and a retainer's requests since `20261224i` (#684), 86 tools; the two temporary tools of the panel test since `20261224l` (#689), 88 tools; `update_note_document` since `20261225c` (#694), 89 tools; `withdraw_document_changes` since `20261225d` (#696), 90 tools; `prepare_document_batch` and `apply_document_batch` since `20261225e` (#697), 92 tools; `withdraw_document_batch` since `20261225f` (#698), 93 tools; `export_documents` in place of `export_document` since `20261225g` (#699), still 93 tools; `review_document_changes` and its panel in place of the two tools of the panel test since `20261225j` (#705), 92 tools; accepting and rejecting changes from that panel since `20261226a` (#707), still 92 tools; `get_matter_brief` since `20261226d` (#711), 93 tools; `check_documents` since `20261226e` (#712): 95 tools in production (`get_matter_timeline` since `20261227b`, #716). Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
 | Chat subagents, web search | on (compose default `enabled`) | [`subagents.md`](subagents.md), [`web-search.md`](web-search.md) |
 | Account links (sign-up confirmation, e-mail change, password recovery) | on | Work in any browser since `20261118a` (#247) and `20261118c` (#249). |
 | Connected apps (Settings) | on | Redesigned in `20261118d` (#252); review notes in `20261118e` (#254). |
