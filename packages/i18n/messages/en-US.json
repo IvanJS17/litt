@@ -2494,7 +2494,8 @@
       "trainee_owns_iguala_team": "Change the Responsable of that retainer's team first (Edit details › Is a retainer › Edit team).",
       "trainee_carries_asunto": "Hand this person's matters to someone else first (Edit details › Who leads the matter).",
       "trainee_is_mentor": "This person is a mentor: assign their pupils to another mentor first.",
-      "mentor_is_trainee": "A person in training cannot be a mentor."
+      "mentor_is_trainee": "A person in training cannot be a mentor.",
+      "changes_changed": "This change was modified since you loaded it. Reload the page."
     },
     "couldnt": "Couldn't {action}",
     "couldntTryAgain": "LiTT couldn't {action}. Try again.",

@@ -231,6 +231,8 @@ export const CODE_KINDS: Readonly<Record<string, UserErrorKind>> = {
     review_stale: "conflict",
     memory_revision_conflict: "conflict",
     upload_target_busy: "conflict",
+    // A change LiTT proposed is no longer what the screen had of it (a decision taken in the document).
+    changes_changed: "conflict",
     // Converting a document between Markdown, Word and PDF: a pair that does not
     // exist (PDF to Word), a PDF with no text (it needs OCR), a file too large
     // or unreadable. Retrying the same conversion cannot help; the converter

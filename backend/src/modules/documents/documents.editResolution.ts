@@ -23,6 +23,7 @@ import { isVersionHeld } from "../../lib/trainingRelease";
 import type { Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
 import {
+    CHANGES_CHANGED_CODE,
     changesClosedBy,
     changesToDecideFirst,
     closeRemovedChanges,
@@ -39,7 +40,6 @@ import {
 export const MAX_CHANGES_PER_DECISION = 100;
 
 export const VERSION_CHANGED_CODE = "document_version_conflict";
-export const CHANGES_CHANGED_CODE = "changes_changed";
 /** A withdrawal named a change this connection did not propose. */
 export const NOT_YOUR_CHANGE_CODE = "not_your_change";
 /** A withdrawal would also take another pending change out of the file. */
@@ -48,6 +48,7 @@ export const WOULD_CLOSE_OTHER_CHANGES_CODE = "would_close_other_changes";
 export const WITHDRAW_TOGETHER_CODE = "withdraw_together";
 /** An accept would come before a pending insertion it was made on (see documents.edits). */
 export { DECIDE_FIRST_CODE };
+export { CHANGES_CHANGED_CODE };
 /** The most ids a refusal names. */
 const MAX_NAMED_CHANGES = 20;
 

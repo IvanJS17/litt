@@ -334,6 +334,27 @@ describe("resolving a tracked edit", () => {
     fake.done();
   });
 
+  // Protects: a decision taken in the document, found on a card drawn before another file became current, is
+  // never applied to the change the card names when the row's marks are other ones.
+  it("refuses a decision whose card had other numbers than the row, reading and writing nothing else; with the row's it records it", async () => {
+    arrange();
+    const stale = scriptedDb([
+      { table: "document_edits", data: PENDING_EDIT },
+      { table: "documents", data: DOC },
+    ]);
+    expect(await resolveEdit("accept", "doc-1", "edit-1", "user-1", undefined, stale.db, "web", { del_w_id: "w-del", ins_w_id: "w-old" }))
+      .toMatchObject({ ok: false, status: 409, code: "changes_changed" });
+    expect(storage.downloadFile).not.toHaveBeenCalled();
+    expect(storage.uploadFile).not.toHaveBeenCalled();
+    expect(stale.calls.some((call) => call.op !== "select")).toBe(false);
+    stale.done();
+
+    const same = scriptedDb([...read, ...newVersion(), ...recorded]);
+    expect(await resolveEdit("accept", "doc-1", "edit-1", "user-1", undefined, same.db, "web", { del_w_id: "w-del", ins_w_id: "w-ins" }))
+      .toMatchObject({ ok: true, body: { version_id: "v2" } });
+    same.done();
+  });
+
   it("answers what was recorded when the change was closed after it was read", async () => {
     arrange();
     const fake = scriptedDb([

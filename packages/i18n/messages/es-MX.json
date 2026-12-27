@@ -2494,7 +2494,8 @@
       "trainee_owns_iguala_team": "Primero cambia el Responsable del equipo de su iguala (Editar detalles › Es iguala › Editar equipo).",
       "trainee_carries_asunto": "Primero pasa sus asuntos a otra persona (Editar detalles › Quién lleva el asunto).",
       "trainee_is_mentor": "Esta persona es mentora: primero asigna a sus pasantes otro mentor.",
-      "mentor_is_trainee": "Una persona en formación no puede ser mentora."
+      "mentor_is_trainee": "Una persona en formación no puede ser mentora.",
+      "changes_changed": "Este cambio se modificó desde que lo cargaste. Vuelve a cargar la página."
     },
     "couldnt": "No fue posible {action}",
     "couldntTryAgain": "No fue posible {action}. Inténtalo de nuevo.",
