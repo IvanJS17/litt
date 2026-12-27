@@ -11,33 +11,35 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261226c`, tag `prod-20261226c`, commit `2f19f898d` (full SHA
-  `2f19f898d0ec38467ef484f31abbe87eb9ee1b7b`, the merge of #710), deployed on 2026-12-26, with no migration. It
-  carries #710: a file name's extension is a final dot and one to six letters or digits, one letter at least, and
-  any other ending is part of the name. The file name convention sets the extension apart by that rule, so a name
-  never passes 200 characters, and «Renombrar» keeps the document's extension when the ending a person writes is
-  not a file type ([`download-naming.md`](download-naming.md)). No tool is added.
+- **Deploy:** `20261226d`, tag `prod-20261226d`, commit `f844993c0` (full SHA
+  `f844993c06920214250a835f04d9bd789c1e0729`, the merge of #711), deployed on 2026-12-26, with no migration. It
+  carries #711: the brief of a matter for connected applications, `get_matter_brief`, a read tool that says what a
+  matter holds, the state of each document, what changed since the person's previous brief, how files are named
+  there and which tool serves what comes next, and carries no document text
+  ([`mcp-server.md`](mcp-server.md), «The matter's brief»). The catalog of connected-apps tools has 93.
   Like every build since `20261225b`, the frontend image was built with the start page's pictures from the private
   repository (`--build-context portada-arte`), checked against `frontend/landing/arte.sha256`
-  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261226b` (`3e4810d54`, #709), whose
-  images stay on the server for a rollback; a database backup was taken just before (01:14 UTC of the 27th).
+  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261226c` (`2f19f898d`, #710), whose
+  images stay on the server for a rollback; a database backup was taken just before (02:22 UTC of the 27th).
   Checked after the deploy: the public health address (`/api/health`), the server's release file and the backend's
   start line give that commit, and the services of the stack that have a health check were healthy (`litt-whatsapp`
   and `litt-rest` have none, so no health was read for them). No error line is in the backend's log since its
-  start; 393 migrations are applied, none of them new; the catalog of connected-apps tools has 92, as before.
-  The deployed naming code, run inside the backend's container on invented names, gives `Acuerdo v1.2_V3` for
-  `Acuerdo v1.2` at version 3, leaves the dot of a name that has no extension where it is, and gives 200 characters
-  for a name whose ending after the last dot is longer than that; the same check, run on the previous deploy
-  before this one, gave `Acuerdo v1_V3.2` and 254 characters. The deployed renaming rule stores `Acuerdo v1.2` on
-  a Word document as `Acuerdo v1.2.docx`. Three stored versions were named through the deployed code and kept
-  their extension.
+  start; 393 migrations are applied, none of them new.
+  The deployed catalog, read inside the backend's container, offers `get_matter_brief` with the `litt.read` scope,
+  on the read lane, read-only and with strict audit; its schema takes the matter alone and refuses an unknown key;
+  the tools its next steps name are all in the catalog. The deployed function that assembles the brief, called
+  inside the container for the matter with the most documents and the person who created it (it writes nothing and
+  leaves no audit row), listed that matter's 48 documents, each with its current version and its text ready, in
+  114 ms and 20,739 characters; the matter has 49 live documents and the one not listed is the index LiTT writes,
+  which the brief leaves out. No brief has been asked by a connected application. Three stored versions were
+  named through the deployed code and kept their extension.
   The connected-applications endpoint answers `401` without a token; the other domains of the shared proxy
   answer as before; `/`, `/login`, `/privacidad`, `/terminos`, `/help` and the Word manifest answer 200, and so do
-  `og.png` and one picture of the start page. Not checked: any signed-in flow, a document renamed by a person, and
-  a file taken out by a real connected application.
-- **Merged and not deployed:** #711, the brief of a matter for connected applications (`get_matter_brief`, a
-  read tool that carries no document text; with it `main` has 93 tools and production 92), with no migration
-  ([`mcp-server.md`](mcp-server.md), «The matter's brief»).
+  `og.png` and one picture of the start page. Not checked: any signed-in flow, and the brief asked by a real
+  connected application.
+- **Merged and not deployed:** #712, what is left in a matter's documents for connected applications
+  (`check_documents`, a read tool; with it `main` has 94 tools and production 93), with no migration
+  ([`mcp-server.md`](mcp-server.md)).
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -170,6 +172,10 @@
   - `20261226c` (`2f19f898d`, 2026-12-26): #710, a file name's extension is a final dot and one to six letters or
     digits with one letter at least: the convention keeps every name within 200 characters and «Renombrar» keeps
     the document's extension ([`download-naming.md`](download-naming.md)).
+  - `20261226d` (`f844993c0`, 2026-12-26): #711, `get_matter_brief`, the brief to start working on a matter from a
+    connected application: what it holds, the state of each document, what changed since the person's previous
+    brief, the file name convention and the tools for what comes next, with no document text
+    ([`mcp-server.md`](mcp-server.md), «The matter's brief»).
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
@@ -427,7 +433,7 @@
 | Current Terms required by the server | on | Since `20261128a` (#370): a signed-in request or a connected-application tool call, prompt or resource read from a person who has not accepted the current version is refused (its handshake and tool list still answer), except the routes listed in `backend/src/lib/termsGate.ts`. [`backend-architecture.md`](backend-architecture.md) |
 | Firm profile, settings map, managed accounts, text size, Light/Dark/Auto theme | on | [`firm-profile.md`](firm-profile.md), [`settings-map.md`](settings-map.md), [`managed-accounts.md`](managed-accounts.md), [`design-system.md`](design-system.md) |
 | Notion and Airtable connectors (per person and per workspace) | on | Suggested one-click MCP presets. No firm-shared connector. [`connectors.md`](connectors.md) |
-| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). MCP v2 layer 0 since `20261224c` (#673), layer 1a since `20261224d` (#676), layer 1b since `20261224e` (#678), layer 1c since `20261224f` (#680), layer 1d since `20261224h` (#682) and a retainer's requests since `20261224i` (#684), 86 tools; the two temporary tools of the panel test since `20261224l` (#689), 88 tools; `update_note_document` since `20261225c` (#694), 89 tools; `withdraw_document_changes` since `20261225d` (#696), 90 tools; `prepare_document_batch` and `apply_document_batch` since `20261225e` (#697), 92 tools; `withdraw_document_batch` since `20261225f` (#698), 93 tools; `export_documents` in place of `export_document` since `20261225g` (#699), still 93 tools; `review_document_changes` and its panel in place of the two tools of the panel test since `20261225j` (#705), 92 tools; accepting and rejecting changes from that panel since `20261226a` (#707): still 92 tools in production. Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
+| LiTT MCP server (`/mcp`, OAuth) | **on** (`LITT_MCP_SERVER=enabled`, since 2026-11-17, release `20261117c`) | Host `https://mcp.litt.asteroitt.com`. Tools `create_matter` and `create_note_document` since `20261118c` (#250); the server icon is in `initialize`. Layer 2a (workflows, quick actions, compare, convert) since `20261119c` (#259); layer 2b (scanned reading and case-file split) and layer 2c (prompts, resources, matter and review chats) since `20261119e` (#262, #264); the cap on heavy jobs since `20261119e` (#266). MCP v2 layer 0 since `20261224c` (#673), layer 1a since `20261224d` (#676), layer 1b since `20261224e` (#678), layer 1c since `20261224f` (#680), layer 1d since `20261224h` (#682) and a retainer's requests since `20261224i` (#684), 86 tools; the two temporary tools of the panel test since `20261224l` (#689), 88 tools; `update_note_document` since `20261225c` (#694), 89 tools; `withdraw_document_changes` since `20261225d` (#696), 90 tools; `prepare_document_batch` and `apply_document_batch` since `20261225e` (#697), 92 tools; `withdraw_document_batch` since `20261225f` (#698), 93 tools; `export_documents` in place of `export_document` since `20261225g` (#699), still 93 tools; `review_document_changes` and its panel in place of the two tools of the panel test since `20261225j` (#705), 92 tools; accepting and rejecting changes from that panel since `20261226a` (#707), still 92 tools; `get_matter_brief` since `20261226d` (#711): 93 tools in production. Live checks pass: AS metadata (PKCE S256, CIMD), protected resource metadata, `401` with `resource_metadata` without a token, dynamic registration `201`, authorize `302` to the consent page, bad token `400`, other paths `404`. Registration first failed with `42501` (missing `service_role` grants), fixed by PR #229. **In real use from Claude** since 2026-11-18: by 2026-12-23, 813 successful calls to 23 tools and 11 refused or failed ones (`mcp_tool_calls`). No ChatGPT account has connected. [`mcp-server.md`](mcp-server.md) |
 | Chat subagents, web search | on (compose default `enabled`) | [`subagents.md`](subagents.md), [`web-search.md`](web-search.md) |
 | Account links (sign-up confirmation, e-mail change, password recovery) | on | Work in any browser since `20261118a` (#247) and `20261118c` (#249). |
 | Connected apps (Settings) | on | Redesigned in `20261118d` (#252); review notes in `20261118e` (#254). |
