@@ -273,7 +273,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `create_matter` | `litt.write` | additive (`destructiveHint: false`), strict audit | Creates an empty matter with `createProject`, the service behind `POST /projects`: `name` (required, ≤ 300), optional `workspace` (default: the connection's), `matter_number` (the web's `cm_number`, ≤ 100), `practice` (≤ 100) and `visibility` (`private` default, or `organization`, firms only). Returns `id`, `name`, `matter_number`, `practice`, `workspace`, `visibility` and `url` to open it. Membership of the firm, Personal closed to managed accounts and who may open a matter to the firm are the web's rules. |
 | `create_note_document` | `litt.write` | additive, strict audit | Creates a NEW Markdown document (`.md`, version 1, `source = 'mcp_client'`, with the connection's `client_id` in `via_client_id`) in a matter (its top level, or `folder_id`) from `title` (≤ 120 characters, becomes the file name; a taken name gets ` (2)`…) and `markdown` (≤ 100 000 characters, stored byte for byte). `createNoteDocument` in the documents module: same permission as opening an upload into the matter (edit rights; a viewer gets `forbidden`, anyone who cannot open the matter or whose connection does not cover it gets `not_found`); a pasante's note is sealed like any of their versions. Never changes or deletes a document. Returns `document_id`, `version_id`, `filename`, `matter_id` and `url` (the matter). The matter's index is rewritten after it ([organize-matter.md](organize-matter.md)). |
 | `update_note_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | Rewrites a note a connected application created, as a new version: `document_id`, `base_version_id`, `markdown` (the whole text, ≤ 100 000 characters). See «A living note». |
-| `get_upload_status` | `litt.read` | read-only | State of an upload; once a file is processed, its `document_id`, and `version_id` when it added a version. |
+| `get_upload_status` | `litt.read` | read-only | State of an upload; once a file is processed, its `document_id`, and `version_id` when it added a version, with its `version_label` when the upload gave one. |
 | `request_document_upload` | `litt.write` | additive (`destructiveHint: false`), strict audit | Opens the web's upload session for one file and returns a one-time signed `PUT` URL: a new document (`matter_id`, `folder_id?`) or a new version of a document (`document_id` and `base_version_id`, `version_label?`). A new version keeps the document's name: of `filename` only the extension is taken. Over changes LiTT proposed that are still to decide it opens nothing (`changes_still_to_decide`) unless `over_pending_changes` is true. |
 | `complete_document_upload` | `litt.write` | additive, strict audit | After the `PUT`, asks LiTT to seal, verify and process the file, of either kind of upload. Safe to repeat. When an upload of new documents into a matter ends, the matter's index is rewritten ([organize-matter.md](organize-matter.md)). |
 | `set_document_version_label` | `litt.write` | additive (`destructiveHint: false`), idempotent, strict audit | Puts or removes (`label: null`) the one-line label of a version. No new version, no file changed. |
@@ -1365,8 +1365,8 @@ and states, never document text, the text of a change or a comment. One function
 
 It answers «what is left before this can be signed?» (`matter_id`, `document_ids?`, `cursor?`). Who can open the
 matter can ask; anyone else, or a connection that does not cover its workspace, gets `not_found`. It reads stored text,
-rows and Word comments: **no model is asked, nothing is judged** and nothing is written but the audit rows. One function
-of the documents module assembles the findings of a document (`documents.checks.ts`).
+rows, and the comments and tracked changes of Word files: **no model is asked, nothing is judged** and nothing is written
+but the audit rows. One function of the documents module assembles the findings of a document (`documents.checks.ts`).
 
 * **Which documents.** Without `document_ids`, the matter's live documents in the order of `list_matter_tree`, 20 per
   call, continued with `next_cursor`. The index LiTT writes for the matter, what is archived and what is in the
@@ -1448,7 +1448,8 @@ a piece of text is in one class only. A letter or a digit is what Unicode calls 
   written names) before the reply; if one cannot be written, nothing is returned. The call itself is strict.
 * **Next steps** are a fixed table: markers or bracketed text in a Word file → `prepare_document_batch`,
   `edit_document`; pending changes → `review_document_changes`; open comments → `list_document_comments`; anything
-  found → `read_document`.
+  found → `read_document`. Tracked changes LiTT did not propose are not one of these findings: a document whose only
+  finding is those marks gives no next step.
 * **It does not look at** dates whose day or year is written out in words, month and year without a day or dates in English; the text of
   comments or of pending changes; a date between brackets that holds no letter (it is a bracketed number); the text
   of tracked changes LiTT did not propose, and their formatting changes (they are only counted); signature blocks, deadlines, or whether amounts

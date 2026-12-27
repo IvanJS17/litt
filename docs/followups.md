@@ -236,7 +236,7 @@ new row other than that of the row it goes next to.
   LiTT writes during a connected application's call (edits, conversions, comparisons) carries none, the version
   itself included (the changes `edit_document` proposes do keep their connection, in
   `document_edits.origin_grant_id`, since `withdraw_document_changes`);
-- no label at upload time, no structured «sent to» or «sent on» fields (layer 4, counterparty version), no count of
+- no label at upload time in the web (a connected application gives one), no structured «sent to» or «sent on» fields (layer 4, counterparty version), no count of
   changes and comments when an upload ends, no replacement of a version, no filling of older rows;
 - a replacement of a version's file keeps the `created_by` and `via_client_id` recorded when the version was created;
 - the matter's index is not rewritten for a document that arrives by e-mail or WhatsApp, is made by LiTT's assistant

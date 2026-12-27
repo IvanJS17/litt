@@ -1613,6 +1613,18 @@ describe("list_document_comments", () => {
         expect(out.data.comments).toHaveLength(6);
         expect(out.data.comments.filter((c: object) => "new" in c)).toEqual([]);
     });
+
+    it("lists the comments without saying which are new when the earlier version cannot be read", async () => {
+        await sentAndReturned();
+        h.bytes.set("p/1", Buffer.from("not a Word file"));
+        as("owner");
+
+        const out = await since(await connect());
+
+        expect(out.data.since).toEqual({ compared: false, reason: "unreadable" });
+        expect(out.data.comments).toHaveLength(6);
+        expect(out.data.comments.filter((c: object) => "new" in c)).toEqual([]);
+    });
 });
 
 /** One document of export_documents: which, and which version. */
@@ -2625,7 +2637,15 @@ describe("uploading a new version through the connection", () => {
             expect(refused.data.detail).toContain("A label is one line");
         }
         expect((await labelled("Parte B", { matter_id: PROJECT_PUBLIC })).code).toBe("invalid_arguments");
+        const empty = await labelled("");
+        expect(empty.code).toBe("invalid_upload_session");
+        expect(empty.data.detail).toContain("A label is one line of 1 to 120 characters");
         expect(tables().upload_sessions ?? []).toHaveLength(0);
+        // The limit counts characters: 61 emojis are 122 UTF-16 units and a valid label.
+        expect((await labelled("📄".repeat(61))).ok).toBe(true);
+        expect(tables().upload_sessions[0].destination).toMatchObject({ version_label: "📄".repeat(61) });
+        tables().upload_sessions = [];
+        tables().upload_session_files = [];
 
         const opened = await labelled("Devuelta por la Parte B");
         const file = tables().upload_session_files[0];
@@ -2672,6 +2692,8 @@ describe("uploading a new version through the connection", () => {
                 "This upload goes over 2 change(s) LiTT proposed that are still to decide. In the new file LiTT may not find them, or may take another mark for one of them: do not decide them through LiTT there.",
         });
         expect(tables().upload_sessions).toHaveLength(1);
+        const inMatter = await callTool(token, "request_document_upload", { matter_id: PROJECT_PUBLIC, over_pending_changes: true, filename: "escrito.pdf", size_bytes: 10 });
+        expect(inMatter.code).toBe("invalid_arguments");
     });
 
     it("the application is the server's to say: a connection's upload records it, a web upload never does, and a manifest cannot name it", async () => {
