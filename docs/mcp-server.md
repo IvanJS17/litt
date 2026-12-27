@@ -1345,7 +1345,10 @@ a piece of text is in one class only. A letter or a digit is what Unicode calls 
   words stay with `list_document_comments`), `training_held`, `text` (`searched`, `not_ready`, `failed`, `too_long`,
   `no_version`) and `textless_pages`. Comments are read one file after another; when the reader is busy, or the file
   is too large to open, the document says `comments.not_read` (`busy` or `too_large`), the rest of it is given and
-  the call goes on. Any other failure to read them fails the call, naming the document.
+  the call goes on. A file that was not read whole says `comments.not_all_read: true`, and `comments.authors_not_shown`
+  counts the authors of open threads its list leaves out. Any other failure to read the comments fails the call: a
+  refusal names the document; an internal failure is answered as a generic error, and when it is the reading of the
+  file that failed, the server's report of it carries the document's id.
 * **Held drafts.** A pasante's unapproved version (`lib/trainingRelease`, the rule of `read_document`) gives its id,
   name, version and `training_held: true`: none of its text, counts, comments or names, and no egress record.
 * **Filling a marker.** Each appearance carries `context_before` and `context_after`: up to 40 characters of its own
@@ -1379,12 +1382,13 @@ a piece of text is in one class only. A letter or a digit is what Unicode calls 
   `documents_not_answered` with `document_ids`, else `next_cursor`.
 * **What leaves.** The fragments of a document are one marked block of untrusted data holding JSON (the same token in
   the whole reply); the company names are one more. Outside them are ids, numbers, states, file names and LiTT's words.
-  Each answered document with fragments gets an `mcp.client_ai_egress` row (version, characters of its block and of its
+  Each answered document with text in the reply (its own block, or a written name of it in the block of company names,
+  also when it has no block of its own) gets an `mcp.client_ai_egress` row (version, characters of its block and of its
   written names) before the reply; if one cannot be written, nothing is returned. The call itself is strict.
 * **Next steps** are a fixed table: markers or bracketed text in a Word file → `prepare_document_batch`,
   `edit_document`; pending changes → `review_document_changes`; open comments → `list_document_comments`; anything
   found → `read_document`.
-* **It does not look at** dates written out in words, month and year without a day or dates in English; the text of
+* **It does not look at** dates whose day or year is written out in words, month and year without a day or dates in English; the text of
   comments or of pending changes; a date between brackets that holds no letter (it is a bracketed number);
   tracked changes LiTT did not propose; signature blocks, deadlines, or whether amounts
   and definitions agree; text of an image (pages without text are only counted). A filled field of a PDF form is stored

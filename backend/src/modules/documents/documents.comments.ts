@@ -65,7 +65,7 @@ export async function listDocumentComments(
         if (error instanceof ExtractionBusyError) return failure("unavailable", "Reading is busy. Try again in a moment.");
         if (error instanceof ExtractionLimitError)
             return failure("validation", "The document is too large to read here.", "file_too_large");
-        reportError(error, { tags: { component: "documents", operation: "documents.comments" } });
+        reportError(error, { tags: { component: "documents", operation: "documents.comments", document_id: args.documentId } });
         return internalFailure(error);
     }
     if (!read) return failure("not_found", "Document bytes not available");
