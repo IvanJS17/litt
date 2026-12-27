@@ -56,8 +56,14 @@ function threads(comments: DocxComment[]): ListedComment[] {
 
 type Said = { author: string; at: string; text: string };
 
-/** What tells one comment from another across files: never its `w:id`, which Word may give anew when it saves. */
-const said = ({ author, at, text }: Said): string => JSON.stringify([author, at, text]);
+/** A date and time down to the minute, without reading its zone; anything else as it is. */
+const toMinute = (at: string): string => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(at) ? at.slice(0, 16) : at);
+
+/**
+ * What tells one comment from another across files: never its `w:id`, which Word
+ * may give anew when it saves, and its time only to the minute, which is what Word keeps.
+ */
+const said = ({ author, at, text }: Said): string => JSON.stringify([author, toMinute(at), text]);
 
 /** Each of `now` with the one of `before` that says the same, if any: one to one, in order. */
 function paired<T extends Said>(now: T[], before: T[]): [T, T | undefined][] {

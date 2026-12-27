@@ -903,9 +903,10 @@ the client does not ask on its own account either.
   listed one included, is answered as a version that does not exist), each comment says `new: true` or `false` and
   `since` is `{ version_id, version_number, new_threads, new_replies, resolved_since, gone }`: the threads and replies
   that were not in that version, the threads that were open there and are resolved here, and how many comments of that
-  version are not in this one. Two comments are the same when they have the same author, date and time, and words
-  (white space read as the reader reads it); a reply also has to hang from the same comment. Never by the comment's
-  number in the file, which Word may give anew. Identical comments are paired one to one, in order. Nothing of the
+  version are not in this one. Two comments are the same when they have the same author, date and time to the minute,
+  and words (white space read as the reader reads it); a reply also has to hang from the same comment. To the minute,
+  because Word keeps no seconds in the date of a comment when it saves. Never by the comment's number in the file,
+  which Word may give anew. Identical comments are paired one to one, in order. Nothing of the
   earlier version is answered but counts, and what leaves is recorded for the listed version. That version passes the
   same rule for held drafts as the listed one, and a held one refuses the call. Both files are opened in the isolated
   parser, one after the other, each in its turn. When the earlier one cannot be opened, the list comes without `new`

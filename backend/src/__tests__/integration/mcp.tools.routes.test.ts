@@ -1534,6 +1534,7 @@ describe("list_document_comments", () => {
             { id: 0, on: CLAUSE[0], runs: ["Confirmar el plazo."] },
             { id: 1, on: CLAUSE[1], runs: ["Revisar la renta."], author: "Ana Prueba" },
             { id: 2, on: CLAUSE[2], runs: ["Falta el anexo."], author: "Ana Prueba" },
+            { id: 5, on: CLAUSE[1], runs: ["Fijar la fecha."], author: "Ana Prueba", date: "2026-03-04T10:15:42Z" },
         ]);
     /** The file as it came back, saved with other numbers for the comments it already had. */
     const returned = () =>
@@ -1544,6 +1545,8 @@ describe("list_document_comments", () => {
             { id: 0, on: CLAUSE[2], runs: ["Pedimos otro anexo."], author: "Parte B", date: "2026-03-09T09:00:00Z" },
             // The words, author and day of a comment that is gone, written at another hour: not the same one.
             { id: 4, on: CLAUSE[2], runs: ["Falta el anexo."], author: "Ana Prueba", date: "2026-03-04T17:00:00Z" },
+            // Word keeps the time to the minute: the same one.
+            { id: 5, on: CLAUSE[1], runs: ["Fijar la fecha."], author: "Ana Prueba", date: "2026-03-04T10:15:00Z" },
         ]);
     /** The sent file is version 1 of the public document and the returned one its current version 2. */
     async function sentAndReturned() {
@@ -1565,6 +1568,7 @@ describe("list_document_comments", () => {
             ["1", null, false, false],
             ["3", "1", true, false],
             ["2", null, false, true],
+            ["5", null, false, false],
             ["0", null, true, false],
             ["4", null, true, false],
         ]);
@@ -1576,7 +1580,7 @@ describe("list_document_comments", () => {
         // A page continues the comparison it started; a cursor of a list without it does not.
         const cursor = (s?: string) => Buffer.from(JSON.stringify({ o: 3, v: RETURNED, s }), "utf8").toString("base64url");
         const page = await callTool(token, "list_document_comments", { document_id: DOC_PUBLIC, cursor: cursor(VERSION_PUBLIC) });
-        expect(page.data.comments.map((c: { new: boolean }) => c.new)).toEqual([true, true]);
+        expect(page.data.comments.map((c: { new: boolean }) => c.new)).toEqual([false, true, true]);
         expect((await since(token, { cursor: cursor() })).code).toBe("invalid_cursor");
     });
 
@@ -1606,7 +1610,7 @@ describe("list_document_comments", () => {
         const out = await since(token);
 
         expect(out.data.since).toEqual({ compared: false, reason: "no_file" });
-        expect(out.data.comments).toHaveLength(5);
+        expect(out.data.comments).toHaveLength(6);
         expect(out.data.comments.filter((c: object) => "new" in c)).toEqual([]);
     });
 });
