@@ -1,4 +1,5 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ resolve: vi.fn(), list: vi.fn(), getDocument: vi.fn() }));
@@ -150,5 +151,32 @@ describe("AssistantMessage: tracked format changes say where to decide them", ()
         cleanup();
         render(<AssistantMessage events={edited([annotation(1)])} />);
         expect(screen.queryByText(/formatting change/)).toBeNull();
+    });
+});
+
+describe("AssistantMessage: a change LiTT closed because a file from outside no longer had it", () => {
+    // Protects: it is not offered for a decision, not named as one, and counts with the resolved changes.
+    it("is drawn closed with its reason and left out of «Accept all» and of the pending count", async () => {
+        // The host keeps what each decision answered, as the chat views do.
+        function Chat() {
+            const [resolved, setResolved] = useState<Record<string, "accepted" | "rejected" | "gone">>({});
+            return (
+                <AssistantMessage
+                    events={edited([{ ...annotation(1), status: "gone" } as never, annotation(2)])}
+                    onEditViewClick={vi.fn()}
+                    onEditResolved={({ editId, status }) => setResolved((current) => ({ ...current, [editId]: status }))}
+                    resolvedEditStatuses={resolved}
+                />
+            );
+        }
+        render(<Chat />);
+        const card = document.querySelector<HTMLElement>("[data-edit-status='gone']")!;
+        expect(within(card).getByRole("status")).toHaveTextContent("LiTT can no longer find this change, as it proposed it");
+        expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["View"]);
+        expect(within(card).getByRole("button", { name: "View" })).not.toHaveAttribute("title");
+        expect(screen.getByText("1 tracked change")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Accept all" }));
+        await screen.findByText("2 resolved tracked changes");
+        expect(mocks.resolve.mock.calls).toEqual([["d1", "e2", "accept"]]);
     });
 });

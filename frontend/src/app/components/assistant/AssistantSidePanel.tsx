@@ -17,7 +17,7 @@ import { documentCapabilities } from "../shared/documentCapabilities";
 import { BookOpenText } from "lucide-react";
 import { DocumentContent, type DocumentContentMode } from "@/app/components/shared/DocumentContent";
 import { DocumentTabBar } from "../shared/DocumentTabBar";
-import { CASE_TITLE_FALLBACK, type Citation, type EditAnnotation, type PanelDocument } from "../shared/types";
+import { CASE_TITLE_FALLBACK, type Citation, type ClosedEditStatus, type EditAnnotation, type PanelDocument } from "../shared/types";
 import { cn } from "@/app/lib/utils";
 import { LIQUID_GLASS_FLAT_CLASS } from "@/app/components/ui/liquid-surface";
 import { reorderTabs, type TabDropPosition } from "@/app/lib/reorderTabs";
@@ -164,7 +164,7 @@ interface Props {
     onEditResolved?: (args: {
         editId: string;
         documentId: string;
-        status: "accepted" | "rejected";
+        status: ClosedEditStatus;
         versionId: string | null;
         downloadUrl: string | null;
     }) => void;

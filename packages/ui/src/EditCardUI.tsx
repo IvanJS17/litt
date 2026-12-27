@@ -77,7 +77,10 @@ export function EditCardUI({
     const hasOriginal = originalText !== undefined && originalText !== "";
     // «withdrawn»: the change left with a «Volver a la versión anterior»; it can no longer be decided.
     const withdrawn = status === "withdrawn";
-    const resolved = status === "accepted" || status === "rejected" || withdrawn;
+    // «gone»: closed because it was not found in the file that became current; nobody decided it, so
+    // no decision is offered or named, and the host says why in `statusMessage`.
+    const closed = status === "gone";
+    const resolved = status === "accepted" || status === "rejected" || withdrawn || closed;
     const controlsDisabled = actionsDisabled || busyAction !== undefined;
     const showApply = !!onApply || busyAction === "apply";
     const showAcceptAndApply =
@@ -86,8 +89,7 @@ export function EditCardUI({
         !!onView ||
         showApply ||
         showAcceptAndApply ||
-        !!onAccept ||
-        !!onReject;
+        (!closed && (!!onAccept || !!onReject));
 
     return (
         <div
@@ -196,7 +198,7 @@ export function EditCardUI({
                             )}
                         </PillButtonUI>
                     )}
-                    {onAccept && (
+                    {onAccept && !closed && (
                         <PillButtonUI
                             tone="blue"
                             size="xs"
@@ -213,7 +215,7 @@ export function EditCardUI({
                             )}
                         </PillButtonUI>
                     )}
-                    {onReject && (
+                    {onReject && !closed && (
                         <PillButtonUI
                             tone="white"
                             size="xs"
@@ -240,7 +242,7 @@ export function EditCardUI({
                             disabled={controlsDisabled || resolved}
                             loading={busyAction === "view"}
                             title={
-                                resolved
+                                resolved && !closed
                                     ? t("ui.editCard.thisChangeHasBeenResolvedAnd")
                                     : undefined
                             }

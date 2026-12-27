@@ -1,12 +1,14 @@
 import { useSyncExternalStore } from "react";
 import { resolveDocumentEdit } from "@/app/lib/mikeApi";
-import type { EditAnnotation } from "../shared/types";
+import { noteServerCards } from "@/app/lib/serverEditCards";
+import type { ClosedEditStatus, EditAnnotation } from "../shared/types";
 
 export interface EditResolutionHandlers {
     onResolved?: (args: {
         editId: string;
         documentId: string;
-        status: "accepted" | "rejected";
+        /** "gone": the server had closed it; nothing was decided. */
+        status: ClosedEditStatus;
         versionId: string | null;
         downloadUrl: string | null;
         /** The new version is a pasante's unapproved draft (docs/training.md). */
@@ -50,9 +52,11 @@ export async function resolveEdit(
     annotation: EditAnnotation,
     verb: "accept" | "reject",
     handlers: EditResolutionHandlers,
-): Promise<"accepted" | "rejected"> {
+): Promise<ClosedEditStatus> {
     const data = await resolveDocumentEdit(annotation.document_id, annotation.edit_id, verb);
     const status = data.status ?? (verb === "accept" ? "accepted" : "rejected");
+    // A change the server had closed is shown closed wherever its card is drawn.
+    if (status === "gone") noteServerCards([{ ...annotation, status }]);
     const closed = data.closed_edit_ids ?? [];
     if (closed.length) {
         notes.set(annotation.edit_id, { alsoClosed: closed.length });

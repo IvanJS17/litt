@@ -326,7 +326,8 @@
       "alsoClosed": "{count, plural, one {También se cerró # cambio hecho sobre ese texto.} other {También se cerraron # cambios hechos sobre ese texto.}}",
       "closedWithAnother": "Se cerró con otro cambio: el texto sobre el que estaba hecho ya no está en el documento.",
       "replacedWith": "reemplazado por",
-      "withdrawnNote": "Este cambio se retiró al volver a la versión anterior."
+      "withdrawnNote": "Este cambio se retiró al volver a la versión anterior.",
+      "notFoundNote": "LiTT ya no encuentra este cambio, tal como lo propuso, en el archivo que quedó como versión actual. Se cerró sin aceptarlo ni rechazarlo."
     },
     "editCardsSection": {
       "acceptAll": "Aceptar todo",

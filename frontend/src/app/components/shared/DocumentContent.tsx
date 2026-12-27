@@ -15,7 +15,8 @@ import {
 } from "../assistant/CitationQuotesSection";
 import { EditCard } from "../assistant/EditCard";
 import { expandDocumentQuoteEntry } from "./types";
-import type { Citation, EditAnnotation, PanelDocument } from "./types";
+import type { Citation, ClosedEditStatus, EditAnnotation, PanelDocument } from "./types";
+import { cardAsServerHas, useServerCards } from "@/app/lib/serverEditCards";
 import { quoteVerificationState } from "../assistant/message/citationVerification";
 import { CaseView } from "../assistant/CaseView";
 import { useResolvedPanelDocument } from "../assistant/useResolvedPanelDocument";
@@ -60,7 +61,7 @@ export type DocumentContentMode =
           onResolved?: (args: {
               editId: string;
               documentId: string;
-              status: "accepted" | "rejected";
+              status: ClosedEditStatus;
               versionId: string | null;
               downloadUrl: string | null;
           }) => void;
@@ -313,17 +314,20 @@ export function DocumentContent({
     }
     const viewerQuotes = active ? (summary.quotes ?? activeViewerQuotes) : undefined;
 
+    // The marks to highlight are those the change has in the file now.
+    const serverCards = useServerCards();
     const highlightEdit = useMemo(() => {
         if (mode.kind !== "edit") return null;
+        const edit = cardAsServerHas(mode.edit, serverCards);
         return {
-            key: `${mode.edit.edit_id}:${editFocusKey}`,
-            inserted_text: mode.edit.inserted_text,
-            deleted_text: mode.edit.deleted_text,
-            ins_w_id: mode.edit.ins_w_id ?? null,
-            del_w_id: mode.edit.del_w_id ?? null,
-            w_ids: mode.edit.w_ids ?? null,
+            key: `${edit.edit_id}:${editFocusKey}`,
+            inserted_text: edit.inserted_text,
+            deleted_text: edit.deleted_text,
+            ins_w_id: edit.ins_w_id ?? null,
+            del_w_id: edit.del_w_id ?? null,
+            w_ids: edit.w_ids ?? null,
         };
-    }, [editFocusKey, mode]);
+    }, [editFocusKey, mode, serverCards]);
 
     return (
         <div ref={contentRef} className="flex h-full min-h-0 flex-col">

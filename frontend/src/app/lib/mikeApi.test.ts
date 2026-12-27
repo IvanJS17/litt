@@ -1,11 +1,13 @@
 import { listMcpGrants, revokeMcpGrant } from "./mikeApi";
+import { listPlaybookRuns } from "./mikeApi";
 import { deleteTrashedDocument, listProjectTrash, removeDocument, restoreProjectDocument, trashProjectDocument } from "./mikeApi";
 import { listOrgPrivateContent, setOrgPrivateContentPermission, openOrgPrivateContent, closeOrgPrivateContent } from "./mikeApi";
 import { setUserProfilePhoto, listDeletedOrganizations, restoreOrganization } from "./mikeApi";
 import { listOrgDepartures, reassignOrgDepartureArchives, deleteOrgDepartureArchives } from "./mikeApi";
 import { getGoogleWorkspaceStatus, startGoogleWorkspaceOAuth, cancelGoogleWorkspaceOAuth, disconnectGoogleWorkspace, updateGoogleWorkspaceSettings, setGoogleWorkspaceToolEnabled, updateGoogleDriveSettings, setGoogleDriveToolEnabled, createGoogleDrivePickerSession } from "./mikeApi";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AssistantEvent, Chat } from "@/app/components/shared/types";
+import type { AssistantEvent, Chat, EditAnnotation } from "@/app/components/shared/types";
+import { cardAsServerHas, resetServerCards } from "./serverEditCards";
 import { subscribeTabularReviewChanges } from "./tabularReviewChanges";
 import { subscribeProjectChanges } from "./projectChanges";
 import { setStepUpRunner } from "./stepUpRunner";
@@ -1197,6 +1199,30 @@ describe("getChat message mapping", () => {
 
         expect(messages[0].content).toBe("");
         expect(messages[0].events).toBeUndefined();
+    });
+});
+
+// Protects: the cards on screen follow what any read of them brings.
+describe("reads of tracked-change cards", () => {
+    const loaded = (edit_id: string) =>
+        ({ kind: "edit", edit_id, status: "pending", ins_w_id: "1" }) as unknown as EditAnnotation;
+
+    it("notes what getChat and listPlaybookRuns answer about each card", async () => {
+        resetServerCards();
+        fetchMock.mockResolvedValueOnce(
+            jsonResponse({
+                chat: { id: "c1" },
+                messages: [{ id: "m1", role: "assistant", content: [{ type: "doc_edited", annotations: [{ ...loaded("in-chat"), status: "gone" }] }] }],
+            }),
+        );
+        await getChat("c1");
+        fetchMock.mockResolvedValueOnce(
+            jsonResponse([{ id: "r0" }, { id: "r1", findings: [{ edit: { ...loaded("in-run"), ins_w_id: "9" } }, { edit: null }] }]),
+        );
+        await listPlaybookRuns("p1");
+        expect(cardAsServerHas(loaded("in-chat")).status).toBe("gone");
+        expect(cardAsServerHas(loaded("in-run")).ins_w_id).toBe("9");
+        resetServerCards();
     });
 });
 

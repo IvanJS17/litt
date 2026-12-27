@@ -17,7 +17,7 @@ import {
     type AssistantSidePanelTab,
     type AssistantTabDropPosition,
 } from "./AssistantSidePanel";
-import type { Document } from "../shared/types";
+import type { ClosedEditStatus, Document } from "../shared/types";
 
 /**
  * How long the panel takes to slide in or out. The app sidebar folds away and
@@ -69,7 +69,7 @@ export function useAssistantDocumentPanel() {
         () => new Set(),
     );
     const [resolvedEditStatuses, setResolvedEditStatuses] = useState<
-        Record<string, "accepted" | "rejected">
+        Record<string, ClosedEditStatus>
     >({});
     const [panes, setPanes] = useState<
         Record<string, AssistantDocumentPanelPane>
@@ -233,7 +233,7 @@ export function useAssistantDocumentPanel() {
         (args: {
             editId: string;
             documentId: string;
-            status: "accepted" | "rejected";
+            status: ClosedEditStatus;
             versionId: string | null;
             downloadUrl: string | null;
         }) => {

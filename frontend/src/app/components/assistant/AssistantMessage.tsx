@@ -12,8 +12,10 @@ import { useFormatter, useTranslations } from "next-intl";
 import type {
     AssistantEvent,
     Citation,
+    ClosedEditStatus,
     EditAnnotation,
 } from "../shared/types";
+import { cardAsServerHas, useServerCards } from "@/app/lib/serverEditCards";
 import { ConnectorSkeuoIcon } from "@/app/components/shared/AppSidebarSkeuoIcons";
 import { notifyError } from "@/app/lib/userFacingError";
 import {
@@ -136,7 +138,7 @@ interface Props {
     onEditResolved?: (args: {
         editId: string;
         documentId: string;
-        status: "accepted" | "rejected";
+        status: ClosedEditStatus;
         versionId: string | null;
         downloadUrl: string | null;
     }) => void;
@@ -170,10 +172,10 @@ interface Props {
     /**
      * External override for individual edit statuses. When present, an
      * EditCard looks up its edit_id here and treats the mapped value
-     * ("accepted" / "rejected") as authoritative — used so bulk-resolved
+     * ("accepted" / "rejected" / "gone") as authoritative — used so bulk-resolved
      * edits flip their per-card UI without per-card clicks.
      */
-    resolvedEditStatuses?: Record<string, "accepted" | "rejected">;
+    resolvedEditStatuses?: Record<string, ClosedEditStatus>;
 }
 
 function AssistantMessageImpl({
@@ -207,6 +209,8 @@ function AssistantMessageImpl({
     const t = useTranslations();
     const format = useFormatter();
     const withdrawnVersions = useWithdrawnVersions();
+    // Cards follow what was last read from the server: a change it closed counts as resolved.
+    const serverCards = useServerCards();
     // A stopped answer ends in one translated line, never in a content block.
     const stopped = (allEvents ?? []).some(isStoppedEvent);
     const events = stopped ? allEvents?.filter((event) => !isStoppedEvent(event)) : allEvents;
@@ -229,7 +233,7 @@ function AssistantMessageImpl({
     const handleEditResolved = (args: {
         editId: string;
         documentId: string;
-        status: "accepted" | "rejected";
+        status: ClosedEditStatus;
         versionId: string | null;
         downloadUrl: string | null;
         trainingHeld?: boolean;
@@ -1019,13 +1023,13 @@ function AssistantMessageImpl({
                                     string,
                                     string
                                 >();
-                                // Effective status = external override if any, else the annotation's DB status.
+                                // Effective status = external override if any, else the change's status on the server.
                                 // A change of an undone turn is no longer pending: it was withdrawn.
                                 const statusOf = (ann: EditAnnotation) =>
                                     resolvedEditStatuses?.[ann.edit_id] ??
                                     (ann.status === "pending" && withdrawnVersions.has(ann.version_id)
                                         ? "rejected"
-                                        : ann.status);
+                                        : cardAsServerHas(ann, serverCards).status);
                                 for (const e of editedEvents) {
                                     filenameByDocId.set(
                                         e.document_id,
@@ -1034,7 +1038,7 @@ function AssistantMessageImpl({
                                     for (const ann of e.annotations) {
                                         if (statusOf(ann) === "pending") {
                                             pending.push({
-                                                annotation: ann,
+                                                annotation: cardAsServerHas(ann, serverCards),
                                                 filename: e.filename,
                                             });
                                         }
