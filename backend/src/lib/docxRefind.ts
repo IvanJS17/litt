@@ -2,7 +2,8 @@
 // Such a program may give every tracked mark a new `w:id`, so each change is
 // looked for by what it is: the kind of mark, its author and its exact words.
 // What that is comes from the file that was current until now, where the
-// recorded numbers still hold. A change is answered with the numbers its marks
+// recorded numbers still hold. Where only the order in the document could tell
+// two alike apart, it does so only for marks made at the same moment. A change is answered with the numbers its marks
 // have in the new file, or as closed: it never gets the number of a mark that is
 // not its own. Reads only, and runs in the parser process (the `docxEdit` op).
 
@@ -32,6 +33,7 @@ type Piece = {
     kind: Kind;
     id: string;
     author: string;
+    date: string;
     text: string;
     from: Paragraph | null;
     to: Paragraph | null;
@@ -51,6 +53,8 @@ type Mark = {
     kind: Kind;
     id: string;
     author: string;
+    /** When it was made, as the file says it: another program may round it, so it never tells which mark is which. */
+    date: string;
     words: string;
     /** The text on each side: in its paragraph, or the paragraph or row before and after a whole one. */
     context: () => [before: string, after: string];
@@ -155,6 +159,7 @@ function readMarks(body: Body): FileMarks {
                 kind,
                 id,
                 author,
+                date: attr(marker, "w:date"),
                 words: JSON.stringify(own.map((cell) => cell.map((piece) => piece.text).join(""))),
                 context: beside,
                 elements: [{ node: marker, id }, ...own.flat()],
@@ -180,6 +185,7 @@ function readMarks(body: Body): FileMarks {
                 kind,
                 id: attr(node, "w:id"),
                 author: attr(node, "w:author"),
+                date: attr(node, "w:date"),
                 text: "",
                 from: under.paragraph,
                 to: under.paragraph,
@@ -262,6 +268,7 @@ function readMarks(body: Body): FileMarks {
             kind: first.kind,
             id: first.id,
             author: first.author,
+            date: first.date,
             words: list.map((piece) => piece.text).join(""),
             context: () => [before(first.from?.text ?? "", first.start), after(last.to?.text ?? "", last.end)],
             elements: list,
@@ -346,10 +353,21 @@ function grouped<T>(list: T[], keyFor: (item: T) => string): Map<string, T[]> {
     return out;
 }
 
+/** The length of a date down to its minute, as Word files write it: 2026-01-31T10:15. */
+const TO_THE_MINUTE = 16;
+
+/**
+ * Whether two marks were made at the same moment: their dates read the same to the minute. A program
+ * that saves a file may drop the seconds or their fraction.
+ */
+const sameMoment = (one: Mark, other: Mark): boolean =>
+    one.date.length >= TO_THE_MINUTE && one.date.slice(0, TO_THE_MINUTE) === other.date.slice(0, TO_THE_MINUTE);
+
 /**
  * Which mark of the new file each mark of one kind, author and words is. The text on both sides decides
- * where it is the same for exactly one of each. For the rest, when both files have as many, the order in
- * the document does; otherwise they cannot be told apart.
+ * where it is the same for exactly one of each. For the rest, the order in the document does when both
+ * files have as many and each pair it makes was made at the same moment: a mark alike that the same
+ * author made at another time is not the change's. Otherwise they cannot be told apart.
  */
 function pairAlike(old: Mark[], now: Mark[], out: Map<Mark, Mark | "ambiguous">): void {
     const newByContext = grouped(now, contextKey);
@@ -362,7 +380,7 @@ function pairAlike(old: Mark[], now: Mark[], out: Map<Mark, Mark | "ambiguous">)
     }
     const left = old.filter((mark) => !out.has(mark));
     const free = now.filter((mark) => !taken.has(mark));
-    if (old.length === now.length) left.forEach((mark, index) => out.set(mark, free[index]));
+    if (old.length === now.length && left.every((mark, index) => sameMoment(mark, free[index]))) left.forEach((mark, index) => out.set(mark, free[index]));
     else if (free.length) for (const mark of left) out.set(mark, "ambiguous");
 }
 

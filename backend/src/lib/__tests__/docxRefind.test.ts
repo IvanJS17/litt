@@ -248,6 +248,28 @@ const FORMS: Record<string, () => Promise<Form>> = {
         return { previous: file.bytes, next: await accepted(file.bytes, file.one), changes: file.changes, expected: [closed("ambiguous"), closed("ambiguous")] };
     },
 
+    "D1o: two alike in paragraphs that read the same, both there, each with the number the other had": async () => {
+        const file = await twins(...SAME);
+        const swapped = new Map(
+            [[file.one.del!, file.two.del!], [file.one.ins!, file.two.ins!]].flatMap(([a, b]) => [[a, b], [b, a]] as [string, string][]),
+        );
+        const saved = await renumbered(file.bytes, (old) => swapped.get(old)!);
+        // Nothing but their order tells them apart, and they were made at the same moment.
+        return { previous: file.bytes, next: saved.bytes, changes: file.changes, expected: file.changes.map((c) => found(c, saved.now)) };
+    },
+
+    "D1x: the mark is no longer there, and its author made one alike at another time, elsewhere": async () => {
+        const base = await wordFile(...DIFFERENT.map(paragraph));
+        const file = await propose(base, { edits: [edit("mensual", "anual", "", "", { paragraph: 1 })] });
+        const later = await propose(await accepted(file.bytes, file.changes[0]), { edits: [edit("mensual", "anual", "", "", { paragraph: 2 })] });
+        const next = await rewritten(later.bytes, (tree) => {
+            for (const mark of marksIn(tree)) setAttribute(mark, "w:date", "2031-01-01T00:00:00Z");
+        });
+        // As many alike in both files, of the same author: only when each was made tells them apart.
+        expect(marksIn(await treeOf(next)).map((mark) => attribute(mark, "w:author"))).toEqual([AUTHOR, AUTHOR]);
+        return { previous: file.bytes, next, changes: file.changes, expected: [closed("ambiguous")] };
+    },
+
     "P1: a whole inserted paragraph and a whole deleted one, numbered anew": async () => {
         const file = await propose(await wordFile(paragraph("Objeto: Alfa."), paragraph("Plazo: Beta."), paragraph("Firmas.")), {
             paragraphs: [
