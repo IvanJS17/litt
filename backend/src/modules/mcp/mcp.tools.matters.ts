@@ -327,11 +327,11 @@ export const MATTER_BRIEF_NEXT_STEPS: readonly { tool: string; why: string; when
     { tool: "export_documents", why: "Take files out, named by the workspace's file name convention.", when: () => true },
 ];
 
-/** What the person should know the other tools will not reach yet. */
+/** What the person should know the other tools will not reach. */
 function briefWarnings(totals: BriefTotals): string[] {
     return [
         totals.documents_text_not_ready
-            ? `${totals.documents_text_not_ready} document(s) have no ready text: search and reading do not see them yet.`
+            ? `${totals.documents_text_not_ready} document(s) have no ready text (still being read, or the reading failed): search and reading do not see them.`
             : "",
         totals.held_drafts
             ? `${totals.held_drafts} draft(s) are held for approval: their text cannot be read from this connection until they are approved.`
