@@ -32,7 +32,11 @@ const job: DbJob = {
   finished_at: null, last_error: null, dedupe_key: null, result: null, created_at: "",
 };
 const db = {
-  from: () => ({ select: () => ({ in: async () => ({ data: ["d1", "d2"].map(id => ({ id, user_id: "u1", project_id: null, current_version_id: `${id}-v1` })), error: null }) }) }),
+  from: () => ({
+    select: () => ({ in: async () => ({ data: ["d1", "d2"].map(id => ({ id, user_id: "u1", project_id: null, current_version_id: `${id}-v1` })), error: null }) }),
+    // The record of the download, which buildExport.filenames.test.ts covers.
+    insert: async () => ({ error: null }),
+  }),
 };
 
 beforeEach(() => {

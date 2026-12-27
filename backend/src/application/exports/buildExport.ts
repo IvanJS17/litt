@@ -359,7 +359,9 @@ export async function buildExport(db: Db, job: ExportBuildRequest): Promise<Reco
         try {
             await recordDocumentDownload(db, { userId, userEmail, how: "zip_export", documents: artifact.documents });
         } catch (error) {
-            await deleteFile(storagePath);
+            // A removal that fails must not replace the reason: the copy is not offered while the job is not
+            // done, and the next run writes over it.
+            await deleteFile(storagePath).catch(() => undefined);
             throw error;
         }
     }

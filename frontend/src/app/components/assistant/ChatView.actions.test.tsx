@@ -1040,7 +1040,7 @@ describe("assistant document tab actions", () => {
         );
         fireEvent.click(screen.getByRole("menuitem", { name: "Download" }));
         await waitFor(() =>
-            expect(getDocumentFile).toHaveBeenCalledWith("excel-1", "excel-v4"),
+            expect(getDocumentFile).toHaveBeenCalledWith("excel-1", "excel-v4", "file"),
         );
         expect(
             await screen.findByText(

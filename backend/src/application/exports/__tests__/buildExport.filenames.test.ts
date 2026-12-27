@@ -163,6 +163,12 @@ describe("queued document ZIP filenames", () => {
 
         await expect(buildExport(db as never, job)).rejects.toThrow("synthetic write failure");
         expect(deleteStored).toHaveBeenCalledWith("exports/u1/export-1-documents.zip");
+
+        // A removal that fails does not replace the reason the job reports.
+        vi.mocked(insertAuditEvent).mockRejectedValueOnce(new Error("synthetic write failure"));
+        deleteStored.mockRejectedValueOnce(new Error("synthetic removal failure"));
+
+        await expect(buildExport(db as never, job)).rejects.toThrow("synthetic write failure");
     });
 
     it("does not publish a partial archive when an accessible source read fails", async () => {
