@@ -11,40 +11,30 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261226e`, tag `prod-20261226e`, commit `3668af83e` (full SHA
-  `3668af83ea43c0bdb4a826ac7bff581c8abf541b`, the merge of #712), deployed on 2026-12-26, with no migration. It
-  carries #712: what is left in a matter's documents for connected applications, `check_documents`, a read tool
-  that lists per document the unfilled markers with the text around each, bracketed text, dates, LiTT's changes
-  still to decide, open Word comments by author, held drafts and what could not be read, and the company names
-  written in more than one way; no model reads anything ([`mcp-server.md`](mcp-server.md), «What is left in a
-  matter's documents»). The catalog of connected-apps tools has 94.
+- **Deploy:** `20261227b`, tag `prod-20261227b`, commit `4c21eb768` (full SHA
+  `4c21eb768861293c59bdd2a3e9765367dce75116`, the merge of #716), deployed on 2026-12-27, with no migration (395
+  migrations, the ones of `20261226f`). It carries three pull requests. From #714: when a file another program saved
+  becomes the current version of a Word document — uploaded, put in the place of the current one, copied from another
+  document, or the one that comes back when the current version is deleted — LiTT looks in it again for every change
+  still to decide, keeps the ones it finds with the numbers their marks have there, and closes the ones it cannot find
+  without counting them as accepted or rejected; the card of a closed change says why and offers no decision, the
+  conversation says how many stayed and how many were closed, and a decision taken in the document itself names the
+  numbers its card had. From #715, that decision no longer writes over a change one of those files closed. From #716,
+  `get_matter_timeline`: what happened in a matter between two instants, for connected applications, with names, dates
+  and counts and no document text ([`document-editing.md`](document-editing.md), «A file another program saved»;
+  [`mcp-server.md`](mcp-server.md), «The matter's timeline»). The catalog of connected-apps tools has 95.
   Like every build since `20261225b`, the frontend image was built with the start page's pictures from the private
   repository (`--build-context portada-arte`), checked against `frontend/landing/arte.sha256`
-  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261226d` (`f844993c0`, #711), whose
-  images stay on the server for a rollback; a database backup was taken just before (03:57 UTC of the 27th).
+  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261227a` (`3b065ff62`, #714), whose
+  images are kept on the server for a rollback; a database backup was taken just before (13:19 UTC of the 27th).
   Checked after the deploy: the public health address (`/api/health`), the server's release file and the backend's
   start line give that commit, and the services of the stack that have a health check were healthy (`litt-whatsapp`
-  and `litt-rest` have none, so no health was read for them). No error line is in the backend's log since its
-  start; 393 migrations are applied, none of them new.
-  The deployed catalog, read inside the backend's container, offers `check_documents` with the `litt.read` scope,
-  on the read lane, read-only and with strict audit; its schema takes the matter alone or with up to 20 documents
-  and refuses 21 and an unknown key. The deployed function that assembles the findings, called inside the container
-  for the matter with the most documents and the person who created it (it writes nothing: the audit row and the
-  egress records are the tool's), went through that matter's 48 documents in three calls of 20, 20 and 8, each
-  answered whole, in 8.0 seconds in all: it searched the stored text of the 48, read the comments of its 34 Word
-  files, and counted 129 unfilled markers in 18 documents, 71 changes still to decide, 4 open comment threads and
-  company names written in more than one way in each call. No check has been asked by a connected application.
-  The brief of that matter was assembled again by the deployed code (48 documents, 91 ms), and three stored
-  versions were named through it and kept their extension.
-  The connected-applications endpoint answers `401` without a token; the other domains of the shared proxy
-  answer as before; `/`, `/login`, `/privacidad`, `/terminos`, `/help` and the Word manifest answer 200, and so do
-  `og.png` and one picture of the start page. Not checked: any signed-in flow, and the tool asked by a real
-  connected application.
-- **Merged and not deployed:** #713, what the other side sent back, for connected applications: a new version
-  uploaded with its label, with one migration (the label is written in the write that creates the version), and no
-  upload opened over changes still to decide unless the caller says to go on; the comments that are new since a
-  version; and the tracked changes LiTT did not propose, counted. No new tool: `main` and production have 94
-  ([`mcp-server.md`](mcp-server.md), «What the other side sent back»).
+  and `litt-rest` have none, so no health was read for them). No error line and no 500 in the backend's log since its
+  start; 395 migrations are applied and none was new; the constraint on a change's status carries the closed state;
+  the three functions that write a version over pending changes exist and only the server may run them; the catalog
+  read in the image has 95 tools, `get_matter_timeline` among them, and no name twice; and the matter's changes still
+  to decide are counted, with none closed by a file from outside at that moment.
+- **Merged and not deployed:** nothing. Every merged pull request is in production.
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -185,6 +175,14 @@
     matter's documents, from a connected application: markers, bracketed text, dates, pending changes, open
     comments, held drafts and company names written in more than one way, with no model
     ([`mcp-server.md`](mcp-server.md), «What is left in a matter's documents»).
+  - `20261226f` (`b54e6add4`, 2026-12-27, with a migration): #713, what the other side sent back, for connected
+    applications: a new version uploaded with its label, no upload opened over changes still to decide unless the
+    caller says to go on, the comments new since a version, and the tracked changes LiTT did not propose, counted.
+  - `20261227a` (`3b065ff62`, 2026-12-27, with a migration): #714, the pending changes of a document when a file
+    another program saved becomes its current version: LiTT finds them again or closes them, decided by nobody, and
+    says so on the card and in the conversation.
+  - `20261227b` (`4c21eb768`, 2026-12-27): #715, a decision taken in the document never writes over a change one of
+    those files closed; and #716, `get_matter_timeline`, the matter's timeline for connected applications.
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
