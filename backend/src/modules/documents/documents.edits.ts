@@ -331,7 +331,9 @@ async function resolveEditOnce(
                 resolved_by: userId,
                 resolved_via: via,
             })
-            .eq("id", editId);
+            .eq("id", editId)
+            // Closed meanwhile (a file from outside closed it): the decision does not write over that.
+            .eq("status", "pending");
         devLog(`[edit-resolution] status-only update`, { updErr });
         const payload = {
             ok: true,
@@ -382,7 +384,9 @@ async function resolveEditOnce(
             resolved_via: via,
             resolved_version_id: resultVersionId,
         })
-        .eq("id", editId);
+        .eq("id", editId)
+        // The row that was read and is still to decide, never one a file from outside closed meanwhile.
+        .eq("status", "pending");
     devLog(`[edit-resolution] updated document_edits status`, {
         editId,
         newStatus: mode === "accept" ? "accepted" : "rejected",
