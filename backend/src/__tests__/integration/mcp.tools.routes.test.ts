@@ -364,6 +364,28 @@ describe("tools/list", () => {
     });
 });
 
+describe("get_matter_brief", () => {
+    it("is offered, leaves a strict row with the matter, counts the next brief from it and does not find a matter of another firm", async () => {
+        as("owner");
+        const token = await connect({ scopes: ["litt.read"] });
+        expect((bodyOf(await rpc(token, "tools/list")).result!.tools ?? []).map((t) => t.name)).toContain("get_matter_brief");
+        const rows = () => audits().filter((row) => row.action === "mcp.get_matter_brief");
+
+        const first = await callTool(token, "get_matter_brief", { matter_id: PROJECT_PUBLIC });
+        expect(first.data.since).toEqual({ source: "first_brief", at: null });
+        expect(rows()).toMatchObject([{ user_id: PEOPLE.owner.id, project_id: PROJECT_PUBLIC, surface: "mcp" }]);
+        const at = rows()[0]!.created_at;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+
+        const second = await callTool(token, "get_matter_brief", { matter_id: PROJECT_PUBLIC });
+        expect(second.data.since).toEqual({ source: "previous_brief", at });
+
+        as("outsider");
+        const stranger = await connect({ workspaces: [ORG2], scopes: ["litt.read"] });
+        expect(await callTool(stranger, "get_matter_brief", { matter_id: PROJECT_PUBLIC })).toMatchObject({ ok: false, code: "not_found" });
+    });
+});
+
 // ---------------------------------------------------------------------------
 // Context and matters
 // ---------------------------------------------------------------------------

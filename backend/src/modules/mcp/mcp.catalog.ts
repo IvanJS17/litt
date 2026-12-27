@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { defineMcpTool, mcpText, type AnyMcpTool } from "./mcp.tools";
 import { listWorkspaces } from "./mcp.tools.context";
-import { createMatter, findMatters, getMatter } from "./mcp.tools.matters";
+import { createMatter, findMatters, getMatter, getMatterBriefTool } from "./mcp.tools.matters";
 import {
     createNoteDocumentTool,
     listDocumentVersions,
@@ -139,6 +139,7 @@ export const MCP_TOOLS: readonly AnyMcpTool[] = [
     listWorkspaces,
     findMatters,
     getMatter,
+    getMatterBriefTool,
     createMatter,
     listMatterDocuments,
     searchDocuments,

@@ -156,7 +156,8 @@ export function buildWorld() {
         upload_session_files: [],
     };
 
-    const world = memoryDb(tables);
+    // `audit_events.created_at default now()`: what the matter's brief counts from.
+    const world = memoryDb(tables, {}, { defaults: { audit_events: () => ({ created_at: new Date().toISOString() }) } });
     const base = world.db as unknown as { from: (t: string) => unknown; rpc: (fn: string, args: Record<string, unknown>) => Promise<unknown> };
     const emails = new Map<string, string>(Object.values(PEOPLE).map((p) => [p.id, p.email]));
     // The people who have a verified second factor enrolled (the auth service lists it on the user).

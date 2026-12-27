@@ -34,6 +34,7 @@ import {
   type Op,
   type PlanItem,
   type Tree,
+  type TreeDoc,
 } from "./projects.organizePlan";
 import type { Db } from "./projects.shared";
 
@@ -47,7 +48,20 @@ export const PLAN_CHANGED_CODE = "plan_changed";
 // Reading the tree
 // ---------------------------------------------------------------------------
 
-type MatterTree = Tree & { matterName: string; matterNumber: string | null; indexTreeHash: string | null };
+export type MatterTree = Tree & {
+  documents: (TreeDoc & { current_version_id: string | null })[];
+  matterName: string;
+  matterNumber: string | null;
+  /** The matter's organization, or null for a personal one. */
+  matterOrgId: string | null;
+  indexTreeHash: string | null;
+};
+
+/** The documents a matter lists, its index left out, in the order every listing of the tree pages them: name, then id. */
+export const listedDocuments = <T extends { id: string; filename: string }>(tree: { documents: T[]; indexDocumentId: string | null }): T[] =>
+  tree.documents
+    .filter((d) => d.id !== tree.indexDocumentId)
+    .sort((a, b) => (a.filename < b.filename ? -1 : a.filename > b.filename ? 1 : a.id < b.id ? -1 : 1));
 
 export type MatterIndexState = { document_id: string | null; up_to_date: boolean };
 
@@ -60,7 +74,7 @@ const indexState = (tree: MatterTree): MatterIndexState => ({
 async function loadTree(db: Db, projectId: string): Promise<MatterTree> {
   const { data: project, error } = await db
     .from("projects")
-    .select("name, cm_number, index_document_id, index_tree_hash")
+    .select("name, cm_number, org_id, index_document_id, index_tree_hash")
     .eq("id", projectId)
     .maybeSingle();
   if (error) throw error;
@@ -90,10 +104,11 @@ async function loadTree(db: Db, projectId: string): Promise<MatterTree> {
       )
     ).map((v) => [v.id, v]),
   );
-  const row = project as { name?: string | null; cm_number?: string | null; index_document_id?: string | null; index_tree_hash?: string | null } | null;
+  const row = project as { name?: string | null; cm_number?: string | null; org_id?: string | null; index_document_id?: string | null; index_tree_hash?: string | null } | null;
   return {
     matterName: row?.name ?? "",
     matterNumber: row?.cm_number ?? null,
+    matterOrgId: row?.org_id ?? null,
     indexDocumentId: row?.index_document_id ?? null,
     indexTreeHash: row?.index_tree_hash ?? null,
     folders: folders.map((f) => ({
@@ -110,6 +125,7 @@ async function loadTree(db: Db, projectId: string): Promise<MatterTree> {
         file_type: v?.file_type ?? null,
         folder_id: d.folder_id ?? null,
         created_at: d.created_at ?? null,
+        current_version_id: d.current_version_id,
       };
     }),
   };

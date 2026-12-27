@@ -126,7 +126,8 @@ export type McpToolSpec<S extends z.ZodObject = z.ZodObject> = {
      */
     idempotent?: boolean;
     /**
-     * `strict` for a call that writes, spends or takes document text out: an
+     * `strict` for a call that writes, spends or takes document text out, and
+     * for one whose row LiTT reads later (the matter's brief): an
      * audit_events row (surface 'mcp') is written first and the call does
      * not run without it. `call` records mcp_tool_calls only.
      */

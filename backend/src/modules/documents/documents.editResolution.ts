@@ -9,7 +9,7 @@
 // from where (resolved_by, resolved_via) and the version the decision made.
 
 import { ensureDocAccess } from "../../lib/access";
-import { selectAllByKey } from "../../lib/batchedQuery";
+import { selectAllByKey, selectInBatches } from "../../lib/batchedQuery";
 import { readAroundBytes, resolveTrackedChange, type AroundText } from "../../lib/docxEditClient";
 import { loadActiveVersion } from "../../lib/documentVersions";
 import type { ExportChange } from "../../lib/docxEditClient";
@@ -55,6 +55,9 @@ const namedChanges = (ids: readonly string[]): string =>
     `${ids.slice(0, MAX_NAMED_CHANGES).join(", ")}${ids.length > MAX_NAMED_CHANGES ? ", and more" : ""}`;
 
 const DOCX_TYPES = new Set(["docx"]);
+
+/** What makes a recorded change one still to decide: the one filter of the list and of the counts. */
+const UNDECIDED = ["status", "pending"] as const;
 
 export type PendingChange = {
     edit_id: string;
@@ -127,6 +130,23 @@ export function isChangeInstant(value: string): boolean {
     if (match[3] !== "Z" && (Number(match[4]) > 15 || Number(match[5]) > 59)) return false;
     const midnight = new Date(`${day}T00:00:00Z`);
     return !Number.isNaN(midnight.getTime()) && midnight.toISOString().startsWith(day);
+}
+
+/**
+ * How many changes each of several documents has to decide, as
+ * listPendingChanges would total them. Trusted internal read: the caller
+ * authorizes the documents first. A failed read throws.
+ */
+export async function countPendingChanges(db: Db, documentIds: Iterable<string>): Promise<Map<string, number>> {
+    type Row = { id: string; document_id: string };
+    const rows = await selectInBatches<Row>("pending change counts", documentIds, (batch) =>
+        selectAllByKey<Row>("pending change counts", () =>
+            db.from("document_edits").select("id, document_id").in("document_id", batch).eq(...UNDECIDED),
+        ),
+    );
+    const counts = new Map<string, number>();
+    for (const row of rows) counts.set(row.document_id, (counts.get(row.document_id) ?? 0) + 1);
+    return counts;
 }
 
 /** The pending changes of a document with the `w:id`s that mark them in the file, for an export with their reasons. */
@@ -225,7 +245,7 @@ export async function listPendingChanges(
             after ? undefined : { count: "exact" },
         )
         .eq("document_id", params.documentId)
-        .eq("status", "pending");
+        .eq(...UNDECIDED);
     const named = ids ? pending.in("id", ids) : pending;
     const selected = onlyOf ? named.eq("origin_grant_id", onlyOf) : named;
     // The timestamp is quoted: its `:`, `.` and `+` are reserved inside an `or`.
@@ -244,7 +264,7 @@ export async function listPendingChanges(
             .from("document_edits")
             .select("id", { count: "exact", head: true })
             .eq("document_id", params.documentId)
-            .eq("status", "pending");
+            .eq(...UNDECIDED);
         const countedNamed = ids ? counted.in("id", ids) : counted;
         const whole = await (onlyOf ? countedNamed.eq("origin_grant_id", onlyOf) : countedNamed);
         if (whole.error) return { ok: false, kind: "error", error: whole.error };

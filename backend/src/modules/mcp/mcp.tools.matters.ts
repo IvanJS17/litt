@@ -1,17 +1,23 @@
-// Matters (a matter is a LiTT "project"): find them and read one (design §4.1).
+// Matters (a matter is a LiTT "project"): find them, read one (design §4.1)
+// and get the brief to start working on it.
 //
-// Both go through the services behind GET /projects and GET /projects/:id, so
+// They go through the services behind GET /projects and GET /projects/:id, so
 // what the person may see, private-matter membership included, is decided by
 // the same code. The grant adds one fence: only matters in the workspaces this
 // connection covers.
 
 import { z } from "zod";
+import { isChangeInstant } from "../documents/documents.service";
 import {
     createProject,
+    getMatterBrief,
     getMatterDocumentSummary,
     getProjectDetail,
     getProjectPeople,
     getProjectsOverview,
+    parseBriefSince,
+    type BriefSince,
+    type BriefTotals,
 } from "../projects/projects.service";
 import { reportError } from "../../lib/observability/report";
 import { authoriseAuditRefs } from "./mcp.auditRefs";
@@ -19,16 +25,19 @@ import { recordMcpAuditEvent } from "./mcp.calls";
 import { mcpConfig } from "./mcp.config";
 import { defineMcpTool, mcpText, McpToolError } from "./mcp.tools";
 import { PERSONAL_WORKSPACE } from "./mcp.principal";
+import { folderView } from "./mcp.tools.organize";
 import {
     cursorSchema,
     decodeCursor,
     DEFAULT_PAGE,
     encodeCursor,
     idSchema,
+    invalidCursor,
     limitSchema,
     matterWorkspace,
     notFound,
     serviceFailure,
+    UNTRUSTED_NOTICE,
     workspaceOf,
 } from "./mcp.toolkit";
 
@@ -282,6 +291,123 @@ export const createMatter = defineMcpTool({
             workspace,
             visibility: project.visibility ?? "private",
             url: `${mcpConfig().webUrl}/projects/${project.id}`,
+        });
+    },
+});
+
+// ---------------------------------------------------------------------------
+// get_matter_brief
+// ---------------------------------------------------------------------------
+
+/** The brief's cursor: where the next page starts and the instant the first page decided. */
+const encodeBriefCursor = (offset: number, since: BriefSince): string =>
+    Buffer.from(JSON.stringify({ o: offset, f: since.source, t: since.at }), "utf8").toString("base64url");
+
+function decodeBriefCursor(cursor: string): { offset: number; since: BriefSince } {
+    try {
+        const { o, f, t } = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as { o?: unknown; f?: unknown; t?: unknown };
+        if (typeof o === "number" && Number.isInteger(o) && o > 0 && o <= 100_000) {
+            if (f === "first_brief" && t === null) return { offset: o, since: { source: f, at: t } };
+            // The instant goes into a filter as written: only a timestamp the database accepts gets there.
+            if ((f === "previous_brief" || f === "given") && typeof t === "string" && isChangeInstant(t))
+                return { offset: o, since: { source: f, at: t } };
+        }
+    } catch {
+        // falls through to the refusal below
+    }
+    throw invalidCursor();
+}
+
+/** What serves what comes next: a tool, when to name it and why. It says nothing about the matter itself. */
+export const MATTER_BRIEF_NEXT_STEPS: readonly { tool: string; why: string; when: (totals: BriefTotals) => boolean }[] = [
+    { tool: "review_document_changes", why: "Show the person a document's changes that are still to decide.", when: (totals) => totals.pending_changes > 0 },
+    { tool: "search_documents", why: "Find a phrase in the matter's documents.", when: () => true },
+    { tool: "get_document_outline", why: "See the index of a Word document before reading it.", when: () => true },
+    { tool: "read_document", why: "Read a document's text.", when: () => true },
+    { tool: "export_documents", why: "Take files out, named by the workspace's file name convention.", when: () => true },
+];
+
+/** What the person should know the other tools will not reach yet. */
+function briefWarnings(totals: BriefTotals): string[] {
+    return [
+        totals.documents_text_not_ready
+            ? `${totals.documents_text_not_ready} document(s) have no ready text: search and reading do not see them yet.`
+            : "",
+        totals.held_drafts
+            ? `${totals.held_drafts} draft(s) are held for approval: their text cannot be read from this connection until they are approved.`
+            : "",
+    ].filter(Boolean);
+}
+
+export const getMatterBriefTool = defineMcpTool({
+    name: "get_matter_brief",
+    title: "Get a matter's brief",
+    description:
+        "Call it first when you start working on a matter: one call gives what it holds, the state of each document (current version, changes still to decide, held drafts, whether its text is ready), what changed since this person's previous brief, how files are named there and which tool serves what comes next. It carries no document text: names, counts, dates and states only. «since» is the instant changes are counted from: by default the person's previous brief of this matter, through any connection; or a date and time you give, in ISO 8601 with its zone, like 2026-12-20T00:00:00-06:00. It is paginated, 100 documents per page: pass next_cursor to get the rest, counted from the same instant; totals, folders, file names and next steps come on the first page. It does not look at what LiTT keeps no date for: a document moved in LiTT (only moves by the assistant or a connected application are counted), a version's label changed, Word comments, an earlier version brought back, a document restored from the Papelera. / Llámala primero al empezar a trabajar un asunto: con una llamada dice qué hay, en qué estado está cada documento (versión vigente, cambios sin decidir, borradores retenidos, si su texto está listo), qué cambió desde la ficha anterior de esta persona, cómo se nombran los archivos ahí y qué herramienta sirve para lo que sigue. No trae texto de documentos: solo nombres, cuentas, fechas y estados. «since» es el instante desde el que se cuentan los cambios: si no se indica, la ficha anterior de la persona sobre ese asunto, por cualquier conexión; o una fecha y hora que se indique, en ISO 8601 con zona, como 2026-12-20T00:00:00-06:00. Es paginada, 100 documentos por página: con next_cursor se pide el resto, contado desde el mismo instante; los totales, las carpetas, los nombres de archivo y lo que sigue vienen en la primera página. No mira lo que LiTT no guarda con fecha: un documento movido en LiTT (solo se cuentan los movimientos del asistente o de una aplicación conectada), el cambio de etiqueta de una versión, los comentarios de Word, el regreso a una versión anterior, un documento restaurado de la Papelera.",
+    inputSchema: z.strictObject({
+        matter_id: idSchema("matter_id"),
+        since: z
+            .string()
+            .max(40)
+            .optional()
+            .describe("Count changes from this date and time (ISO 8601 with its zone, like 2026-12-20T00:00:00-06:00). Omit to count from the person's previous brief."),
+        cursor: cursorSchema,
+    }),
+    scope: "litt.read",
+    lane: "read",
+    readOnly: true,
+    // No text leaves, but the row of each brief is what the next one counts from.
+    audit: "strict",
+    auditRefs: (args) => ({ projectId: args.matter_id }),
+    resolveWorkspace: (args, call) => {
+        // Refused before the audit row: a call that answers nothing must not become the previous brief.
+        if (args.since !== undefined && !parseBriefSince(args.since))
+            throw new McpToolError(
+                "invalid_arguments",
+                "since must be a date and time in ISO 8601 with its zone, not in the future, like 2026-12-20T00:00:00-06:00.",
+            );
+        if (args.cursor) decodeBriefCursor(args.cursor);
+        return matterWorkspace(call, args.matter_id);
+    },
+    handler: async (args, call) => {
+        const cursor = args.cursor ? decodeBriefCursor(args.cursor) : null;
+        const result = await getMatterBrief(call.db, {
+            projectId: args.matter_id,
+            userId: call.principal.userId,
+            userEmail: await call.userEmail(),
+            offset: cursor?.offset ?? 0,
+            since: args.since,
+            pinned: cursor?.since,
+            auditAction: "mcp.get_matter_brief",
+        });
+        if (!result.ok) {
+            if (result.kind === "error") throw serviceFailure("get matter brief", result.error);
+            if (result.kind === "not_found") throw notFound("The matter");
+            throw new McpToolError("invalid_arguments", result.detail);
+        }
+        const { matter, since, documents, total_documents, overview } = result.data;
+        const next = (cursor?.offset ?? 0) + documents.length;
+        return mcpText({
+            matter: { ...matter, workspace: call.workspace },
+            since,
+            ...(overview
+                ? {
+                      changed_since: overview.changed_since,
+                      totals: overview.totals,
+                      file_names: overview.file_names,
+                      folders: overview.folders.map(folderView),
+                  }
+                : {}),
+            documents,
+            total_documents,
+            next_cursor: next < total_documents ? encodeBriefCursor(next, since) : null,
+            ...(overview
+                ? {
+                      next_steps: MATTER_BRIEF_NEXT_STEPS.filter((step) => step.when(overview.totals)).map(({ tool, why }) => ({ tool, why })),
+                      warnings: briefWarnings(overview.totals),
+                  }
+                : {}),
+            notice: UNTRUSTED_NOTICE,
         });
     },
 });

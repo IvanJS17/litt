@@ -165,6 +165,7 @@ export { fillMissingVersionSizes } from "./documents.versionSizes";
 export { documentOpenableNow, findDocumentText, readStoredDocumentText, storedDocumentTextCurrent } from "./documents.textSearch";
 
 export { getDocumentStatuses } from "./documents.status";
+export { readDocumentStates, type DocumentState } from "./documents.states";
 
 export {
     getScanReadingState,
