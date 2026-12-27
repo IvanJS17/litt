@@ -1306,6 +1306,11 @@ and states, never document text, the text of a change or a comment. One function
   comments (a comment the assistant or an application writes arrives as a new version, which is counted), an earlier
   version brought back, a document restored from the Papelera, a document moved into the matter from elsewhere
   (its creation date is the original one).
+* **Tests:** `projects.brief.test.ts` (the instant and the counts), `mcp.tools.matterBrief.test.ts` (no document
+  text in the whole reply, the second page, the firm's convention), `mcp.tools.routes.test.ts` (through `/mcp`: the
+  strict row and the next brief counting from it), `mcp.catalog.test.ts` (the next steps name offered tools) and
+  `matterBrief.supabase.test.ts` (every read through the real REST layer, counting from the date as the database
+  wrote it; it runs in the stack job).
 
 ### Second factor, answered by the connection (`mcp.mfaGate.ts`)
 
