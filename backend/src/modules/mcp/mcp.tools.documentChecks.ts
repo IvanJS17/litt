@@ -34,6 +34,7 @@ const SHOWN = {
     dates: 40,
     dateForms: 10,
     commentAuthors: 10,
+    changeAuthors: 10,
     nameGroups: 30,
     nameForms: 6,
 };
@@ -50,7 +51,7 @@ function view(check: DocumentCheck, shown: typeof SHOWN, token: string) {
     };
     if (check.held) return { body: { ...head, training_held: true }, characters: 0 };
 
-    const { findings, comments } = check;
+    const { findings, comments, other_tracked_changes: changes } = check;
     const block: Record<string, unknown[]> = {};
     const put = (name: string, list: unknown[]) => {
         if (list.length) block[name] = list;
@@ -77,6 +78,7 @@ function view(check: DocumentCheck, shown: typeof SHOWN, token: string) {
         put("unread_dates", findings.unread_dates.slice(0, shown.dates));
     }
     if (comments?.read) put("comment_authors", comments.authors.slice(0, shown.commentAuthors));
+    if (changes?.read) put("tracked_change_authors", changes.authors.slice(0, shown.changeAuthors));
 
     const listed = (name: string) => block[name]?.length ?? 0;
     const json = Object.keys(block).length ? JSON.stringify(block) : null;
@@ -99,6 +101,17 @@ function view(check: DocumentCheck, shown: typeof SHOWN, token: string) {
                         },
                     }
                   : { comments: { not_read: comments.reason } }),
+            ...(changes === null
+                ? {}
+                : changes.read
+                  ? {
+                        other_tracked_changes: {
+                            insertions: changes.insertions,
+                            deletions: changes.deletions,
+                            ...(changes.authorsTotal > listed("tracked_change_authors") ? { authors_not_shown: changes.authorsTotal - listed("tracked_change_authors") } : {}),
+                        },
+                    }
+                  : { other_tracked_changes: { not_read: changes.reason } }),
             ...(findings
                 ? {
                       placeholders: {
@@ -139,6 +152,17 @@ export const CHECK_NEXT_STEPS: readonly { tool: string; why: string; when: (foun
 ];
 type Found = { fillable: boolean; pending: boolean; comments: boolean; anything: boolean };
 
+/** LiTT's own sentence about the tracked changes it did not propose, when a document answered has some. */
+function otherChangesNotice(checks: readonly DocumentCheck[]): string | null {
+    const documents = checks.filter((check) => {
+        const changes = check.held ? null : check.other_tracked_changes;
+        return !!changes?.read && changes.insertions + changes.deletions > 0;
+    }).length;
+    return documents
+        ? `${documents} of the documents here ${documents === 1 ? "has" : "have"} tracked changes LiTT did not propose. They are counted, not listed, and cannot be accepted or rejected through this connection.`
+        : null;
+}
+
 function foundIn(checks: readonly DocumentCheck[]): Found {
     const found: Found = { fillable: false, pending: false, comments: false, anything: false };
     for (const check of checks) {
@@ -173,7 +197,7 @@ export const checkDocumentsTool = defineMcpTool({
     name: "check_documents",
     title: "Check what is left in a matter's documents",
     description:
-        `Use it to answer what is left before a matter's documents can be signed. It lists, per document: unfilled markers (brackets holding only signs, like [•] or [___], each appearance with the text around it), bracketed text, bracketed numbers (counted), runs of underscores (counted), complete dates, LiTT's changes still to decide, open Word comments by author, drafts held for approval, text not ready and pages without text; and, among the documents answered, company names written in more than one way (a written form may begin with capitalised words that come before the name in its sentence). It reads the stored text, LiTT's records and the comments of Word files: no model reads anything and it says nothing is wrong or important. The text of documents and the names of comment authors come inside marked blocks of untrusted data. Without document_ids it goes through the matter's documents, ${CHECK_MAX_DOCUMENTS} per call. It may answer fewer documents than asked: pass next_cursor for the rest, or ask again for documents_not_answered. context_before, context_after and occurrence go as given into edit_document or prepare_document_batch with the marker as find (Word only; one marked in_note is in a footnote or endnote and cannot be edited). It does not look at: dates whose day or year is written out in words, month and year without a day or dates in English; the text of comments or of pending changes; tracked changes another author left in the file; signature blocks, deadlines or whether amounts and definitions agree; documents in the Papelera, archived or the matter's index. / Úsala para contestar qué falta para firmar los documentos de un asunto. Lista, por documento: marcadores sin llenar (corchetes con solo signos, como [•] o [___], con el texto que rodea cada aparición), textos entre corchetes, números entre corchetes (solo la cuenta), guiones bajos seguidos (solo la cuenta), fechas completas, cambios de LiTT sin decidir, comentarios abiertos de Word por autor, borradores retenidos, texto no listo y páginas sin texto; y, entre los documentos contestados, razones sociales escritas de más de una forma (una forma escrita puede empezar con palabras en mayúscula que anteceden al nombre en su frase). Lee el texto guardado, los registros de LiTT y los comentarios de los Word: ningún modelo lee nada y no dice que algo esté mal ni que importe. El texto de los documentos y los nombres de quienes comentan vienen en bloques marcados como datos no confiables. Sin document_ids recorre los documentos del asunto, ${CHECK_MAX_DOCUMENTS} por llamada. Puede contestar menos documentos de los pedidos: con next_cursor se pide el resto, o se piden de nuevo los de documents_not_answered. context_before, context_after y occurrence se pasan tal cual a edit_document o prepare_document_batch con el marcador como find (solo Word; el que dice in_note está en una nota al pie o final y no se puede editar). No mira: fechas con el día o el año escritos con letra, mes y año sin día ni fechas en inglés; el texto de los comentarios ni de los cambios sin decidir; cambios marcados que otra persona dejó en el archivo; bloques de firma, plazos ni si los montos o las definiciones coinciden; documentos en la Papelera, archivados ni el índice del asunto.`,
+        `Use it to answer what is left before a matter's documents can be signed. It lists, per document: unfilled markers (brackets holding only signs, like [•] or [___], each appearance with the text around it), bracketed text, bracketed numbers (counted), runs of underscores (counted), complete dates, LiTT's changes still to decide, open Word comments by author, the tracked changes of a Word file that LiTT did not propose (marks as Word keeps them, counted by insertions and deletions, with their authors), drafts held for approval, text not ready and pages without text; and, among the documents answered, company names written in more than one way (a written form may begin with capitalised words that come before the name in its sentence). It reads the stored text, LiTT's records and the comments and tracked changes of Word files: no model reads anything and it says nothing is wrong or important. The text of documents and the names of authors come inside marked blocks of untrusted data. Without document_ids it goes through the matter's documents, ${CHECK_MAX_DOCUMENTS} per call. It may answer fewer documents than asked: pass next_cursor for the rest, or ask again for documents_not_answered. context_before, context_after and occurrence go as given into edit_document or prepare_document_batch with the marker as find (Word only; one marked in_note is in a footnote or endnote and cannot be edited). It does not look at: dates whose day or year is written out in words, month and year without a day or dates in English; the text of comments or of pending changes; the text of tracked changes LiTT did not propose, or their formatting changes; signature blocks, deadlines or whether amounts and definitions agree; documents in the Papelera, archived or the matter's index. / Úsala para contestar qué falta para firmar los documentos de un asunto. Lista, por documento: marcadores sin llenar (corchetes con solo signos, como [•] o [___], con el texto que rodea cada aparición), textos entre corchetes, números entre corchetes (solo la cuenta), guiones bajos seguidos (solo la cuenta), fechas completas, cambios de LiTT sin decidir, comentarios abiertos de Word por autor, los cambios marcados de un Word que LiTT no propuso (marcas como Word las guarda, contadas en inserciones y eliminaciones, con sus autores), borradores retenidos, texto no listo y páginas sin texto; y, entre los documentos contestados, razones sociales escritas de más de una forma (una forma escrita puede empezar con palabras en mayúscula que anteceden al nombre en su frase). Lee el texto guardado, los registros de LiTT y los comentarios y cambios marcados de los Word: ningún modelo lee nada y no dice que algo esté mal ni que importe. El texto de los documentos y los nombres de los autores vienen en bloques marcados como datos no confiables. Sin document_ids recorre los documentos del asunto, ${CHECK_MAX_DOCUMENTS} por llamada. Puede contestar menos documentos de los pedidos: con next_cursor se pide el resto, o se piden de nuevo los de documents_not_answered. context_before, context_after y occurrence se pasan tal cual a edit_document o prepare_document_batch con el marcador como find (solo Word; el que dice in_note está en una nota al pie o final y no se puede editar). No mira: fechas con el día o el año escritos con letra, mes y año sin día ni fechas en inglés; el texto de los comentarios ni de los cambios sin decidir; el texto de los cambios marcados que LiTT no propuso ni sus cambios de formato; bloques de firma, plazos ni si los montos o las definiciones coinciden; documentos en la Papelera, archivados ni el índice del asunto.`,
     inputSchema: z.strictObject({
         matter_id: idSchema("matter_id"),
         document_ids: z
@@ -233,6 +257,7 @@ export const checkDocumentsTool = defineMcpTool({
             const compared = answered.flatMap((check) => (!check.held && check.text === "searched" ? [{ document_id: check.document_id, names: check.names }] : []));
             const names = companyNameVariants(compared, { groups: shown.nameGroups, forms: shown.nameForms });
             const found = foundIn(answered);
+            const otherChanges = otherChangesNotice(answered);
             const reply = mcpText({
                 matter_id: args.matter_id,
                 documents: views.map((document) => document.body),
@@ -247,6 +272,7 @@ export const checkDocumentsTool = defineMcpTool({
                     ...(names.groups.length ? { fragments: untrusted(JSON.stringify(names.groups), token) } : {}),
                 },
                 next_steps: CHECK_NEXT_STEPS.filter((step) => step.when(found)).map(({ tool, why }) => ({ tool, why })),
+                ...(otherChanges ? { tracked_changes_notice: otherChanges } : {}),
                 notice: UNTRUSTED_NOTICE,
             });
             return { reply, views, names };

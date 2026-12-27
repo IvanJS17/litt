@@ -8,6 +8,7 @@ import { runIsolatedExtraction } from "./extraction/isolated";
 import type { UiLocale } from "@mike/contracts";
 import type { CommentAudience } from "./docxAudience";
 import { unpackEditResult, type AppliedComment, type AppliedParagraph, type CommentEditInput, type DocxEditArgs, type DocxEditSummary, type ExportChange, type ExportCounts, type FormatEditInput, type ParagraphEditInput, type ParagraphsRead, type ParagraphsRequest, type AppliedRow, type RowEditInput, type AroundText } from "./docxEditInput";
+import type { OtherTrackedMarks } from "./docxInventory";
 import type { DocxComment } from "./docxNotes";
 import type { AppliedChange, EditError, EditInput } from "./docxTrackedChanges";
 
@@ -82,10 +83,17 @@ export async function cleanCopyBytes(
     return { bytes: out, accepted: summary.accepted ?? 0, commentsRemoved: summary.commentsRemoved ?? 0, tooLarge: summary.tooLarge === true };
 }
 
-/** The comments of a Word file, and whether these are all of them. */
-export async function readCommentsBytes(bytes: Buffer): Promise<{ comments: DocxComment[]; complete: boolean }> {
-    const { summary } = await runEdit(bytes, { kind: "comments" });
-    return { comments: summary.commentList ?? [], complete: summary.commentListComplete === true };
+/**
+ * The comments of a Word file, and whether these are all of them. With the
+ * `w:id`s of the document's pending changes, the other tracked changes of the
+ * same opening too (null when the body is too large for that).
+ */
+export async function readCommentsBytes(
+    bytes: Buffer,
+    ownMarkIds?: string[],
+): Promise<{ comments: DocxComment[]; complete: boolean; otherMarks?: OtherTrackedMarks | null }> {
+    const { summary } = await runEdit(bytes, { kind: "comments", ...(ownMarkIds ? { ownMarkIds } : {}) });
+    return { comments: summary.commentList ?? [], complete: summary.commentListComplete === true, otherMarks: summary.otherMarks };
 }
 
 /** The paragraphs of a Word file by number; null when its body is past the editable size. */

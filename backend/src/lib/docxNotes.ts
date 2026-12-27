@@ -207,8 +207,9 @@ function walkDocument(tree: XNode[], wanted: Set<string>) {
     return { anchors, commentOrder, footnoteOrder, endnoteOrder };
 }
 
-const dayOf = (date: string) => (/^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(0, 10) : clip(date, 40));
-const who = (c: Comment) => clip(c.author, 120) || "Autor desconocido";
+/** The day of a date of the file, and an author's name, as they are shown. */
+export const dayOf = (date: string) => (/^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(0, 10) : clip(date, 40));
+export const shownAuthor = (author: string) => clip(author, 120) || "Autor desconocido";
 
 /** The comments with their threads resolved: a reply of a reply belongs to the thread's first comment. */
 function structured(comments: Comment[], threads: ReturnType<typeof readThreads>, anchors: Map<string, Anchor>, order: Map<string, number>): DocxComment[] {
@@ -233,7 +234,7 @@ function structured(comments: Comment[], threads: ReturnType<typeof readThreads>
         const root = rootOf(c);
         return {
             id: c.id,
-            author: who(c),
+            author: shownAuthor(c.author),
             date: c.date ? dayOf(c.date) : "",
             at: clip(c.date, 40),
             anchor: clip(anchors.get(c.id)?.text ?? "", MAX_ANCHOR_CHARS),

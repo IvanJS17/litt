@@ -112,7 +112,7 @@ import {
     type PersonName,
 } from "../helpers/mcpToolsWorld";
 import { signTicket } from "../../modules/mcp/mcp.tickets";
-import { deleteFileBestEffort } from "../../lib/storage";
+import { deleteFileBestEffort, downloadFile } from "../../lib/storage";
 
 const ISSUER = "https://mcp.test.example";
 const RESOURCE = `${ISSUER}/mcp`;
@@ -472,6 +472,37 @@ describe("check_documents", () => {
 
         expect(done.ok, done.raw).toBe(true);
         expect((await extractDocxBodyText(written())).split("\n")).toEqual([...lines.slice(0, 3), "Domicilio: Calle Beta 1"]);
+    });
+
+    it("counts the tracked changes LiTT did not propose, names their authors only inside the block and opens the file once", async () => {
+        signing();
+        // A paragraph the other side reworded, and the paragraph LiTT then proposes to add: the engine gives the
+        // mark of that paragraph and the words inside it different ids.
+        const zip = await JSZip.loadAsync(await word(["Comparece la Parte A.", "Firmas."]));
+        const theirs = (tag: string, id: number, date: string, text: string) =>
+            `<w:${tag} w:id="${id}" w:author="Parte B" w:date="${date}"><w:r><w:${tag === "del" ? "delText" : "t"}>${text}</w:${tag === "del" ? "delText" : "t"}></w:r></w:${tag}>`;
+        const xml = await zip.file("word/document.xml")!.async("string");
+        zip.file("word/document.xml", xml.replace("<w:body>", `<w:body><w:p>${theirs("ins", 1, "2026-03-05T10:00:00Z", "tres meses")}${theirs("del", 2, "2026-03-06T10:00:00Z", "un mes")}</w:p>`));
+        store(await zip.generateAsync({ type: "nodebuffer" }));
+        as("owner");
+        const token = await connect();
+        const proposed = await callTool(token, "edit_document", { ...onPublic, paragraph_edits: [{ op: "insert_after", anchor: "Firmas.", text: "Anexo Alfa.", reason: "Falta" }] });
+        expect(proposed.ok, proposed.raw).toBe(true);
+        h.bytes.set("p/1", written());
+        vi.mocked(downloadFile).mockClear();
+
+        const out = await callTool(token, "check_documents", { matter_id: PROJECT_PUBLIC, document_ids: [DOC_PUBLIC] });
+
+        const [{ fragments, ...rest }] = out.data.documents as [{ fragments: string; pending_changes: number; other_tracked_changes: object }];
+        expect(rest).toMatchObject({ pending_changes: 1 });
+        expect(rest.other_tracked_changes).toEqual({ insertions: 1, deletions: 1 });
+        expect((JSON.parse(unwrapUntrusted(fragments)) as { tracked_change_authors: unknown }).tracked_change_authors).toEqual([
+            { author: "Parte B", marks: 2, latest: "2026-03-06" },
+        ]);
+        expect(JSON.stringify({ ...out.data, documents: [rest] })).not.toContain("Parte B");
+        expect(out.raw).not.toContain("tres meses");
+        expect(out.data.tracked_changes_notice).toContain("1 of the documents here has tracked changes LiTT did not propose.");
+        expect(vi.mocked(downloadFile).mock.calls).toEqual([["p/1"]]);
     });
 });
 

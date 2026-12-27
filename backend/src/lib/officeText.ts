@@ -13,7 +13,7 @@ const XML_ENTITIES: Record<string, string> = {
  * Each entity is decoded once, in a single pass. Decoding "&amp;" first and
  * the others after it turned "&amp;lt;" (the text "&lt;") into "<".
  */
-function decodeXml(text: string) {
+export function decodeXml(text: string) {
   return text.replace(
     /&(?:(amp|lt|gt|quot|apos)|#(\d+)|#x([0-9a-f]+));/gi,
     (match, name?: string, decimal?: string, hex?: string) => {

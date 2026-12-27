@@ -265,7 +265,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `find_matters` | `litt.read` | read-only | Lists or searches matters in one workspace (default: the connection's), newest activity first, with `match_score` and `ambiguous` when a query is given. Cursor pagination. |
 | `get_matter` | `litt.read` | read-only | One matter: details, role, folders, document count (the matter's index is not counted, as in `list_matter_tree`), `index` (`document_id`, `up_to_date`), participants (display name and role only, no addresses). |
 | `get_matter_brief` | `litt.read` | read-only, strict audit | The brief to start working on a matter: the state of each document (100 per page), what changed since the person's previous brief, the file name convention and which tool serves what comes next. No document text. See «The matter's brief». |
-| `check_documents` | `litt.read` | read-only, strict audit | What is left to fill in, decide or read in a matter's documents (20 per call): markers, bracketed text, dates, pending changes, open comments, held drafts, unread text and company names written in more than one way. Fragments of the documents, as untrusted data, with an egress record each. See «What is left in a matter's documents». |
+| `check_documents` | `litt.read` | read-only, strict audit | What is left to fill in, decide or read in a matter's documents (20 per call): markers, bracketed text, dates, pending changes, open comments, tracked changes LiTT did not propose (counted), held drafts, unread text and company names written in more than one way. Fragments of the documents, as untrusted data, with an egress record each. See «What is left in a matter's documents». |
 | `list_matter_documents` | `litt.read` | read-only | Documents and sub-folders of one folder level, with current version, status, `has_scan_pages`, `training_held`. Cursor pagination. |
 | `search_documents` | `litt.read` | read-only, strict audit | Literal search of 1 to 5 phrases in the stored text of a matter (all of it or some folders), one document or the person's library; located excerpts (version id and character offsets), grouped by phrase. See «Searching document text». |
 | `read_document` | `litt.read` | read-only, strict audit | A window of a version's stored text (`offset`, `limit_chars` ≤ 60 000, default 30 000) with `next_offset` and `total_chars`. With `view` (`final`, `original`, `marked`), `from_paragraph` or `to_paragraph`, a Word version by numbered paragraph; see «Reading by paragraph». |
@@ -1164,6 +1164,21 @@ e-mail address; null when not recorded or the account is gone; recorded for auth
 `via_app` (the name the application is registered with; «a connected application» once the registration was removed;
 null when the version did not come through one). Versions older than migration `20261224_02` have all three empty.
 
+### What the other side sent back
+
+A document that was sent to the other side and came back worked on in Word, from a connected application:
+
+1. `request_document_upload` with `document_id` and `base_version_id` (the version that was sent, while it is still
+   the current one), the `PUT`, and `complete_document_upload`; `get_upload_status` gives the new `version_id`.
+2. `set_document_version_label` to name it (for example «Devuelta por la Parte B»). The upload itself takes no label.
+3. `list_document_comments` with `since_version_id` set to the version that was sent: which comments are new, which
+   threads were resolved and how many comments are gone.
+4. `check_documents` says how many tracked changes of the returned file LiTT did not propose, and by whom;
+   `review_document_changes` shows the person LiTT's own changes still to decide.
+
+What it does not do: list the other side's tracked changes or show their text, accept or reject them, count
+formatting changes, or compare the text of the two versions.
+
 ### Exporting chosen documents (`mcp.tools.exportDocuments.ts`)
 
 `export_documents` puts the files of 1 to 25 documents the person chose, each in its own format (Word, PDF…), into
@@ -1362,6 +1377,19 @@ a piece of text is in one class only. A letter or a digit is what Unicode calls 
   counts the authors of open threads its list leaves out. Any other failure to read the comments fails the call: a
   refusal names the document; an internal failure is answered as a generic error, and when it is the reading of the
   file that failed, the server's report of it carries the document's id.
+* **Tracked changes LiTT did not propose.** Each Word file says `other_tracked_changes: { insertions, deletions }`,
+  both 0 when there are none. It counts the tracked insertions and deletions of the body (headers, footers and notes
+  are not read) as Word keeps them, so one change a person sees may be several marks; the origin of a move is a
+  deletion and its destination an insertion, and formatting changes are not counted. A mark is LiTT's when it is one a
+  pending change of that document is known by: its `w:id` (`ins_w_id`, `del_w_id`), and for a whole paragraph or row
+  the marks inside it of the same kind and author. A change LiTT no longer holds as pending is not one, and a file
+  another program saved may have given its marks other numbers ([followups.md](followups.md)). Their authors are
+  inside the document's block as `tracked_change_authors: [{ author, marks, latest }]` (at most 10;
+  `other_tracked_changes.authors_not_shown` counts the rest); the text they insert or delete is not given. The marks
+  are read in the same opening of the file as its comments; when it could not be opened, or its body is too large to
+  read them, `other_tracked_changes.not_read` says `busy` or `too_large`. When a document answered has some,
+  `tracked_changes_notice` says how many do, that they are counted and not listed, and that the connection cannot
+  accept or reject them.
 * **Held drafts.** A pasante's unapproved version (`lib/trainingRelease`, the rule of `read_document`) gives its id,
   name, version and `training_held: true`: none of its text, counts, comments or names, and no egress record.
 * **Filling a marker.** Each appearance carries `context_before` and `context_after`: up to 40 characters of its own
@@ -1388,7 +1416,7 @@ a piece of text is in one class only. A letter or a digit is what Unicode calls 
 * **Bounds.** A stored text over 1,000,000 characters is not searched (`text: too_long`, with its length), and one call
   searches at most 3,000,000: the documents after that are left for the next. Per document, at most 30 distinct
   markers, 10 appearances with context per marker and 60 per document, 40 distinct bracketed texts, 40 dates (10
-  written forms of each), 40 unreadable dates and 10 comment authors; of names, 30 groups and 6 forms per group. What a
+  written forms of each), 40 unreadable dates, 10 comment authors and 10 authors of tracked changes; of names, 30 groups and 6 forms per group. What a
   list leaves out is counted (`distinct_not_shown`, `occurrences_without_context`, `not_shown`…).
 * **Reply size.** Whole documents are left out from the last one back until the reply fits (100,000 characters); the
   first is always answered, with the lists halved while it alone does not fit. What was not answered is asked again:
@@ -1402,8 +1430,8 @@ a piece of text is in one class only. A letter or a digit is what Unicode calls 
   `edit_document`; pending changes → `review_document_changes`; open comments → `list_document_comments`; anything
   found → `read_document`.
 * **It does not look at** dates whose day or year is written out in words, month and year without a day or dates in English; the text of
-  comments or of pending changes; a date between brackets that holds no letter (it is a bracketed number);
-  tracked changes LiTT did not propose; signature blocks, deadlines, or whether amounts
+  comments or of pending changes; a date between brackets that holds no letter (it is a bracketed number); the text
+  of tracked changes LiTT did not propose, and their formatting changes (they are only counted); signature blocks, deadlines, or whether amounts
   and definitions agree; text of an image (pages without text are only counted). A filled field of a PDF form is stored
   between brackets and is listed as bracketed text, and so is the line LiTT writes for a picture or a recording it did
   not read.

@@ -1,3 +1,4 @@
+import JSZip from "jszip";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorld, DOC_HELD, DOC_PUBLIC, ORG, PEOPLE, PROJECT_PUBLIC, VERSION_HELD } from "../../../__tests__/helpers/mcpToolsWorld";
 
@@ -11,6 +12,7 @@ vi.mock("../../../lib/storage", async (original) => ({
     downloadFile: vi.fn(async () => null),
 }));
 
+import { downloadFile } from "../../../lib/storage";
 import { MCP_TOOLS } from "../mcp.catalog";
 import { MCP_MAX_RESULT_CHARS, runMcpTool, type AnyMcpTool } from "../mcp.tools";
 import { unwrapUntrusted } from "../mcp.toolkit";
@@ -52,6 +54,20 @@ describe("check_documents", () => {
         expect(reply).not.toContain("irrepetible");
         expect(body.documents).toEqual([{ document_id: DOC_HELD, filename: "borrador.docx", version_id: VERSION_HELD, version_number: 1, training_held: true }]);
         expect(egress()).toEqual([]);
+    });
+
+    it("gives no count of the tracked changes of a draft held for approval, and does not open its file", async () => {
+        const zip = new JSZip();
+        zip.file("word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:ins w:id="1" w:author="Parte B"><w:r><w:t>Alfa</w:t></w:r></w:ins></w:p></w:body></w:document>`);
+        const bytes = await zip.generateAsync({ type: "nodebuffer" });
+        vi.mocked(downloadFile).mockResolvedValue(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+
+        const { body, reply } = await check({ document_ids: [DOC_HELD] });
+
+        expect(body.documents).toEqual([{ document_id: DOC_HELD, filename: "borrador.docx", version_id: VERSION_HELD, version_number: 1, training_held: true }]);
+        expect(body.tracked_changes_notice).toBeUndefined();
+        expect(reply).not.toContain("Parte B");
+        expect(downloadFile).not.toHaveBeenCalled();
     });
 
     it("answers the first documents of a reply that does not fit, names the rest and records only what it sends", async () => {

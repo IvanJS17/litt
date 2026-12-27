@@ -21,8 +21,23 @@ Sections below that say a PR is pending or a test is flaky were written before t
   bracketed text;
 - a marker in a footnote or an endnote should say which note, and a stored Word body holding one of the headings of
   LiTT's notes section should still be searched whole;
-- the files are opened for comments of every document checked, also of those the size of the reply then leaves out;
+- the files are opened for comments and tracked changes of every document checked, also of those the size of the
+  reply then leaves out;
 - not verified with a real client.
+
+## Connected apps (MCP v2, layer 4: what the other side sent back) (2026-12-26)
+
+**Open** (what is there is in [mcp-server.md](mcp-server.md), «What the other side sent back»):
+
+- a version uploaded through the connection should be named in the same write that creates it: today the database
+  function that creates a version does not write a label, so naming it is a second call
+  (`set_document_version_label`);
+- the tracked changes another person left in a file should be decidable through the connection, shown with their
+  text;
+- tracked formatting changes should be counted too;
+- a pending change should be recognised in a file whose marks another program numbered anew, so that
+  `check_documents` does not count it as another person's and no other mark is taken for it;
+- not verified with a real client nor with a file saved by Microsoft Word.
 
 ## Connected apps (MCP v2, layer 4: the matter's brief) (2026-12-26)
 

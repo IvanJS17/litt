@@ -4,6 +4,7 @@
 // (the `docxEdit` op), never here.
 
 import { readCommentsBytes, type DocxComment } from "../../lib/docxEditClient";
+import type { OtherTrackedMarks } from "../../lib/docxInventory";
 import { loadActiveVersion, type ActiveVersion } from "../../lib/documentVersions";
 import { ExtractionBusyError, ExtractionLimitError } from "../../lib/extraction/isolated";
 import { withLargeFileTurn } from "../../lib/extraction/largeFile";
@@ -91,10 +92,10 @@ function compareComments(now: ListedComment[], before: ListedComment[]) {
 }
 
 /** The comments of a stored Word version, opened in its turn; null when its file is not in storage. */
-function readVersion(version: ActiveVersion) {
+function readVersion(version: ActiveVersion, ownMarkIds?: string[]) {
     return withLargeFileTurn(version.size_bytes, async () => {
         const raw = await downloadFile(version.storage_path);
-        return raw && readCommentsBytes(Buffer.from(raw));
+        return raw && readCommentsBytes(Buffer.from(raw), ownMarkIds);
     });
 }
 
@@ -128,6 +129,8 @@ export async function listDocumentComments(
         userEmail: string | undefined;
         /** Another live version of the document: says which comments were not in it. */
         sinceVersionId?: string;
+        /** The `w:id`s of the pending changes: counts the other tracked changes in the same opening of the file. */
+        ownMarkIds?: string[];
     },
 ): Promise<
     ServiceResult<{
@@ -138,6 +141,8 @@ export async function listDocumentComments(
         /** Not all of the file was read: comments missing, or the text they point at and their order. */
         truncated: boolean;
         since?: CommentsSince;
+        /** Only when `ownMarkIds` is given; null when the body is too large to count them. */
+        other_tracked_changes?: OtherTrackedMarks | null;
     }>
 > {
     const access = await ensureDocumentAccess(args.documentId, args.userId, args.userEmail, db);
@@ -159,7 +164,7 @@ export async function listDocumentComments(
     }
     let read: Awaited<ReturnType<typeof readVersion>>;
     try {
-        read = await readVersion(version);
+        read = await readVersion(version, args.ownMarkIds);
     } catch (error) {
         if (error instanceof ExtractionBusyError) return failure("unavailable", "Reading is busy. Try again in a moment.");
         if (error instanceof ExtractionLimitError)
@@ -179,6 +184,7 @@ export async function listDocumentComments(
             comments,
             truncated: !read.complete,
             ...(since ? { since } : {}),
+            ...(args.ownMarkIds ? { other_tracked_changes: read.otherMarks } : {}),
         },
     };
 }
