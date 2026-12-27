@@ -15,6 +15,8 @@
 //   documents.versions.ts  — version lifecycle (list/create/rename/delete)
 //   documents.edits.ts     — tracked-change ids + accept/reject edits
 //   documents.comments.ts  — the Word comments of a version, as a list
+//   documents.checks.ts    — what is left to fill in, decide or read in documents
+//   documents.textFindings.ts, documents.companyNames.ts — its searches of a stored text
 //   documents.paragraphs.ts — a Word version read by paragraph number
 //   documents.trackedEdits.ts — apply tracked-change edits as a new version
 //   documents.editBatch.ts — the same edits over several documents, all or none
@@ -167,6 +169,8 @@ export { documentOpenableNow, findDocumentText, readStoredDocumentText, storedDo
 
 export { getDocumentStatuses } from "./documents.status";
 export { readDocumentStates, type DocumentState } from "./documents.states";
+export { checkDocuments, type DocumentCheck } from "./documents.checks";
+export { companyNameVariants } from "./documents.companyNames";
 
 export {
     getScanReadingState,

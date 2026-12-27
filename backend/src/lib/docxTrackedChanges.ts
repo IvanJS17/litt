@@ -24,6 +24,9 @@
  */
 
 import { isWordChar, widenToWords } from "./docxEditDisplay";
+// The text LLMs see (via mammoth's extractRawText) does not line up 1:1 with the raw w:t concatenation: both
+// haystack and needle are compared in one canonical form, and matched offsets mapped back to the paragraph.
+import { normalizeWs, preNormalize, type Normalized } from "./matchText";
 import JSZip from "jszip";
 import { XMLParser, XMLBuilder } from "fast-xml-parser";
 
@@ -684,52 +687,6 @@ interface ParagraphRef {
     paraChildren: XNode[];
     flat: Flattened;
     globalStart: number; // where this paragraph starts in the full doc text
-}
-
-// --- Whitespace / punctuation normalization for anchor matching -------------
-// The text LLMs see (via mammoth's extractRawText) does not line up 1:1 with
-// the raw w:t concatenation: smart quotes, non-breaking spaces, tabs, and
-// runs of whitespace all differ. We normalize both haystack and needle to
-// a canonical form for matching, then map matched offsets back to the
-// original paragraph text.
-
-function preNormalize(s: string): string {
-    // All 1-to-1 character replacements — preserves length for straightforward
-    // index mapping.
-    return s
-        .replace(/[\u2018\u2019\u2032]/g, "'")
-        .replace(/[\u201C\u201D\u2033]/g, '"')
-        .replace(/[\u2013\u2014]/g, "-")
-        .replace(/\u00A0/g, " ")
-        .replace(/\u200B/g, " ");
-}
-
-interface Normalized {
-    norm: string;
-    // origIdx[i] = index in the *original* string for norm[i]
-    origIdx: number[];
-}
-
-function normalizeWs(input: string): Normalized {
-    const s = preNormalize(input);
-    const norm: string[] = [];
-    const origIdx: number[] = [];
-    let prevSpace = false;
-    for (let i = 0; i < s.length; i++) {
-        const ch = s[i];
-        if (/\s/.test(ch)) {
-            if (!prevSpace) {
-                norm.push(" ");
-                origIdx.push(i);
-                prevSpace = true;
-            }
-        } else {
-            norm.push(ch);
-            origIdx.push(i);
-            prevSpace = false;
-        }
-    }
-    return { norm: norm.join(""), origIdx };
 }
 
 /**
