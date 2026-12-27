@@ -2641,7 +2641,7 @@ describe("uploading a new version through the connection", () => {
         expect(status.data.files[0]).toMatchObject({ version_id: file.resource_id, version_label: "Devuelta por la Parte B" });
     });
 
-    it("says how many changes are still to decide, and what a file from outside does to them, and opens the upload all the same", async () => {
+    it("opens no upload over changes still to decide until the caller says to go on, and then says how many they are", async () => {
         as("editor");
         const token = await connect();
         const none = await newVersion(token, DOC_PUBLIC, VERSION_PUBLIC);
@@ -2656,12 +2656,20 @@ describe("uploading a new version through the connection", () => {
             { id: "e3", document_id: DOC_PUBLIC, status: "accepted" },
             { id: "e4", document_id: DOC_PRIVATE, status: "pending" },
         ];
-        const some = await newVersion(token, DOC_PUBLIC, VERSION_PUBLIC);
+        const refused = await newVersion(token, DOC_PUBLIC, VERSION_PUBLIC);
 
-        expect(some.data).toMatchObject({
+        expect(refused).toMatchObject({ ok: false, code: "changes_still_to_decide" });
+        expect(refused.raw).toContain("This document has 2 change(s) LiTT proposed that are still to decide.");
+        expect(refused.raw).toContain("No upload was opened.");
+        expect(tables().upload_sessions).toHaveLength(0);
+
+        const over = await callTool(token, "request_document_upload", { ...onPublic, over_pending_changes: true, filename: "escrito.pdf", size_bytes: 10 });
+
+        expect(over.ok, over.raw).toBe(true);
+        expect(over.data).toMatchObject({
             pending_changes: 2,
             pending_changes_notice:
-                "This document has 2 change(s) LiTT proposed that are still to decide. LiTT knows them by the numbers the current file gives their marks, and a file saved in another program numbers its marks anew: after this upload LiTT may not find them, or may take another mark for one of them. Decide or withdraw them before the new file becomes the current version.",
+                "This upload goes over 2 change(s) LiTT proposed that are still to decide. In the new file LiTT may not find them, or may take another mark for one of them: do not decide them through LiTT there.",
         });
         expect(tables().upload_sessions).toHaveLength(1);
     });
