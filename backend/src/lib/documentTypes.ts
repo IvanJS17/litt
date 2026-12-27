@@ -61,6 +61,15 @@ export function documentSuffix(filename: string): string {
   return filename.includes(".") ? filename.split(".").pop()!.toLowerCase() : "";
 }
 
+/**
+ * The extension a file name ends in, with its dot (".docx"), or "" when it ends in none: a final dot and one to six
+ * letters or digits, one letter at least. Any other ending is part of the name ("Acuerdo v1.2", "Contrato Sr. Parte A").
+ */
+export function nameExtension(filename: string): string {
+  const ending = /\.([a-z0-9]{1,6})$/i.exec(filename);
+  return ending && /[a-z]/i.test(ending[1]!) ? ending[0] : "";
+}
+
 const WORD_TYPES = new Set(["docx", "doc"]);
 const SPREADSHEET_TYPES = new Set(["xlsx", "xlsm", "xls"]);
 const PRESENTATION_TYPES = new Set(["pptx", "ppt"]);

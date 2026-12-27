@@ -40,7 +40,8 @@ one; what is stored is always the convention, never an option's id.
 | `matter_number`, `matter_name` | the matter | Cleaned; nothing outside a matter |
 | `initials` | the visible name of who wrote the version | First letter of each word, up to 4; never from the email address |
 
-- The extension is the stored name's.
+- The extension is the stored name's: a final dot and one to six letters or digits, one letter at least. Any other
+  ending is part of the name (`Acuerdo v1.2` leaves as `Acuerdo v1.2_V2`).
 - Cleaned text loses the characters a file name cannot contain, has single spaces, no spaces or dots at its ends, and
   adds at most 60 characters.
 - An element with nothing to say is left out, with its separator.
@@ -63,7 +64,9 @@ Three rules:
   the stored name.
 - **A file that comes into an existing document does not rename it.** A new version (an edit, an upload, or a copy of
   another document) keeps the name the document shows, its current version's, and a replaced file keeps that version's
-  name; in both the extension is that of the file that came. «Renombrar» changes a name. The upload of a new version
+  name; in both the extension is that of the file that came. «Renombrar» changes a name and keeps the document's
+  extension: an ending a person writes counts as one only when it is a file type LiTT stores or the one the document
+  has (`Acuerdo v1.2` on a Word document is stored as `Acuerdo v1.2.docx`). The upload of a new version
   still accepts a name in its destination and does not read it: a page or a Word pane opened before this rule sends
   one.
 
@@ -79,10 +82,9 @@ data only when the convention uses them.
 - A viewer that was opened on the current version, with no version chosen, names a download after the version that is
   current at the click, even if it has not loaded it yet.
 - A standalone preview (a playbook source, a catalog story) is no version of a document: it keeps its own name.
-- The extension is whatever follows the stored name's last dot. A document renamed to a name that ends in a dot and
-  letters or digits that are no file type (`Acuerdo v1.2`) was stored without its extension, and from version 2 on
-  leaves as `Acuerdo v1_V2.2`. The next version that comes in as a file (an upload or a copy) gets the extension back
-  (`Acuerdo v1.2.docx`); an edit made in LiTT keeps the name as it is.
+- A stored name that ends in a dot and up to six letters or digits that are no file type (`Informe.final`, with no
+  `.docx` after it) is read as having that extension, and leaves as `Informe_V2.final`. The next version that comes in
+  as a file (an upload or a copy) adds the extension (`Informe.final.docx`).
 
 ## What it does not name
 

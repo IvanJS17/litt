@@ -91,12 +91,19 @@ const initials = (name: string | null | undefined) =>
         .join("")
         .toUpperCase();
 
+/** The extension a file name ends in, with its dot, or "": a final dot and one to six letters or digits, one letter at least. */
+function nameExtension(filename: string): string {
+    const ending = /\.([a-z0-9]{1,6})$/i.exec(filename);
+    return ending && /[a-z]/i.test(ending[1]!) ? ending[0] : "";
+}
+
 export function downloadName(naming: DownloadNaming | null, facts: DownloadNameFacts): string {
     const { elements, separator, date } = naming ?? DEFAULT_DOWNLOAD_NAMING;
     const stored = facts.filename?.trim() || "Untitled document.docx";
-    const dot = stored.lastIndexOf(".");
-    const stem = dot > 0 ? stored.slice(0, dot) : stored;
-    const extension = dot > 0 ? stored.slice(dot) : "";
+    // A name that is nothing but an ending (".docx") has no extension to set apart.
+    const ending = nameExtension(stored);
+    const extension = ending.length < stored.length ? ending : "";
+    const stem = stored.slice(0, stored.length - extension.length);
     const added: Record<Exclude<DownloadNamingElement, "document">, () => string> = {
         matter_number: () => element(facts.matterNumber),
         matter_name: () => element(facts.matterName),

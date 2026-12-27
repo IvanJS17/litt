@@ -5,6 +5,7 @@
 // packages/download-naming/cases.json holds the two to the same output.
 
 import type { DownloadNaming, DownloadNamingElement } from "@mike/contracts";
+import { nameExtension } from "./documentTypes";
 import { MAX_EXPORT_FILENAME_CHARS, withoutForbiddenCharacters } from "./exportFilename";
 import { trimChars } from "./modelJsonFence";
 
@@ -63,9 +64,10 @@ const initials = (name: string | null | undefined) =>
 export function downloadName(naming: DownloadNaming | null, facts: DownloadNameFacts): string {
     const { elements, separator, date } = naming ?? DEFAULT_DOWNLOAD_NAMING;
     const stored = facts.filename?.trim() || "Untitled document.docx";
-    const dot = stored.lastIndexOf(".");
-    const stem = dot > 0 ? stored.slice(0, dot) : stored;
-    const extension = dot > 0 ? stored.slice(dot) : "";
+    // A name that is nothing but an ending (".docx") has no extension to set apart.
+    const ending = nameExtension(stored);
+    const extension = ending.length < stored.length ? ending : "";
+    const stem = stored.slice(0, stored.length - extension.length);
     const added: Record<Exclude<DownloadNamingElement, "document">, () => string> = {
         matter_number: () => element(facts.matterNumber),
         matter_name: () => element(facts.matterName),

@@ -96,6 +96,12 @@ describe("shared document rename", () => {
     ["  Renamed  ", "Original.PDF", "Renamed.PDF"],
     ["Renamed.docx", "Original.pdf", "Renamed.docx"],
     ["Renamed", "No extension", "Renamed"],
+    // An ending that is no file type is part of the name: the document keeps its extension.
+    ["Acuerdo v1.2", "Original.docx", "Acuerdo v1.2.docx"],
+    ["Informe.final", "Original.pdf", "Informe.final.pdf"],
+    ["Acta enero", "Acta 12.2026", "Acta enero"],
+    // The ending the document already has is kept as written, also when it is a type LiTT does not store.
+    ["Notas.txt", "Apuntes.txt", "Notas.txt"],
     ["x".repeat(210), "Original.pdf", "x".repeat(200) + ".pdf"],
     // The maximum counts characters, not UTF-16 units, and never cuts half a pair.
     ["😀".repeat(200), "Original.pdf", "😀".repeat(200) + ".pdf"],
