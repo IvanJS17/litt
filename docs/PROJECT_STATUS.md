@@ -11,36 +11,33 @@
 ## In production
 
 - **Service:** <https://litt.asteroitt.com>, closed beta by invitation.
-- **Deploy:** `20261226a`, tag `prod-20261226a`, commit `e802f2829` (full SHA
-  `e802f2829514330d8f9db536209f1a771a50983d`, the merge of #707), deployed on 2026-12-26, with no migration. It
-  carries #707: in the panel of pending changes inside the connected application (MCP Apps), a person now accepts
-  and rejects changes, one change with a click on its card or up to 20 at once with a confirmation. The panel asks
-  through the two steps of `resolve_document_changes` and shows what the server answers: what else a decision
-  would close, and which change has to be decided first. A change shown clipped is decided in LiTT. No tool is
-  added and the web application's code does not change ([`mcp-server.md`](mcp-server.md), «The panel of pending
-  changes»).
-  It also carries #706, which touched documents only.
+- **Deploy:** `20261226c`, tag `prod-20261226c`, commit `2f19f898d` (full SHA
+  `2f19f898d0ec38467ef484f31abbe87eb9ee1b7b`, the merge of #710), deployed on 2026-12-26, with no migration. It
+  carries #710: a file name's extension is a final dot and one to six letters or digits, one letter at least, and
+  any other ending is part of the name. The file name convention sets the extension apart by that rule, so a name
+  never passes 200 characters, and «Renombrar» keeps the document's extension when the ending a person writes is
+  not a file type ([`download-naming.md`](download-naming.md)). No tool is added.
   Like every build since `20261225b`, the frontend image was built with the start page's pictures from the private
   repository (`--build-context portada-arte`), checked against `frontend/landing/arte.sha256`
-  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261225j` (`b23532218`, #705), whose
-  images stay on the server for a rollback; a database backup was taken just before (07:02 UTC of the 26th).
+  ([`deploy/prod/README.md`](../deploy/prod/README.md) §1). Previous deploy: `20261226b` (`3e4810d54`, #709), whose
+  images stay on the server for a rollback; a database backup was taken just before (01:14 UTC of the 27th).
   Checked after the deploy: the public health address (`/api/health`), the server's release file and the backend's
   start line give that commit, and the services of the stack that have a health check were healthy (`litt-whatsapp`
   and `litt-rest` have none, so no health was read for them). No error line is in the backend's log since its
-  start; 392 migrations are applied, none of them new; the catalog of connected-apps tools has 92, as before, and
-  `review_document_changes` is the only tool that declares a panel. The view the server holds for the panel names
-  no network address, writes no markup from data and stores nothing in the browser. It asks for a decision through
-  `resolve_document_changes`, holds one question at a time, drops its confirmation token at the three points its
-  contract names (sent, cancelled, refused), listens only to the application that opened it, and tells the
-  application's AI of a decision only where the application declares it takes that notice. A refusal that waits
-  for another change names that change as data. The same check, run on the previous deploy before this one, found
-  none of this. The checks of `20261225j` on the engine (the text around a change read from the file) still hold.
+  start; 393 migrations are applied, none of them new; the catalog of connected-apps tools has 92, as before.
+  The deployed naming code, run inside the backend's container on invented names, gives `Acuerdo v1.2_V3` for
+  `Acuerdo v1.2` at version 3, leaves the dot of a name that has no extension where it is, and gives 200 characters
+  for a name whose ending after the last dot is longer than that; the same check, run on the previous deploy
+  before this one, gave `Acuerdo v1_V3.2` and 254 characters. The deployed renaming rule stores `Acuerdo v1.2` on
+  a Word document as `Acuerdo v1.2.docx`. Three stored versions were named through the deployed code and kept
+  their extension.
   The connected-applications endpoint answers `401` without a token; the other domains of the shared proxy
   answer as before; `/`, `/login`, `/privacidad`, `/terminos`, `/help` and the Word manifest answer 200, and so do
-  `og.png` and one picture of the start page. Not checked: any signed-in flow, and a decision made from
-  the panel inside a real connected application.
-- **Merged and not deployed:** nothing that runs in production; the change that updates this file touches
-  documents only.
+  `og.png` and one picture of the start page. Not checked: any signed-in flow, a document renamed by a person, and
+  a file taken out by a real connected application.
+- **Merged and not deployed:** #711, the brief of a matter for connected applications (`get_matter_brief`, a
+  read tool that carries no document text; with it `main` has 93 tools and production 92), with no migration
+  ([`mcp-server.md`](mcp-server.md), «The matter's brief»).
 - **Since `20261214c`, one entry per deploy.** The commit and the date (America/Mexico_City) come from the deploy tag, the
   contents from the merge history of `main` between two tags, and each deploy's own check got its commit back from the
   production health address.
@@ -165,6 +162,14 @@
     rejects changes from it, one with a click or up to 20 with a confirmation, through the two steps of
     `resolve_document_changes`; a `decide_first` refusal names the changes to decide first as data
     ([`mcp-server.md`](mcp-server.md), «The panel of pending changes»); and #706, documents only.
+  - `20261226b` (`3e4810d54`, 2026-12-26, with a migration): #708, this file; #709, a file name convention for each
+    workspace: ready-made options or a custom one made of standard elements (the matter's number or name, the
+    document, the version, the date, the version's label, initials), set by a firm's owners and administrators for
+    the firm's space and by each person for the personal one. The files that leave LiTT are named by it, from the
+    web and from a connected application ([`download-naming.md`](download-naming.md)).
+  - `20261226c` (`2f19f898d`, 2026-12-26): #710, a file name's extension is a final dot and one to six letters or
+    digits with one letter at least: the convention keeps every name within 200 characters and «Renombrar» keeps
+    the document's extension ([`download-naming.md`](download-naming.md)).
 - **Since `20261201d` (merged and deployed up to `20261214c`; the list below stops at #577: layer 7 is #590 to #596 and has its own row under «What is on and off»):** every merged pull request of #429 to #577 is in
   `main` and in production. By theme: upstream cycle 14 (#441, pin `9e28a807e`) and the cycle 15 ports
   (#528); Donna layers 3 to 5 (capacity, assignment, quarterly review, e-mail rules and IMAP intake, #453 to #471,
@@ -394,7 +399,7 @@
   open items). After `20261130a`: the health endpoint reported that commit, there were no backend errors, and the
   other domains of the shared proxy were unchanged. The conversion of a synthetic `.docx` inside the container was
   last run after `20261127a`.
-- **Migrations:** 392 files in `backend/migrations` on `main` (the last is `20261225_04_litt_document_batch_withdrawal.sql`; how many are applied in production: see the server, the ledger table; this file no longer carries it). At `20261201d`: 307 files, 307 applied. `20261201d` carried none. `20261201c` applied
+- **Migrations:** 393 files in `backend/migrations` on `main` (the last is `20261226_01_litt_download_naming.sql`; how many are applied in production: see the server, the ledger table; this file no longer carries it). At `20261201d`: 307 files, 307 applied. `20261201d` carried none. `20261201c` applied
   `20261201_01_litt_firm_key_member_limit.sql` (306 before, 307 after). `20261201b` carried none (306 before and
   after). `20261201a` applied `20261130_01_litt_activation_checks_base.sql` and
   `20261130_02_litt_db_jobs_claim_reads_what_it_claims.sql` (304 before). `20261128f` applied
@@ -442,6 +447,7 @@
 | Document summary («Resumen» tab; PDF download) | on, optional (no flag) | The person's tabular review model on the key their workspace allows; no platform key. «Datos clave» of a deed come from LandingAI Extract when a LandingAI key is available. Also in the IDE viewer (#644, #647, #653). [`document-summary.md`](document-summary.md) |
 | File sizes | on | A PDF up to 200 MiB; Word, Excel, PowerPoint and Markdown up to 50 MiB; pictures 20 MB and recordings 25 MB (a WhatsApp file follows the same per-type limits), an incoming e-mail up to 50 MiB, viewing, converting, comparing and splitting Office files up to 50 MiB. One heavy job at a time in the API process; the backend's limit is 1536 MiB (#646, #652, #654). [`document-conversion.md`](document-conversion.md), [`document-ocr.md`](document-ocr.md) |
 | PowerPoint in the browser | on (no flag) | Read in the viewer, with a PDF fallback (#638). |
+| File name convention | on (no flag), since `20261226b` | Each workspace says how the files that leave LiTT are named: the firm's space by the firm's convention, the personal one by each person's (#709, #710). [`download-naming.md`](download-naming.md) |
 | Use of AI keys; monthly limit on the firm's key | on (no flag) | A person sees their own use; a firm's owners and administrators see the firm's keys. The limit counts five kinds of job, one review cell and summaries included (#641, #648). [`ai-key-usage.md`](ai-key-usage.md) |
 | Skills (formerly workflows); MCP Skills and Tasks | on (no flag; the MCP part under `LITT_MCP_SERVER`) | Since #613 to #615 and #632. [`mcp-server.md`](mcp-server.md) |
 | Privacy and data: export and delete by function, «Descargar todo» | on (no flag) | Since #639. |
