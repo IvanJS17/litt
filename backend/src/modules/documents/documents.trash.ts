@@ -263,6 +263,18 @@ export type TrashListEntry = {
     can_delete: boolean;
 };
 
+/**
+ * How many of a matter's documents went to the Papelera after `since`. A count
+ * only, for a view of the whole matter: the caller authorizes the matter first.
+ * A failed read throws.
+ */
+export async function countTrashedSince(db: Db, projectId: string, since: string): Promise<number> {
+    const rows = await selectAllByKey<{ id: string }>("papelera.since", () =>
+        db.from("documents").select("id").eq("project_id", projectId).is("archived_at", null).gt("trashed_at", since),
+    );
+    return rows.length;
+}
+
 /** The Papelera of a matter, newest first. For anyone who can open the matter. */
 export async function listTrashedDocuments(
     db: Db,

@@ -64,9 +64,10 @@ Three rules:
   the stored name.
 - **A file that comes into an existing document does not rename it.** A new version (an edit, an upload, or a copy of
   another document) keeps the name the document shows, its current version's, and a replaced file keeps that version's
-  name; in both the extension is that of the file that came. «Renombrar» changes a name and keeps the document's
-  extension: an ending a person writes counts as one only when it is a file type LiTT stores or the one the document
-  has (`Acuerdo v1.2` on a Word document is stored as `Acuerdo v1.2.docx`). The upload of a new version
+  name; in both the extension is that of the file that came. «Renombrar» changes a name: an ending a person writes
+  counts as its extension only when it is a file type LiTT stores or the one the document has, and the name is then
+  stored as written (`Renamed.docx` on a PDF stays `Renamed.docx`); with any other ending the document keeps its own
+  extension (`Acuerdo v1.2` on a Word document is stored as `Acuerdo v1.2.docx`). The upload of a new version
   still accepts a name in its destination and does not read it: a page or a Word pane opened before this rule sends
   one.
 

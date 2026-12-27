@@ -40,6 +40,7 @@ export {
     trashDocument,
     restoreDocument,
     listTrashedDocuments,
+    countTrashedSince,
     withinUndoWindow,
     TRASH_UNDO_DAYS,
     ALREADY_IN_TRASH_CODE,
@@ -165,6 +166,7 @@ export { fillMissingVersionSizes } from "./documents.versionSizes";
 export { documentOpenableNow, findDocumentText, readStoredDocumentText, storedDocumentTextCurrent } from "./documents.textSearch";
 
 export { getDocumentStatuses } from "./documents.status";
+export { readDocumentStates, type DocumentState } from "./documents.states";
 
 export {
     getScanReadingState,

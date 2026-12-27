@@ -55,6 +55,24 @@ async function readMissing<Row extends { id: string } | { user_id: string }>(
     for (const row of rows) cache.set((row as unknown as Record<string, string>)[source.key]!, row);
 }
 
+/**
+ * Which workspace's convention governs the files of a document of an
+ * organization: the firm's id, or null for the personal one (a person's own
+ * organization and no organization are both it). The namer and the matter's
+ * brief ask here. `known` keeps the organizations already read.
+ */
+export async function namingWorkspaces(
+    db: Db,
+    orgIds: readonly (string | null | undefined)[],
+    known = new Map<string, boolean>(),
+): Promise<(orgId: string | null | undefined) => string | null> {
+    for (const batch of chunkArray(uniqueIds(orgIds).filter((id) => !known.has(id)), ID_FILTER_BATCH_SIZE)) {
+        const found = await teamOrgIdsAmong(db, batch);
+        for (const id of batch) known.set(id, found.has(id));
+    }
+    return (orgId) => (orgId && known.get(orgId) ? orgId : null);
+}
+
 export function createDownloadNamer(db: Db, userId: string): DownloadNamer {
     const teams = new Map<string, boolean>();
     const conventions = new Map<string | null, DownloadNaming>();
@@ -63,12 +81,8 @@ export function createDownloadNamer(db: Db, userId: string): DownloadNamer {
     const profiles = new Map<string, ProfileRow>();
 
     return async (files) => {
-        for (const batch of chunkArray(uniqueIds(files.map((file) => file.orgId)).filter((id) => !teams.has(id)), ID_FILTER_BATCH_SIZE)) {
-            const found = await teamOrgIdsAmong(db, batch);
-            for (const id of batch) teams.set(id, found.has(id));
-        }
-        // A person's own organization and no organization are both the personal workspace.
-        const workspaceOf = (file: VersionToName) => (file.orgId && teams.get(file.orgId) ? file.orgId : null);
+        const governing = await namingWorkspaces(db, files.map((file) => file.orgId), teams);
+        const workspaceOf = (file: VersionToName) => governing(file.orgId);
         for (const workspace of new Set(files.map(workspaceOf)))
             if (!conventions.has(workspace)) conventions.set(workspace, await resolveDownloadNaming(db, userId, workspace));
         const conventionOf = (file: VersionToName) => conventions.get(workspaceOf(file))!;

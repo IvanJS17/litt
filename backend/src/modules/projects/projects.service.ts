@@ -63,6 +63,15 @@ export {
 } from "./projects.folders";
 
 export {
+  getMatterBrief,
+  parseBriefSince,
+  type BriefSince,
+  type BriefTotals,
+  type MatterBrief,
+} from "./projects.brief";
+
+export {
+  listedDocuments,
   getMatterTree,
   getMatterDocumentSummary,
   proposeOrganization,

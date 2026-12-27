@@ -26,6 +26,7 @@ import {
     applyOrganization,
     createOrganizedFolder,
     getMatterTree,
+    listedDocuments,
     organizeDirectly,
     organizeOperationsSchema,
     proposeOrganization,
@@ -104,6 +105,14 @@ function refuseLegacy(kind: string, detail: string | undefined, operation: strin
     }
 }
 
+/** A folder as the tools list it. */
+export const folderView = (f: { id: string; name: string; parent_folder_id: string | null; system_kind: string | null }) => ({
+    id: f.id,
+    name: f.name,
+    parent_folder_id: f.parent_folder_id,
+    kind: f.system_kind === "unclassified" ? "por_clasificar" : "folder",
+});
+
 const matterArg = idSchema("matter_id").describe("The matter, as returned by find_matters.");
 const operationsArg = organizeOperationsSchema.describe(
     "The operations, exactly as propose_organization returned them. A new folder is named by a ref (new1, new2…) that later operations may use as a folder.",
@@ -130,14 +139,12 @@ export const listMatterTreeTool = defineMcpTool({
         const tree = await getMatterTree(call.db, { projectId: args.matter_id, userId: call.principal.userId, userEmail: await call.userEmail() });
         if (!tree.ok) refuse(tree, "list matter tree");
         const data = tree.data;
-        const documents = data.documents
-            .filter((d) => d.id !== data.indexDocumentId)
-            .sort((a, b) => (a.filename < b.filename ? -1 : a.filename > b.filename ? 1 : a.id < b.id ? -1 : 1));
+        const documents = listedDocuments(data);
         const page = documents.slice(offset, offset + TREE_PAGE);
         return mcpText({
             matter_id: args.matter_id,
             can_organize: data.canOrganize,
-            folders: offset === 0 ? data.folders.map((f) => ({ id: f.id, name: f.name, parent_folder_id: f.parent_folder_id, kind: f.system_kind === "unclassified" ? "por_clasificar" : "folder" })) : undefined,
+            folders: offset === 0 ? data.folders.map(folderView) : undefined,
             documents: page.map((d) => ({ id: d.id, filename: d.filename, file_type: d.file_type, folder_id: d.folder_id })),
             index_document_id: data.indexDocumentId,
             index: data.index,

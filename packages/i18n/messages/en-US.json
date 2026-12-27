@@ -8252,6 +8252,7 @@
         "list_workspaces": "See your workspaces",
         "find_matters": "Search matters",
         "get_matter": "Open a matter",
+        "get_matter_brief": "See a matter's brief",
         "create_matter": "Create a matter",
         "list_matter_documents": "See a matter's documents",
         "search_documents": "Search documents",

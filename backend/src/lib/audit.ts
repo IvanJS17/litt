@@ -67,6 +67,29 @@ export async function insertAuditEvent(
     });
 }
 
+/**
+ * When a person made the call of `action` on a matter before the one being
+ * answered. The caller has already written the row of its own call, so the
+ * newest one is skipped. Reads that person's rows of that matter and action
+ * only, and only the date leaves; a failed read throws.
+ */
+export async function previousAuditEventAt(
+  db: Db,
+  { userId, projectId, action }: { userId: string; projectId: string; action: string },
+): Promise<string | null> {
+  const { data, error } = await db
+    .from("audit_events")
+    .select("created_at")
+    .eq("user_id", userId)
+    .eq("project_id", projectId)
+    .eq("action", action)
+    .order("created_at", { ascending: false })
+    .limit(2);
+  if (error)
+    throw new AppError("audit.read_failed", "[audit] previous event read failed", { cause: error });
+  return (data as { created_at: string }[] | null)?.[1]?.created_at ?? null;
+}
+
 /** The failure as one event: its own kind, the PostgREST error as the cause. */
 function auditWriteFailure(message: string, err: unknown): AppError {
   return err instanceof AppError
