@@ -44,13 +44,14 @@ const PARSER_SIDE = new Map<string, string>([
   ["lib/docxParagraphEdits.ts", "completes an inserted paragraph (text, numbering, format) inside the op"],
   ["lib/docxCommentEdits.ts", "writes a comment (anchor, plain text) inside the op"],
   ["lib/docxNotes.ts", "reads comments and notes in the parser (docxText op)"],
+  ["lib/docxRefind.ts", "looks for the pending changes in another file, inside the op"],
   ["lib/extraction/ops.ts", "the op table"],
   ["lib/extraction/documentText.ts", "reads body text in the parser"],
   ["modules/documents/documents.compare.ts", "imports only packComparePair, a byte packer; the engine loads lazily inside the op"],
 ]);
 
 /** The modules only parser-side code may import with a value import. */
-const PARSER_ONLY = ["docxTrackedChanges", "docxEdit", "docxCompare", "docxParagraphEdits", "docxCommentEdits"];
+const PARSER_ONLY = ["docxTrackedChanges", "docxEdit", "docxCompare", "docxParagraphEdits", "docxCommentEdits", "docxRefind"];
 
 /** Value imports (not `import type`) of the parser-side modules or of the engine, as written. */
 export function parserSideImports(source: string): string[] {
