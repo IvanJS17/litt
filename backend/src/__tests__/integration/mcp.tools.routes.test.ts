@@ -384,6 +384,31 @@ describe("get_matter_brief", () => {
         const stranger = await connect({ workspaces: [ORG2], scopes: ["litt.read"] });
         expect(await callTool(stranger, "get_matter_brief", { matter_id: PROJECT_PUBLIC })).toMatchObject({ ok: false, code: "not_found" });
     });
+
+    it("leaves no row for a since or a cursor it refuses, and counts a second page from the first one's instant", async () => {
+        as("owner");
+        const token = await connect({ scopes: ["litt.read"] });
+        const brief = (args: object) => callTool(token, "get_matter_brief", { matter_id: PROJECT_PUBLIC, ...args });
+        const rows = () => audits().filter((row) => row.action === "mcp.get_matter_brief");
+        const cursorAt = (t: string) => Buffer.from(JSON.stringify({ o: 100, f: "given", t })).toString("base64url");
+
+        expect(await brief({ since: "ayer" })).toMatchObject({ ok: false, code: "invalid_arguments" });
+        expect(await brief({ cursor: "no-es-un-cursor" })).toMatchObject({ ok: false, code: "invalid_cursor" });
+        expect(await brief({ cursor: cursorAt("2999-01-01T00:00:00Z") })).toMatchObject({ ok: false, code: "invalid_cursor" });
+        expect(rows()).toEqual([]);
+
+        const { documents, document_versions } = tables();
+        const model = documents.find((d) => d.id === DOC_PUBLIC)!;
+        for (let i = 0; i < 100; i += 1) {
+            const id = `bbbbbbbb-1111-4000-8000-${String(i).padStart(12, "0")}`;
+            documents.push({ ...model, id, current_version_id: `v-${id}` });
+            document_versions.push({ id: `v-${id}`, document_id: id, filename: `zz ${String(i).padStart(3, "0")}.docx`, file_type: "docx", created_at: "2026-11-03T10:00:00Z", deleted_at: null, training_stage: null });
+        }
+        const first = await brief({ since: "2026-01-01T00:00:00Z" });
+        const second = await brief({ since: "2026-02-01T00:00:00Z", cursor: first.data.next_cursor });
+        expect(second.data.since).toEqual(first.data.since);
+        expect(second.data.since).toEqual({ source: "given", at: "2026-01-01T00:00:00.000Z" });
+    });
 });
 
 // ---------------------------------------------------------------------------

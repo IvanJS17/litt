@@ -157,7 +157,7 @@ export async function readPendingChangeMarks(db: Db, documentId: string): Promis
             .from("document_edits")
             .select("id, ins_w_id, del_w_id, inserted_text, deleted_text, reason")
             .eq("document_id", documentId)
-            .eq("status", "pending"),
+            .eq(...UNDECIDED),
     );
     return rows.map((r) => ({
         insId: r.ins_w_id,
@@ -511,7 +511,7 @@ export async function resolveChanges(
     if (statusError) return { ok: false, kind: "error", error: statusError };
     const closed = await closeRemovedChanges(db, { documentId, others, removedIds, userId, via, versionId: written.version.id });
     const stillPending = () =>
-        db.from("document_edits").select("id", { count: "exact", head: true }).eq("document_id", documentId).eq("status", "pending");
+        db.from("document_edits").select("id", { count: "exact", head: true }).eq("document_id", documentId).eq(...UNDECIDED);
     const { count } = await stillPending();
     const own = withdrawingGrantId === undefined ? null : await stillPending().eq("origin_grant_id", withdrawingGrantId);
     return {

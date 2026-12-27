@@ -7,7 +7,6 @@
 // connection covers.
 
 import { z } from "zod";
-import { isChangeInstant } from "../documents/documents.service";
 import {
     createProject,
     getMatterBrief,
@@ -308,8 +307,8 @@ function decodeBriefCursor(cursor: string): { offset: number; since: BriefSince 
         const { o, f, t } = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as { o?: unknown; f?: unknown; t?: unknown };
         if (typeof o === "number" && Number.isInteger(o) && o > 0 && o <= 100_000) {
             if (f === "first_brief" && t === null) return { offset: o, since: { source: f, at: t } };
-            // The instant goes into a filter as written: only a timestamp the database accepts gets there.
-            if ((f === "previous_brief" || f === "given") && typeof t === "string" && isChangeInstant(t))
+            // The instant goes into a filter as written: only what `since` itself accepts gets there.
+            if ((f === "previous_brief" || f === "given") && typeof t === "string" && parseBriefSince(t))
                 return { offset: o, since: { source: f, at: t } };
         }
     } catch {
