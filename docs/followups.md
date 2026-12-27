@@ -32,8 +32,8 @@ Sections below that say a PR is pending or a test is flaky were written before t
 - the tracked changes another person left in a file should be decidable through the connection, shown with their
   text;
 - tracked formatting changes should be counted too;
-- a pending change should be recognised in a file whose marks another program numbered anew, so that
-  `check_documents` does not count it as another person's and no other mark is taken for it;
+- when a file from outside becomes the current version, LiTT should find its pending changes in it again or close
+  them, so that `check_documents` does not count one as another person's and no other mark is taken for it;
 - not verified with a real client nor with a file saved by Microsoft Word.
 
 ## Connected apps (MCP v2, layer 4: the matter's brief) (2026-12-26)

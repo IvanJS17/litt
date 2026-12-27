@@ -17,7 +17,7 @@ import {
     openUploadSession,
     type UploadFailure,
 } from "../uploads/uploads.service";
-import { MAX_VERSION_LABEL_CHARS, VERSION_CONFLICT_CODE } from "../documents/documents.service";
+import { countPendingChanges, MAX_VERSION_LABEL_CHARS, VERSION_CONFLICT_CODE } from "../documents/documents.service";
 import { MAX_DOCUMENT_UPLOAD_BYTES } from "../../lib/documentTypes";
 import { landingFolderForUpload } from "../projects/projects.service";
 import { defineMcpTool, mcpText, McpToolError, type McpCall } from "./mcp.tools";
@@ -107,11 +107,15 @@ function uploadTarget(args: { matter_id?: string; folder_id?: string; document_i
     );
 }
 
+/** LiTT's own sentence about what an upload from outside does to the changes still to decide. */
+const pendingChangesNotice = (count: number) =>
+    `This document has ${count} change(s) LiTT proposed that are still to decide. LiTT knows them by the numbers the current file gives their marks, and a file saved in another program numbers its marks anew: after this upload LiTT may not find them, or may take another mark for one of them. Decide or withdraw them before the new file becomes the current version.`;
+
 export const requestDocumentUpload = defineMcpTool({
     name: "request_document_upload",
     title: "Request a document upload",
     description:
-        "Opens an upload of one file and returns a one-time signed URL for it: either a NEW document in a matter (matter_id), or a NEW VERSION of an existing document (document_id with base_version_id, the version the file was worked on, which must be the current one). A new version may be given its version_label here. The file bytes are sent to that URL with an HTTP PUT (not through this tool); then complete_document_upload tells LiTT to process it. Supported types and size limits are the same as in the web app: a PDF up to 200 MB; Word, Excel, PowerPoint and Markdown up to 50 MB; a picture up to 20 MB and a recording up to 25 MB (pictures and recordings only as new documents). A new version needs the permission to edit the document, keeps the earlier versions and records no tracked changes. If the document changes while the file is being processed, nothing is written and the file ends in error with document_changed: see the current version with list_document_versions, redo the work on it and request a new upload.",
+        "Opens an upload of one file and returns a one-time signed URL for it: either a NEW document in a matter (matter_id), or a NEW VERSION of an existing document (document_id with base_version_id, the version the file was worked on, which must be the current one). A new version may be given its version_label here. When the document has changes LiTT proposed that are still to decide, the answer says how many (pending_changes) and what a file from outside may do to them; the upload opens all the same. The file bytes are sent to that URL with an HTTP PUT (not through this tool); then complete_document_upload tells LiTT to process it. Supported types and size limits are the same as in the web app: a PDF up to 200 MB; Word, Excel, PowerPoint and Markdown up to 50 MB; a picture up to 20 MB and a recording up to 25 MB (pictures and recordings only as new documents). A new version needs the permission to edit the document, keeps the earlier versions and records no tracked changes. If the document changes while the file is being processed, nothing is written and the file ends in error with document_changed: see the current version with list_document_versions, redo the work on it and request a new upload.",
     inputSchema: z.object({
         matter_id: idSchema("matter_id").optional().describe("For a new document: its matter. Give this or document_id."),
         folder_id: idSchema("folder_id").optional().describe("Only with matter_id: a folder of the matter. Omit and the file lands in the matter's «Por clasificar» folder, where it waits to be filed (see propose_organization); nothing moves it from there without the person's confirmation."),
@@ -139,9 +143,12 @@ export const requestDocumentUpload = defineMcpTool({
             throw new McpToolError("storage_unavailable", "File storage is not available right now.", "Try again later.");
         const userEmail = await call.userEmail();
         let destination: { purpose: string; destination: Record<string, unknown> };
+        // Read before the session opens: a failed read leaves none behind.
+        let pending = 0;
         if ("documentId" in target) {
             // A held version is not worked on outside LiTT: the same rule as edit_document.
             await requireReleasable(call, target.documentId, target.baseVersionId);
+            pending = (await countPendingChanges(call.db, [target.documentId])).get(target.documentId) ?? 0;
             destination = {
                 purpose: "document_version_create",
                 destination: {
@@ -178,6 +185,7 @@ export const requestDocumentUpload = defineMcpTool({
             expires_at: body.session.expires_at,
             file: { filename: file.filename, size_bytes: file.expected_size_bytes ?? args.size_bytes },
             upload: file.upload,
+            ...(pending ? { pending_changes: pending, pending_changes_notice: pendingChangesNotice(pending) } : {}),
             next_step:
                 "Send the file's bytes to upload.url with the method and headers given, then call complete_document_upload.",
         });

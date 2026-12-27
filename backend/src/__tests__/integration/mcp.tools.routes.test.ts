@@ -2641,6 +2641,31 @@ describe("uploading a new version through the connection", () => {
         expect(status.data.files[0]).toMatchObject({ version_id: file.resource_id, version_label: "Devuelta por la Parte B" });
     });
 
+    it("says how many changes are still to decide, and what a file from outside does to them, and opens the upload all the same", async () => {
+        as("editor");
+        const token = await connect();
+        const none = await newVersion(token, DOC_PUBLIC, VERSION_PUBLIC);
+        expect(none.ok, none.raw).toBe(true);
+        expect(Object.keys(none.data).filter((key) => key.startsWith("pending"))).toEqual([]);
+
+        tables().upload_sessions = [];
+        tables().upload_session_files = [];
+        tables().document_edits = [
+            { id: "e1", document_id: DOC_PUBLIC, status: "pending" },
+            { id: "e2", document_id: DOC_PUBLIC, status: "pending" },
+            { id: "e3", document_id: DOC_PUBLIC, status: "accepted" },
+            { id: "e4", document_id: DOC_PRIVATE, status: "pending" },
+        ];
+        const some = await newVersion(token, DOC_PUBLIC, VERSION_PUBLIC);
+
+        expect(some.data).toMatchObject({
+            pending_changes: 2,
+            pending_changes_notice:
+                "This document has 2 change(s) LiTT proposed that are still to decide. LiTT knows them by the numbers the current file gives their marks, and a file saved in another program numbers its marks anew: after this upload LiTT may not find them, or may take another mark for one of them. Decide or withdraw them before the new file becomes the current version.",
+        });
+        expect(tables().upload_sessions).toHaveLength(1);
+    });
+
     it("the application is the server's to say: a connection's upload records it, a web upload never does, and a manifest cannot name it", async () => {
         as("editor");
         const token = await connect();

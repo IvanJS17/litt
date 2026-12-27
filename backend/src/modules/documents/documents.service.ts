@@ -95,6 +95,7 @@ export { listDocumentComments, type CommentsSince, type ListedComment } from "./
 export { readDocumentParagraphs } from "./documents.paragraphs";
 
 export {
+    countPendingChanges,
     isChangeInstant,
     listPendingChanges,
     planResolution,

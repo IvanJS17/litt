@@ -274,7 +274,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `create_note_document` | `litt.write` | additive, strict audit | Creates a NEW Markdown document (`.md`, version 1, `source = 'mcp_client'`, with the connection's `client_id` in `via_client_id`) in a matter (its top level, or `folder_id`) from `title` (≤ 120 characters, becomes the file name; a taken name gets ` (2)`…) and `markdown` (≤ 100 000 characters, stored byte for byte). `createNoteDocument` in the documents module: same permission as opening an upload into the matter (edit rights; a viewer gets `forbidden`, anyone who cannot open the matter or whose connection does not cover it gets `not_found`); a pasante's note is sealed like any of their versions. Never changes or deletes a document. Returns `document_id`, `version_id`, `filename`, `matter_id` and `url` (the matter). The matter's index is rewritten after it ([organize-matter.md](organize-matter.md)). |
 | `update_note_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | Rewrites a note a connected application created, as a new version: `document_id`, `base_version_id`, `markdown` (the whole text, ≤ 100 000 characters). See «A living note». |
 | `get_upload_status` | `litt.read` | read-only | State of an upload; once a file is processed, its `document_id`, and `version_id` when it added a version. |
-| `request_document_upload` | `litt.write` | additive (`destructiveHint: false`), strict audit | Opens the web's upload session for one file and returns a one-time signed `PUT` URL: a new document (`matter_id`, `folder_id?`) or a new version of a document (`document_id` and `base_version_id`, `version_label?`). A new version keeps the document's name: of `filename` only the extension is taken. |
+| `request_document_upload` | `litt.write` | additive (`destructiveHint: false`), strict audit | Opens the web's upload session for one file and returns a one-time signed `PUT` URL: a new document (`matter_id`, `folder_id?`) or a new version of a document (`document_id` and `base_version_id`, `version_label?`). A new version keeps the document's name: of `filename` only the extension is taken. Says `pending_changes` when the document has changes LiTT proposed still to decide. |
 | `complete_document_upload` | `litt.write` | additive, strict audit | After the `PUT`, asks LiTT to seal, verify and process the file, of either kind of upload. Safe to repeat. When an upload of new documents into a matter ends, the matter's index is rewritten ([organize-matter.md](organize-matter.md)). |
 | `set_document_version_label` | `litt.write` | additive (`destructiveHint: false`), idempotent, strict audit | Puts or removes (`label: null`) the one-line label of a version. No new version, no file changed. |
 | `find_playbooks` | `litt.read` | read-only | Ready playbooks the person can use in one workspace (drafts are left out), with `match_score` and `ambiguous`. Cursor pagination. |
@@ -1154,6 +1154,12 @@ the session's destination and is written by `create_document_version` with the v
 finds the version already there and changes nothing. `complete_document_upload` and `get_upload_status` give it beside
 the `version_id` (the label the upload gave, whatever was set afterwards).
 
+With `document_id`, when the document has changes LiTT proposed that are still to decide, the answer also carries
+`pending_changes: <n>` and `pending_changes_notice`, LiTT's own sentence: it knows those changes by the numbers the
+current file gives their marks, a file saved in another program numbers its marks anew, so after the upload LiTT may
+not find them or may take another mark for one of them; they should be decided or withdrawn before the new file becomes
+the current version. It is not a refusal: the session opens all the same.
+
 The version is an ordinary upload (`source = 'user_upload'`, any type a new version takes in the web app, sealed by the
 existing rules). In the uploads module `base_version_id` means a save of the web editor (`user_edit`, Word only) only
 when no connected application opened the session (`isEditorSave`). The application is the connection's `client_id`,
@@ -1175,12 +1181,17 @@ null when the version did not come through one). Versions older than migration `
 
 A document that was sent to the other side and came back worked on in Word, from a connected application:
 
-1. `request_document_upload` with `document_id`, `base_version_id` (the version that was sent, while it is still the
-   current one) and `version_label` (for example «Devuelta por la Parte B»), the `PUT`, and `complete_document_upload`;
+1. First, decide or withdraw the changes LiTT proposed that are still to decide (`resolve_document_changes`,
+   `withdraw_document_changes`): a file saved in another program numbers its marks anew, and LiTT knows its changes by
+   those numbers. Do it before asking for the upload: a decision makes a new version, an upload already open on the
+   earlier one ends in `document_changed`, and until it ends or expires (30 minutes) another upload of that document
+   answers `upload_target_busy`. `request_document_upload` says how many are left.
+2. `request_document_upload` with `document_id`, `base_version_id` (the current version: after step 1 that changed
+   anything it is no longer the one that was sent) and `version_label` (for example «Devuelta por la Parte B»), the `PUT`, and `complete_document_upload`;
    `get_upload_status` gives the new `version_id`. `set_document_version_label` changes the label afterwards.
-2. `list_document_comments` with `since_version_id` set to the version that was sent: which comments are new, which
+3. `list_document_comments` with `since_version_id` set to the version that was sent: which comments are new, which
    threads were resolved and how many comments are gone.
-3. `check_documents` says how many tracked changes of the returned file LiTT did not propose, and by whom;
+4. `check_documents` says how many tracked changes of the returned file LiTT did not propose, and by whom;
    `review_document_changes` shows the person LiTT's own changes still to decide.
 
 What it does not do: list the other side's tracked changes or show their text, accept or reject them, count
