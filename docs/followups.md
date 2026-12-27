@@ -19,6 +19,21 @@ What is recorded is in [document-export.md](document-export.md), «Downloads fro
 - the row of a ZIP should reach the log of every firm and matter whose documents it lists, with its detail;
 - declared limit: viewing a document is not recorded.
 
+## Connected apps (MCP v2, layer 4: the matter's timeline) (2026-12-27)
+
+What it shows is in [mcp-server.md](mcp-server.md), «The matter's timeline».
+
+**Open:**
+
+- renames and moves made by hand on the web, changes to a version's label and Word comments should leave a dated
+  record the timeline can tell;
+- what left of a document that was later deleted for good, or that moved to another matter, should still appear in
+  `your_outputs`;
+- a draft held for approval should stay left out of the Papelera events after it is deleted for good;
+- a document brought into the matter from elsewhere should be told as arriving (it keeps its own creation date);
+- decisions recorded without a resulting version should be told apart by day;
+- not verified with a real client, nor against the real REST layer.
+
 ## Connected apps (MCP v2, layer 4: what is left in a matter's documents) (2026-12-26)
 
 **Open:**
