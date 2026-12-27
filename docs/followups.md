@@ -29,9 +29,6 @@ Sections below that say a PR is pending or a test is flaky were written before t
 
 **Open** (what is there is in [mcp-server.md](mcp-server.md), «What the other side sent back»):
 
-- a version uploaded through the connection should be named in the same write that creates it: today the database
-  function that creates a version does not write a label, so naming it is a second call
-  (`set_document_version_label`);
 - the tracked changes another person left in a file should be decidable through the connection, shown with their
   text;
 - tracked formatting changes should be counted too;

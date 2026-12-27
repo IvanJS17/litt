@@ -539,8 +539,10 @@ export async function renameVersion(
 
 export const MAX_VERSION_LABEL_CHARS = 120;
 
+export const VERSION_LABEL_RULE = `A label is one line of 1 to ${MAX_VERSION_LABEL_CHARS} characters, without spaces at either end.`;
+
 /** One line: no space at either end, no line break or other control character. */
-const isVersionLabel = (label: string): boolean =>
+export const isVersionLabel = (label: string): boolean =>
     label === label.trim() &&
     label.length > 0 &&
     Array.from(label).length <= MAX_VERSION_LABEL_CHARS &&
@@ -570,11 +572,7 @@ export async function setVersionLabel(
     if (!can(access.projectRole, "content.edit"))
         return failure("forbidden", DOCUMENT_EDIT_FORBIDDEN);
     if (label !== null && !isVersionLabel(label))
-        return failure(
-            "validation",
-            `A label is one line of 1 to ${MAX_VERSION_LABEL_CHARS} characters, without spaces at either end.`,
-            "invalid_arguments",
-        );
+        return failure("validation", VERSION_LABEL_RULE, "invalid_arguments");
 
     const { data: updated, error } = await db
         .from("document_versions")

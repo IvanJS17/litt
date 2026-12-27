@@ -2612,6 +2612,35 @@ describe("uploading a new version through the connection", () => {
         expect(tables().upload_sessions).toHaveLength(0);
     });
 
+    it("creates the version with the label given at the upload, and opens none for a bad label or a label with matter_id", async () => {
+        as("editor");
+        const token = await connect();
+        const pdf = Buffer.from("%PDF-1.7\n");
+        const labelled = (version_label: string, target: object = { document_id: DOC_PUBLIC, base_version_id: VERSION_PUBLIC }) =>
+            callTool(token, "request_document_upload", { ...target, version_label, filename: "escrito.pdf", size_bytes: pdf.length });
+
+        for (const bad of [" Devuelta por la Parte B", "Devuelta\npor la Parte B"]) {
+            const refused = await labelled(bad);
+            expect(refused.ok, bad).toBe(false);
+            expect(refused.data.detail).toContain("A label is one line");
+        }
+        expect((await labelled("Parte B", { matter_id: PROJECT_PUBLIC })).code).toBe("invalid_arguments");
+        expect(tables().upload_sessions ?? []).toHaveLength(0);
+
+        const opened = await labelled("Devuelta por la Parte B");
+        const file = tables().upload_session_files[0];
+        h.stored.set(String(file.staging_storage_path), { size: pdf.length, contentType: "application/pdf" });
+        h.bytes.set(String(file.sealed_storage_path), pdf);
+        const sessionId = opened.data.upload_session_id as string;
+        expect((await callTool(token, "complete_document_upload", { upload_session_id: sessionId })).ok).toBe(true);
+        tables().upload_processing_jobs = [{ id: "job-1", session_id: sessionId, file_id: file.id, attempts: 1, status: "running", locked_by: "worker-1" }];
+        await processUploadJob(h.state!.db as Db, "job-1", "worker-1");
+
+        expect(tables().document_versions.find((v) => v.id === file.resource_id)).toMatchObject({ label: "Devuelta por la Parte B" });
+        const status = await callTool(token, "get_upload_status", { upload_session_id: sessionId });
+        expect(status.data.files[0]).toMatchObject({ version_id: file.resource_id, version_label: "Devuelta por la Parte B" });
+    });
+
     it("the application is the server's to say: a connection's upload records it, a web upload never does, and a manifest cannot name it", async () => {
         as("editor");
         const token = await connect();

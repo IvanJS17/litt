@@ -17,7 +17,7 @@ import {
     openUploadSession,
     type UploadFailure,
 } from "../uploads/uploads.service";
-import { VERSION_CONFLICT_CODE } from "../documents/documents.service";
+import { MAX_VERSION_LABEL_CHARS, VERSION_CONFLICT_CODE } from "../documents/documents.service";
 import { MAX_DOCUMENT_UPLOAD_BYTES } from "../../lib/documentTypes";
 import { landingFolderForUpload } from "../projects/projects.service";
 import { defineMcpTool, mcpText, McpToolError, type McpCall } from "./mcp.tools";
@@ -70,7 +70,7 @@ type SessionFile = {
     upload?: { method: string; url: string; headers: Record<string, string>; expires_at: string };
 };
 type SessionBody = {
-    session?: { id: string; status: string; expires_at: string; purpose?: string; destination?: { project_id?: string; document_id?: string } };
+    session?: { id: string; status: string; expires_at: string; purpose?: string; destination?: { project_id?: string; document_id?: string; version_label?: string } };
     files?: SessionFile[];
 };
 
@@ -94,16 +94,16 @@ async function sessionWorkspace(call: McpCall, sessionId: string): Promise<strin
 
 type UploadTarget =
     | { matterId: string; folderId?: string }
-    | { documentId: string; baseVersionId: string };
+    | { documentId: string; baseVersionId: string; versionLabel?: string };
 
-/** A new document (matter_id) or a new version (document_id and base_version_id), never both. */
-function uploadTarget(args: { matter_id?: string; folder_id?: string; document_id?: string; base_version_id?: string }): UploadTarget {
-    const { matter_id: matterId, folder_id: folderId, document_id: documentId, base_version_id: baseVersionId } = args;
-    if (matterId && !documentId && !baseVersionId) return { matterId, folderId };
-    if (documentId && baseVersionId && !matterId && !folderId) return { documentId, baseVersionId };
+/** A new document (matter_id) or a new version (document_id and base_version_id), never both. Only a new version takes a label. */
+function uploadTarget(args: { matter_id?: string; folder_id?: string; document_id?: string; base_version_id?: string; version_label?: string }): UploadTarget {
+    const { matter_id: matterId, folder_id: folderId, document_id: documentId, base_version_id: baseVersionId, version_label: versionLabel } = args;
+    if (matterId && !documentId && !baseVersionId && versionLabel === undefined) return { matterId, folderId };
+    if (documentId && baseVersionId && !matterId && !folderId) return { documentId, baseVersionId, versionLabel };
     throw new McpToolError(
         "invalid_arguments",
-        "Give matter_id (a new document, folder_id optional) or document_id with base_version_id (a new version of that document), not both.",
+        "Give matter_id (a new document, folder_id optional) or document_id with base_version_id (a new version of that document, version_label optional), not both.",
     );
 }
 
@@ -111,12 +111,13 @@ export const requestDocumentUpload = defineMcpTool({
     name: "request_document_upload",
     title: "Request a document upload",
     description:
-        "Opens an upload of one file and returns a one-time signed URL for it: either a NEW document in a matter (matter_id), or a NEW VERSION of an existing document (document_id with base_version_id, the version the file was worked on, which must be the current one). The file bytes are sent to that URL with an HTTP PUT (not through this tool); then complete_document_upload tells LiTT to process it. Supported types and size limits are the same as in the web app: a PDF up to 200 MB; Word, Excel, PowerPoint and Markdown up to 50 MB; a picture up to 20 MB and a recording up to 25 MB (pictures and recordings only as new documents). A new version needs the permission to edit the document, keeps the earlier versions and records no tracked changes. If the document changes while the file is being processed, nothing is written and the file ends in error with document_changed: see the current version with list_document_versions, redo the work on it and request a new upload.",
+        "Opens an upload of one file and returns a one-time signed URL for it: either a NEW document in a matter (matter_id), or a NEW VERSION of an existing document (document_id with base_version_id, the version the file was worked on, which must be the current one). A new version may be given its version_label here. The file bytes are sent to that URL with an HTTP PUT (not through this tool); then complete_document_upload tells LiTT to process it. Supported types and size limits are the same as in the web app: a PDF up to 200 MB; Word, Excel, PowerPoint and Markdown up to 50 MB; a picture up to 20 MB and a recording up to 25 MB (pictures and recordings only as new documents). A new version needs the permission to edit the document, keeps the earlier versions and records no tracked changes. If the document changes while the file is being processed, nothing is written and the file ends in error with document_changed: see the current version with list_document_versions, redo the work on it and request a new upload.",
     inputSchema: z.object({
         matter_id: idSchema("matter_id").optional().describe("For a new document: its matter. Give this or document_id."),
         folder_id: idSchema("folder_id").optional().describe("Only with matter_id: a folder of the matter. Omit and the file lands in the matter's «Por clasificar» folder, where it waits to be filed (see propose_organization); nothing moves it from there without the person's confirmation."),
         document_id: idSchema("document_id").optional().describe("For a new version: the document. Give this or matter_id."),
         base_version_id: idSchema("base_version_id").optional().describe("Required with document_id: the version_id the file was worked on. Refused if the document has another current version."),
+        version_label: z.string().min(1).max(MAX_VERSION_LABEL_CHARS).optional().describe("Only with document_id: the label of the new version, one line without spaces at either end."),
         filename: z.string().trim().min(1).max(255).describe("Name with extension, e.g. contrato.docx. For a new version the document keeps its own name: only the extension of this one is taken."),
         size_bytes: z.number().int().positive().max(MAX_DOCUMENT_UPLOAD_BYTES).describe("Exact size of the file in bytes."),
     }),
@@ -143,7 +144,11 @@ export const requestDocumentUpload = defineMcpTool({
             await requireReleasable(call, target.documentId, target.baseVersionId);
             destination = {
                 purpose: "document_version_create",
-                destination: { document_id: target.documentId, base_version_id: target.baseVersionId },
+                destination: {
+                    document_id: target.documentId,
+                    base_version_id: target.baseVersionId,
+                    ...(target.versionLabel === undefined ? {} : { version_label: target.versionLabel }),
+                },
             };
         } else {
             // No folder chosen: the file waits in «Por clasificar» instead of the top level.
@@ -216,6 +221,8 @@ export const completeDocumentUpload = defineMcpTool({
 
 function statusOf(sessionId: string, body: SessionBody) {
     const target = versionTarget(body);
+    // The label the upload gave the version; set_document_version_label may have changed it since.
+    const label = body.session?.destination?.version_label;
     return {
         upload_session_id: sessionId,
         status: body.session?.status ?? null,
@@ -228,7 +235,7 @@ function statusOf(sessionId: string, body: SessionBody) {
                 error_code: file.error_code ?? null,
                 // Present once the file was processed.
                 document_id: target ? (made && target) : made,
-                ...(target && made ? { version_id: made } : {}),
+                ...(target && made ? { version_id: made, ...(label ? { version_label: label } : {}) } : {}),
             };
         }),
     };

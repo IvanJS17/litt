@@ -24,6 +24,7 @@ import {
   MAX_DOCUMENT_UPLOAD_BYTES,
   maxBytesForDocumentType,
 } from "../../lib/documentTypes";
+import { isVersionLabel, VERSION_LABEL_RULE } from "../documents/documents.service";
 export const MAX_UPLOAD_SIZE_BYTES = MAX_DOCUMENT_UPLOAD_BYTES;
 export const MAX_UPLOAD_SESSION_FILES = 50;
 export const MAX_UPLOAD_SESSION_TOTAL_BYTES = 2 * 1024 * 1024 * 1024;
@@ -105,6 +106,8 @@ const requestSchema = z.discriminatedUnion("purpose", [
           // person's edit (`user_edit`, Word only); from a connected
           // application, an ordinary upload (see isEditorSave).
           base_version_id: z.string().uuid().optional(),
+          // The label the new version is created with: the rule of setting one.
+          version_label: z.string().refine(isVersionLabel, VERSION_LABEL_RULE).optional(),
         })
         .strict(),
       files: z.tuple([clientFileSchema]),

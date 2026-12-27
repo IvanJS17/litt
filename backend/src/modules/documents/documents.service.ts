@@ -81,6 +81,8 @@ export {
     renameVersion,
     setVersionLabel,
     MAX_VERSION_LABEL_CHARS,
+    VERSION_LABEL_RULE,
+    isVersionLabel,
     deleteVersion,
     restorePreviousVersion,
 } from "./documents.versions";

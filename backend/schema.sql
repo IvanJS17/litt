@@ -7727,7 +7727,7 @@ begin
   insert into public.document_versions(
     id, document_id, storage_path, pdf_storage_path, source, version_number,
     filename, file_type, size_bytes, page_count, textless_page_count,
-    content_sha256, training_author_user_id, training_stage, created_by, via_client_id
+    content_sha256, training_author_user_id, training_stage, created_by, via_client_id, label
   ) values (
     v_id, p_document_id, p_version->>'storage_path', p_version->>'pdf_storage_path',
     coalesce(p_version->>'source', 'upload'), v_number,
@@ -7736,7 +7736,7 @@ begin
     (p_version->>'textless_page_count')::integer,
     p_version->>'content_sha256',
     (p_version->>'training_author_user_id')::uuid, p_version->>'training_stage',
-    (p_version->>'created_by')::uuid, p_version->>'via_client_id'
+    (p_version->>'created_by')::uuid, p_version->>'via_client_id', p_version->>'label'
   ) returning * into v_row;
   if p_activate then
     update public.documents set current_version_id = v_id, updated_at = now()
@@ -30791,5 +30791,6 @@ insert into public.schema_migrations (filename) values
   ('20261225_02_litt_document_edits_proposer.sql'),
   ('20261225_03_litt_document_edit_batch.sql'),
   ('20261225_04_litt_document_batch_withdrawal.sql'),
-  ('20261226_01_litt_download_naming.sql')
+  ('20261226_01_litt_download_naming.sql'),
+  ('20261226_02_litt_version_label_on_create.sql')
 on conflict (filename) do nothing;
