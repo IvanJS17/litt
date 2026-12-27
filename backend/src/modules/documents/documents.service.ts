@@ -40,6 +40,7 @@ export {
     trashDocument,
     restoreDocument,
     listTrashedDocuments,
+    countTrashedSince,
     withinUndoWindow,
     TRASH_UNDO_DAYS,
     ALREADY_IN_TRASH_CODE,

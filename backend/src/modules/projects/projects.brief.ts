@@ -9,7 +9,7 @@ import type { DownloadNaming } from "../../lib/downloadNaming";
 import { namingWorkspaces } from "../../lib/downloadNamer";
 import { readDownloadNamingSetting } from "../../lib/downloadNamingStore";
 import { internalFailure, failure, ok, type ServiceResult } from "../../lib/serviceResult";
-import { isChangeInstant, readDocumentStates, type DocumentState } from "../documents/documents.service";
+import { countTrashedSince, isChangeInstant, readDocumentStates, type DocumentState } from "../documents/documents.service";
 import { getMatterTree, listedDocuments, type MatterTree } from "./projects.organize";
 import type { Db } from "./projects.shared";
 
@@ -72,18 +72,15 @@ export function parseBriefSince(value: string, now = Date.now()): string | null 
   return at <= now ? new Date(at).toISOString() : null;
 }
 
-/** The matter's documents that went to the Papelera, or that the organize tools moved, after `since`. */
-async function movedSince(db: Db, projectId: string, listed: ReadonlySet<string>, since: string) {
-  const trashed = await selectAllByKey<{ id: string }>("brief.trashed", () =>
-    db.from("documents").select("id").eq("project_id", projectId).is("archived_at", null).gt("trashed_at", since),
-  );
+/** How many of the listed documents the organize tools moved after `since`: the moves kept with a date. */
+async function movedSince(db: Db, projectId: string, listed: ReadonlySet<string>, since: string): Promise<number> {
   const ledger = await selectAllByKey<{ id: string; ops: { op: string; id?: string }[] }>("brief.moves", () =>
     db.from("matter_organization_ledger").select("id, ops").eq("project_id", projectId).gt("created_at", since),
   );
   const moved = new Set(
     ledger.flatMap((row) => row.ops.flatMap((item) => (item.op === "move_document" && item.id && listed.has(item.id) ? [item.id] : []))),
   );
-  return { trashed: trashed.length, moved: moved.size };
+  return moved.size;
 }
 
 /**
@@ -139,15 +136,14 @@ export async function getMatterBrief(
     let changed: BriefChanges | null = null;
     if (since.at !== null) {
       const from = Date.parse(since.at);
-      const { trashed, moved } = await movedSince(db, projectId, new Set(all.map((d) => d.id)), since.at);
       changed = {
         documents_added: all.filter((d) => d.created_at !== null && Date.parse(d.created_at) > from).length,
         new_versions: sum((s) => s.new_versions ?? 0),
         changes_proposed: sum((s) => s.changes_proposed),
         changes_accepted: sum((s) => s.changes_accepted),
         changes_rejected: sum((s) => s.changes_rejected),
-        documents_moved_by_assistant_or_app: moved,
-        documents_moved_to_trash: trashed,
+        documents_moved_by_assistant_or_app: await movedSince(db, projectId, new Set(all.map((d) => d.id)), since.at),
+        documents_moved_to_trash: await countTrashedSince(db, projectId, since.at),
       };
     }
     // The workspace that governs the matter's file names, decided as the download namer decides it.

@@ -56,7 +56,8 @@ export async function readDocumentStates(
 ): Promise<ServiceResult<Map<string, DocumentState>>> {
     try {
         // The listing's own rule says which current versions are held.
-        const listed = await attachActiveVersionPaths(db, documents.map((document) => ({ ...document })));
+        type ListedRow = { id: string; current_version_id: string | null; training_held?: boolean; active_version_number?: number | null };
+        const listed = await attachActiveVersionPaths(db, documents.map((document): ListedRow => ({ ...document })));
         const open = listed.filter((document) => !document.training_held);
         const openIds = open.map((document) => document.id);
         const versionIds = open.flatMap((document) => (document.current_version_id ? [document.current_version_id] : []));
@@ -80,7 +81,7 @@ export async function readDocumentStates(
             new Map(
                 listed.map((document): [string, DocumentState] => {
                     const id = document.current_version_id;
-                    const number = (document.active_version_number as number | null | undefined) ?? null;
+                    const number = document.active_version_number ?? null;
                     if (document.training_held)
                         return [document.id, {
                             current_version: id ? { id, number } : null,
