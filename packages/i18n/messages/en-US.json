@@ -1893,6 +1893,11 @@
       "type": "Type",
       "untitled": "Document",
       "waiting": "Waiting for LandingAI’s proposal. This can take up to a minute."
+    },
+    "pendingChanges": {
+      "allFound": "{count, plural, one {The pending change is still in this file.} other {All # pending changes are still in this file.}}",
+      "noneFound": "{count, plural, one {LiTT can no longer find the pending change in this file and closed it, without accepting or rejecting it.} other {LiTT can no longer find any of the # pending changes in this file and closed them, without accepting or rejecting them.}}",
+      "someFound": "Of the {total} pending changes, LiTT found {found} in this file and {gone, plural, one {closed # that it can no longer find as it proposed it. It was neither accepted nor rejected.} other {closed # that it can no longer find as it proposed them. They were neither accepted nor rejected.}}"
     }
   },
   "donna": {

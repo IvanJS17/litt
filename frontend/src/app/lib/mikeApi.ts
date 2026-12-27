@@ -4474,6 +4474,9 @@ export interface DocumentVersion {
     training_can_approve?: boolean;
     /** Whether the caller may read its estimated authorship (the server's own rule). */
     training_authorship?: boolean;
+    /** Only in the answer of an upload, a replacement or a copy onto a document with changes to decide. */
+    changes_found?: number;
+    changes_gone?: number;
 }
 
 /**
@@ -4664,9 +4667,11 @@ export async function deleteDocumentVersion(
 ): Promise<{
     deleted_version_id: string;
     current_version_id: string | null;
+    changes_found?: number;
+    changes_gone?: number;
 }> {
     return withStepUp(() =>
-        apiRequest<{ deleted_version_id: string; current_version_id: string | null }>(
+        apiRequest<{ deleted_version_id: string; current_version_id: string | null; changes_found?: number; changes_gone?: number }>(
             "documents.directory",
             `/single-documents/${documentId}/versions/${versionId}`,
             { method: "DELETE" },
