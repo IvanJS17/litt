@@ -125,6 +125,24 @@ describe("get_matter_timeline", () => {
         expect(JSON.stringify(body)).not.toMatch(/Índice|Parte A|Parte B|Cambio de prueba/);
     });
 
+    // Protects: a change LiTT closed because a file from outside no longer had it is not told as «rejected», and a
+    // proposal whose connection record is gone does not claim it came from the web.
+    it("tells a change closed for a file from outside as closed, and says nothing of an origin it no longer knows", async () => {
+        document(DOC_PUBLIC, BEFORE, "v-public-2");
+        version("v-public-2", DOC_PUBLIC, 2, on(3), { filename: "contrato.docx" });
+        change("edit-1", { status: "gone", resolved_at: on(6), resolved_version_id: "v-public-2" });
+
+        const body = await timeline();
+
+        expect(body.events).toContainEqual({
+            at: on(6), kind: "changes_decided", document: { id: DOC_PUBLIC, name: "contrato.docx" },
+            count: 1, outcome: "no_longer_found", via: null, by_you: false, resulting_version_id: "v-public-2",
+        });
+        const proposed = body.events.find((event: Body) => event.kind === "changes_proposed")!;
+        expect(proposed).toMatchObject({ document: { id: DOC_PUBLIC }, count: 1 });
+        expect(proposed).not.toHaveProperty("from_connected_app");
+    });
+
     it("says of another person's decision and move to the Papelera only that it was not the asker", async () => {
         change("edit-1", { created_at: BEFORE, status: "rejected", resolved_at: on(6), resolved_by: PEOPLE.editor.id, resolved_via: "word" });
         event("document.trashed", { user_id: PEOPLE.editor.id, user_email: PEOPLE.editor.email, project_id: PROJECT_PUBLIC, document_id: DOC_PUBLIC, title: "contrato.docx", created_at: on(8) });

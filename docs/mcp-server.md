@@ -1384,8 +1384,8 @@ assembles it (`projects/projects.timeline.ts`), and a failed read fails the call
 | `document_added` | the first version of a document created in the window | `document`, `origin`, `by`, `via_app` |
 | `version_added` | a later version | `document`, `version` (id, number, label), `origin`, `by`, `via_app` |
 | `version_deleted` | a version deleted | `document`, `version` (id, number) |
-| `changes_proposed` | tracked changes, per document and version; `at` is the latest | `document`, `version_id`, `count`, `from_connected_app` |
-| `changes_decided` | changes decided, per document, resulting version, outcome, channel and whether the asker decided | `document`, `count`, `outcome` (`accepted`, `rejected`, `withdrawn`), `via` (`web`, `word`, `connected_app`, null), `by_you`, `resulting_version_id` |
+| `changes_proposed` | tracked changes, per document and version; `at` is the latest | `document`, `version_id`, `count`, `from_connected_app` (only when it is known: a connection's record is removed 30 days after it ends, and a change proposed before the record existed has none, so its absence is not «from the web») |
+| `changes_decided` | changes decided or closed, per document, resulting version, outcome, channel and whether the asker decided | `document`, `count`, `outcome` (`accepted`, `rejected`, `withdrawn`, `no_longer_found`), `via` (`web`, `word`, `connected_app`, null), `by_you`, `resulting_version_id` |
 | `organized` | one batch of the organize tools ([organize-matter.md](organize-matter.md)) | `documents_moved`, `documents_renamed`, `undo`, `via` (`assistant`, `connected_app`), `by_you` |
 | `trashed`, `restored`, `deleted_for_good` | the [Papelera](matter-papelera.md) | `document` (the name it had then), `via` (`web`, `connected_app`), `by_you` |
 

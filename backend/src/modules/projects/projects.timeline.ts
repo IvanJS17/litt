@@ -220,13 +220,23 @@ export async function getMatterTimeline(
         document: ref(group[0].document_id),
         version_id: group[0].version_id,
         count: group.length,
-        from_connected_app: group.some((row) => !!row.origin_grant_id),
+        // Only when it is known: LiTT removes a connection's record 30 days after it ends, and a change
+        // proposed before the record existed has none either. Absent says the origin is not recorded.
+        ...(group.some((row) => !!row.origin_grant_id) ? { from_connected_app: true } : {}),
       });
     const decided = history.decided.rows
       .filter((row) => row.status !== "pending")
       .map((row) => ({
         ...row,
-        outcome: row.status === "accepted" ? "accepted" : row.resolved_via === "mcp_withdrawal" ? "withdrawn" : "rejected",
+        // `gone`: closed because a file from outside no longer had it as LiTT proposed it, which is nobody's decision.
+        outcome:
+          row.status === "accepted"
+            ? "accepted"
+            : row.status === "gone"
+              ? "no_longer_found"
+              : row.resolved_via === "mcp_withdrawal"
+                ? "withdrawn"
+                : "rejected",
         via: row.resolved_via === "mcp" || row.resolved_via === "mcp_withdrawal" ? "connected_app" : row.resolved_via,
       }));
     for (const group of groupBy(decided, (row) => JSON.stringify([row.document_id, row.resolved_version_id, row.outcome, row.via, row.by_you])))
