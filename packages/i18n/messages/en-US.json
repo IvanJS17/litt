@@ -8256,6 +8256,7 @@
         "find_matters": "Search matters",
         "get_matter": "Open a matter",
         "get_matter_brief": "See a matter's brief",
+        "get_matter_timeline": "See a matter's timeline",
         "check_documents": "See what is left in a matter's documents",
         "create_matter": "Create a matter",
         "list_matter_documents": "See a matter's documents",

@@ -8256,6 +8256,7 @@
         "find_matters": "Buscar asuntos",
         "get_matter": "Abrir un asunto",
         "get_matter_brief": "Ver la ficha de un asunto",
+        "get_matter_timeline": "Ver la bitácora de un asunto",
         "check_documents": "Ver qué falta en los documentos de un asunto",
         "create_matter": "Crear un asunto",
         "list_matter_documents": "Ver los documentos de un asunto",
