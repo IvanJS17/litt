@@ -2,6 +2,7 @@
 // to BOTH document queries; an id alone never authorizes a mutation.
 import type { Db } from "../../lib/supabase";
 import { checkProjectAccess } from "../../lib/access";
+import { ALLOWED_UPLOAD_TYPES, nameExtension } from "../../lib/documentTypes";
 import { can, DOCS_ORGANIZE_FORBIDDEN } from "../../lib/permissions";
 import {
   failure,
@@ -27,9 +28,12 @@ function normalizeDocumentFilename(nextName: unknown, currentName: string) {
   // The maximum is 200 characters (code points, as a folder name counts), never half a surrogate pair.
   const trimmed = [...nextName.trim().slice(0, 400)].slice(0, 200).join("");
   if (!trimmed) return null;
-  if (/\.[a-z0-9]{1,6}$/i.test(trimmed)) return trimmed;
-  const ext = currentName.match(/\.[a-z0-9]{1,6}$/i)?.[0] ?? "";
-  return `${trimmed}${ext}`;
+  // An ending a person wrote is the file's extension when it is a type LiTT stores or the one the document has. Any
+  // other ("Acuerdo v1.2") is part of the name, and the document keeps its extension.
+  const current = nameExtension(currentName);
+  const written = nameExtension(trimmed).slice(1).toLowerCase();
+  if (written && (ALLOWED_UPLOAD_TYPES.has(written) || written === current.slice(1).toLowerCase())) return trimmed;
+  return `${trimmed}${current}`;
 }
 
 function scopedDocumentQuery(db: Db, args: RenameArgs, touch = false) {
