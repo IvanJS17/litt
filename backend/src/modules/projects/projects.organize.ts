@@ -57,6 +57,9 @@ export type MatterTree = Tree & {
   indexTreeHash: string | null;
 };
 
+/** Documents per page wherever a matter's documents are paged in that order. */
+export const MATTER_DOCUMENTS_PAGE = 100;
+
 /** The documents a matter lists, its index left out, in the order every listing of the tree pages them: name, then id. */
 export const listedDocuments = <T extends { id: string; filename: string }>(tree: { documents: T[]; indexDocumentId: string | null }): T[] =>
   tree.documents

@@ -29,7 +29,7 @@ const classes = {
     // create_retainer_request: the analysis it starts in the background where Donna is on.
     "triage-route": ["run_request_triage", "create_retainer_request"],
     "no-litt-key": [
-        "whoami", "list_workspaces", "find_matters", "get_matter", "get_matter_brief", "create_matter", "list_matter_documents", "search_documents",
+        "whoami", "list_workspaces", "find_matters", "get_matter", "get_matter_brief", "check_documents", "create_matter", "list_matter_documents", "search_documents",
         "read_document", "list_document_versions", "create_note_document", "update_note_document", "request_document_upload", "complete_document_upload",
         "get_upload_status", "find_playbooks", "get_playbook", "get_playbook_run", "list_playbook_runs", "prepare_playbook_review",
         "submit_playbook_review", "list_tabular_reviews", "create_tabular_review", "get_tabular_review", "read_tabular_cells",

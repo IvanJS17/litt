@@ -6,6 +6,7 @@ import { requireMfaIfEnrolled } from "../../../middleware/auth";
 import { requireMfaIfBodyCarries } from "../../../middleware/mfaIfBodyCarries";
 import { routers, type Found } from "../../../__tests__/helpers/routeRegistry";
 import { MCP_TOOLS } from "../mcp.catalog";
+import { CHECK_NEXT_STEPS } from "../mcp.tools.documentChecks";
 import { MATTER_BRIEF_NEXT_STEPS } from "../mcp.tools.matters";
 
 describe("MCP catalog", () => {
@@ -153,8 +154,8 @@ describe("MCP catalog", () => {
         for (const name of lightWrites) expect(MCP_TOOLS.some((t) => t.name === name), name).toBe(true);
     });
 
-    it("offers 93 tools: 60 up to the tracked changes, the panel that shows a document's pending changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the export of chosen documents' files, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera, the six of a retainer's requests (one read with Donna's card, five writes), the update of a note, the withdrawal of a connection's own changes the three of a batch of edits over several documents (prepare, apply, withdraw) and the brief of a matter", () => {
-        expect(MCP_TOOLS).toHaveLength(93);
+    it("offers 94 tools: 60 up to the tracked changes, the panel that shows a document's pending changes, the list of a document's Word comments, the outline of a Word document, the label of a version, the seven that organize a matter's files, the two that share, the export of chosen documents' files, the two that write a playbook, the two that start one with LiTT's model (questions, a document) the three of the Papelera, the six of a retainer's requests (one read with Donna's card, five writes), the update of a note, the withdrawal of a connection's own changes the three of a batch of edits over several documents (prepare, apply, withdraw) the brief of a matter and the check of what is left in its documents", () => {
+        expect(MCP_TOOLS).toHaveLength(94);
     });
 
     it("classifies the organize tools: the tree and the proposal only read, the others write, applying and undoing are destructive, none in mode B, none deletes", () => {
@@ -219,9 +220,11 @@ describe("MCP catalog", () => {
         expect(sources.flatMap((source) => source.match(DECIDES) ?? [])).toHaveLength(3);
     });
 
-    it("names in the matter brief's next steps only tools it offers", () => {
+    it("names in the next steps of the matter brief and of the document check only tools it offers", () => {
         const names = MCP_TOOLS.map((t) => t.name);
-        expect(MATTER_BRIEF_NEXT_STEPS.map((step) => step.tool).filter((tool) => !names.includes(tool))).toEqual([]);
+        expect([...MATTER_BRIEF_NEXT_STEPS, ...CHECK_NEXT_STEPS].map((step) => step.tool).filter((tool) => !names.includes(tool))).toEqual([]);
+        // Fragments of documents leave with it: its audit row comes first.
+        expect(MCP_TOOLS.find((t) => t.name === "check_documents")).toMatchObject({ scope: "litt.read", lane: "read", readOnly: true, audit: "strict" });
     });
 
     it("offers no tool that deletes a document, a version or a folder, or that downloads in bulk; «remove» only moves to the Papelera", () => {

@@ -13,15 +13,17 @@ import { countPendingChanges } from "./documents.editResolution";
 
 /**
  * A held draft says what the document listing says of it: its current version's
- * id and number, and that it is held. Everything else of it is null.
+ * id and number, and that it is held. Its version carries no label or date,
+ * its other values are null and its three `changes_*` counts are zero.
  */
 export type DocumentState = {
     current_version: { id: string; number: number | null; label?: string | null; created_at?: string | null } | null;
     training_held: boolean;
     pending_changes: number | null;
     text: VersionTextStatus | null;
-    /** Versions, proposed changes and decisions since the instant; zero when there is none. */
+    /** Versions that arrived since the instant; zero without one. */
     new_versions: number | null;
+    /** Changes proposed, accepted and rejected since the instant; zero without one. */
     changes_proposed: number;
     changes_accepted: number;
     changes_rejected: number;

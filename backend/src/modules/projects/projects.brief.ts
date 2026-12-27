@@ -10,11 +10,8 @@ import { namingWorkspaces } from "../../lib/downloadNamer";
 import { readDownloadNamingSetting } from "../../lib/downloadNamingStore";
 import { internalFailure, failure, ok, type ServiceResult } from "../../lib/serviceResult";
 import { countTrashedSince, isChangeInstant, readDocumentStates, type DocumentState } from "../documents/documents.service";
-import { getMatterTree, listedDocuments, type MatterTree } from "./projects.organize";
+import { getMatterTree, listedDocuments, MATTER_DOCUMENTS_PAGE, type MatterTree } from "./projects.organize";
 import type { Db } from "./projects.shared";
-
-/** Documents per page, as the matter's tree lists them. */
-export const BRIEF_PAGE = 100;
 
 /** The instant changes are counted from, and where it came from. Null only on a person's first brief of a matter. */
 export type BriefSince =
@@ -113,7 +110,7 @@ export async function getMatterBrief(
           : { source: "first_brief", at: null };
     }
     const all = listedDocuments(tree.data);
-    const page = all.slice(offset, offset + BRIEF_PAGE);
+    const page = all.slice(offset, offset + MATTER_DOCUMENTS_PAGE);
     const first = offset === 0;
     // The totals come from the same per-document states as the page, over every document.
     const states = await readDocumentStates(db, first ? all : page, since.at);

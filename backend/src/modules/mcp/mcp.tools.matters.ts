@@ -7,7 +7,6 @@
 // connection covers.
 
 import { z } from "zod";
-import { isChangeInstant } from "../documents/documents.service";
 import {
     createProject,
     getMatterBrief,
@@ -308,8 +307,8 @@ function decodeBriefCursor(cursor: string): { offset: number; since: BriefSince 
         const { o, f, t } = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as { o?: unknown; f?: unknown; t?: unknown };
         if (typeof o === "number" && Number.isInteger(o) && o > 0 && o <= 100_000) {
             if (f === "first_brief" && t === null) return { offset: o, since: { source: f, at: t } };
-            // The instant goes into a filter as written: only a timestamp the database accepts gets there.
-            if ((f === "previous_brief" || f === "given") && typeof t === "string" && isChangeInstant(t))
+            // The instant goes into a filter as written: only what `since` itself accepts gets there.
+            if ((f === "previous_brief" || f === "given") && typeof t === "string" && parseBriefSince(t))
                 return { offset: o, since: { source: f, at: t } };
         }
     } catch {
@@ -320,6 +319,7 @@ function decodeBriefCursor(cursor: string): { offset: number; since: BriefSince 
 
 /** What serves what comes next: a tool, when to name it and why. It says nothing about the matter itself. */
 export const MATTER_BRIEF_NEXT_STEPS: readonly { tool: string; why: string; when: (totals: BriefTotals) => boolean }[] = [
+    { tool: "check_documents", why: "See what is left to fill in, decide or read in the documents.", when: () => true },
     { tool: "review_document_changes", why: "Show the person a document's changes that are still to decide.", when: (totals) => totals.pending_changes > 0 },
     { tool: "search_documents", why: "Find a phrase in the matter's documents.", when: () => true },
     { tool: "get_document_outline", why: "See the index of a Word document before reading it.", when: () => true },

@@ -328,3 +328,30 @@ export async function withDocxNotes(body: string, bytes: Buffer): Promise<string
     }
     return section ? (body ? `${body}\n\n${section}` : section) : body;
 }
+
+/**
+ * A stored Word text back in its parts: the body as it was (one line per
+ * paragraph), and the lines of its footnotes and endnotes without the numbers
+ * written above. The comments are in neither. The section starts at a heading
+ * of this module after an empty line, the comments' one when there is one.
+ */
+export function splitDocxNotes(text: string): { body: string; notes: string[] } {
+    const lines = text.split("\n");
+    let start = -1;
+    for (const heading of [DOCX_COMMENTS_HEADING, DOCX_FOOTNOTES_HEADING, DOCX_ENDNOTES_HEADING]) {
+        const at = lines.lastIndexOf(heading);
+        if (at === 0 || (at > 0 && lines[at - 1] === "")) {
+            start = at;
+            break;
+        }
+    }
+    if (start < 0) return { body: text, notes: [] };
+    const notes: string[] = [];
+    let comments = false;
+    for (const line of lines.slice(start)) {
+        if (line === DOCX_COMMENTS_HEADING) comments = true;
+        else if (line === DOCX_FOOTNOTES_HEADING || line === DOCX_ENDNOTES_HEADING) comments = false;
+        else if (!comments && line && line !== TRUNCATED_NOTICE) notes.push(line.replace(/^\[\d{1,4}\] /, ""));
+    }
+    return { body: lines.slice(0, Math.max(start - 1, 0)).join("\n"), notes };
+}

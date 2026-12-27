@@ -141,6 +141,9 @@ export function hasPageMarks(fileType: string | null | undefined) {
   return (fileType ?? "").toLowerCase() === "pdf" || requiresLibreOfficeTextExtraction(fileType);
 }
 
+/** A whole line that is one of those marks (lib/pdfText.ts writes them): not a line of the document. */
+export const PAGE_MARK_LINE = /^\[Page \d{1,7}(?: form fields)?\]$/;
+
 /**
  * A table cell's text as it leaves LiTT: its citation markers were stored with `page:N` also for a file that has no
  * pages (`hasPageMarks`), and there they lose it. `files` are the cell's documents by id; `ownId`, the one a marker

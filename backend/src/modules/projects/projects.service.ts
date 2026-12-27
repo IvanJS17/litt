@@ -71,6 +71,7 @@ export {
 } from "./projects.brief";
 
 export {
+  MATTER_DOCUMENTS_PAGE,
   listedDocuments,
   getMatterTree,
   getMatterDocumentSummary,

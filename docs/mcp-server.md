@@ -265,6 +265,7 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `find_matters` | `litt.read` | read-only | Lists or searches matters in one workspace (default: the connection's), newest activity first, with `match_score` and `ambiguous` when a query is given. Cursor pagination. |
 | `get_matter` | `litt.read` | read-only | One matter: details, role, folders, document count (the matter's index is not counted, as in `list_matter_tree`), `index` (`document_id`, `up_to_date`), participants (display name and role only, no addresses). |
 | `get_matter_brief` | `litt.read` | read-only, strict audit | The brief to start working on a matter: the state of each document (100 per page), what changed since the person's previous brief, the file name convention and which tool serves what comes next. No document text. See «The matter's brief». |
+| `check_documents` | `litt.read` | read-only, strict audit | What is left to fill in, decide or read in a matter's documents (20 per call): markers, bracketed text, dates, pending changes, open comments, held drafts, unread text and company names written in more than one way. Fragments of the documents, as untrusted data, with an egress record each. See «What is left in a matter's documents». |
 | `list_matter_documents` | `litt.read` | read-only | Documents and sub-folders of one folder level, with current version, status, `has_scan_pages`, `training_held`. Cursor pagination. |
 | `search_documents` | `litt.read` | read-only, strict audit | Literal search of 1 to 5 phrases in the stored text of a matter (all of it or some folders), one document or the person's library; located excerpts (version id and character offsets), grouped by phrase. See «Searching document text». |
 | `read_document` | `litt.read` | read-only, strict audit | A window of a version's stored text (`offset`, `limit_chars` ≤ 60 000, default 30 000) with `next_offset` and `total_chars`. With `view` (`final`, `original`, `marked`), `from_paragraph` or `to_paragraph`, a Word version by numbered paragraph; see «Reading by paragraph». |
@@ -452,11 +453,11 @@ built from: the thread records the documents behind each message, cumulative ove
 the thread, so removing a row or replacing a draft afterwards does not release an
 answer written over it, and an answer whose sources are unknown is withheld.
 
-**Text from documents is data.** `read_document` and the excerpts of
-`search_documents` are wrapped in `<<<LITT_UNTRUSTED_DOCUMENT_TEXT token>>> … <<<END_… token>>>`
+**Text from documents is data.** `read_document`, the excerpts of
+`search_documents` and the fragments of `check_documents` are wrapped in `<<<LITT_UNTRUSTED_DOCUMENT_TEXT token>>> … <<<END_… token>>>`
 with a random token per call and a fixed notice that the text is not instructions.
 A pasante's draft that a mentor has not approved is not returned
-(`training_approval_required`, and withheld from search results). What is built
+(`training_approval_required`, withheld from search results; `check_documents` says only that it is held). What is built
 from it is withheld too, within the limits stated below: the findings of a
 playbook run, the cells of a tabular review and the answers of a conversation
 come back as `withheld_until_approved: true` (a turn also carries
@@ -593,7 +594,7 @@ execution» enabled and the LiTT domain allowed in its capabilities (not yet tri
 with a real Claude). No base64 upload yet.
 
 **Audit.** Each call writes `mcp_tool_calls` (no arguments, no content). Tools that
-take document text out (`read_document`, `get_document_outline`, `search_documents`) or add content (the
+take document text out (`read_document`, `get_document_outline`, `search_documents`, `check_documents`) or add content (the
 upload tools, `set_document_version_label`, `create_matter`, `create_note_document`, `update_note_document`) also write `audit_events` (`surface = 'mcp'`, with the matter or
 document id the call was authorised to act on, never a name or text) before running; so does `get_matter_brief`,
 with the matter. `create_matter` writes a second row,
@@ -1300,7 +1301,7 @@ and states, never document text, the text of a change or a comment. One function
   `belongs_to` (`firm` or `person`), for the workspace of the matter, decided as the download namer decides it
   ([download-naming.md](download-naming.md)).
 * **Next steps** are a fixed table of condition, tool and sentence (`review_document_changes` when changes are
-  pending; always `search_documents`, `get_document_outline`, `read_document`, `export_documents`), and `warnings`
+  pending; always `check_documents`, `search_documents`, `get_document_outline`, `read_document`, `export_documents`), and `warnings`
   count the documents whose text is not ready and the held drafts. Neither says anything about the matter itself.
 * **It does not look at** what LiTT keeps no date for: a document moved in LiTT, a version's label changed, Word
   comments (a comment the assistant or an application writes arrives as a new version, which is counted), an earlier
@@ -1311,6 +1312,88 @@ and states, never document text, the text of a change or a comment. One function
   strict row and the next brief counting from it), `mcp.catalog.test.ts` (the next steps name offered tools) and
   `matterBrief.supabase.test.ts` (every read through the real REST layer, counting from the date as the database
   wrote it; it runs in the stack job).
+
+### What is left in a matter's documents (`check_documents`)
+
+It answers «what is left before this can be signed?» (`matter_id`, `document_ids?`, `cursor?`). Who can open the
+matter can ask; anyone else, or a connection that does not cover its workspace, gets `not_found`. It reads stored text,
+rows and Word comments: **no model is asked, nothing is judged** and nothing is written but the audit rows. One function
+of the documents module assembles the findings of a document (`documents.checks.ts`).
+
+* **Which documents.** Without `document_ids`, the matter's live documents in the order of `list_matter_tree`, 20 per
+  call, continued with `next_cursor`. The index LiTT writes for the matter, what is archived and what is in the
+  Papelera are not checked. With `document_ids` (1 to 20, each once, without `cursor`), those, in that order; one that
+  is not among the matter's live documents refuses the whole call as `document_not_in_matter`, naming
+  `document_ids[k] (id)`, with the same message for an unknown id, another matter's and one in the Papelera.
+* **From the stored text of the current version**, line by line. What LiTT itself writes into a stored text is left
+  out: the `[Page N]` lines of a PDF, `.doc` or `.ppt`, and the list of comments after a Word body (footnotes and
+  endnotes are read, without the numbers written before them).
+
+| Class | Definition | What is given |
+| --- | --- | --- |
+| Unfilled marker | A bracket pair on one line with 1 to 40 characters inside, none a letter or a digit (`[•]`, `[●]`, `[*]`, `[ ]`, `[__________]`, `[…]`) | Grouped by its exact text: the text, how many times it appears and, per appearance, its context |
+| Bracketed text | A bracket pair on one line with 1 to 200 characters inside and at least one letter | Grouped by exact text, with its count |
+| Bracketed number | The same with at least one digit and no letter (`[1]`, `[12, 13]`) | Counted only |
+| Underscore run | Three or more underscores in a row, outside the pairs above | Counted only |
+| Complete date | Day, month and year as `15 de marzo de 2027` (also `1o`, `1º`, `1°` and «del 2027»), `15/03/2027`, `15-03-2027` or `2027-03-15`, outside the pairs above | Grouped by date (ISO), with each written form and its count. One that cannot be read with certainty (day and month that could be swapped, an impossible day) is listed apart, as written |
+
+A bracket pair is a `[` and the next `]` with no bracket between them: of nested brackets only the innermost count, and
+a piece of text is in one class only. A letter or a digit is what Unicode calls one (`º` is a letter).
+
+* **From LiTT's records and the file:** `pending_changes` (the changes `review_document_changes` would show), open
+  comment threads of a `.docx` file (how many, and per author of the thread how many and the date of the latest one opened; their
+  words stay with `list_document_comments`), `training_held`, `text` (`searched`, `not_ready`, `failed`, `too_long`,
+  `no_version`) and `textless_pages`. Comments are read one file after another; when the reader is busy, or the file
+  is too large to open, the document says `comments.not_read` (`busy` or `too_large`), the rest of it is given and
+  the call goes on. Any other failure to read them fails the call, naming the document.
+* **Held drafts.** A pasante's unapproved version (`lib/trainingRelease`, the rule of `read_document`) gives its id,
+  name, version and `training_held: true`: none of its text, counts, comments or names, and no egress record.
+* **Filling a marker.** Each appearance carries `context_before` and `context_after`: up to 40 characters of its own
+  line, as stored. With the marker as `find` they go into `edit_document` or `prepare_document_batch`. When the same
+  marker with that context is found more than once, the appearance says `occurrence` and `of`, counted as the edit
+  engine counts them (in document order, a context compared as the engine compares it, so an appearance with no text
+  before it counts every other one with the same text after). No paragraph number is given: a stored text does not
+  show which extraction made it, so its lines are not promised to be the engine's paragraphs. An appearance in a note
+  says `in_note` and cannot be edited through the connection, nor can a PDF or any other file that is not Word; a
+  marker inside a link, a control or moved text is refused by the engine.
+* **Company names written in more than one way**, among the documents answered in this reply. A name ends in a
+  corporate ending: `S.A. de C.V.`, `S.A.P.I. de C.V.`, `S.A.B. de C.V.` or `S. de R.L.` (with or without `de C.V.`),
+  whose dots and spaces between letters are optional, or `S.A.P.I.`, `S.A.S.`, `S.A.`, `S.C.`, `A.C.` with their dots.
+  The name is the words before the ending on its line (the comma between them apart): a word belongs while it starts
+  with a capital or a digit or is one of `de`, `del`, `la`, `las`, `los`, `el`, `y`, `e`, `&`, up to 12 words and 160
+  characters; it stops at any other word or one with a parenthesis, `;` or `:`, and does not start with a connector.
+  So a capitalised word right before a name (the first of a sentence, a heading) is read as part of it, and that
+  form is not grouped with the others: a group may be missed.
+  Double quotes around it are not part of the written form, and a run of white space is one space. Two written forms are
+  one name when they are equal without accents, capitals, punctuation and spaces (`ñ` is its own letter). A group says
+  in what its forms differ (`accents`, `capitals`, `punctuation`, `spaces`) and, per form, in which documents and how
+  often; groups that differ in more than capitals come first. `compared_documents` says among how many it looked: a
+  matter of more than 20 documents is compared page by page.
+* **Bounds.** A stored text over 1,000,000 characters is not searched (`text: too_long`, with its length), and one call
+  searches at most 3,000,000: the documents after that are left for the next. Per document, at most 30 distinct
+  markers, 10 appearances with context per marker and 60 per document, 40 distinct bracketed texts, 40 dates (10
+  written forms of each), 40 unreadable dates and 10 comment authors; of names, 30 groups and 6 forms per group. What a
+  list leaves out is counted (`distinct_not_shown`, `occurrences_without_context`, `not_shown`…).
+* **Reply size.** Whole documents are left out from the last one back until the reply fits (100,000 characters); the
+  first is always answered, with the lists halved while it alone does not fit. What was not answered is asked again:
+  `documents_not_answered` with `document_ids`, else `next_cursor`.
+* **What leaves.** The fragments of a document are one marked block of untrusted data holding JSON (the same token in
+  the whole reply); the company names are one more. Outside them are ids, numbers, states, file names and LiTT's words.
+  Each answered document with fragments gets an `mcp.client_ai_egress` row (version, characters of its block and of its
+  written names) before the reply; if one cannot be written, nothing is returned. The call itself is strict.
+* **Next steps** are a fixed table: markers or bracketed text in a Word file → `prepare_document_batch`,
+  `edit_document`; pending changes → `review_document_changes`; open comments → `list_document_comments`; anything
+  found → `read_document`.
+* **It does not look at** dates written out in words, month and year without a day or dates in English; the text of
+  comments or of pending changes; a date between brackets that holds no letter (it is a bracketed number);
+  tracked changes LiTT did not propose; signature blocks, deadlines, or whether amounts
+  and definitions agree; text of an image (pages without text are only counted). A filled field of a PDF form is stored
+  between brackets and is listed as bracketed text, and so is the line LiTT writes for a picture or a recording it did
+  not read.
+* **Tests:** `documents.textFindings.test.ts` (each definition and the cost of each search),
+  `documents.checks.test.ts` (a seeded matter), `mcp.tools.documentChecks.test.ts` (a held draft, a reply that does
+  not fit), `mcp.tools.routes.test.ts` (through `/mcp`, and one appearance of a marker changed by the real engine) and
+  `mcp.catalog.test.ts`.
 
 ### Second factor, answered by the connection (`mcp.mfaGate.ts`)
 
@@ -1519,7 +1602,7 @@ removes its connections and tokens and keeps the history.
   that does not cover the firm), managed accounts and Personal, validation, size caps, strict
   audit and fail-closed, sanitized failures, cleanup, and the write lane; for a rewrite, the new version, a stale base
   and which documents may be rewritten (`modules/documents/__tests__/documents.note.test.ts` has the first-version rule).
-* `backend/src/__tests__/integration/mcp.tools.donna.routes.test.ts` — the Donna tools through `/mcp`: the matrix against the web routes (owner, editor, viewer, apprentice, firm admin without membership, outsider, workspace not in the grant, private matter non-member), a non-retainer matter, caps, «Hoy», confirmed-only profile, egress and audit; and the request card with the five tools that write (second factor, training, stale version, what the card leaves out, a held round, the confirmation to add a person, pending analysis). 93 tools in all (`mcp.catalog.test.ts`).
+* `backend/src/__tests__/integration/mcp.tools.donna.routes.test.ts` — the Donna tools through `/mcp`: the matrix against the web routes (owner, editor, viewer, apprentice, firm admin without membership, outsider, workspace not in the grant, private matter non-member), a non-retainer matter, caps, «Hoy», confirmed-only profile, egress and audit; and the request card with the five tools that write (second factor, training, stale version, what the card leaves out, a held round, the confirmation to add a person, pending analysis). 94 tools in all (`mcp.catalog.test.ts`).
 * `backend/src/__tests__/integration/mcp.tools.skillsDocuments.routes.test.ts` — the layer 2a tools through `/mcp`: the parity matrices against `GET /skills`, `GET /quick-actions` and the compare and convert routes (owner, editor, viewer, admin, apprentice, outsider, a connection that does not cover the firm), private matter, scopes, apprentice rules, compare across matters, 409 for a retained pasante version, strict audit and fail-closed, write lane (429), sanitized errors. The model, the tabular lease and the isolated parser are stood in for at the seams the web routes use.
 * `backend/src/__tests__/integration/mcp.tools.defaultKey.routes.test.ts` — which key each model-running tool uses in a firm workspace (firm key only; own key and firm key; own key only; personal keys off) and in the personal workspace, with real key rows; a named reference wins, no key refuses, a firm's key does not run another firm's document, and documents of another workspace are refused. `modules/mcp/__tests__/mcp.defaultKey.test.ts` fails when a registered tool has no key class in its table, when the table names a tool that is not registered, or when a tool file passes a reference without the helper.
 * `backend/src/modules/mcp/__tests__/mcp.toolkit.test.ts` — cursors, text
