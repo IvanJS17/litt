@@ -78,6 +78,29 @@ create function probe.versions(p_name text) returns text language sql as $$
     case when d.current_version_id = x.v1 then 'v1' else 'other' end)
   from public.documents d join probe.doc x on x.id = d.id where x.name = p_name $$;
 
+create function probe.replace_refusal(p_name text, p_version uuid, p_changes jsonb) returns text language plpgsql as $$
+declare v_job uuid := probe.job(); v_state text; v_message text;
+begin
+  perform public.replace_document_version_over_pending_changes(v_job, 'alfa', probe.id(p_name), p_version,
+    jsonb_build_object('storage_path', 'test/' || p_name || '/replaced'), '{}'::jsonb, p_changes);
+  return 'committed';
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
+  return v_state || ' ' || v_message;
+end $$;
+
+create function probe.delete_refusal(p_name text, p_next uuid, p_changes jsonb) returns text language plpgsql as $$
+declare v_state text; v_message text;
+begin
+  perform public.delete_document_version_over_pending_changes(probe.id(p_name),
+    (select current_version_id from public.documents where id = probe.id(p_name)), probe.actor(),
+    p_changes || jsonb_build_object('next_version_id', p_next, 'next_storage_path', 'test/' || p_name || '/v1'));
+  return 'committed';
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
+  return v_state || ' ' || v_message;
+end $$;
+
 create function probe.refusal(p_name text, p_changes jsonb) returns text language plpgsql as $$
 declare v_state text; v_message text;
 begin
@@ -184,5 +207,21 @@ describe.skipIf(!container)("pending changes written with a file from outside, i
     expect(deleted).toMatchObject({ changes_found: 1, changes_gone: 2 });
     expect(versions("Delta")).toBe("1/v1");
     expect(rows("Delta")).toBe(WRITTEN);
+  });
+
+  // Protects: a replacement and a deletion read against another file are refused too, and write nothing.
+  it("refuses a replacement or a deletion the search was not made against", () => {
+    const moved = "P0001 pending_changes_moved";
+    make("Epsilon");
+    expect(sql(`select probe.replace_refusal('Epsilon', (select v1 from probe.doc where name = 'Epsilon'),
+      jsonb_set(probe.read('Epsilon'), '{current_storage_path}', '"test/Epsilon/other"'))`)).toBe(moved);
+    expect(versions("Epsilon")).toBe("1/v1");
+    expect(rows("Epsilon")).toBe(UNTOUCHED);
+
+    make("Zeta");
+    sql(`select public.create_document_version(probe.id('Zeta'), probe.version('Zeta', gen_random_uuid()), true)`);
+    expect(sql(`select probe.delete_refusal('Zeta', '${sql("select gen_random_uuid()")}', probe.read('Zeta'))`)).toBe(moved);
+    expect(versions("Zeta")).toBe("2/other");
+    expect(rows("Zeta")).toBe(UNTOUCHED);
   });
 });

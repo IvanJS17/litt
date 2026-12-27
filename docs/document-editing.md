@@ -341,7 +341,7 @@ one time. It does the same once, per page, when no card on screen has the number
 earlier file from outside made old, and the decision would otherwise be lost while its card still offers a decision.
 If no card has them then either, nothing is recorded, as before.
 
-**All are closed** when either file is not a Word file, or the new one is too large or cannot be read as one. **One
+**All are closed** when either file is not a Word file or is too large to be read as one. **One
 is closed although its words may still be in the file** when several alike cannot be told apart, its mark is now
 in pieces under different numbers, only half of a substitution is left, an inserted paragraph lost its paragraph
 mark, or the mark now has another author.
