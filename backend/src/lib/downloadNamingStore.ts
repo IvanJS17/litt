@@ -20,10 +20,18 @@ export async function readOrgDownloadNaming(db: Db, orgId: string): Promise<Down
     return readStoredDownloadNaming((data as { download_naming?: unknown } | null)?.download_naming);
 }
 
-/** The convention of the workspace: the firm `orgId`, or the personal one of `userId` when `orgId` is null. */
-export async function resolveDownloadNaming(db: Db, userId: string, orgId: string | null): Promise<DownloadNaming> {
+/**
+ * The convention of the workspace: the firm `orgId`, or the personal one of `userId` when `orgId` is null.
+ * `custom` says whether the workspace saved its own.
+ */
+export async function readDownloadNamingSetting(db: Db, userId: string, orgId: string | null): Promise<{ naming: DownloadNaming; custom: boolean }> {
     const own = orgId ? await readOrgDownloadNaming(db, orgId) : await readUserDownloadNaming(db, userId);
-    return own ?? DEFAULT_DOWNLOAD_NAMING;
+    return { naming: own ?? DEFAULT_DOWNLOAD_NAMING, custom: own !== null };
+}
+
+/** The convention a file of the workspace is named by. */
+export async function resolveDownloadNaming(db: Db, userId: string, orgId: string | null): Promise<DownloadNaming> {
+    return (await readDownloadNamingSetting(db, userId, orgId)).naming;
 }
 
 /** Replace a person's convention; null restores the included one. Returns false when the profile row does not exist. */
