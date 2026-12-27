@@ -1287,7 +1287,7 @@ describe("list_document_changes", () => {
 // ---------------------------------------------------------------------------
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"';
-type FileComment = { id: number; on: string; runs: string[]; replyTo?: number };
+type FileComment = { id: number; on: string; runs: string[]; replyTo?: number; author?: string; date?: string; done?: boolean };
 
 /** A whole Word package: its paragraphs (those in `numbered` as list items), and comments as Word writes them (threads included). */
 async function word(paragraphs: string[], comments: FileComment[] = [], numbered: string[] = []) {
@@ -1312,8 +1312,8 @@ async function word(paragraphs: string[], comments: FileComment[] = [], numbered
     if (numbered.length)
         zip.file("word/numbering.xml", `<?xml version="1.0"?><w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`);
     if (comments.length) {
-        zip.file("word/comments.xml", `<?xml version="1.0"?><w:comments ${W}>${comments.map((c) => `<w:comment w:id="${c.id}" w:author="Revisora Prueba" w:date="2026-03-04T10:00:00Z"><w:p w14:paraId="${paraId(c.id)}">${c.runs.map((r) => `<w:r><w:t xml:space="preserve">${r}</w:t></w:r>`).join("")}</w:p></w:comment>`).join("")}</w:comments>`);
-        zip.file("word/commentsExtended.xml", `<?xml version="1.0"?><w15:commentsEx ${W}>${comments.map((c) => `<w15:commentEx w15:paraId="${paraId(c.id)}"${c.replyTo === undefined ? "" : ` w15:paraIdParent="${paraId(c.replyTo)}"`} w15:done="0"/>`).join("")}</w15:commentsEx>`);
+        zip.file("word/comments.xml", `<?xml version="1.0"?><w:comments ${W}>${comments.map((c) => `<w:comment w:id="${c.id}" w:author="${c.author ?? "Revisora Prueba"}" w:date="${c.date ?? "2026-03-04T10:00:00Z"}"><w:p w14:paraId="${paraId(c.id)}">${c.runs.map((r) => `<w:r><w:t xml:space="preserve">${r}</w:t></w:r>`).join("")}</w:p></w:comment>`).join("")}</w:comments>`);
+        zip.file("word/commentsExtended.xml", `<?xml version="1.0"?><w15:commentsEx ${W}>${comments.map((c) => `<w15:commentEx w15:paraId="${paraId(c.id)}"${c.replyTo === undefined ? "" : ` w15:paraIdParent="${paraId(c.replyTo)}"`} w15:done="${c.done ? 1 : 0}"/>`).join("")}</w15:commentsEx>`);
     }
     return zip.generateAsync({ type: "nodebuffer" });
 }
@@ -1494,6 +1494,89 @@ describe("list_document_comments", () => {
         as("narrow");
         const other = await connect({ workspaces: [ORG2] });
         expect((await callTool(other, "list_document_comments", { document_id: DOC_PUBLIC })).code).toBe("not_found");
+    });
+
+    const CLAUSE = ["La Parte A paga en diez días.", "La renta es fija.", "Se acompaña un anexo."] as const;
+    const RETURNED = "cccccccc-0000-4000-8000-000000000009";
+    const sent = () =>
+        word([...CLAUSE], [
+            { id: 0, on: CLAUSE[0], runs: ["Confirmar el plazo."] },
+            { id: 1, on: CLAUSE[1], runs: ["Revisar la renta."], author: "Ana Prueba" },
+            { id: 2, on: CLAUSE[2], runs: ["Falta el anexo."], author: "Ana Prueba" },
+        ]);
+    /** The file as it came back, saved with other numbers for the comments it already had. */
+    const returned = () =>
+        word([...CLAUSE], [
+            { id: 1, on: CLAUSE[0], runs: ["Confirmar  el plazo."] },
+            { id: 3, on: CLAUSE[0], runs: ["Proponemos quince."], author: "Parte B", date: "2026-03-09T09:00:00Z", replyTo: 1 },
+            { id: 2, on: CLAUSE[1], runs: ["Revisar la renta."], author: "Ana Prueba", done: true },
+            { id: 0, on: CLAUSE[2], runs: ["Pedimos otro anexo."], author: "Parte B", date: "2026-03-09T09:00:00Z" },
+            // The words, author and day of a comment that is gone, written at another hour: not the same one.
+            { id: 4, on: CLAUSE[2], runs: ["Falta el anexo."], author: "Ana Prueba", date: "2026-03-04T17:00:00Z" },
+        ]);
+    /** The sent file is version 1 of the public document and the returned one its current version 2. */
+    async function sentAndReturned() {
+        store(await sent());
+        laterVersion({ storage_path: "p/1b" });
+        h.bytes.set("p/1b", await returned());
+    }
+    const since = (token: string, more: object = {}) => callTool(token, "list_document_comments", { document_id: DOC_PUBLIC, since_version_id: VERSION_PUBLIC, ...more });
+
+    it("says which comments are new since a version and counts what changed, whatever numbers the file gives them", async () => {
+        await sentAndReturned();
+        as("owner");
+        const token = await connect();
+
+        const out = await since(token);
+
+        expect(out.ok, out.raw).toBe(true);
+        expect(out.data.comments.map((c: { id: string; reply_to: string | null; new: boolean; resolved: boolean }) => [c.id, c.reply_to, c.new, c.resolved])).toEqual([
+            ["1", null, false, false],
+            ["3", "1", true, false],
+            ["2", null, false, true],
+            ["0", null, true, false],
+            ["4", null, true, false],
+        ]);
+        expect(out.data.since).toEqual({ version_id: VERSION_PUBLIC, version_number: 1, new_threads: 2, new_replies: 1, resolved_since: 1, gone: 1 });
+        // Of the earlier version only counts leave, and what is recorded is the listed one.
+        expect(unwrapUntrusted(out.data.content)).not.toContain("[2] Ana Prueba, 2026-03-04, on «Se acompaña un anexo.»");
+        expect(audits().filter((row) => row.action === "mcp.client_ai_egress")).toMatchObject([{ detail: { version_id: RETURNED } }]);
+
+        // A page continues the comparison it started; a cursor of a list without it does not.
+        const cursor = (s?: string) => Buffer.from(JSON.stringify({ o: 3, v: RETURNED, s }), "utf8").toString("base64url");
+        const page = await callTool(token, "list_document_comments", { document_id: DOC_PUBLIC, cursor: cursor(VERSION_PUBLIC) });
+        expect(page.data.comments.map((c: { new: boolean }) => c.new)).toEqual([true, true]);
+        expect((await since(token, { cursor: cursor() })).code).toBe("invalid_cursor");
+    });
+
+    it("refuses to compare with a version held for approval, and finds no other document's version to compare with", async () => {
+        await sentAndReturned();
+        as("owner");
+        const token = await connect();
+
+        const elsewhere = await since(token, { since_version_id: VERSION_PRIVATE });
+        const nowhere = await since(token, { since_version_id: "cccccccc-0000-4000-8000-0000000000ff" });
+        tables().document_versions.find((v) => v.id === VERSION_PUBLIC)!.training_stage = "pasante";
+        const held = await since(token);
+
+        expect(elsewhere.data).toEqual(nowhere.data);
+        expect(elsewhere.code).toBe("not_found");
+        expect(held.code).toBe("training_approval_required");
+        expect(held.raw).not.toContain("Confirmar");
+        expect(sentActions()).toEqual([]);
+    });
+
+    it("lists the comments without saying which are new when the earlier version cannot be opened", async () => {
+        await sentAndReturned();
+        h.bytes.delete("p/1");
+        as("owner");
+        const token = await connect();
+
+        const out = await since(token);
+
+        expect(out.data.since).toEqual({ compared: false, reason: "no_file" });
+        expect(out.data.comments).toHaveLength(5);
+        expect(out.data.comments.filter((c: object) => "new" in c)).toEqual([]);
     });
 });
 

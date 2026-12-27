@@ -89,7 +89,7 @@ export {
     resolveEdit,
 } from "./documents.edits";
 
-export { listDocumentComments, type ListedComment } from "./documents.comments";
+export { listDocumentComments, type CommentsSince, type ListedComment } from "./documents.comments";
 export { readDocumentParagraphs } from "./documents.paragraphs";
 
 export {

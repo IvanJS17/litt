@@ -50,7 +50,10 @@ export type DocxComment = {
     /** Word's own `w:id`. */
     id: string;
     author: string;
+    /** The day it was written. */
     date: string;
+    /** When it was written, as the file says it: what tells one comment from another. */
+    at: string;
     /** The text the comment points at (accepted view), "" when it points at none. */
     anchor: string;
     text: string;
@@ -232,6 +235,7 @@ function structured(comments: Comment[], threads: ReturnType<typeof readThreads>
             id: c.id,
             author: who(c),
             date: c.date ? dayOf(c.date) : "",
+            at: clip(c.date, 40),
             anchor: clip(anchors.get(c.id)?.text ?? "", MAX_ANCHOR_CHARS),
             text: clip(c.text, MAX_ENTRY_CHARS),
             mark: commentMarkOf(c.text),
