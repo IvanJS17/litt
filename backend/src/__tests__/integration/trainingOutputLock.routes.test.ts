@@ -149,6 +149,11 @@ const outputs = [
     name: "GET /download/:token",
     send: () => request(app).get(buildDownloadUrl(STORAGE, "Contrato.pdf")),
   },
+  {
+    // The in-app view's route, asked for the file to keep it.
+    name: "GET /single-documents/:id/file?download=file",
+    send: () => request(app).get("/single-documents/doc-1/file?download=file"),
+  },
 ];
 
 describe.each(outputs)("$name", ({ send }) => {
@@ -251,6 +256,13 @@ describe.each(["display", "file"])("GET /single-documents/:id/%s (in-app view)",
     expect(response.status).toBe(200);
     expect(response.headers["cache-control"]).toBeUndefined();
   });
+});
+
+it("refuses a view that asks to save the unapproved draft it shows", async () => {
+  const response = await request(app).get("/single-documents/doc-1/file?download=viewer");
+  expect(response.status).toBe(409);
+  expect(response.body.code).toBe("training_approval_required");
+  expect(mocks.createFileReadStream).not.toHaveBeenCalled();
 });
 
 // A8: a pasante's document copied into a skill is a skill asset in the

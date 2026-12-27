@@ -783,7 +783,8 @@ export async function getFileStreamSource(
           version: VersionToName;
           versionId: string;
           contentSha256: string | null;
-          held: boolean;
+          /** Why the version may not leave LiTT, when it may not: the view is still served (uncached), a request to keep the file is refused with it. */
+          held: ServiceFailure | null;
       }
     | { ok: false; detail: string }
 > {
@@ -794,6 +795,7 @@ export async function getFileStreamSource(
     if (!active) return { ok: false, detail: "No file available" };
     const metadata = await headFile(active.storage_path);
     if (!metadata) return { ok: false, detail: "Document bytes not available" };
+    const releasable = await assertVersionReleasable(db, active);
 
     return {
         ok: true,
@@ -804,6 +806,6 @@ export async function getFileStreamSource(
         version: versionToName(access.doc, active),
         versionId: active.id,
         contentSha256: active.content_sha256,
-        held: await isHeld(db, active),
+        held: releasable.ok ? null : releasable,
     };
 }

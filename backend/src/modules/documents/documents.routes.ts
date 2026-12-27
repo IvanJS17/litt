@@ -172,7 +172,7 @@ documentsRouter.get("/:documentId/display", requireAuth, asyncRoute(async (req, 
 // fetch the file without depending on cross-origin access to signed R2 URLs.
 // A request to keep the file says so (?download=file, or viewer when a view
 // saves what it has on screen) and is recorded before anything is sent; one
-// without it is a view.
+// without it is a view. A version held for approval is only viewed.
 // The service locates and sizes the object; the stream is opened here so
 // `res` is what applies backpressure to the object-storage read.
 documentsRouter.get("/:documentId/file", requireAuth, asyncRoute(async (req, res) => {
@@ -193,10 +193,16 @@ documentsRouter.get("/:documentId/file", requireAuth, asyncRoute(async (req, res
     if (!result.ok)
         return void res.status(404).json({ detail: result.detail });
 
+    // A HEAD takes nothing.
+    const asked = req.method === "GET" ? req.query.download : undefined;
+    const how = asked === "file" || asked === "viewer" ? asked : null;
+    // A pasante's unapproved draft is viewed here, never kept (docs/training.md):
+    // asked for to keep, it is refused as the signed link refuses it.
+    if (how && result.held) return void sendDocumentFailure(res, result.held);
+
     const [filename] = await createDownloadNamer(db, userId)([result.version]);
-    const how = req.query.download;
-    // A HEAD takes nothing. A failed write ends the request here.
-    if (req.method === "GET" && (how === "file" || how === "viewer"))
+    // A failed write ends the request here.
+    if (how)
         await recordDocumentDownload(db, {
             userId,
             userEmail,

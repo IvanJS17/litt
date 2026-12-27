@@ -33,9 +33,10 @@ matter.
 A person asking the web for a document's file to keep it outside LiTT leaves an insert-only `audit_events` row
 `document.downloaded` (`surface = 'web'`), written by one function of the documents module
 (`documents.downloadRecord.ts`). **No record, no download:** the row is written before the file or the link is handed
-out, and when it cannot be written the request fails and the server gives nothing. It changes neither what is served nor
-to whom. A download from an open Word or PowerPoint view does not yet wait for this record
-([followups.md](followups.md)).
+out, and when it cannot be written the request fails and the server gives nothing. What is served, and to whom, is
+as before, with one case added: the file route asked for a pasante's unapproved version to keep it answers `409`, as
+the signed link does ([training.md](training.md), «Not locked»). A download from an open Word or PowerPoint view does
+not yet wait for this record ([followups.md](followups.md)).
 
 | Way out | When the row is written | `detail.how` |
 | --- | --- | --- |
