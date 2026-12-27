@@ -38,6 +38,7 @@ import { readDocumentBatch, withdrawDocumentBatch } from "../documents.batchWith
 import { applyDocumentEditBatch } from "../documents.editBatch";
 import { resolveChanges } from "../documents.editResolution";
 import { applyTrackedEditsToDocument } from "../documents.trackedEdits";
+import { readDocumentStates } from "../documents.states";
 
 const OTHER_DOC = "bbbbbbbb-0000-4000-8000-000000000009";
 const OTHER_VERSION = "cccccccc-0000-4000-8000-000000000009";
@@ -230,6 +231,20 @@ describe("a batch is taken back whole or not at all", () => {
         for (const row of w.rows(DOC_PUBLIC)) Object.assign(row, { status: "rejected", resolved_via: "mcp_withdrawal" });
         Object.assign(w.rows(OTHER_DOC)[0], { status: "rejected", resolved_via: "web" });
         expect(await read()).toEqual([[DOC_PUBLIC, 0, false], [OTHER_DOC, 1, true]]);
+    });
+
+    // A change a file from outside closed ("gone") was decided by nobody.
+    it("counts a gone change as neither accepted nor rejected, and takes back what is left of its batch", async () => {
+        const w = await world();
+        const [closed, left] = w.rows(OTHER_DOC);
+        Object.assign(closed, { status: "gone", resolved_at: "2026-12-02T00:00:00Z", resolved_via: null, resolved_by: null });
+
+        const states = await readDocumentStates(w.db, [{ id: OTHER_DOC, current_version_id: w.current(OTHER_DOC) }], "2026-01-01T00:00:00Z");
+        expect(states.ok && states.data.get(OTHER_DOC)).toMatchObject({ pending_changes: 1, changes_accepted: 0, changes_rejected: 0 });
+        expect((await readDocumentBatch(w.db, batch)).map((d) => d.decidedByPerson)).toEqual([false, false]);
+
+        expect((await withdraw(w)).ok).toBe(true);
+        expect([closed.status, left.status]).toEqual(["gone", "rejected"]);
     });
 
     it("asks the storage limit for everything the withdrawal adds to the space so far", async () => {

@@ -50,6 +50,7 @@ import { assertPersonalWorkspaceAllowed } from "../../lib/managedAccounts";
 import { PERSONAL_WORKSPACE, resolveWorkspaceFilter, workspaceMatches, type WorkspaceFilter } from "../../lib/workspace";
 import { selectAllByKey, selectInBatches } from "../../lib/batchedQuery";
 import type { EditAnnotation } from "@mike/contracts";
+import { cardAsRecorded, EDIT_ROW_STATE_COLUMNS, type EditRowState } from "../../lib/editCardState";
 import { type EditInput } from "../../lib/docxEditClient";
 import {
   ExtractionBusyError,
@@ -3223,8 +3224,8 @@ export async function findReviewedVersionId(
 }
 
 /**
- * A run stores each tracked change as it was made; accepting or rejecting it
- * later is recorded on the document, so read its current status back.
+ * A run stores each tracked change as it was made; what happens to it later is
+ * recorded on the document, so read its current state back.
  */
 async function withCurrentEditStatus<
   T extends { findings: { edit?: EditAnnotation | null }[] },
@@ -3237,20 +3238,18 @@ async function withCurrentEditStatus<
   if (!ids.length) return runs;
   const { data, error } = await db
     .from("document_edits")
-    .select("id, status")
+    .select(EDIT_ROW_STATE_COLUMNS)
     .in("id", ids);
   if (error) throw error;
-  const status = new Map(
-    (data ?? []).map((row) => [String(row.id), row.status as string]),
+  const rows = new Map(
+    ((data ?? []) as unknown as (EditRowState & { id: string })[]).map((row) => [String(row.id), row]),
   );
   return runs.map((run) => ({
     ...run,
     findings: run.findings.map((finding) => {
-      const current = finding.edit && status.get(finding.edit.edit_id);
-      return current === "accepted" ||
-        current === "rejected" ||
-        current === "pending"
-        ? { ...finding, edit: { ...finding.edit!, status: current } }
+      const row = finding.edit && rows.get(finding.edit.edit_id);
+      return row
+        ? { ...finding, edit: cardAsRecorded(finding.edit!, row) }
         : finding;
     }),
   }));

@@ -301,7 +301,8 @@ export type EditAnnotation = {
   display_deleted?: string;
   display_inserted?: string;
   reason?: string;
-  status: "pending" | "accepted" | "rejected";
+  /** "gone": not found in a file from outside that became current; closed, decided by nobody. */
+  status: "pending" | "accepted" | "rejected" | "gone";
 };
 
 export type McpToolEvent = {

@@ -58,7 +58,8 @@ export async function readDocumentBatch(
     const document = byDocument.get(row.document_id) ?? { documentId: row.document_id, pendingEditIds: [], decidedByPerson: false };
     byDocument.set(row.document_id, document);
     if (row.status === "pending") document.pendingEditIds.push(row.id);
-    else if (row.status === "accepted" || row.resolved_via !== "mcp_withdrawal") document.decidedByPerson = true;
+    // As withdraw_document_edit_batch: a change closed as 'gone' was decided by nobody.
+    else if (row.status === "accepted" || (row.status === "rejected" && row.resolved_via !== "mcp_withdrawal")) document.decidedByPerson = true;
   }
   return [...byDocument.values()].sort((a, b) => (a.documentId < b.documentId ? -1 : 1));
 }
