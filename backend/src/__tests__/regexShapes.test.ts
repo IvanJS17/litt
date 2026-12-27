@@ -117,12 +117,11 @@ const RATCHET: { file: string; source: string; count: number; reason: string }[]
     { file: "lib/llm/cloudProviders.ts", source: "\\/+$", count: 3, reason: "input bounded: a base URL or endpoint is refused over 300 characters (the literal in normalizeCustomBaseUrl and normalizeAzureEndpoint); azureClientTarget reads an endpoint already normalized" },
     { file: "lib/observability/diagnostics.ts", source: "\\btools?\\.\\d+|input_schema|invalid schema for function|function parameters|tool[^.]*\\bschema\\b", count: 1, reason: "input bounded by PROVIDER_MESSAGE_CHARS (4,096 characters of the provider's message)" },
     { file: "lib/webSearch/pageReader.ts", source: "<meta[^>]+charset\\s*=\\s*[\"']?\\s*([\\w.:-]+)", count: 1, reason: "input bounded by the first 1,024 bytes of a page (metaCharset)" },
-    { file: "modules/client-profile/client-profile.dates.ts", source: "^(\\d{1,2})\\s*(?:o|º|°)?\\s+de\\s+([a-záéíóú]+)\\s+(?:de|del)\\s+(\\d{4})$", count: 1, reason: "input bounded by VALUE_MAX (1,000 characters) in client-profile.extract.shared.ts" },
     { file: "modules/client-profile/client-profile.dates.ts", source: "(\\d{1,4})\\s*\\)?\\s*d[ií]as?(?:\\s+(h[aá]biles|naturales|calendario))?", count: 1, reason: "input bounded by VALUE_MAX (1,000 characters) in client-profile.extract.shared.ts" },
     { file: "lib/skillCatalogSource.ts", source: "^---\\n([\\s\\S]*?)\\n---(?:\\n|$)([\\s\\S]*)$", count: 1, reason: "input bounded by MAX_FILE_BYTES (5 MiB), a file of a pinned catalog archive" },
     { file: "modules/radar/radar.rules.ts", source: "^https:\\/\\/[^\\s/]+\\.[^\\s/]+", count: 1, reason: "input bounded: a citation url of the bundled rule catalog, not user text" },
 ];
-const RATCHET_MAX_ENTRIES = 7;
+const RATCHET_MAX_ENTRIES = 6;
 // Patterns built at run time (`new RegExp(variable)`) are not read; their number is fixed here so a new one is a decision.
 const DYNAMIC_PATTERNS = 13; // +1: the column-name check in the access filter (a fixed literal list, no input)
 
