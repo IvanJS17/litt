@@ -15,6 +15,6 @@ export function downloadBlob(blob: Blob, filename: string) {
 }
 
 export async function downloadDocumentFile(documentId: string, versionId?: string | null, filename = "document") {
-    const file = await getDocumentFile(documentId, versionId);
+    const file = await getDocumentFile(documentId, versionId, "file");
     downloadBlob(file.blob, file.filename || filename);
 }

@@ -27,6 +27,11 @@ export type ObjectDownload = {
      * the read when the client goes away.
      */
     open: (signal: AbortSignal) => Promise<Readable>;
+    /**
+     * Runs when the body is about to be read and sent (never for a HEAD or a
+     * 304). When it rejects, nothing is read and no byte is sent.
+     */
+    beforeOpen?: () => Promise<void>;
 };
 
 /**
@@ -54,6 +59,8 @@ export async function describeStoredObject(
  *
  * - A matching If-None-Match answers 304, and HEAD answers headers only,
  *   both without reading the object.
+ * - `beforeOpen` runs before the read; its failure is the router's ordinary
+ *   500.
  * - The object is opened before any header is written, so a store that
  *   cannot serve it fails into the router's error handler as an ordinary
  *   500 instead of a dropped connection.
@@ -87,6 +94,14 @@ export async function sendObjectDownload(
 
     // Already aborted for a client that left before this ran: no read is opened for it.
     const clientGone = abortOnClose(res);
+    if (clientGone.aborted) return;
+    try {
+        await download.beforeOpen?.();
+    } catch (error) {
+        // The error answer is JSON, not this object: drop its validator.
+        res.removeHeader("ETag");
+        throw error;
+    }
     if (clientGone.aborted) return;
     let body;
     try {

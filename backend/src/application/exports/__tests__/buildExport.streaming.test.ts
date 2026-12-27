@@ -48,7 +48,7 @@ vi.mock("../../../lib/trainingRelease", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../lib/trainingRelease")>()),
     assertVersionReleasable: async () => ({ ok: true }),
 }));
-vi.mock("../../../lib/audit", () => ({ recordAudit: vi.fn() }));
+vi.mock("../../../lib/audit", () => ({ recordAudit: vi.fn(), insertAuditEvent: vi.fn() }));
 vi.mock("../../../lib/auditExport", () => ({ AUDIT_CSV_FILENAME: "audit.csv", buildAuditCsv: vi.fn() }));
 vi.mock("../buildJsonExport", () => ({
     buildUserAccountExport: vi.fn(), buildUserChatsExport: vi.fn(),

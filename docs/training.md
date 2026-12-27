@@ -1785,6 +1785,7 @@ The check runs on the version row each output actually resolves, so
 |---|---|
 | `POST /single-documents/download-zip` | `409` for the whole archive when any selected document's current version is held |
 | `GET /single-documents/:id/url` | `409`: no signed URL is issued. A URL already issued cannot be revoked and counts as released |
+| `GET /single-documents/:id/file?download=file` or `=viewer` (the view's route, asked for the file to keep it: [document-export.md](document-export.md)) | `409`: nothing is sent and no download is recorded |
 | `GET /download/:token` | `409` after the access check, on the resolved row. This one gate covers every token: chat events, accepted or rejected edits, generated and replicated files, playbook reviews, and the tokens kept in chat history or a chats export |
 | `documents-zip` export (`POST /user/exports`) | the version is left out and named, with the reason, in `OMITIDOS.txt` inside the zip; a zip with only that list is still produced |
 | `GET /projects/:projectId/ai-executions/:executionId/review/approved-report` | `409` while the report of a pasante reviewer (sealed when produced) is not approved |
@@ -1803,7 +1804,7 @@ contenido de esta versión» under it. In the document viewer at phone width the
 mark and that line also sit on the «Documento» tab, not only on «Detalles».
 
 **Not locked (viewing inside LiTT):** `GET /single-documents/:id/display` and
-`GET /single-documents/:id/file` (the pasante's own DOCX editor needs it)
+`GET /single-documents/:id/file` without `download` (the pasante's own DOCX editor needs it)
 answer `200` with `Content-Disposition: inline` and, for an unapproved
 version, `Cache-Control: no-store`. Playbook sources and catalog add-on assets
 are not document versions and carry no seal. Metadata (version lists, the

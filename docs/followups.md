@@ -9,6 +9,31 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Recording downloads from the web (2026-12-26)
+
+What is recorded is in [document-export.md](document-export.md), «Downloads from the web are recorded».
+
+**Open:**
+
+- a download from an open Word or PowerPoint document should be recorded also when the server does not answer;
+- the row of a ZIP should reach the log of every firm and matter whose documents it lists, with its detail;
+- declared limit: viewing a document is not recorded.
+
+## Connected apps (MCP v2, layer 4: the matter's timeline) (2026-12-27)
+
+What it shows is in [mcp-server.md](mcp-server.md), «The matter's timeline».
+
+**Open:**
+
+- renames and moves made by hand on the web, changes to a version's label and Word comments should leave a dated
+  record the timeline can tell;
+- what left of a document that was later deleted for good, or that moved to another matter, should still appear in
+  `your_outputs`;
+- a draft held for approval should stay left out of the Papelera events after it is deleted for good;
+- a document brought into the matter from elsewhere should be told as arriving (it keeps its own creation date);
+- decisions recorded without a resulting version should be told apart by day;
+- not verified with a real client, nor against the real REST layer.
+
 ## Connected apps (MCP v2, layer 4: what is left in a matter's documents) (2026-12-26)
 
 **Open:**
@@ -246,7 +271,7 @@ new row other than that of the row it goes next to.
   LiTT writes during a connected application's call (edits, conversions, comparisons) carries none, the version
   itself included (the changes `edit_document` proposes do keep their connection, in
   `document_edits.origin_grant_id`, since `withdraw_document_changes`);
-- no label at upload time, no structured «sent to» or «sent on» fields (layer 4, counterparty version), no count of
+- no label at upload time in the web (a connected application gives one), no structured «sent to» or «sent on» fields (layer 4, counterparty version), no count of
   changes and comments when an upload ends, no replacement of a version, no filling of older rows;
 - a replacement of a version's file keeps the `created_by` and `via_client_id` recorded when the version was created;
 - the matter's index is not rewritten for a document that arrives by e-mail or WhatsApp, is made by LiTT's assistant

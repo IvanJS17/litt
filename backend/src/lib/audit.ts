@@ -5,6 +5,7 @@
 import { enqueueDbJob } from "./dbq/enqueue";
 import type { Db } from "./supabase";
 import { AppError } from "./appError";
+import { newestRows, newestRowsInBatches, type NewestRows } from "./newestRows";
 import { reportError } from "./observability/report";
 import type { StreamStopReason } from "./streamRuns";
 
@@ -88,6 +89,104 @@ export async function previousAuditEventAt(
   if (error)
     throw new AppError("audit.read_failed", "[audit] previous event read failed", { cause: error });
   return (data as { created_at: string }[] | null)?.[1]?.created_at ?? null;
+}
+
+/** An instant range and the most rows a history read takes. */
+type HistoryRange = { since: string; until: string; limit: number };
+
+const PAPELERA_ACTIONS = { "document.trashed": "trashed", "document.restored": "restored", "document.purged": "deleted_for_good" } as const;
+
+export type PapeleraEvent = {
+  at: string;
+  kind: (typeof PAPELERA_ACTIONS)[keyof typeof PAPELERA_ACTIONS];
+  documentId: string;
+  /** The name the document had then. */
+  name: string | null;
+  via: "web" | "connected_app";
+  byYou: boolean;
+};
+
+/**
+ * What happened to a matter's documents in its Papelera, from the audit rows of
+ * everyone on the matter. This is the only read of other people's audit rows
+ * for a matter's members: three fixed actions, of this matter, and of each row
+ * only the date, the document, the name it had, the channel and whether it was
+ * the asker leave this function. The caller authorizes the matter first. A
+ * failed read throws.
+ */
+export async function matterPapeleraEvents(
+  db: Db,
+  { projectId, userId, since, until, limit }: HistoryRange & { projectId: string; userId: string },
+): Promise<NewestRows<PapeleraEvent>> {
+  type Row = { created_at: string; action: keyof typeof PAPELERA_ACTIONS; document_id: string; title: string | null; surface: string | null; user_id: string | null };
+  const { rows, reachedLimit } = await newestRows<Row>(
+    "audit.papelera",
+    () =>
+      db
+        .from("audit_events")
+        .select("id, created_at, action, document_id, title, surface, user_id", { count: "exact" })
+        .eq("project_id", projectId)
+        .in("action", Object.keys(PAPELERA_ACTIONS))
+        .gte("created_at", since)
+        .lte("created_at", until),
+    "created_at",
+    limit,
+  );
+  return {
+    reachedLimit,
+    rows: rows.map((row) => ({
+      at: row.created_at,
+      kind: PAPELERA_ACTIONS[row.action],
+      documentId: row.document_id,
+      name: row.title,
+      via: row.surface === "mcp" ? "connected_app" : "web",
+      byYou: row.user_id === userId,
+    })),
+  };
+}
+
+export type OwnOutputEvent = {
+  id: string;
+  created_at: string;
+  action: "mcp.client_ai_egress" | "mcp.document_exported" | "document.downloaded";
+  /** Null on the one row of a ZIP, which lists its documents in `detail`. */
+  document_id: string | null;
+  detail: Record<string, unknown> | null;
+};
+
+/**
+ * The asker's own record of what left LiTT: document text sent to a connected
+ * application, files exported and files downloaded on the web. Only rows whose
+ * `user_id` is the asker's, of these documents, plus the asker's ZIP downloads
+ * (of any matter: the caller keeps the documents it asked about). A failed read
+ * throws.
+ */
+export async function ownDocumentOutputs(
+  db: Db,
+  { userId, documentIds, since, until, limit }: HistoryRange & { userId: string; documentIds: readonly string[] },
+): Promise<NewestRows<OwnOutputEvent>> {
+  const own = () =>
+    db
+      .from("audit_events")
+      .select("id, created_at, action, document_id, detail", { count: "exact" })
+      .eq("user_id", userId)
+      .gte("created_at", since)
+      .lte("created_at", until);
+  const ofDocuments = await newestRowsInBatches<OwnOutputEvent>(
+    "audit.outputs",
+    documentIds,
+    (batch) => own().in("action", ["mcp.client_ai_egress", "mcp.document_exported", "document.downloaded"]).in("document_id", batch),
+    "created_at",
+    limit,
+  );
+  const zips = await newestRows<OwnOutputEvent>(
+    "audit.zip_outputs",
+    () => own().eq("action", "document.downloaded").is("document_id", null),
+    "created_at",
+    limit,
+  );
+  const rows = [...ofDocuments.rows, ...zips.rows];
+  return { rows, reachedLimit: ofDocuments.reachedLimit || zips.reachedLimit || rows.length >= limit };
 }
 
 /** The failure as one event: its own kind, the PostgREST error as the cause. */

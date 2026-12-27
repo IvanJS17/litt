@@ -31,6 +31,7 @@ import { buildMemoryArchive } from "../../lib/memory/archive";
 import { NonRetryableJobError } from "../../lib/dbq/runner";
 import { uniqueArchiveFilename, zipExportLimitDetail } from "../../lib/zipExport";
 import { memberDataActionAllowed } from "../../modules/orgs/orgs.service";
+import { recordDocumentDownload, type DownloadedVersion } from "../../modules/documents/documents.service";
 import {
     JsonExportType,
     MAX_ZIP_EXPORT_DOCUMENTS,
@@ -45,6 +46,8 @@ type ExportArtifact = {
     filename: string;
     /** Stored on the object and replayed as the download's Content-Type. */
     contentType: string;
+    /** The documents a "documents-zip" export put in the archive. */
+    documents?: DownloadedVersion[];
 };
 const JSON_EXPORT_AUDIT_ACTIONS: Record<JsonExportType, string> = {
     account: "export.account",
@@ -164,7 +167,7 @@ async function buildDocumentsZipExport(db: Db, job: ExportBuildRequest, userId: 
 
     const JSZip = (await import("jszip")).default;
     const zip = new JSZip();
-    let added = 0;
+    const included: DownloadedVersion[] = [];
     const usedNames = new Set<string>();
     const omitted: string[] = [];
     // Each object is read from storage as the archive consumes it and the
@@ -232,10 +235,10 @@ async function buildDocumentsZipExport(db: Db, job: ExportBuildRequest, userId: 
         );
         sources.push(entry);
         zip.file(uniqueArchiveFilename(filename, usedNames), entry);
-        added++;
+        included.push({ documentId: doc.id, versionId: doc.current_version_id!, projectId: doc.project_id, orgId: doc.org_id });
     }
     if (omitted.length > 0) zip.file(uniqueArchiveFilename(OMITTED_LIST_FILENAME, usedNames), omittedList(omitted));
-    if (added === 0 && omitted.length === 0) {
+    if (included.length === 0 && omitted.length === 0) {
         throw new Error(`[export.build] no accessible documents for job ${job.id}`);
     }
     const directory = await mkdtemp(join(tmpdir(), EXPORT_TEMP_PREFIX));
@@ -249,6 +252,7 @@ async function buildDocumentsZipExport(db: Db, job: ExportBuildRequest, userId: 
             body: { filePath, remove },
             filename: "documents.zip",
             contentType: "application/zip",
+            documents: included,
         };
     } catch (error) {
         for (const source of sources) source.destroy();
@@ -347,6 +351,20 @@ export async function buildExport(db: Db, job: ExportBuildRequest): Promise<Reco
         await deleteFile(storagePath);
         throw new NonRetryableJobError("[export.build] the account is being erased");
     }
+    // A documents ZIP records the documents in it as downloaded before the job
+    // is done, which is when it can be fetched. With no record there is no
+    // download: the stored copy goes and the job fails. An archive holding only
+    // the list of what was left out has no document to record.
+    if (artifact.documents?.length) {
+        try {
+            await recordDocumentDownload(db, { userId, userEmail, how: "zip_export", documents: artifact.documents });
+        } catch (error) {
+            // A removal that fails must not replace the reason: the copy is not offered while the job is not
+            // done, and the next run writes over it.
+            await deleteFile(storagePath).catch(() => undefined);
+            throw error;
+        }
+    }
     // The completion audit row replaces the one the old sync route wrote.
     // The filtered exports have no such row: neither of their sync routes
     // recorded one, and inventing it here would change the history feed.
@@ -366,6 +384,7 @@ export async function buildExport(db: Db, job: ExportBuildRequest): Promise<Reco
             surface: "account",
         });
     }
+    // "documents-zip" has its row above, per the documents in it.
     else if (type !== "audit-csv" && type !== "documents-zip") {
         await recordAudit(db, {
             userId,

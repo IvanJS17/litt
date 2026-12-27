@@ -17,7 +17,7 @@ import {
     openUploadSession,
     type UploadFailure,
 } from "../uploads/uploads.service";
-import { countPendingChanges, MAX_VERSION_LABEL_CHARS, VERSION_CONFLICT_CODE } from "../documents/documents.service";
+import { countPendingChanges, VERSION_CONFLICT_CODE } from "../documents/documents.service";
 import { MAX_DOCUMENT_UPLOAD_BYTES } from "../../lib/documentTypes";
 import { landingFolderForUpload } from "../projects/projects.service";
 import { defineMcpTool, mcpText, McpToolError, type McpCall } from "./mcp.tools";
@@ -97,13 +97,14 @@ type UploadTarget =
     | { documentId: string; baseVersionId: string; versionLabel?: string };
 
 /** A new document (matter_id) or a new version (document_id and base_version_id), never both. Only a new version takes a label. */
-function uploadTarget(args: { matter_id?: string; folder_id?: string; document_id?: string; base_version_id?: string; version_label?: string }): UploadTarget {
+function uploadTarget(args: { matter_id?: string; folder_id?: string; document_id?: string; base_version_id?: string; version_label?: string; over_pending_changes?: boolean }): UploadTarget {
     const { matter_id: matterId, folder_id: folderId, document_id: documentId, base_version_id: baseVersionId, version_label: versionLabel } = args;
-    if (matterId && !documentId && !baseVersionId && versionLabel === undefined) return { matterId, folderId };
+    // What belongs to a new version is refused with matter_id, never ignored.
+    if (matterId && !documentId && !baseVersionId && versionLabel === undefined && args.over_pending_changes === undefined) return { matterId, folderId };
     if (documentId && baseVersionId && !matterId && !folderId) return { documentId, baseVersionId, versionLabel };
     throw new McpToolError(
         "invalid_arguments",
-        "Give matter_id (a new document, folder_id optional) or document_id with base_version_id (a new version of that document, version_label optional), not both.",
+        "Give matter_id (a new document, folder_id optional) or document_id with base_version_id (a new version of that document, version_label and over_pending_changes optional), not both.",
     );
 }
 
@@ -133,7 +134,7 @@ export const requestDocumentUpload = defineMcpTool({
         folder_id: idSchema("folder_id").optional().describe("Only with matter_id: a folder of the matter. Omit and the file lands in the matter's «Por clasificar» folder, where it waits to be filed (see propose_organization); nothing moves it from there without the person's confirmation."),
         document_id: idSchema("document_id").optional().describe("For a new version: the document. Give this or matter_id."),
         base_version_id: idSchema("base_version_id").optional().describe("Required with document_id: the version_id the file was worked on. Refused if the document has another current version."),
-        version_label: z.string().min(1).max(MAX_VERSION_LABEL_CHARS).optional().describe("Only with document_id: the label of the new version, one line without spaces at either end."),
+        version_label: z.string().optional().describe("Only with document_id: the label of the new version, one line without spaces at either end."),
         over_pending_changes: z.boolean().optional().describe("Only with document_id: true opens the upload although the document has changes LiTT proposed that are still to decide; those LiTT does not find in the new file are closed. Ask the person first."),
         filename: z.string().trim().min(1).max(255).describe("Name with extension, e.g. contrato.docx. For a new version the document keeps its own name: only the extension of this one is taken."),
         size_bytes: z.number().int().positive().max(MAX_DOCUMENT_UPLOAD_BYTES).describe("Exact size of the file in bytes."),

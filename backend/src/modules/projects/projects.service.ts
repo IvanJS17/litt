@@ -71,6 +71,15 @@ export {
 } from "./projects.brief";
 
 export {
+  getMatterTimeline,
+  timelineWindow,
+  type MatterTimeline,
+  type OwnOutputs,
+  type TimelineKind,
+  type TimelineWindow,
+} from "./projects.timeline";
+
+export {
   MATTER_DOCUMENTS_PAGE,
   listedDocuments,
   getMatterTree,

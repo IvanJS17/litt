@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
-import { inspectDocx } from "../docxInventory";
+import { inspectDocx, MAX_MARK_AUTHORS, otherTrackedMarks } from "../docxInventory";
+import { paragraphRevisionIds } from "../docxParagraphEdits";
 import { buildRichDocx } from "./docxFixtures";
 
 describe("inspectDocx", () => {
@@ -132,4 +133,32 @@ describe("inspectDocx cost", () => {
         },
         120_000,
     );
+});
+
+describe("otherTrackedMarks", () => {
+    it("counts moves and another author's mark in a paragraph of LiTT's, not formatting, and names at most 50 authors", async () => {
+        const mark = (name: string, id: number, author: string) => `<w:${name} w:id="${id}" w:author="${author}"/>`;
+        const xml = [
+            "<w:document><w:body>",
+            // A paragraph LiTT inserted (its mark and its words), with another author's insertion inside it.
+            `<w:p><w:pPr><w:rPr>${mark("ins", 10, "LiTT")}</w:rPr></w:pPr><w:ins w:id="11" w:author="LiTT"><w:r><w:t>Alfa</w:t></w:r></w:ins>`,
+            '<w:ins w:id="12" w:author="Parte B"><w:r><w:t>Beta</w:t></w:r></w:ins></w:p>',
+            // A move, under numbers LiTT's changes are known by, and a change of format.
+            `<w:p>${mark("moveFrom", 20, "Parte A")}${mark("moveTo", 21, "Parte A")}<w:r><w:rPr>${mark("rPrChange", 30, "Parte C")}</w:rPr></w:r></w:p>`,
+            ...Array.from({ length: MAX_MARK_AUTHORS + 1 }, (_, i) => `<w:p>${mark("ins", 100 + i, `Persona ${i}`)}</w:p>`),
+            "</w:body></w:document>",
+        ].join("");
+        const zip = new JSZip();
+        zip.file("word/document.xml", xml);
+        const ofLitt = (await paragraphRevisionIds(await zip.generateAsync({ type: "uint8array" }), ["10"]))["10"]!;
+
+        const found = otherTrackedMarks(xml, new Set([...ofLitt, "20", "21"]));
+
+        expect(found).toMatchObject({ insertions: MAX_MARK_AUTHORS + 3, deletions: 1, authorsTotal: MAX_MARK_AUTHORS + 3 });
+        expect(found.authors).toHaveLength(MAX_MARK_AUTHORS);
+        expect(found.authors.slice(0, 2)).toEqual([
+            { author: "Parte B", marks: 1, latest: null },
+            { author: "Parte A", marks: 2, latest: null },
+        ]);
+    });
 });

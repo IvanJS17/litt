@@ -103,6 +103,7 @@ const ACTION_KEYS = {
   "chat.message": "chatMessageSent",
   "project.created": "projectCreated",
   "document.uploaded": "documentUploaded",
+  "document.downloaded": "documentDownloaded",
   "document.generated": "documentGenerated",
   "document.edited": "documentEdited",
   "document.foundations_review_sent": "foundationsReviewSent",
@@ -151,6 +152,7 @@ type ProfileFieldName = keyof typeof PROFILE_FIELD_KEYS;
 const OPERATION_KEYS = {
   "chat.message": "chatMessage",
   "document.uploaded": "documentUpload",
+  "document.downloaded": "documentDownload",
   "document.generated": "documentGeneration",
   "document.edited": "documentEdit",
   "skill.applied": "skillApplication",
@@ -561,6 +563,9 @@ export function auditSummary(
     return t("history.audit.summary.resentInvitation", { self, actor, name });
   if (event.action === "document.uploaded")
     return t("history.audit.summary.uploaded", { self, actor, name });
+  // A ZIP's row names no one document: it reads as the general sentence.
+  if (event.action === "document.downloaded" && subject.name !== "-")
+    return t("history.audit.summary.downloaded", { self, actor, name });
   if (event.action === "document.edited")
     return t("history.audit.summary.edited", { self, actor, name });
   if (event.action === "document.generated")

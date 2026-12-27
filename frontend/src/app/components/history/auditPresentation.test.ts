@@ -278,6 +278,13 @@ describe("audit event presentation", () => {
     expect(auditSubject(event).type).not.toBe("Member");
   });
 
+  it("names a download, of one document or of a ZIP", () => {
+    const download = { ...event, action: "document.downloaded", title: "NDA.docx", surface: "web" };
+    expect(auditAction(download)).toBe("Document downloaded");
+    expect(auditSummary(download, true)).toBe("You downloaded NDA.docx.");
+    expect(auditSummary({ ...download, title: null }, true)).toBe("Document downloaded by you");
+    expect(auditAction({ ...download, status: "failed" })).toBe("Document download");
+  });
   it("keeps failed actions from reading as successful changes", () => {
     const failed = { ...event, action: "document.uploaded", status: "failed" };
     expect(auditAction(failed)).toBe("Document upload");
