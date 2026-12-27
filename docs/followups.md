@@ -32,6 +32,14 @@ Sections below that say a PR is pending or a test is flaky were written before t
 - «Descargar» on a Word or PowerPoint document open in the web reads the name with a `GET` of the file that it
   cancels at the headers (the web gateway forwards no `HEAD`). Seen on one machine only, with a 12 MB file; not
   measured over a real network. When the name cannot be read in 10 seconds the file leaves with its stored name.
+- the web's rename dialogs should read a name's extension by the server's rule (`nameExtension`,
+  `backend/src/lib/documentTypes.ts`), shared from `packages/client`, in `DocTable.tsx`, `ProjectPageParts.tsx` and
+  `DocumentSidePanel.tsx`: `Acuerdo v1.2` has no extension, and the server stores it keeping the document's;
+- «Renombrar» should accept a written ending only when it is the document's own type, from the web and from a
+  connected application alike: `Renamed.docx` on a PDF should keep `.pdf`;
+- the names LiTT derives from a stored one should set the extension apart by the same rule: a clean copy, a
+  comparison, a conversion (`documents.cleanCopy.ts`, `documents.compare.ts`, `documents.convert.ts`) and the
+  numbering of a repeated name inside a zip. `Acuerdo v1.2` should give `Acuerdo v1.2 (copia limpia).docx`.
 
 ## Connected apps (MCP v2, layer 2: export of chosen documents) (2026-12-25)
 
