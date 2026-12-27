@@ -513,6 +513,25 @@ export function assertXmlSafeArgs(args: DocxEditArgs): void {
     for (const edit of args.rows ?? []) if (edit.op !== "delete") for (const text of edit.cells) check(text, "cells");
 }
 
+// ---- two files in one buffer: 4-byte big-endian length of the first, the first, then the second ----
+
+export function packComparePair(original: ArrayBuffer, modified: ArrayBuffer): ArrayBuffer {
+    // Written straight into the buffer that is returned: a Buffer and a slice of it would be two copies of the pair.
+    const packed = new ArrayBuffer(4 + original.byteLength + modified.byteLength);
+    const out = Buffer.from(packed);
+    out.writeUInt32BE(original.byteLength, 0);
+    out.set(new Uint8Array(original), 4);
+    out.set(new Uint8Array(modified), 4 + original.byteLength);
+    return packed;
+}
+
+export function unpackComparePair(packed: ArrayBuffer): { original: Uint8Array; modified: Uint8Array } {
+    const view = new Uint8Array(packed);
+    const length = Buffer.from(packed, 0, 4).readUInt32BE(0);
+    if (length > view.byteLength - 4) throw new Error("compare input is malformed");
+    return { original: view.subarray(4, 4 + length), modified: view.subarray(4 + length) };
+}
+
 // ---- the packed answer: 4-byte big-endian length of the JSON summary, the summary, then the file ----
 
 export function packEditResult(summary: DocxEditSummary, bytes: Uint8Array): Uint8Array {
