@@ -8,6 +8,7 @@ const { filenames, deniedIds } = vi.hoisted(() => ({
     deniedIds: new Set<string>(),
 }));
 let fake = createExportStorageFake(() => null);
+const deleteStored = vi.fn(async (_key: string) => {});
 
 // Not about file names: the workspace uses the included convention.
 vi.mock("../../../lib/downloadNamingStore", () => ({
@@ -20,6 +21,7 @@ vi.mock("../../../lib/storage", async (importOriginal) => ({
     openFileStream: async (key: string) => fake.createFileReadStream(key),
     uploadFileFromPath: (key: string, path: string, type: string) => fake.uploadFileFromPath(key, path, type),
     uploadFile: (...args: unknown[]) => (fake.uploadFile as (...a: unknown[]) => unknown)(...args),
+    deleteFile: (key: string) => deleteStored(key),
 }));
 vi.mock("../../../lib/access", () => ({
     accountErasureRequested: async () => false,
@@ -48,7 +50,7 @@ vi.mock("../../../lib/trainingRelease", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../lib/trainingRelease")>()),
     assertVersionReleasable: async () => ({ ok: true }),
 }));
-vi.mock("../../../lib/audit", () => ({ recordAudit: vi.fn() }));
+vi.mock("../../../lib/audit", () => ({ recordAudit: vi.fn(), insertAuditEvent: vi.fn() }));
 vi.mock("../../../lib/auditExport", () => ({ AUDIT_CSV_FILENAME: "audit.csv", buildAuditCsv: vi.fn() }));
 vi.mock("../buildJsonExport", () => ({
     buildUserAccountExport: vi.fn(), buildUserChatsExport: vi.fn(),
@@ -59,6 +61,7 @@ vi.mock("../../../lib/dbq/runner", () => ({ NonRetryableJobError: class extends 
 vi.mock("../../../modules/orgs/orgs.service", () => ({ memberDataActionAllowed: vi.fn() }));
 
 import { buildExport } from "../buildExport";
+import { insertAuditEvent } from "../../../lib/audit";
 
 const job: ExportBuildRequest = {
     id: "export-1",
@@ -136,6 +139,30 @@ describe("queued document ZIP filenames", () => {
 
         expect(fake.opened).toEqual(["d2.docx"]);
         await expectArchive(["Agreement.pdf"], ["d2"]);
+    });
+
+    it("records the archive's documents as one download once it is stored, and hands out nothing without the record", async () => {
+        deniedIds.add("d2");
+        vi.mocked(insertAuditEvent).mockClear();
+
+        await buildExport(db as never, { ...job, payload: { ...job.payload, document_ids: ["d1", "d2", "d3"] } });
+
+        expect(vi.mocked(insertAuditEvent).mock.calls.map(([, event]) => event)).toEqual([
+            {
+                userId: "u1", userEmail: "", action: "document.downloaded", surface: "web", orgId: null, projectId: null,
+                detail: {
+                    how: "zip_export", count: 2,
+                    documents: [{ document_id: "d1", version_id: "d1-version" }, { document_id: "d3", version_id: "d3-version" }],
+                },
+            },
+        ]);
+        expect(vi.mocked(insertAuditEvent).mock.invocationCallOrder[0]).toBeGreaterThan(fake.uploadFileFromPath.mock.invocationCallOrder[0]!);
+        expect(deleteStored).not.toHaveBeenCalled();
+
+        vi.mocked(insertAuditEvent).mockRejectedValueOnce(new Error("synthetic write failure"));
+
+        await expect(buildExport(db as never, job)).rejects.toThrow("synthetic write failure");
+        expect(deleteStored).toHaveBeenCalledWith("exports/u1/export-1-documents.zip");
     });
 
     it("does not publish a partial archive when an accessible source read fails", async () => {

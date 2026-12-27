@@ -11,6 +11,7 @@ import { headFile, openFileStream } from "../../lib/storage";
 import { verifyDownload } from "../../lib/downloadTokens";
 import { createDownloadNamer, versionToName } from "../../lib/downloadNamer";
 import { ensureDocAccess } from "../../lib/access";
+import { recordDocumentDownload } from "../documents/documents.service";
 import {
     assertVersionReleasable,
     type SealStage,
@@ -57,6 +58,9 @@ async function describeObject(
  * files, playbook reviews, chat history and exports): a pasante's unapproved
  * version of the resolved row answers the training 409, after access, so the
  * answer reveals nothing to someone who cannot read the document.
+ *
+ * A GET that sends the file records it first (`beforeOpen`): with no record,
+ * no byte is sent.
  *
  * The file is named here, by the workspace's convention as it stands now
  * (docs/download-naming.md), not by the name the link was signed with: a link
@@ -118,5 +122,26 @@ export async function resolveTokenDownload(
 
     const download = await describeObject(info.path, filename);
     if (!download) return { ok: false, kind: "not_found" };
-    return { ok: true, download };
+    const { id, document_id: documentId, content_sha256: sha256 } =
+        version as { id: string; document_id: string; content_sha256: string | null };
+    const { project_id: projectId, org_id: orgId } = doc as { project_id: string | null; org_id: string | null };
+    return {
+        ok: true,
+        download: {
+            ...download,
+            beforeOpen: () =>
+                recordDocumentDownload(db, {
+                    userId: args.userId,
+                    userEmail: args.userEmail,
+                    how: "conversation_link",
+                    documentId,
+                    versionId: id,
+                    projectId,
+                    orgId,
+                    title: filename,
+                    sha256,
+                    bytes: download.size,
+                }),
+        },
+    };
 }

@@ -9,6 +9,16 @@ This file lists follow-ups by area. Where it and the debt ledger disagree, the l
 Sections below that say a PR is pending or a test is flaky were written before the
 2026-11-16 and 2026-11-17 fixes; the «Current open items (2026-12-01)» section is the up-to-date part.
 
+## Recording downloads from the web (2026-12-26)
+
+What is recorded is in [document-export.md](document-export.md), «Downloads from the web are recorded».
+
+**Open:**
+
+- a download from an open Word or PowerPoint document should be recorded also when the server does not answer;
+- the row of a ZIP should reach the log of every firm and matter whose documents it lists, with its detail;
+- declared limit: viewing a document is not recorded.
+
 ## Connected apps (MCP v2, layer 4: what is left in a matter's documents) (2026-12-26)
 
 **Open:**

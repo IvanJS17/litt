@@ -11,6 +11,7 @@ import { withLargeFileTurn } from "../../lib/extraction/largeFile";
 import { readAnnexLocale } from "../../lib/methodology/locale";
 import { reportError } from "../../lib/observability/report";
 import { cleanCopyFilename, CLEAN_COPY_UNREADABLE_CODE } from "./documents.cleanCopy";
+import type { DocumentDownload, DownloadedVersion } from "./documents.downloadRecord";
 import { readPendingChangeMarks, VERSION_CHANGED_CODE } from "./documents.editResolution";
 import {
     attachActiveVersionPaths,
@@ -134,7 +135,7 @@ export type ZipExportEntry = {
     storagePath: string;
     filename: string;
     size: number;
-};
+} & DownloadedVersion;
 
 /**
  * Resolve the exportable files behind a zip request: the requested documents
@@ -375,6 +376,10 @@ export async function resolveZipExportDocuments(
             storagePath: doc.storage_path,
             filename: names[index]!,
             size,
+            documentId: doc.id,
+            versionId: doc.current_version_id as string,
+            projectId: doc.project_id,
+            orgId: doc.org_id,
         })),
     };
 }
@@ -382,6 +387,9 @@ export async function resolveZipExportDocuments(
 // ---------------------------------------------------------------------------
 // Signed download URL
 // ---------------------------------------------------------------------------
+
+/** One file that leaves, without who asks or how (documents.downloadRecord.ts). */
+type DownloadedFile = Omit<Extract<DocumentDownload, { title: string }>, "userId" | "userEmail" | "how">;
 
 /**
  * The version of a document a person may take out of LiTT as a file: the
@@ -398,7 +406,12 @@ async function resolveDownloadableVersion(
     db: Db,
     namer: DownloadNamer = createDownloadNamer(db, userId),
 ): Promise<
-    | { ok: true; active: NonNullable<Awaited<ReturnType<typeof loadActiveVersion>>>; filename: string }
+    | {
+          ok: true;
+          active: NonNullable<Awaited<ReturnType<typeof loadActiveVersion>>>;
+          filename: string;
+          doc: { project_id?: string | null; org_id?: string | null };
+      }
     | { ok: false; kind: "not_found"; detail: string }
     | ServiceFailure
 > {
@@ -418,7 +431,7 @@ async function resolveDownloadableVersion(
 
     try {
         const [filename] = await namer([versionToName(access.doc, active)]);
-        return { ok: true, active, filename: filename! };
+        return { ok: true, active, filename: filename!, doc: access.doc };
     } catch (error) {
         return internalFailure(error);
     }
@@ -431,14 +444,15 @@ export async function getDownloadUrl(
     versionIdParam: string | null,
     db: Db,
 ): Promise<
-    | { ok: true; payload: Record<string, unknown> }
+    // `downloaded` is what the route records before the link is handed out.
+    | { ok: true; payload: Record<string, unknown>; downloaded: DownloadedFile }
     | { ok: false; kind: "not_found"; detail: string }
     | { ok: false; kind: "storage"; detail: string }
     | ServiceFailure
 > {
     const resolved = await resolveDownloadableVersion(documentId, userId, userEmail, versionIdParam, db);
     if (!resolved.ok) return resolved;
-    const { active, filename: downloadFilename } = resolved;
+    const { active, filename: downloadFilename, doc } = resolved;
     const url = await getSignedUrl(active.storage_path, 3600, downloadFilename);
     if (!url)
         return { ok: false, kind: "storage", detail: "Storage not configured" };
@@ -453,6 +467,15 @@ export async function getDownloadUrl(
             // Lets the frontend decide between DocView (PDF.js) and DocxView
             // (docx-preview) without a follow-up round-trip.
             has_pdf_rendition: !!active.pdf_storage_path,
+        },
+        downloaded: {
+            documentId,
+            versionId: active.id,
+            projectId: doc.project_id,
+            orgId: doc.org_id,
+            title: downloadFilename,
+            sha256: active.content_sha256,
+            bytes: active.size_bytes,
         },
     };
 }
@@ -758,6 +781,8 @@ export async function getFileStreamSource(
           size: number;
           filename: string;
           version: VersionToName;
+          versionId: string;
+          contentSha256: string | null;
           held: boolean;
       }
     | { ok: false; detail: string }
@@ -777,6 +802,8 @@ export async function getFileStreamSource(
         size: metadata.size,
         filename: active.filename?.trim() || "Untitled document.docx",
         version: versionToName(access.doc, active),
+        versionId: active.id,
+        contentSha256: active.content_sha256,
         held: await isHeld(db, active),
     };
 }

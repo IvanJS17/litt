@@ -28,6 +28,36 @@ matter.
 - **Nothing stored.** The bytes are read and returned; no storage is written, so the storage limit is not asked for.
   Nothing is changed or deleted in LiTT.
 
+## Downloads from the web are recorded
+
+A person asking the web for a document's file to keep it outside LiTT leaves an insert-only `audit_events` row
+`document.downloaded` (`surface = 'web'`), written by one function of the documents module
+(`documents.downloadRecord.ts`). **No record, no download:** the row is written before the file or the link is handed
+out, and when it cannot be written the request fails and the server gives nothing. It changes neither what is served nor
+to whom. A download from an open Word or PowerPoint view does not yet wait for this record
+([followups.md](followups.md)).
+
+| Way out | When the row is written | `detail.how` |
+| --- | --- | --- |
+| Signed link, `GET /single-documents/:id/url` | As the link is issued | `link` |
+| `GET /single-documents/:id/file?download=file` | Before the file is sent | `file` |
+| `GET /single-documents/:id/file?download=viewer` (a Word or PowerPoint view saving what it has on screen) | Before the answer it takes the name from | `viewer` |
+| `POST /single-documents/download-zip` | Before the ZIP is sent | `zip` |
+| Queued documents ZIP (`documents-zip` export) | When the archive is stored, before the job is done | `zip_export` |
+| A conversation's link, `GET /download/:token` | On the GET that sends the body, not on a `HEAD` or a 304 | `conversation_link` |
+
+- **The row.** The person, the document and its version, the workspace (`org_id`), the matter (none for a library
+  document) and, as the title, the name the file leaves with. `detail` is `{ how, version_id, sha256?, bytes? }`:
+  `sha256` is the stored version's content hash and `bytes` its size. A `viewer` row has neither: the view saves the
+  bytes it holds, which may carry edits not saved.
+- **A ZIP** writes one row, with no document and no title: `detail` is
+  `{ how, count, documents: [{ document_id, version_id }] }`, listing what went into the archive and nothing that was
+  left out. `project_id` and `org_id` are set only when every document listed has the same one. An archive with no
+  document in it writes no row.
+- **Not recorded here:** viewing a document (`/file` without the parameter, `/display`). "Export everything" writes
+  `export.everything` and a connected application's export writes `mcp.document_exported`.
+- **Who sees it.** The row follows the visibility rule of the activity log, like every other event.
+
 ## Not verified
 
 - How Claude and ChatGPT present an embedded file in a tool result, and the largest file each accepts, are not

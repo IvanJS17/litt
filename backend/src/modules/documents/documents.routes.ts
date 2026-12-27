@@ -39,6 +39,7 @@ import {
     resolveZipExportDocuments,
     getDownloadUrl,
     getFileStreamSource,
+    recordDocumentDownload,
     createDownloadNamer,
     listVersions,
     createVersionFromDocument,
@@ -169,6 +170,9 @@ documentsRouter.get("/:documentId/display", requireAuth, asyncRoute(async (req, 
 // with ?version_id=. Unlike /display, this never substitutes a generated PDF
 // rendition. Proxying through the API also lets browser viewers and editors
 // fetch the file without depending on cross-origin access to signed R2 URLs.
+// A request to keep the file says so (?download=file, or viewer when a view
+// saves what it has on screen) and is recorded before anything is sent; one
+// without it is a view.
 // The service locates and sizes the object; the stream is opened here so
 // `res` is what applies backpressure to the object-storage read.
 documentsRouter.get("/:documentId/file", requireAuth, asyncRoute(async (req, res) => {
@@ -190,6 +194,21 @@ documentsRouter.get("/:documentId/file", requireAuth, asyncRoute(async (req, res
         return void res.status(404).json({ detail: result.detail });
 
     const [filename] = await createDownloadNamer(db, userId)([result.version]);
+    const how = req.query.download;
+    // A HEAD takes nothing. A failed write ends the request here.
+    if (req.method === "GET" && (how === "file" || how === "viewer"))
+        await recordDocumentDownload(db, {
+            userId,
+            userEmail,
+            how,
+            documentId,
+            versionId: result.versionId,
+            projectId: result.version.projectId,
+            orgId: result.version.orgId,
+            title: filename!,
+            sha256: result.contentSha256,
+            bytes: result.size,
+        });
     res.setHeader("Content-Type", contentTypeForDocumentType(result.fileType));
     res.setHeader("Content-Length", result.size);
     res.setHeader(
@@ -246,6 +265,9 @@ documentsRouter.post("/download-zip", requireAuth, asyncRoute(async (req, res) =
         const status = result.kind === "limit" ? 413 : 404;
         return void res.status(status).json({ detail: result.detail });
     }
+
+    // Recorded before the archive starts: a failed write ends the request here.
+    await recordDocumentDownload(db, { userId, userEmail, how: "zip", documents: result.entries });
 
     // Streaming lives here rather than in the service: each entry is read
     // lazily from object storage and the archive is piped straight into `res`,
@@ -308,6 +330,9 @@ documentsRouter.get("/:documentId/url", requireAuth, asyncRoute(async (req, res)
             return void res.status(404).json({ detail: result.detail });
         return void sendDocumentFailure(res, result);
     }
+    // No record, no link: a failed write ends the request here. A HEAD gets none.
+    if (req.method === "GET")
+        await recordDocumentDownload(db, { userId, userEmail, how: "link", ...result.downloaded });
     res.json(result.payload);
 }));
 
