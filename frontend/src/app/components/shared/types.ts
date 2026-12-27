@@ -249,8 +249,12 @@ export interface EditAnnotation {
   display_deleted?: string;
   display_inserted?: string;
   reason?: string;
-  status: "pending" | "accepted" | "rejected";
+  /** "gone": not found in a file from outside that became current; closed, decided by nobody. */
+  status: "pending" | "accepted" | "rejected" | "gone";
 }
+
+/** How a change that is no longer pending ended. */
+export type ClosedEditStatus = Exclude<EditAnnotation["status"], "pending">;
 
 export type AskInputItem = SharedAskInputItem;
 export type AskInputResponseItem = SharedAskInputResponseItem;

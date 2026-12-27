@@ -127,6 +127,7 @@ import type {
     Chat,
     PanelDocument,
     Citation,
+    ClosedEditStatus,
     Document,
     EditAnnotation,
     Project,
@@ -439,7 +440,7 @@ export default function ProjectAssistantChatPage({ params }: Props) {
         Record<string, string>
     >({});
     const [resolvedEditStatuses, setResolvedEditStatuses] = useState<
-        Record<string, "accepted" | "rejected">
+        Record<string, ClosedEditStatus>
     >({});
     const openRequest = useRef(0);
     const activeTab = tabs.find((t) => t.documentId === activeTabId) ?? null;

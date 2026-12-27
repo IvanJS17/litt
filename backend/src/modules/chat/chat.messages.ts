@@ -19,12 +19,13 @@ import { readableChatMessages } from "../../lib/chatReadAccess";
 import { readReviewRefs, reviewRefsOf } from "../../lib/citationSupport";
 import { type Db } from "../../lib/supabase";
 import { isUuid } from "../../lib/uuid";
+import { cardAsRecorded, EDIT_ROW_STATE_COLUMNS, type EditRowState } from "../../lib/editCardState";
 import { withDelegationEvents, withoutEmptyAssistantReservations } from "./engine/index";
 
-// Stored doc_edited events capture the `status` at the time the assistant
-// produced the edit (always "pending"). If the user later accepts or rejects,
-// `document_edits.status` is updated but the stored event is not. On chat load
-// we merge the current DB status in so EditCards render with the real state.
+// Stored doc_edited events capture each change as it was when the assistant
+// proposed it (status "pending", the numbers of its marks). Its `document_edits`
+// row moves on and the stored event does not. On chat load we merge the row in
+// so EditCards render with the real state.
 async function hydrateEditStatuses(
     messages: Record<string, unknown>[],
     db: Db,
@@ -53,23 +54,15 @@ async function hydrateEditStatuses(
     }
     if (editIds.size === 0 && versionIds.size === 0) return messages;
 
-    // Edit status patch.
-    const statusById = new Map<string, "pending" | "accepted" | "rejected">();
+    // Edit state patch.
+    const rowById = new Map<string, EditRowState>();
     if (editIds.size > 0) {
-        const rows = await selectInBatches<{ id: string; status: string }>(
+        const rows = await selectInBatches<EditRowState & { id: string }>(
             "edit status lookup",
             editIds,
-            (batch) => db.from("document_edits").select("id, status").in("id", batch),
+            (batch) => db.from("document_edits").select(EDIT_ROW_STATE_COLUMNS).in("id", batch),
         );
-        for (const r of rows) {
-            if (
-                r.status === "pending" ||
-                r.status === "accepted" ||
-                r.status === "rejected"
-            ) {
-                statusById.set(r.id, r.status);
-            }
-        }
+        for (const r of rows) rowById.set(r.id, r);
     }
 
     // Version-number patch — old stored events don't carry `version_number`
@@ -91,9 +84,8 @@ async function hydrateEditStatuses(
         if (!Array.isArray(list)) return list;
         return (list as Record<string, unknown>[]).map((a) => {
             let next = a;
-            if (typeof a?.edit_id === "string" && statusById.has(a.edit_id)) {
-                next = { ...next, status: statusById.get(a.edit_id) };
-            }
+            const row = typeof a?.edit_id === "string" ? rowById.get(a.edit_id) : undefined;
+            if (row) next = cardAsRecorded(next, row);
             if (
                 typeof a?.version_id === "string" &&
                 versionNumberById.has(a.version_id)

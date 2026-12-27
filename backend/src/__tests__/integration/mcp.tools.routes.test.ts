@@ -2660,18 +2660,32 @@ describe("uploading a new version through the connection", () => {
 
         expect(refused).toMatchObject({ ok: false, code: "changes_still_to_decide" });
         expect(refused.raw).toContain("This document has 2 change(s) LiTT proposed that are still to decide.");
-        expect(refused.raw).toContain("No upload was opened.");
+        expect(refused.raw).toContain("the ones it does not find there are closed, counted neither as accepted nor as rejected. No upload was opened.");
+        expect(refused.raw).toContain("get_upload_status then says how many of them LiTT found again and how many it closed.");
         expect(tables().upload_sessions).toHaveLength(0);
 
-        const over = await callTool(token, "request_document_upload", { ...onPublic, over_pending_changes: true, filename: "escrito.pdf", size_bytes: 10 });
+        const pdf = Buffer.from("%PDF-1.7\n");
+        const over = await callTool(token, "request_document_upload", { ...onPublic, over_pending_changes: true, filename: "escrito.pdf", size_bytes: pdf.length });
 
         expect(over.ok, over.raw).toBe(true);
         expect(over.data).toMatchObject({
             pending_changes: 2,
             pending_changes_notice:
-                "This upload goes over 2 change(s) LiTT proposed that are still to decide. In the new file LiTT may not find them, or may take another mark for one of them: do not decide them through LiTT there.",
+                "This upload goes over 2 change(s) LiTT proposed that are still to decide. LiTT looks for each of them again in the new file and closes the ones it does not find there: get_upload_status says how many of each.",
         });
         expect(tables().upload_sessions).toHaveLength(1);
+
+        // Processed: the file is not a Word file, so neither change is found in it, and the status says so.
+        const file = tables().upload_session_files[0];
+        h.stored.set(String(file.staging_storage_path), { size: pdf.length, contentType: "application/pdf" });
+        h.bytes.set(String(file.sealed_storage_path), pdf);
+        const sessionId = over.data.upload_session_id as string;
+        expect((await callTool(token, "complete_document_upload", { upload_session_id: sessionId })).ok).toBe(true);
+        tables().upload_processing_jobs = [{ id: "job-1", session_id: sessionId, file_id: file.id, attempts: 1, status: "running", locked_by: "worker-1" }];
+        await processUploadJob(h.state!.db as Db, "job-1", "worker-1");
+
+        const status = await callTool(token, "get_upload_status", { upload_session_id: sessionId });
+        expect(status.data.files[0]).toMatchObject({ status: "completed", version_id: file.resource_id, changes_found: 0, changes_gone: 2 });
     });
 
     it("the application is the server's to say: a connection's upload records it, a web upload never does, and a manifest cannot name it", async () => {

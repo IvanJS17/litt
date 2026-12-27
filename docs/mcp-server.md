@@ -273,8 +273,8 @@ Names are at most 64 characters; reads and writes are separate tools.
 | `create_matter` | `litt.write` | additive (`destructiveHint: false`), strict audit | Creates an empty matter with `createProject`, the service behind `POST /projects`: `name` (required, ≤ 300), optional `workspace` (default: the connection's), `matter_number` (the web's `cm_number`, ≤ 100), `practice` (≤ 100) and `visibility` (`private` default, or `organization`, firms only). Returns `id`, `name`, `matter_number`, `practice`, `workspace`, `visibility` and `url` to open it. Membership of the firm, Personal closed to managed accounts and who may open a matter to the firm are the web's rules. |
 | `create_note_document` | `litt.write` | additive, strict audit | Creates a NEW Markdown document (`.md`, version 1, `source = 'mcp_client'`, with the connection's `client_id` in `via_client_id`) in a matter (its top level, or `folder_id`) from `title` (≤ 120 characters, becomes the file name; a taken name gets ` (2)`…) and `markdown` (≤ 100 000 characters, stored byte for byte). `createNoteDocument` in the documents module: same permission as opening an upload into the matter (edit rights; a viewer gets `forbidden`, anyone who cannot open the matter or whose connection does not cover it gets `not_found`); a pasante's note is sealed like any of their versions. Never changes or deletes a document. Returns `document_id`, `version_id`, `filename`, `matter_id` and `url` (the matter). The matter's index is rewritten after it ([organize-matter.md](organize-matter.md)). |
 | `update_note_document` | `litt.write` | additive (`destructiveHint: false`), strict audit | Rewrites a note a connected application created, as a new version: `document_id`, `base_version_id`, `markdown` (the whole text, ≤ 100 000 characters). See «A living note». |
-| `get_upload_status` | `litt.read` | read-only | State of an upload; once a file is processed, its `document_id`, and `version_id` when it added a version. |
-| `request_document_upload` | `litt.write` | additive (`destructiveHint: false`), strict audit | Opens the web's upload session for one file and returns a one-time signed `PUT` URL: a new document (`matter_id`, `folder_id?`) or a new version of a document (`document_id` and `base_version_id`, `version_label?`). A new version keeps the document's name: of `filename` only the extension is taken. Over changes LiTT proposed that are still to decide it opens nothing (`changes_still_to_decide`) unless `over_pending_changes` is true. |
+| `get_upload_status` | `litt.read` | read-only | State of an upload; once a file is processed, its `document_id`, and `version_id` when it added a version. When the document had changes LiTT proposed still to decide, also `changes_found` (still pending) and `changes_gone` (closed, not found in the new file). |
+| `request_document_upload` | `litt.write` | additive (`destructiveHint: false`), strict audit | Opens the web's upload session for one file and returns a one-time signed `PUT` URL: a new document (`matter_id`, `folder_id?`) or a new version of a document (`document_id` and `base_version_id`, `version_label?`). A new version keeps the document's name: of `filename` only the extension is taken. Over changes LiTT proposed that are still to decide it opens nothing (`changes_still_to_decide`) unless `over_pending_changes` is true: LiTT then looks for each in the new file and closes the ones it does not find there. |
 | `complete_document_upload` | `litt.write` | additive, strict audit | After the `PUT`, asks LiTT to seal, verify and process the file, of either kind of upload. Safe to repeat. When an upload of new documents into a matter ends, the matter's index is rewritten ([organize-matter.md](organize-matter.md)). |
 | `set_document_version_label` | `litt.write` | additive (`destructiveHint: false`), idempotent, strict audit | Puts or removes (`label: null`) the one-line label of a version. No new version, no file changed. |
 | `find_playbooks` | `litt.read` | read-only | Ready playbooks the person can use in one workspace (drafts are left out), with `match_score` and `ambiguous`. Cursor pagination. |
@@ -1155,13 +1155,14 @@ finds the version already there and changes nothing. `complete_document_upload` 
 the `version_id` (the label the upload gave, whatever was set afterwards).
 
 With `document_id`, when the document has changes LiTT proposed that are still to decide, no session is opened and the
-answer is `changes_still_to_decide`, which says how many they are: LiTT knows those changes by the numbers the current
-file gives their marks, and a file saved in another program numbers its marks anew, so once that file is the current
-version LiTT may not find them or may take another mark for one of them. The application asks the person: the changes
-are decided or withdrawn first, or the upload is asked again with `over_pending_changes: true`. The answer then carries
-`pending_changes: <n>` and `pending_changes_notice`, LiTT's own sentence, and the changes stay as they are: they are
-not to be decided through LiTT in the new file. The count is read before a session opens, so a refusal leaves none
-behind to hold the document's next upload.
+answer is `changes_still_to_decide`, which says how many they are: when a file saved in another program becomes the
+current version, LiTT looks for each of those changes again in it and closes the ones it does not find there, counted
+neither as accepted nor as rejected ([document-editing.md](document-editing.md), «A file another program saved»). The
+application asks the person: the changes are decided or withdrawn first, or the upload is asked again with
+`over_pending_changes: true`. The answer then carries `pending_changes: <n>` and `pending_changes_notice`, LiTT's own
+sentence, and once the file is processed `get_upload_status` says how many were found again (`changes_found`, still
+pending and decided as before) and how many were closed (`changes_gone`). The count is read before a session opens, so
+a refusal leaves none behind to hold the document's next upload.
 
 The version is an ordinary upload (`source = 'user_upload'`, any type a new version takes in the web app, sealed by the
 existing rules). In the uploads module `base_version_id` means a save of the web editor (`user_edit`, Word only) only
@@ -1185,12 +1186,13 @@ null when the version did not come through one). Versions older than migration `
 A document that was sent to the other side and came back worked on in Word, from a connected application:
 
 1. When the document has changes LiTT proposed that are still to decide, `request_document_upload` opens nothing and
-   says how many they are (`changes_still_to_decide`): a file saved in another program numbers its marks anew, and LiTT
-   knows its changes by those numbers. The person chooses: decide or withdraw them first (`resolve_document_changes`,
+   says how many they are (`changes_still_to_decide`): the ones LiTT does not find again in the returned file are
+   closed. The person chooses: decide or withdraw them first (`resolve_document_changes`,
    `withdraw_document_changes`), which makes a new version, or upload over them (`over_pending_changes: true`).
 2. `request_document_upload` with `document_id`, `base_version_id` (the current version: after step 1 that changed
    anything it is no longer the one that was sent) and `version_label` (for example «Devuelta por la Parte B»), the `PUT`, and `complete_document_upload`;
-   `get_upload_status` gives the new `version_id`. `set_document_version_label` changes the label afterwards.
+   `get_upload_status` gives the new `version_id` and, over pending changes, `changes_found` and `changes_gone`.
+   `set_document_version_label` changes the label afterwards.
 3. `list_document_comments` with `since_version_id` set to the version that was sent: which comments are new, which
    threads were resolved and how many comments are gone.
 4. `check_documents` says how many tracked changes of the returned file LiTT did not propose, and by whom;
@@ -1402,8 +1404,9 @@ a piece of text is in one class only. A letter or a digit is what Unicode calls 
   are not read) as Word keeps them, so one change a person sees may be several marks; the origin of a move is a
   deletion and its destination an insertion, and formatting changes are not counted. A mark is LiTT's when it is one a
   pending change of that document is known by: its `w:id` (`ins_w_id`, `del_w_id`), and for a whole paragraph or row
-  the marks inside it of the same kind and author. A change LiTT no longer holds as pending is not one, and a file
-  another program saved may have given its marks other numbers ([followups.md](followups.md)). Their authors are
+  the marks inside it of the same kind and author. A change LiTT no longer holds as pending is not one. When a file
+  another program saved becomes current, the changes found in it keep their new numbers and the others are closed
+  ([document-editing.md](document-editing.md), «A file another program saved»), so their marks count here. Their authors are
   inside the document's block as `tracked_change_authors: [{ author, marks, latest }]` (at most 10;
   `other_tracked_changes.authors_not_shown` counts the rest); the text they insert or delete is not given. The marks
   are read in the same opening of the file as its comments; when it could not be opened, or its body is too large to

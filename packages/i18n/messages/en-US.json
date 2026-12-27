@@ -326,7 +326,8 @@
       "alsoClosed": "{count, plural, one {# change made on that text was closed too.} other {# changes made on that text were closed too.}}",
       "closedWithAnother": "Closed with another change: the text it was made on is no longer in the document.",
       "replacedWith": "replaced with",
-      "withdrawnNote": "This change was withdrawn when going back to the previous version."
+      "withdrawnNote": "This change was withdrawn when going back to the previous version.",
+      "notFoundNote": "LiTT can no longer find this change, as it proposed it, in the file that became the current version. It was closed without being accepted or rejected."
     },
     "editCardsSection": {
       "acceptAll": "Accept all",
@@ -1892,6 +1893,11 @@
       "type": "Type",
       "untitled": "Document",
       "waiting": "Waiting for LandingAI’s proposal. This can take up to a minute."
+    },
+    "pendingChanges": {
+      "allFound": "{count, plural, one {The pending change is still in this file.} other {All # pending changes are still in this file.}}",
+      "noneFound": "{count, plural, one {LiTT can no longer find the pending change in this file and closed it, without accepting or rejecting it.} other {LiTT can no longer find any of the # pending changes in this file and closed them, without accepting or rejecting them.}}",
+      "someFound": "Of the {total} pending changes, LiTT found {found} in this file and {gone, plural, one {closed # that it can no longer find as it proposed it. It was neither accepted nor rejected.} other {closed # that it can no longer find as it proposed them. They were neither accepted nor rejected.}}"
     }
   },
   "donna": {
@@ -2494,7 +2500,8 @@
       "trainee_owns_iguala_team": "Change the Responsable of that retainer's team first (Edit details › Is a retainer › Edit team).",
       "trainee_carries_asunto": "Hand this person's matters to someone else first (Edit details › Who leads the matter).",
       "trainee_is_mentor": "This person is a mentor: assign their pupils to another mentor first.",
-      "mentor_is_trainee": "A person in training cannot be a mentor."
+      "mentor_is_trainee": "A person in training cannot be a mentor.",
+      "changes_changed": "This change was modified since you loaded it. Reload the page."
     },
     "couldnt": "Couldn't {action}",
     "couldntTryAgain": "LiTT couldn't {action}. Try again.",

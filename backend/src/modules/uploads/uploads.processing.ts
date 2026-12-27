@@ -1,9 +1,13 @@
 import {
   createDocumentVersion,
+  isPendingChangesMoved,
   isUploadJobNotHeld,
   isVersionConflict,
   queueScanReadingOnUpload,
   updateDocumentVersion,
+  writeOverPendingChanges,
+  type OutsideFile,
+  type PendingChangesAsRead,
 } from "../documents/documents.service";
 // Background processing for sealed upload-session files.
 //
@@ -205,8 +209,19 @@ function requireJobHeld(error: unknown): void {
   if (isUploadJobNotHeld(error)) throw leaseLost();
 }
 
-/** The write's options when it runs for a job. */
-const forJob = (job?: HeldUploadJob) => (job ? ([{ job }] as const) : ([] as const));
+/** The write's options when it runs for a job or carries the pending changes; none otherwise. */
+const forJob = (job?: HeldUploadJob, overPendingChanges?: PendingChangesAsRead | null) =>
+  job || overPendingChanges
+    ? ([{ ...(job ? { job } : {}), ...(overPendingChanges ? { overPendingChanges } : {}) }] as const)
+    : ([] as const);
+
+/** The uploaded file as what is about to be current, read from its local copy only when searched. */
+const uploadedFile = (storagePath: string, file: UploadFileRow, artifact: SealedFileArtifact): OutsideFile => ({
+  storagePath,
+  fileType: file.file_type,
+  size: artifact.size,
+  read: () => readFile(artifact.filePath),
+});
 
 const LEASE_LOST_MESSAGE = "upload_job_lease_lost";
 
@@ -883,32 +898,42 @@ async function processNewDocumentVersion(
   const pageCount = pdfCounts?.pageCount ?? null;
   const textlessPageCount = pdfCounts?.textlessPageCount ?? null;
 
-  await requireWritableDestination(db, session, file, holdsJob);
-  await holdsJob?.();
-  const { data: version, error } = await createDocumentVersion(db, {
-    authorship: { kind: "author", userId: session.user_id },
-    id: versionId,
-    document_id: documentId,
-    storage_path: sourcePath,
-    pdf_storage_path: pdfPath,
-    source: isEditorSave(session.destination, session.via_client_id)
-      ? "user_edit"
-      : "user_upload",
-    ...(session.via_client_id ? { via_client_id: session.via_client_id } : {}),
+  const editorSave = isEditorSave(session.destination, session.via_client_id);
+  const writeVersion = async (overPendingChanges: PendingChangesAsRead | null) => {
+    await requireWritableDestination(db, session, file, holdsJob);
+    await holdsJob?.();
+    return createDocumentVersion(db, {
+      authorship: { kind: "author", userId: session.user_id },
+      id: versionId,
+      document_id: documentId,
+      storage_path: sourcePath,
+      pdf_storage_path: pdfPath,
+      source: editorSave ? "user_edit" : "user_upload",
+      ...(session.via_client_id ? { via_client_id: session.via_client_id } : {}),
 
-    filename: keptName,
-    file_type: file.file_type,
-    size_bytes: artifact.size,
-    page_count: pageCount,
-    textless_page_count: textlessPageCount,
-    content_sha256: artifact.sha256,
-    ...(baseVersionId ? { base_version_id: baseVersionId } : {}),
-    ...(label ? { label } : {}),
-  }, ...forJob(job));
+      filename: keptName,
+      file_type: file.file_type,
+      size_bytes: artifact.size,
+      page_count: pageCount,
+      textless_page_count: textlessPageCount,
+      content_sha256: artifact.sha256,
+      ...(baseVersionId ? { base_version_id: baseVersionId } : {}),
+      ...(label ? { label } : {}),
+    }, ...forJob(job, overPendingChanges));
+  };
+  // The web editor's save is not looked through: the person decides there, the file is saved first and
+  // the decision recorded after it, so closing a change here would undo what they decided.
+  const { data: version, error, changes } = editorSave
+    ? await writeVersion(null)
+    : await writeOverPendingChanges(
+        db,
+        { documentId, next: () => uploadedFile(sourcePath, file, artifact), background: { waitMs: PARSER_SLOT_WAIT_MS } },
+        writeVersion,
+      );
   requireJobHeld(error);
   // The document moved on while the upload was processed: the RPC refused the
   // version under the document lock. Nothing was written; drop these bytes.
-  if (baseVersionId && isVersionConflict(error))
+  if ((baseVersionId && isVersionConflict(error)) || isPendingChangesMoved(error))
     throw new ChangedDocumentError();
   // Adding a version to a document that has been deleted is the same race as
   // the create path, with the same answer: stop, and clean up these bytes.
@@ -945,6 +970,7 @@ async function processNewDocumentVersion(
     size_bytes,
     page_count,
     textless_page_count,
+    ...changes,
   };
 }
 
@@ -1018,37 +1044,41 @@ async function processReplacementDocumentVersion(
     file.file_type === "pdf" ? await readPdfCounts(artifact.filePath) : null;
   const pageCount = pdfCounts?.pageCount ?? null;
   const textlessPageCount = pdfCounts?.textlessPageCount ?? null;
-  await requireWritableDestination(db, session, file, holdsJob);
-  await holdsJob?.();
   // A version with no name of its own stays without one.
   const keptName = current.filename ? keptFilename(current.filename as string, file.file_type) : current.filename;
-  const written = await updateDocumentVersion(
-    db,
-    documentId,
-    versionId,
-    {
-      storage_path: sourcePath,
-      pdf_storage_path: pdfPath,
-      filename: keptName,
-      file_type: file.file_type,
-      size_bytes: artifact.size,
-      page_count: pageCount,
-      textless_page_count: textlessPageCount,
-      content_sha256: artifact.sha256,
-      created_at: new Date().toISOString(),
-    },
-    expectedHash ? {
-      actorUserId: session.user_id,
-      expectedStoragePath: current.storage_path,
-      expectedContentSha256: current.content_sha256 ?? null,
-      ...(job ? { job } : {}),
-    } : { actorUserId: session.user_id, ...(job ? { job } : {}) },
-  );
-  requireJobHeld(written.error);
-  let updated: Record<string, unknown> | null = written.data;
-  let error: unknown = written.error;
-  let resultVersionId = versionId;
-  if ("sealed" in written && written.sealed) {
+  const writeReplacement = async (overPendingChanges: PendingChangesAsRead | null) => {
+    await requireWritableDestination(db, session, file, holdsJob);
+    await holdsJob?.();
+    const written = await updateDocumentVersion(
+      db,
+      documentId,
+      versionId,
+      {
+        storage_path: sourcePath,
+        pdf_storage_path: pdfPath,
+        filename: keptName,
+        file_type: file.file_type,
+        size_bytes: artifact.size,
+        page_count: pageCount,
+        textless_page_count: textlessPageCount,
+        content_sha256: artifact.sha256,
+        created_at: new Date().toISOString(),
+      },
+      {
+        actorUserId: session.user_id,
+        ...(expectedHash ? { expectedStoragePath: current.storage_path, expectedContentSha256: current.content_sha256 ?? null } : {}),
+        ...(job ? { job } : {}),
+        ...(overPendingChanges ? { overPendingChanges } : {}),
+      },
+    );
+    requireJobHeld(written.error);
+    if (!("sealed" in written && written.sealed))
+      return {
+        data: written.data as Record<string, unknown> | null,
+        error: written.error as unknown,
+        changes: "changes" in written ? written.changes : undefined,
+        versionId,
+      };
     // A sealed version keeps its content: the replacement is a new version
     // with its own approval, on top of the one it replaces.
     const created = await createDocumentVersion(db, {
@@ -1066,26 +1096,41 @@ async function processReplacementDocumentVersion(
       textless_page_count: textlessPageCount,
       content_sha256: artifact.sha256,
       base_version_id: versionId,
-    }, ...forJob(job));
+    }, ...forJob(job, overPendingChanges));
     requireJobHeld(created.error);
     if (isVersionConflict(created.error))
       throw new ChangedDocumentError();
-    error = created.error;
-    updated = created.data
-      ? {
-          id: created.data.id,
-          version_number: created.data.version_number,
-          source: created.data.source,
-          created_at: created.data.created_at,
-          filename: created.data.filename,
-          file_type: created.data.file_type,
-          size_bytes: created.data.size_bytes,
-          page_count: created.data.page_count,
-          textless_page_count: created.data.textless_page_count,
-        }
-      : null;
-    resultVersionId = created.data?.id ?? versionId;
-  }
+    return {
+      data: created.data
+        ? {
+            id: created.data.id,
+            version_number: created.data.version_number,
+            source: created.data.source,
+            created_at: created.data.created_at,
+            filename: created.data.filename,
+            file_type: created.data.file_type,
+            size_bytes: created.data.size_bytes,
+            page_count: created.data.page_count,
+            textless_page_count: created.data.textless_page_count,
+          } as Record<string, unknown>
+        : null,
+      error: created.error as unknown,
+      changes: created.changes,
+      versionId: created.data?.id ?? versionId,
+    };
+  };
+  // Only the current version's file is what the pending changes are marked in.
+  const { data: updated, error, changes, versionId: resultVersionId } = await writeOverPendingChanges(
+    db,
+    {
+      documentId,
+      next: (now) => (now.id === versionId ? uploadedFile(sourcePath, file, artifact) : null),
+      background: { waitMs: PARSER_SLOT_WAIT_MS },
+    },
+    writeReplacement,
+  );
+  if (isPendingChangesMoved(error))
+    throw new ChangedDocumentError();
   if (!error && !updated && expectedHash)
     throw new ChangedDocumentError();
   if (error || !updated)
@@ -1097,7 +1142,7 @@ async function processReplacementDocumentVersion(
     userId: session.user_id,
     userEmail: session.user_email ?? undefined,
   });
-  return updated;
+  return { ...updated, ...changes };
 }
 
 export async function processUploadFile(

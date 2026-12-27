@@ -106,7 +106,15 @@ const db = (sourceRows: unknown[] = [UNSEALED]) => {
     then: (resolve: (value: unknown) => unknown) =>
       resolve({ data: sourceRows, error: null }),
   };
-  const from = vi.fn(() => query);
+  // No change LiTT proposed is still to decide in these documents (documents.outsideFile).
+  const noChanges = {
+    select: () => noChanges,
+    eq: () => noChanges,
+    order: () => noChanges,
+    limit: () => noChanges,
+    then: (resolve: (value: unknown) => unknown) => resolve({ data: [], error: null }),
+  };
+  const from = vi.fn((table: string) => (table === "document_edits" ? noChanges : query));
   return { rpc, from, db: { rpc, from } as unknown as Db };
 };
 beforeEach(() => {
@@ -148,6 +156,7 @@ describe("version copy caller policy", () => {
     // The destination's current version is what is read for the name.
     const { db: target, rpc } = db();
     const from = vi.fn((table: string) => {
+      if (table === "document_edits") return target.from(table as never) as never;
       const query = {
         select: () => query,
         eq: () => query,

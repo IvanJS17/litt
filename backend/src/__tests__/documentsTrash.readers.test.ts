@@ -89,6 +89,7 @@ describe("every reader of a matter's documents names the Papelera", () => {
         "modules/documents/documents.maintenance.ts": "marks a stuck processing row as errored; reads no content",
         "modules/documents/documents.conversion.ts": "status updates of a conversion that was started on a live document",
         "modules/documents/documents.lifecycle.ts": "reads org_id/project_id to place a version write; the callers check access first",
+        "modules/documents/documents.outsideFile.ts": "reads current_version_id to write another file over it; the callers check access first",
         "modules/documents/documents.ocr.ts": "background OCR of a version already stored: reads org_id for the authorization stamp, serves nothing",
         "modules/uploads/uploads.processing.ts": "creates and finishes the row of an upload in progress; nothing in the Papelera is uploading",
         "modules/chat/engine/tools/documentOps.ts": "inserts a new document",

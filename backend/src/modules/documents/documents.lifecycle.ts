@@ -6,6 +6,7 @@ import {
   captureInlineVersionUpdateCleanup,
   completeInlineDocumentCleanup,
 } from "./documents.cleanupJobs";
+import { changesCounts, type PendingChangesAsRead } from "./documents.outsideFile";
 import { type Db } from "../../lib/supabase";
 import { resolveTrainingStage } from "../../lib/training";
 import { AppError } from "../../lib/appError";
@@ -88,34 +89,46 @@ export function isUploadJobNotHeld(error: unknown): boolean {
  * validated session destination; chat tools use their authorized document
  * store. Number allocation, insertion and activation share one transaction.
  * A stable id makes retries idempotent without overwriting newer work.
+ * `overPendingChanges` (writeOverPendingChanges) makes the version current and
+ * writes the pending changes with it; `changes` then says how many of each.
  */
 export async function createDocumentVersion(
   db: Db,
   version: NewDocumentVersion,
-  options: { activate?: boolean; job?: HeldUploadJob } = {},
+  options: { activate?: boolean; job?: HeldUploadJob; overPendingChanges?: PendingChangesAsRead | null } = {},
 ) {
   let row: Record<string, unknown> & { document_id: string };
   try {
     row = await sealedVersionRow(db, version);
   } catch (error) {
-    return { data: null, error: sealFailure(error) };
+    return { data: null, error: sealFailure(error), changes: undefined };
   }
   const { document_id, ...metadata } = row;
-  const { data, error } = options.job
-    ? await db.rpc("create_document_version_for_upload_job", {
-        p_job_id: options.job.jobId,
-        p_worker_id: options.job.workerId,
+  const carried = options.overPendingChanges;
+  const { data: answer, error } = carried
+    ? await db.rpc("create_document_version_over_pending_changes", {
         p_document_id: document_id,
         p_version: metadata,
-        p_activate: options.activate !== false,
+        p_changes: carried,
+        ...(options.job ? { p_job_id: options.job.jobId, p_worker_id: options.job.workerId } : {}),
       })
-    : await db.rpc("create_document_version", {
-        p_document_id: document_id,
-        p_version: metadata,
-        p_activate: options.activate !== false,
-      });
-  if (!error && data?.id) await processDocumentTextInline(db, [data.id]).catch((err) => logError("document-text", safeError(err)));
-  return { data: data as DocumentVersionRecord | null, error };
+    : options.job
+      ? await db.rpc("create_document_version_for_upload_job", {
+          p_job_id: options.job.jobId,
+          p_worker_id: options.job.workerId,
+          p_document_id: document_id,
+          p_version: metadata,
+          p_activate: options.activate !== false,
+        })
+      : await db.rpc("create_document_version", {
+          p_document_id: document_id,
+          p_version: metadata,
+          p_activate: options.activate !== false,
+        });
+  const data = carried ? ((answer as { version?: unknown } | null)?.version ?? null) : answer;
+  const written = data as DocumentVersionRecord | null;
+  if (!error && written?.id) await processDocumentTextInline(db, [written.id]).catch((err) => logError("document-text", safeError(err)));
+  return { data: written, error, ...(carried ? { changes: changesCounts(answer) } : {}) };
 }
 
 /** All versions and active pointers commit together, or none do. */
@@ -302,8 +315,14 @@ export async function updateDocumentVersion(
     expectedContentSha256?: string | null;
     /** The write is made in the same transaction that proves this job is held. */
     job?: HeldUploadJob;
+    /** The pending changes written with a new file of the current version (writeOverPendingChanges); needs `job`. */
+    overPendingChanges?: PendingChangesAsRead | null;
   },
 ) {
+  const carried = options.overPendingChanges;
+  // The rows cannot go in a second write, and only the job's replacement is a database function.
+  if (carried && !options.job)
+    return { data: null, error: new AppError("db.query_failed", "Pending changes are written with an upload job's replacement only") };
   let seal: TrainingSeal;
   try {
     seal = await authorSeal(db, documentId, options.actorUserId);
@@ -319,18 +338,24 @@ export async function updateDocumentVersion(
   const changesContent = "storage_path" in patch || "content_sha256" in patch;
   const values = seal.training_stage ? { ...patch, ...seal } : patch;
   let result;
+  let changes: ReturnType<typeof changesCounts> | undefined;
   if (options.job) {
     const expected: Record<string, unknown> = {};
     if (options.expectedStoragePath !== undefined) expected.storage_path = options.expectedStoragePath;
     if (options.expectedContentSha256 !== undefined) expected.content_sha256 = options.expectedContentSha256;
-    const { data, error } = await db.rpc("replace_document_version_for_upload_job", {
+    const replacement = {
       p_job_id: options.job.jobId,
       p_worker_id: options.job.workerId,
       p_document_id: documentId,
       p_version_id: versionId,
       p_patch: values,
       p_expect: expected,
-    });
+    };
+    const { data: answer, error } = carried
+      ? await db.rpc("replace_document_version_over_pending_changes", { ...replacement, p_changes: carried })
+      : await db.rpc("replace_document_version_for_upload_job", replacement);
+    const data = carried ? (answer as { version?: unknown } | null)?.version : answer;
+    if (carried) changes = changesCounts(answer);
     result = { data: (data ?? null) as Record<string, unknown> | null, error };
   } else {
     let query = db
@@ -373,7 +398,7 @@ export async function updateDocumentVersion(
   if (!result.error && result.data)
     await completeInlineDocumentCleanup(db, keys);
   if (!result.error && result.data && ("storage_path" in patch || "content_sha256" in patch || "file_type" in patch)) await processDocumentTextInline(db, [versionId]).catch((err) => logError("document-text", safeError(err)));
-  return result;
+  return changes ? { ...result, changes } : result;
 }
 
 /** The RPC row for a new version: its metadata, who wrote it and the seal it carries. */

@@ -9,6 +9,7 @@ import {
 } from "./documents.copyFiles";
 import { StorageQuotaExceededError } from "../../lib/storageQuota";
 import { activateDocumentVersion, createDocumentVersion } from "./documents.lifecycle";
+import { storedBytesOf, writeOverPendingChanges, type OutsideFile } from "./documents.outsideFile";
 import { isVersionConflict } from "./documents.markdown";
 // Version lifecycle for documents: listing, creating one from another
 // document's bytes, renaming, and deleting versions.
@@ -23,6 +24,7 @@ import { profileAttributionName } from "../../lib/userLookup";
 import { selectInBatches } from "../../lib/batchedQuery";
 import { reportError } from "../../lib/observability/report";
 import {
+    deleteFileBestEffort,
     downloadFile,
     uploadFile,
     versionStorageKey,
@@ -400,24 +402,41 @@ export async function createVersionFromDocument(
         }
     }
 
-    const { data: versionRow, error: verErr } = await createDocumentVersion(
-        db,
-        {
-            // The bytes are the source version's: its seal, not the actor's.
-            authorship: { kind: "copy", sourceVersionId: active.id },
-            document_id: documentId,
-            storage_path: key,
-            pdf_storage_path: pdfStoragePath,
-            source: "user_upload",
+    let written;
+    try {
+        written = await writeOverPendingChanges(
+            db,
+            {
+                documentId,
+                next: () => ({ storagePath: key, fileType: suffix || null, size: storedBytes, read: () => storedBytesOf(key) }),
+            },
+            (overPendingChanges) =>
+                createDocumentVersion(
+                    db,
+                    {
+                        // The bytes are the source version's: its seal, not the actor's.
+                        authorship: { kind: "copy", sourceVersionId: active.id },
+                        document_id: documentId,
+                        storage_path: key,
+                        pdf_storage_path: pdfStoragePath,
+                        source: "user_upload",
 
-            filename: filename,
-            file_type: sourceType || null,
-            size_bytes: storedBytes,
-            page_count: active.page_count,
-            textless_page_count: active.textless_page_count,
-            content_sha256: contentHash,
-        },
-    );
+                        filename: filename,
+                        file_type: sourceType || null,
+                        size_bytes: storedBytes,
+                        page_count: active.page_count,
+                        textless_page_count: active.textless_page_count,
+                        content_sha256: contentHash,
+                    },
+                    { overPendingChanges },
+                ),
+        );
+    } catch (error) {
+        // The pending changes could not be looked for: no version names the copy.
+        await Promise.all([...new Set([key, pdfStoragePath])].flatMap((path) => (path ? [deleteFileBestEffort(path, "version-copy-unwritten")] : [])));
+        throw error;
+    }
+    const { data: versionRow, error: verErr, changes } = written;
     if (verErr || !versionRow) {
         return {
             ok: false,
@@ -477,6 +496,7 @@ export async function createVersionFromDocument(
             source,
             created_at,
             filename: savedFilename,
+            ...changes,
         },
     };
 }
@@ -591,6 +611,31 @@ export async function setVersionLabel(
 // Delete a version
 // ---------------------------------------------------------------------------
 
+/** The version `delete_document_version` makes current when the current one is deleted, as its file; null when there is no other. */
+async function versionAfterDeleting(db: Db, documentId: string, versionId: string): Promise<OutsideFile | null> {
+    const { data, error } = await db
+        .from("document_versions")
+        .select("id, storage_path, file_type, size_bytes")
+        .eq("document_id", documentId)
+        .neq("id", versionId)
+        .is("deleted_at", null)
+        .order("version_number", { ascending: false, nullsFirst: false })
+        .order("created_at", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+    if (error) throw new AppError("db.query_failed", "[versions/delete] next version read failed", { cause: error });
+    const next = data as { id: string; storage_path: string; file_type: string | null; size_bytes: number | null } | null;
+    if (!next) return null;
+    return {
+        versionId: next.id,
+        storagePath: next.storage_path,
+        fileType: next.file_type,
+        size: next.size_bytes,
+        read: () => storedBytesOf(next.storage_path),
+    };
+}
+
 export async function deleteVersion(
     documentId: string,
     versionId: string,
@@ -647,11 +692,20 @@ export async function deleteVersion(
     const keys = await captureInlineDocumentCleanup(db, {
         versionIds: [versionId],
     });
-    const { data, error } = await db.rpc("delete_document_version", {
-        p_document_id: documentId,
-        p_version_id: versionId,
-        p_actor_id: userId,
-    });
+    const deletion = { p_document_id: documentId, p_version_id: versionId, p_actor_id: userId };
+    // Deleting the current version makes another file current: its pending changes are looked for there.
+    // Read before the delete, which takes the deleted version's path away.
+    const { data, error } = await writeOverPendingChanges(
+        db,
+        {
+            documentId,
+            next: (current) => (current.id === versionId ? versionAfterDeleting(db, documentId, versionId) : null),
+        },
+        async (overPendingChanges) =>
+            overPendingChanges
+                ? await db.rpc("delete_document_version_over_pending_changes", { ...deletion, p_changes: overPendingChanges })
+                : await db.rpc("delete_document_version", deletion),
+    );
     if (error) return { ok: false, kind: "db", error };
     if (data?.kind === "only_version")
         return {

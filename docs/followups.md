@@ -32,8 +32,18 @@ Sections below that say a PR is pending or a test is flaky were written before t
 - the tracked changes another person left in a file should be decidable through the connection, shown with their
   text;
 - tracked formatting changes should be counted too;
-- when a file from outside becomes the current version, LiTT should find its pending changes in it again or close
-  them, so that `check_documents` does not count one as another person's and no other mark is taken for it;
+- finding LiTT's pending changes again in a file another program saved ([document-editing.md](document-editing.md),
+  «A file another program saved») has not been measured with a file saved by Microsoft Word;
+- the web editor's save does not look for the pending changes in the file it writes;
+- a change recorded in the instant between the read that found none to decide and the write of a file from outside
+  is not looked for, and an upload processed again after its version was written says neither count;
+- a change LiTT closed because it could not find it in a file from outside stays closed when that version is
+  deleted and the one before it becomes current again, like a change accepted or rejected in a deleted version;
+- a decision taken in the document whose marks the stored change does not have either is not recorded, and its card
+  still offers a decision; recording it would need the search to run again after the web editor's save, which the
+  next design of that save has to answer;
+- a decision made on a card in the instant a file replaces the current version under the same version is written
+  on the file before it: a version's base names the version, not its file;
 - not verified with a real client nor with a file saved by Microsoft Word.
 
 ## Connected apps (MCP v2, layer 4: the matter's brief) (2026-12-26)

@@ -262,6 +262,26 @@ describe("POST /single-documents/status", () => {
     });
 });
 
+describe("POST /single-documents/:documentId/edits/:editId/accept with the card's numbers", () => {
+    // Protects: the route hands the numbers a decision names to the rule, and reads no other shape as "none".
+    it("answers 409 when they are not the row's, 400 when they cannot be read, and writes nothing", async () => {
+        errors = {};
+        updates.length = 0;
+        rows = {
+            documents: [{ id: DOC, user_id: "u1", project_id: null, org_id: null, skill_id: null }],
+            document_edits: [{ id: "e1", document_id: DOC, del_w_id: null, ins_w_id: "7", status: "pending" }],
+        };
+        ensureDocAccess.mockResolvedValue(access("owner", true));
+        const accept = (card_marks: unknown) =>
+            request(app).post(`/single-documents/${DOC}/edits/e1/accept`).set(...AUTH).send({ card_marks });
+        const stale = await accept({ del_w_id: null, ins_w_id: "3" });
+        expect(stale.status).toBe(409);
+        expect(stale.body.code).toBe("changes_changed");
+        expect((await accept({ ins_w_id: 7 })).status).toBe(400);
+        expect(updates).toEqual([]);
+    });
+});
+
 describe("DELETE /single-documents/:documentId", () => {
     beforeEach(() => {
         deletes.length = 0;

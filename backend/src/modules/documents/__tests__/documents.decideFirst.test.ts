@@ -63,7 +63,8 @@ const written = (decided: number) => [
   { table: "document_edits", data: [] },
   { table: "document_versions", data: { training_stage: null, content_sha256: "h" } },
 ];
-const card = (row: Row, ...others: Row[]) => [{ table: "document_edits", data: row }, { table: "documents", data: by }, ...pages(...others)];
+// The pending changes read after the card's own row have that row among them.
+const card = (row: Row, ...others: Row[]) => [{ table: "document_edits", data: row }, { table: "documents", data: by }, ...pages(row, ...others)];
 const plan = (rows: Row[], ...others: Row[]) => [{ table: "documents", data: by }, { table: "document_edits", data: rows }, ...pages(...others)];
 const set = { documentId: "doc-1", userId: "user-1", expectedVersionId: "v1", via: "mcp" as const };
 

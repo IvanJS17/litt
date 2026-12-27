@@ -111,3 +111,20 @@ describe("EditCard: only what the person can do, and nothing fails silently", ()
         expect(container.querySelector("del")).toHaveTextContent("Vieja cláusula.");
     });
 });
+
+describe("EditCard: the change the server had already closed", () => {
+    // Protects: the person is told why the card closed, never that it «was already rejected», and no error.
+    it("a click leaves the card closed with its reason and no decision to take", async () => {
+        resolveDocumentEdit.mockResolvedValueOnce({ ok: true, already_resolved: true, status: "gone", version_id: "v3", download_url: null });
+        const onError = vi.fn();
+        render(<EditCard annotation={{ ...annotation, edit_id: "edit-closed" }} onError={onError} />);
+        fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+        await waitFor(() => expect(screen.queryByRole("button", { name: /Reject/ })).toBeNull());
+        expect(screen.queryByRole("button", { name: /Accept/ })).toBeNull();
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "LiTT can no longer find this change, as it proposed it, in the file that became the current version. It was closed without being accepted or rejected.",
+        );
+        expect(screen.queryByText(/already/)).toBeNull();
+        expect(onError).not.toHaveBeenCalled();
+    });
+});

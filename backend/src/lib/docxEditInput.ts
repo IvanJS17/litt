@@ -159,6 +159,22 @@ export interface ExportCounts {
 /** The text of its paragraph before and after a change, as the paragraph reads with every change applied. */
 export type AroundText = { before: string; after: string };
 
+/** A pending change as its record holds it: the `w:id` of its deletion and of its insertion, at least one of them. */
+export interface PendingMarks {
+    del: string | null;
+    ins: string | null;
+}
+
+/**
+ * Why a pending change was not found again in another file: its marks are not in the previous file as
+ * recorded; no mark of the new one has their kind, author and words; several do and they cannot be told
+ * apart; their words are now under several numbers; or only part of the change is still there.
+ */
+export type RefindClosedReason = "not_in_previous" | "gone" | "ambiguous" | "split" | "partial";
+
+/** A pending change in the new file: the numbers its marks have there, on the sides it had, or why it is closed. */
+export type Refound = ({ found: true } & PendingMarks) | { found: false; reason: RefindClosedReason };
+
 export type DocxEditArgs =
     | { kind: "edit"; author: string; edits: EditInput[]; formats: FormatEditInput[]; paragraphs?: ParagraphEditInput[]; comments?: CommentEditInput[]; commentLocale?: UiLocale; rows?: RowEditInput[] }
     /** `otherPending`: the ids of each of the document's pending changes that are not being decided, one list per change. */
@@ -173,6 +189,8 @@ export type DocxEditArgs =
     | { kind: "around"; changes: string[][]; chars: number }
     /** The paragraphs of the file, by number, nothing written. */
     | ({ kind: "paragraphs" } & ParagraphsRequest)
+    /** The pending changes of one file looked for in another; the input holds both (`packComparePair`). Nothing written. */
+    | { kind: "refind"; changes: PendingMarks[] }
     /** The file an export sends: the comments `audience` may not read removed, then `reasons` added as comments. */
     | { kind: "export"; audience: CommentAudience; changes: ExportChange[]; addReasons: boolean };
 
@@ -248,6 +266,10 @@ export interface DocxEditSummary {
     exported?: ExportCounts;
     /** paragraphs: what was read. */
     read?: ParagraphsRead;
+    /** refind: one entry per change asked about, in order; absent when none could be looked for. */
+    refound?: Refound[];
+    /** refind: the new file is not a Word file that can be read. */
+    unreadable?: boolean;
 }
 
 const FORMAT_KEYS = ["paragraph", "find", "font_family", "font_size_pts", "bold", "italic", "like", "reason"] as const;
@@ -511,6 +533,25 @@ export function assertXmlSafeArgs(args: DocxEditArgs): void {
     for (const edit of args.paragraphs ?? []) if (edit.op !== "delete") check(edit.text, "text");
     for (const edit of args.comments ?? []) if (edit.op !== "resolve") check(edit.text, "text");
     for (const edit of args.rows ?? []) if (edit.op !== "delete") for (const text of edit.cells) check(text, "cells");
+}
+
+// ---- two files in one buffer: 4-byte big-endian length of the first, the first, then the second ----
+
+export function packComparePair(original: ArrayBuffer, modified: ArrayBuffer): ArrayBuffer {
+    // Written straight into the buffer that is returned: a Buffer and a slice of it would be two copies of the pair.
+    const packed = new ArrayBuffer(4 + original.byteLength + modified.byteLength);
+    const out = Buffer.from(packed);
+    out.writeUInt32BE(original.byteLength, 0);
+    out.set(new Uint8Array(original), 4);
+    out.set(new Uint8Array(modified), 4 + original.byteLength);
+    return packed;
+}
+
+export function unpackComparePair(packed: ArrayBuffer): { original: Uint8Array; modified: Uint8Array } {
+    const view = new Uint8Array(packed);
+    const length = Buffer.from(packed, 0, 4).readUInt32BE(0);
+    if (length > view.byteLength - 4) throw new Error("compare input is malformed");
+    return { original: view.subarray(4, 4 + length), modified: view.subarray(4 + length) };
 }
 
 // ---- the packed answer: 4-byte big-endian length of the JSON summary, the summary, then the file ----

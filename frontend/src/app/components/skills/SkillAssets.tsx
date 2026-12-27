@@ -1,6 +1,7 @@
 "use client";
 
 import { documentVersionChanged } from "@/app/lib/documentVersionChanged";
+import { afterFileFromOutside } from "@/app/lib/fileFromOutside";
 import { isTrainingHeld, TrainingHeldNoteUI } from "@mike/ui";
 import {
   forwardRef,
@@ -324,6 +325,7 @@ export const SkillAssets = forwardRef<
     try {
       const uploaded = await uploadDocumentVersion(target.id, file);
       if (uploaded?.id) documentVersionChanged({ documentId: target.id, versionId: uploaded.id, versionNumber: uploaded.version_number, cause: "upload" });
+      afterFileFromOutside(uploaded);
       setViewingVersionId(null);
       await refreshVersionState(target.id);
     } catch (caught) {
@@ -701,17 +703,19 @@ export const SkillAssets = forwardRef<
         onDeleteVersion={async (assetId, versionId) => {
           const result = await deleteDocumentVersion(assetId, versionId);
           if (result?.current_version_id) documentVersionChanged({ documentId: assetId, versionId: result.current_version_id, cause: "delete" });
+          afterFileFromOutside(result);
           setViewingVersionId(result.current_version_id);
           await refreshVersionState(assetId);
         }}
         onUploadNewVersion={async (asset, file) => {
           const uploaded = await uploadDocumentVersion(asset.id, file);
           if (uploaded?.id) documentVersionChanged({ documentId: asset.id, versionId: uploaded.id, versionNumber: uploaded.version_number, cause: "upload" });
+          afterFileFromOutside(uploaded);
           setViewingVersionId(null);
           await refreshVersionState(asset.id);
         }}
         onReplaceVersion={async (assetId, versionId, file) => {
-          await replaceDocumentVersionFile(assetId, versionId, file);
+          afterFileFromOutside(await replaceDocumentVersionFile(assetId, versionId, file));
           await refreshVersionState(assetId);
         }}
         onDelete={async (asset) => {

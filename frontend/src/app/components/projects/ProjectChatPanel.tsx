@@ -29,6 +29,7 @@ import {
 } from "@/app/lib/chatActivity";
 import { useAssistantChat } from "@/app/hooks/useAssistantChat";
 import { useChatReviewRefs } from "@/app/hooks/useChatReviewRefs";
+import { useChatEditCardsReader } from "@/app/hooks/useChatEditCardsReader";
 import { matchTrainingNotes, offersCounterpart, useTrainingTurnNotes } from "@mike/ui";
 import { BackingSlot } from "@/app/components/training/criterion/BackingPanel";
 import { useWebTrainingBacking } from "@/app/hooks/useWebTrainingBacking";
@@ -65,6 +66,7 @@ import { LittMonogramPixel } from "@mike/ui";
 import type {
     Chat,
     Citation,
+    ClosedEditStatus,
     Document,
     Message,
     Project,
@@ -163,7 +165,7 @@ interface Props {
     activeCitation: Citation | null;
     /** Edit ids being accepted or rejected, by the document they change. */
     resolvingEdits: Record<string, string>;
-    resolvedEditStatuses: Record<string, "accepted" | "rejected">;
+    resolvedEditStatuses: Record<string, ClosedEditStatus>;
     onDocClick: (document: Document) => void;
     onCitationClick: (
         citation: Citation,
@@ -327,6 +329,7 @@ export function ProjectChatPanel({
         messages,
         isResponseLoading,
     );
+    useChatEditCardsReader(activeChatId || undefined);
     // LiTT training: private notes beside the pasante's own messages.
     const trainingNotes = matchTrainingNotes(
         messages,

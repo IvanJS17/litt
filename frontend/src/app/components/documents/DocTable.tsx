@@ -1,6 +1,7 @@
 "use client";
 
 import { documentVersionChanged } from "@/app/lib/documentVersionChanged";
+import { afterFileFromOutside } from "@/app/lib/fileFromOutside";
 import { conversionTargetsFor } from "@/app/lib/documentConversion";
 import { canCompareFileType } from "@/app/lib/documentCompare";
 import type { DocumentConversionType } from "@mike/contracts";
@@ -795,6 +796,7 @@ export function DocTable({
         try {
             const uploaded = await uploadDocumentVersion(doc.id, file);
             if (uploaded?.id) documentVersionChanged({ documentId: doc.id, versionId: uploaded.id, versionNumber: uploaded.version_number, cause: "upload" });
+            afterFileFromOutside(uploaded);
         } catch (e) {
             notifyError(e, {
                 action: t("documents.table.actions.uploadTheNewVersion"),
@@ -831,7 +833,7 @@ export function DocTable({
             !requireDocOwnerForVersions(docId, t("documents.table.actions.replaceVersionFile"))
         )
             return;
-        await replaceDocumentVersionFile(docId, versionId, file);
+        afterFileFromOutside(await replaceDocumentVersionFile(docId, versionId, file));
         const res = await refreshDocumentVersionState(docId);
         const replaced = res.versions.find((version) => version.id === versionId);
         if (replaced) {
@@ -904,6 +906,7 @@ export function DocTable({
             const deleted = await deleteDocumentVersion(docId, versionId);
             // Deleting the current version moves the document's current version: the one path says so.
             if (deleted?.current_version_id) documentVersionChanged({ documentId: docId, versionId: deleted.current_version_id, cause: "delete" });
+            afterFileFromOutside(deleted);
             const res = await refreshDocumentVersionState(docId);
             const activeVersions = res.versions.filter((version) => version.deleted_at == null);
             const nextVersion =
@@ -2193,10 +2196,12 @@ export function DocTable({
             // each upload is its own new version, so re-sending one that
             // succeeded would store it twice.
             let landed = 0;
+            const answers: DocumentVersion[] = [];
             try {
                 for (const file of supported) {
                     const uploaded = await uploadDocumentVersion(doc.id, file);
                     if (uploaded?.id) documentVersionChanged({ documentId: doc.id, versionId: uploaded.id, versionNumber: uploaded.version_number, cause: "upload" });
+                    answers.push(uploaded);
                     landed += 1;
                 }
             } catch (err) {
@@ -2210,7 +2215,10 @@ export function DocTable({
                     },
                 });
             }
-            if (landed > 0) await refreshVersionsAfterChange(doc.id);
+            if (landed > 0) {
+                afterFileFromOutside(...answers);
+                await refreshVersionsAfterChange(doc.id);
+            }
         } finally {
             setUploadingVersionDocIds((prev) => {
                 const next = new Set(prev);
@@ -2240,6 +2248,7 @@ export function DocTable({
             try {
                 const copied = await copyDocumentVersionFromDocument(targetDoc.id, sourceDoc.id);
                 if (copied?.id) documentVersionChanged({ documentId: targetDoc.id, versionId: copied.id, versionNumber: copied.version_number, cause: "upload" });
+                afterFileFromOutside(copied);
             } catch (err) {
                 restoreDocumentToLocalState(sourceDoc, sourceSnapshot);
                 notifyError(err, {
