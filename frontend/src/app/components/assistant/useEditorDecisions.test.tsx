@@ -20,6 +20,7 @@ function Probe({ pending, h }: { pending: EditAnnotation[]; h: ReturnType<typeof
 }
 
 beforeEach(() => {
+    resetServerCards();
     resolveDocumentEdit.mockReset();
     resolveDocumentEdit.mockResolvedValue({ ok: true, version_id: "v2", download_url: "/download/x", status: undefined });
 });
@@ -121,6 +122,27 @@ it("after «your numbers are old», reads the cards again and records on the one
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
     expect(resolveDocumentEdit.mock.calls).toEqual([answered("stale", "5"), answered("other", "5")]);
     expect(read).toHaveBeenCalledTimes(1);
+});
+
+// Protects: a file from outside gives the marks numbers no card on screen has; the decision taken in the document
+// is still looked for once in what the server has, instead of being lost until a card records the opposite.
+it("looks for a decision that matches no card once, in what the server has, and records it there", async () => {
+    const moved = edit({ edit_id: "moved", ins_w_id: "31" });
+    const read = vi.fn().mockResolvedValue([moved]);
+    const h = handlers();
+    render(<><Screen read={read} /><Probe h={h} pending={[edit({ edit_id: "stale", ins_w_id: "5" })]} /></>);
+    await decide({ documentId: "d1", ids: ["31"], verb: "reject" });
+    await waitFor(() => expect(h.onResolved).toHaveBeenCalledTimes(1));
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(resolveDocumentEdit.mock.calls).toEqual([answered("moved", "31")]);
+    expect(h.onResolved).toHaveBeenCalledWith(expect.objectContaining({ editId: "moved", status: "rejected" }));
+
+    // Another one in the same page that matches nothing: no second read.
+    resolveDocumentEdit.mockClear();
+    await decide({ documentId: "d1", ids: ["32"], verb: "accept" });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(resolveDocumentEdit).not.toHaveBeenCalled();
 });
 
 // Protects: a closed change keeps the numbers it had, so the old card passes the comparison; the mark was another's.

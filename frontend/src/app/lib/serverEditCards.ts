@@ -80,7 +80,26 @@ export async function rereadEditCards(): Promise<EditAnnotation[]> {
     return cards;
 }
 
+const missedReads = new Set<string>();
+
+/**
+ * True the first time a decision taken in the document finds no card whose numbers it names: the cards may be
+ * what a file from outside made old, so they are read once more. Later ones in the same page are not read
+ * again, or a document whose changes LiTT did not propose would be read on every click.
+ */
+export function shouldRereadWithoutMatch(documentId: string): boolean {
+    if (missedReads.has(documentId)) return false;
+    missedReads.add(documentId);
+    return true;
+}
+
+/** A file from outside may have moved the numbers again: the next decision that finds nothing reads once more. */
+export function forgetMissedReads(): void {
+    missedReads.clear();
+}
+
 /** For tests: forgets every read. */
 export function resetServerCards(): void {
     latest = new Map();
+    missedReads.clear();
 }

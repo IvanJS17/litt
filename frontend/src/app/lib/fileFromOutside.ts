@@ -2,7 +2,7 @@
 // one: an upload, a replaced file, a copy from another document or the deletion of the current version.
 
 import { clientTranslator, showToast } from "@mike/client";
-import { rereadEditCards } from "./serverEditCards";
+import { forgetMissedReads, rereadEditCards } from "./serverEditCards";
 
 /** The two counts the server answers when the document had changes still to decide; neither otherwise. */
 export type PendingChangesCounts = { changes_found?: number; changes_gone?: number };
@@ -14,6 +14,8 @@ export type PendingChangesCounts = { changes_found?: number; changes_gone?: numb
  */
 export function afterFileFromOutside(...answers: (PendingChangesCounts | null | undefined)[]): void {
     void rereadEditCards();
+    // The cards may have other numbers now: a decision taken in the document finds nothing and reads once more.
+    forgetMissedReads();
     const counted = answers.filter(
         (answer): answer is Required<PendingChangesCounts> =>
             typeof answer?.changes_found === "number" && typeof answer.changes_gone === "number",

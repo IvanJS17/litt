@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { onDocRevisionsResolved, type DocRevisionsResolved } from "@/app/lib/docxDecisionBus";
-import { rereadEditCards } from "@/app/lib/serverEditCards";
+import { rereadEditCards, shouldRereadWithoutMatch } from "@/app/lib/serverEditCards";
 import type { EditAnnotation } from "../shared/types";
 import { resolveEdit, type EditResolutionHandlers } from "./editResolution";
 
@@ -45,10 +45,15 @@ export function useEditorDecisions(
     useEffect(
         () =>
             onDocRevisionsResolved((decision) => {
-                for (const { annotation } of latest.current.pending) {
-                    if (isDecided(annotation, decision))
-                        void recordDecision(annotation, decision, latest.current.handlers);
+                const cards = latest.current.pending.filter(({ annotation }) => isDecided(annotation, decision));
+                if (!cards.length) {
+                    // The numbers may be the ones a file from outside made old. Looked for once in what the
+                    // server has, so a decision the person took in the document is not silently lost.
+                    if (shouldRereadWithoutMatch(decision.documentId))
+                        void recordOnFresh(decision, latest.current.handlers);
+                    return;
                 }
+                for (const { annotation } of cards) void recordDecision(annotation, decision, latest.current.handlers);
             }),
         [],
     );
@@ -60,6 +65,11 @@ async function recordDecision(
     handlers: EditResolutionHandlers,
 ) {
     if (!(await recordOnce(annotation, decision.verb, handlers))) return;
+    await recordOnFresh(decision, handlers);
+}
+
+/** Records the decision on whichever card the server now has for it, once each. */
+async function recordOnFresh(decision: DocRevisionsResolved, handlers: EditResolutionHandlers) {
     const now = new Map(
         (await rereadEditCards())
             .filter((card) => card.status === "pending" && isDecided(card, decision))
