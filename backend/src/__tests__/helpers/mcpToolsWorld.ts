@@ -300,6 +300,17 @@ export function buildWorld() {
             return [row];
         },
         create_document_version_for_upload_job: (args) => rpcs.create_document_version(args),
+        // As the SQL function: the version, then what the search said of each pending change.
+        create_document_version_over_pending_changes: async (args) => {
+            const version = await rpcs.create_document_version({ ...args, p_activate: true });
+            const changes = args.p_changes as { found: (Row & { id: string })[]; gone: string[] };
+            for (const row of tables.document_edits ?? []) {
+                const found = changes.found.find((change) => change.id === row.id);
+                if (found) Object.assign(row, { del_w_id: found.del_w_id, ins_w_id: found.ins_w_id });
+                if (changes.gone.includes(String(row.id))) Object.assign(row, { status: "gone" });
+            }
+            return { version, changes_found: changes.found.length, changes_gone: changes.gone.length };
+        },
         // Like the SQL function: every document's version, change rows and activation, or nothing at all.
         commit_document_edit_batch: (args) => {
             const items = args.p_items as { document_id: string; base_version_id: string; base_storage_path: string; version: Row; edits: Row[] }[];
