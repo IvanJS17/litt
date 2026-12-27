@@ -18,6 +18,7 @@
 //   documents.checks.ts    — what is left to fill in, decide or read in documents
 //   documents.textFindings.ts, documents.companyNames.ts — its searches of a stored text
 //   documents.paragraphs.ts — a Word version read by paragraph number
+//   documents.timeline.ts — the dated history of a matter's documents
 //   documents.trackedEdits.ts — apply tracked-change edits as a new version
 //   documents.editBatch.ts — the same edits over several documents, all or none
 //   documents.batchWithdrawal.ts — a connection takes a whole batch back, all or none
@@ -71,6 +72,16 @@ export {
 } from "./documents.download";
 
 export { recordDocumentDownload, type DownloadedVersion } from "./documents.downloadRecord";
+
+export {
+    readDocumentHistory,
+    readTimelineDocuments,
+    type AddedVersion,
+    type DecidedChange,
+    type DeletedVersion,
+    type ProposedChange,
+    type TimelineDocument,
+} from "./documents.timeline";
 
 // The names files leave with (docs/download-naming.md): a caller that takes
 // several documents in one request shares one namer across them.

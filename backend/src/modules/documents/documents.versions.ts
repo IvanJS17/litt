@@ -106,14 +106,16 @@ export async function listVersions(
     };
 }
 
+type CreatorNamed<T> = { [K in keyof T as K extends "created_by" ? never : K]: T[K] } & { created_by_name: string | null };
+
 /**
  * `created_by_name`: who made each version, as their tracked changes are signed;
  * null when it was not recorded or the account is gone. The id stays on the server.
  */
-async function withCreatorNames(
+export async function withCreatorNames<T extends { created_by?: string | null }>(
     db: Db,
-    rows: (TrainingVersionRow & { created_by?: string | null })[],
-): Promise<TrainingVersionRow[]> {
+    rows: T[],
+): Promise<CreatorNamed<T>[]> {
     const ids = [...new Set(rows.flatMap((row) => (row.created_by ? [row.created_by] : [])))];
     const names = new Map<string, string>();
     if (ids.length) {
@@ -127,7 +129,7 @@ async function withCreatorNames(
     return rows.map(({ created_by, ...row }) => ({
         ...row,
         created_by_name: (created_by && names.get(created_by)) || null,
-    }));
+    })) as unknown as CreatorNamed<T>[];
 }
 
 type TrainingVersionRow = {

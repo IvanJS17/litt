@@ -275,6 +275,22 @@ export async function countTrashedSince(db: Db, projectId: string, since: string
     return rows.length;
 }
 
+/**
+ * A matter's documents that are not archived, saying which are in the Papelera,
+ * for a view of the whole matter: the caller authorizes the matter first. A
+ * failed read throws.
+ */
+export async function readDocumentsWithTrashState(
+    db: Db,
+    projectId: string,
+): Promise<{ id: string; current_version_id: string | null; created_at: string | null; in_trash: boolean }[]> {
+    type Row = { id: string; current_version_id: string | null; created_at: string | null; trashed_at: string | null };
+    const rows = await selectAllByKey<Row>("papelera.matter_documents", () =>
+        db.from("documents").select("id, current_version_id, created_at, trashed_at").eq("project_id", projectId).is("archived_at", null),
+    );
+    return rows.map(({ trashed_at, ...row }) => ({ ...row, in_trash: !!trashed_at }));
+}
+
 /** The Papelera of a matter, newest first. For anyone who can open the matter. */
 export async function listTrashedDocuments(
     db: Db,
