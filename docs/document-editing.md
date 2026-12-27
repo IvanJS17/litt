@@ -324,6 +324,21 @@ longer what was read; everything is read and searched again, three times in all,
 `document_changed`. When the document had changes to decide, the upload's result (`get_upload_status`), «save as new
 version» and the deletion say how many were found (`changes_found`) and closed (`changes_gone`).
 
+**What the person sees.** A closed change's card says why, offers no decision and counts with the resolved ones,
+also for a person who clicks on a card the server had already closed (what the click painted on the document is
+undone). After an upload, a replaced file, a copy from another document or the deletion of the current version,
+the web says once how many pending changes are still in the file and how many were closed
+(`lib/fileFromOutside.ts`); a notice that reports closed changes stays until it is closed. The cards on screen are
+read again, with the chat or the playbook runs that drew them, so none needs the page loaded again
+(`lib/serverEditCards.ts`; the web editor's save and another person's upload do not prompt that read).
+
+**A decision made in the document** (right-click) is recorded on the card whose marks have the numbers decided,
+and a card drawn before a file from outside has the numbers of another file. So that decision, never a click on a
+card's button, sends the numbers its card had (`card_marks`). The server answers 409 `changes_changed`, before it
+reads the file or writes anything, when the change has other ones. On that answer, or when the change turns out
+to be closed already (it keeps its numbers), the web reads the cards again and looks for the marks once more,
+one time; with no card matching it records nothing, as before.
+
 **All are closed** when either file is not a Word file, or the new one is too large or cannot be read as one. **One
 is closed although its words may still be in the file** when several alike cannot be told apart, its mark is now
 in pieces under different numbers, only half of a substitution is left, an inserted paragraph lost its paragraph
@@ -651,8 +666,8 @@ counted).
 host is not asked a second time, because the notice already asked); if the tab does not move the
 discard is taken back and saving keeps working.
 
-A decision that meets a change already decided (`already_resolved` with another status than asked)
-does not just flip: the card says «Este cambio ya se había rechazado o retirado antes (por ejemplo,
+A decision that meets a change already decided (`already_resolved` with another status than asked;
+`gone` is not a decision, see «A file another program saved») does not just flip: the card says «Este cambio ya se había rechazado o retirado antes (por ejemplo,
 al volver a la versión anterior); tu decisión no se aplicó.»
 
 The viewer's notice when a save meets a newer version says «Hay una versión más reciente de este
