@@ -188,6 +188,8 @@ describe("resolving a tracked edit", () => {
       resolved_version_id: "v2",
     });
     expect(update.filters).toContainEqual(["eq", "id", "edit-1"]);
+    // A row a file from outside closed meanwhile is never written over.
+    expect(update.filters).toContainEqual(["eq", "status", "pending"]);
     fake.done();
   });
 
@@ -261,8 +263,10 @@ describe("resolving a tracked edit", () => {
       { table: "document_versions", data: { training_stage: null, content_sha256: "h" } },
     ]);
     expect((await run(fake.db)).ok).toBe(true);
-    expect(fake.calls.find(call => call.op === "update")!.payload)
-      .toMatchObject({ status: "accepted", resolved_by: "user-1", resolved_via: "web" });
+    const statusOnly = fake.calls.find(call => call.op === "update")!;
+    expect(statusOnly.payload).toMatchObject({ status: "accepted", resolved_by: "user-1", resolved_via: "web" });
+    // Closed meanwhile (a file from outside closed it): the status-only write skips it.
+    expect(statusOnly.filters).toEqual(expect.arrayContaining([["eq", "id", "edit-1"], ["eq", "status", "pending"]]));
     expect(storage.uploadFile).not.toHaveBeenCalled();
     fake.done();
   });
