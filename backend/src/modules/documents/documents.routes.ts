@@ -74,6 +74,16 @@ function sendDocumentFailure(res: import("express").Response, failure: ServiceFa
 export const documentsRouter = Router();
 
 // One bounded poll replaces a request per converting document.
+/** The reader that looks for pending changes in a new current file is busy: nothing was written. */
+function busyAsNull(error: unknown): null {
+    if (error instanceof ExtractionBusyError) return null;
+    throw error;
+}
+const sendEditingBusy = (res: import("express").Response) => {
+    res.setHeader("Retry-After", "30");
+    res.status(503).json({ code: "edit_unavailable", detail: "Editing is busy. Try again in a moment." });
+};
+
 documentsRouter.post("/status", requireAuth, asyncRoute(async (req, res) => {
     const result = await getDocumentStatuses(createServerSupabase(), {
         documentIds: req.body?.document_ids,
@@ -367,7 +377,8 @@ documentsRouter.post(
                 userEmail,
             },
             db,
-        );
+        ).catch(busyAsNull);
+        if (!result) return void sendEditingBusy(res);
         if (!result.ok) {
             // The 500s carry their cause: one report, with the kind and the
             // failing dependency's code, instead of a bare detail string.
@@ -767,7 +778,8 @@ documentsRouter.delete(
             userId,
             userEmail,
             db,
-        );
+        ).catch(busyAsNull);
+        if (!result) return void sendEditingBusy(res);
         if (!result.ok) {
             if (result.kind === "db")
                 return void sendInternalError(res, result.error);

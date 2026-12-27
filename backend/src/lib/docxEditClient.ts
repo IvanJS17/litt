@@ -4,7 +4,7 @@
 // and gets back new bytes plus a summary of what was applied and skipped.
 // Same signatures the XML rewriter had, so the writers of versions keep their shape.
 
-import { runIsolatedExtraction } from "./extraction/isolated";
+import { runIsolatedExtraction, type ExtractInSlot } from "./extraction/isolated";
 import type { UiLocale } from "@mike/contracts";
 import type { CommentAudience } from "./docxAudience";
 import { packComparePair, unpackEditResult, type PendingMarks, type Refound, type AppliedComment, type AppliedParagraph, type CommentEditInput, type DocxEditArgs, type DocxEditSummary, type ExportChange, type ExportCounts, type FormatEditInput, type ParagraphEditInput, type ParagraphsRead, type ParagraphsRequest, type AppliedRow, type RowEditInput, type AroundText } from "./docxEditInput";
@@ -118,9 +118,12 @@ export type RefindResult = { changes: Refound[] } | { changes: null; failed: "to
 /**
  * The pending changes of a document looked for in the file that replaces its current one, each by its
  * marks' kind, author and words as `previous` has them. Nothing is written and no text comes back.
+ * A background job gives `extract`, its own lane to the parser; without it the request lane is used.
  */
-export async function refindChangesBytes(previous: Buffer, next: Buffer, changes: PendingMarks[]): Promise<RefindResult> {
-    const packed = await runIsolatedExtraction("docxEdit", async () => packComparePair(asArrayBuffer(previous), asArrayBuffer(next)), { fileType: "docx", args: { kind: "refind", changes } satisfies DocxEditArgs });
+export async function refindChangesBytes(previous: Buffer, next: Buffer, changes: PendingMarks[], extract?: ExtractInSlot): Promise<RefindResult> {
+    const pair = () => packComparePair(asArrayBuffer(previous), asArrayBuffer(next));
+    const options = { fileType: "docx", args: { kind: "refind", changes } satisfies DocxEditArgs };
+    const packed = extract ? await extract("docxEdit", pair(), options) : await runIsolatedExtraction("docxEdit", async () => pair(), options);
     const { summary } = unpackEditResult(packed);
     if (summary.tooLarge) return { changes: null, failed: "tooLarge" };
     if (summary.unreadable) return { changes: null, failed: "unreadable" };
